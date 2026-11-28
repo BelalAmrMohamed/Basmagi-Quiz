@@ -916,7 +916,8 @@ if (document.readyState === "loading") {
 // untouched — this whole block is a no-op if #sideMenuProfileTrigger isn't
 // present in the page's markup (only profile.html has it for now).
 import { getAdminRoleInfo } from "../../shared/adminAuth.js";
-import { fullSignOut } from "../../shared/adminAuth.js";
+import { signOutActiveAccount, finishSwitch } from "../../shared/accountSwitcher.js";
+import { renderAccountSwitcher } from "./account-switcher-ui.js";
 import {
   getSharedSupabaseClient,
   ensureSharedSupabaseClient,
@@ -985,6 +986,7 @@ export function refreshAdminUI() {
   }
 
   syncMobileControlLink();
+  renderMobileAccountSwitcher();
 }
 
 // populateDropdown() is defined further down (only when the dropdown markup
@@ -1015,6 +1017,21 @@ function initProfileDropdown() {
     `;
     signInRow.replaceWith(signInButton);
     signInRow = signInButton;
+  }
+
+  // Account switcher section (desktop). Built here rather than in the sidebar partial so
+  // the canonical markup stays untouched; it sits just above the sign-out row.
+  const signOutRowEl = popover.querySelector("#sideMenuDropdownSignOut");
+  let accountsEl = popover.querySelector("#sideMenuDropdownAccounts");
+  if (!accountsEl && signOutRowEl) {
+    accountsEl = document.createElement("div");
+    accountsEl.id = "sideMenuDropdownAccounts";
+    accountsEl.className = "bq-accounts";
+    accountsEl.setAttribute("role", "group");
+    accountsEl.setAttribute("aria-label", "الحسابات");
+    accountsEl.hidden = true;
+    const divider = signOutRowEl.previousElementSibling;
+    popover.insertBefore(accountsEl, divider?.classList.contains("side-menu-profile-dropdown-divider") ? divider : signOutRowEl);
   }
 
   const FOCUSABLE_SELECTOR =
@@ -1137,6 +1154,18 @@ function initProfileDropdown() {
 
     if (signOutRow) signOutRow.style.display = isAdmin ? "flex" : "none";
     if (currentSignInRow) currentSignInRow.style.display = isAdmin ? "none" : "flex";
+
+    renderAccountSwitcher(accountsEl, {
+      variant: "dropdown",
+      signedIn: isAdmin,
+      onAdd: () => {
+        closeDropdown();
+        openSignInDialog();
+      },
+      onOpenSheet: () => closeDropdown(),
+      onBeforeSwitch: () => closeDropdown(),
+      getAnchorRect: () => trigger.getBoundingClientRect(),
+    });
   }
 
   // Wire up the module-level indirection so refreshAdminUI() (called from
@@ -1235,10 +1264,13 @@ function initProfileDropdown() {
   if (signOutBtn) {
     signOutBtn.addEventListener("click", async () => {
       signOutBtn.disabled = true;
+      // This browser and this account only. If another account is stored here, switch to it.
+      let next = { switched: false };
       try {
-        await fullSignOut(await ensureSharedSupabaseClient());
+        next = await signOutActiveAccount();
       } finally {
-        window.location.reload();
+        if (next.switched) finishSwitch(next.isOwner);
+        else window.location.reload();
       }
     });
   }
@@ -1383,6 +1415,26 @@ function syncMobileAuthButton(btn) {
   btn.innerHTML = `${isSignedIn ? MOBILE_SIGN_OUT_ICON : MOBILE_SIGN_IN_ICON}<span class="menu-label">${labelText}</span>`;
 }
 
+/** Draws the account switcher inside the phone side menu (no-op until it has been injected). */
+function renderMobileAccountSwitcher() {
+  const container = document.getElementById("sideMenuMobileAccounts");
+  if (!container) return;
+  renderAccountSwitcher(container, {
+    variant: "mobile",
+    signedIn: Boolean(getAdminRoleInfo()),
+    onAdd: () => {
+      if (window.innerWidth <= 768 && typeof window.__closeMobileSidebar === "function") window.__closeMobileSidebar();
+      openSignInDialog();
+    },
+    onOpenSheet: () => {
+      if (window.innerWidth <= 768 && typeof window.__closeMobileSidebar === "function") window.__closeMobileSidebar();
+    },
+    onBeforeSwitch: () => {
+      if (window.innerWidth <= 768 && typeof window.__closeMobileSidebar === "function") window.__closeMobileSidebar();
+    },
+  });
+}
+
 function injectMobileAdminAndReportsMenuItems() {
   const changeUsernameBtn = document.querySelector(".mobile-only-menu-item[onclick*='changeUsername']");
   if (changeUsernameBtn && changeUsernameBtn.parentNode) {
@@ -1447,12 +1499,22 @@ function injectMobileAdminAndReportsMenuItems() {
     mobileAdminBtn.id = "sideMenuMobileAdminSignIn";
     syncMobileAuthButton(mobileAdminBtn);
 
+    // Account switcher (phones: the profile dropdown is hidden there). One compact row in
+    // the scrollable list, next to the other account links, so the pinned area keeps only
+    // the sign-out button. The accounts themselves open in a bottom sheet.
+    const mobileAccounts = document.createElement("div");
+    mobileAccounts.id = "sideMenuMobileAccounts";
+    mobileAccounts.className = "bq-accounts bq-accounts-mobile mobile-only-menu-item";
+    mobileAccounts.hidden = true;
+    changeUsernameBtn.parentNode.insertBefore(mobileAccounts, changeUsernameBtn);
+
     const pinnedActions = document.querySelector("#sidebar .sidebar-pinned-actions");
     if (pinnedActions) {
       pinnedActions.appendChild(mobileAdminBtn);
     } else {
       changeUsernameBtn.parentNode.appendChild(mobileAdminBtn);
     }
+    renderMobileAccountSwitcher();
 
     mobileAdminBtn.addEventListener("click", async () => {
       // Same as changeUsername: only force-close on mobile bottom-sheet mode.
@@ -1467,12 +1529,14 @@ function injectMobileAdminAndReportsMenuItems() {
         openSignInDialog();
       } else {
         mobileAdminBtn.disabled = true;
+        let next = { switched: false };
         try {
-          await fullSignOut(await ensureSharedSupabaseClient());
+          next = await signOutActiveAccount();
         } catch (e) {
           console.error("Sign out error:", e);
         } finally {
-          window.location.reload();
+          if (next.switched) finishSwitch(next.isOwner);
+          else window.location.reload();
         }
       }
     });

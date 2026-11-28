@@ -183,6 +183,15 @@ function timeAgo(iso) {
 async function call(body) {
   const token = getToken();
   if (!token) throw new Error("no-session");
+  // The token follows the ACTIVE account (it is read fresh on every call). If the account
+  // changed under this page (a switch made in another tab), never show or mutate the
+  // previous account's inbox with the new account's token.
+  if ((getAdminRoleInfo()?.id || null) !== ownerId) {
+    items = [];
+    unread = 0;
+    renderBadge();
+    throw new Error("account-changed");
+  }
   const res = await fetch("/api/admin", {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
@@ -196,6 +205,7 @@ async function call(body) {
 // ── State ────────────────────────────────────────────────────────────────────
 
 let started = false;
+let ownerId = null; // admin_users.id whose inbox is on screen
 let retried = false;
 let trigger = null, badge = null, panel = null, backdrop = null;
 let listEl = null, footEl = null, markAllBtn = null, headCount = null;
@@ -739,6 +749,7 @@ export function initNotificationCenter() {
   const info = getAdminRoleInfo();
   if (!info || !info.id) return;
   started = true;
+  ownerId = info.id;
 
   trigger.hidden = false;
   trigger.addEventListener("click", (e) => {

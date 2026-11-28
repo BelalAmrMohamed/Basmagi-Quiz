@@ -18,7 +18,8 @@
 //     silently re-authenticating on the next sign-in attempt.
 // =============================================================================
 
-import { signInWithSupabase } from "../../shared/adminAuth.js";
+import { signInWithSupabase, getAdminRoleInfo } from "../../shared/adminAuth.js";
+import { prepareToAddAccount, restoreActiveAccountSession } from "../../shared/accountSwitcher.js";
 import { ensureSharedSupabaseClient } from "../../shared/supabaseClientRegistry.js";
 
 // ── Module state ──────────────────────────────────────────────────────────────
@@ -48,6 +49,16 @@ export async function openSignInDialog() {
   if (!_dialog) {
     console.error("[sign-in-dialog] #adminSignInDialog not found in the DOM.");
     return;
+  }
+
+  // Adding an account while one is signed in: save that account's newest tokens
+  // first, because signing in as the new one replaces the shared Supabase session.
+  if (getAdminRoleInfo()) {
+    try {
+      await prepareToAddAccount();
+    } catch (err) {
+      console.warn("Could not save the current account before adding another:", err);
+    }
   }
 
   // Reset UI to initial state every time dialog opens
@@ -202,10 +213,11 @@ function _onSignedIn() {
 // Fix: destroy the Supabase session immediately on 403 BEFORE showing the error.
 
 async function _handleNonAdminRejection(errorMsg, rejectedEmail) {
-  // 1. Sign out of Supabase to remove the session from localStorage
+  // 1. Sign out of Supabase to remove the session from localStorage. "local" so
+  //    nothing happens to this user's sessions on other devices.
   if (_supabaseClient) {
     try {
-      await _supabaseClient.auth.signOut();
+      await _supabaseClient.auth.signOut({ scope: "local" });
     } catch (_) { }
   }
 
@@ -216,6 +228,10 @@ async function _handleNonAdminRejection(errorMsg, rejectedEmail) {
     );
     keysToRemove.forEach((k) => localStorage.removeItem(k));
   } catch (_) { }
+
+  // 2b. When this was an "add another account" attempt, the admin who was
+  //     already signed in here must stay signed in: put their session back.
+  await restoreActiveAccountSession();
 
   // 3. Show rejection step with option to request admin membership
   _clearError();
@@ -306,7 +322,7 @@ function _initOtpSubmit() {
       if (error) throw error;
 
       // Try to get an admin JWT from our backend
-      const ok = await signInWithSupabase(data.session.access_token);
+      const ok = await signInWithSupabase(data.session.access_token, data.session);
       if (!ok) {
         // Non-admin: destroy the Supabase session before showing error
         await _handleNonAdminRejection(
@@ -472,7 +488,7 @@ async function _handleOAuthResult(data, provider) {
 
     const session = data.session;
     if (session?.access_token) {
-      const ok = await signInWithSupabase(session.access_token);
+      const ok = await signInWithSupabase(session.access_token, session);
       // Bug 1 fix: buttons re-enabled only NOW, after the check resolves
       _setSSOLoading(false, provider);
       if (!ok) {

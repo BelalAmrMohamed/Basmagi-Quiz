@@ -2384,3 +2384,448 @@ html[data-motion="reduced"] body {
   line-height: 16px;
   box-shadow: 0 0 0 2px var(--sidebar-color, var(--color-surface));
 }
+
+/* ── Account switcher ─────────────────────────────────────────────────────────
+   Built by account-switcher-ui.js: one compact row in the profile dropdown / phone
+   side menu, and a small card (popover on desktop, bottom sheet on phones) with the
+   accounts. Theme tokens only. */
+.bq-accounts[hidden] {
+  display: none !important;
+}
+
+/* Phones: the wrapper adds no box of its own, so the row is a normal menu item. */
+.bq-accounts-mobile {
+  display: contents;
+}
+
+.bq-acct-trigger .bq-acct-label {
+  flex: 1;
+  text-align: start;
+}
+
+.bq-acct-stack {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+/* Avatars: a real picture when there is one, otherwise the account's initial. */
+.bq-acct-avatar {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--color-primary-light);
+  color: var(--color-text-primary);
+  font-weight: 700;
+}
+
+.bq-acct-avatar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.bq-acct-avatar--sm {
+  width: 20px;
+  height: 20px;
+  border: 2px solid var(--color-surface);
+  font-size: 0.62rem;
+}
+
+.bq-acct-avatar--md {
+  width: 26px;
+  height: 26px;
+  font-size: 0.72rem;
+}
+
+.bq-acct-avatar--lg {
+  width: 34px;
+  height: 34px;
+  border: 2px solid var(--color-primary);
+  font-size: 0.9rem;
+}
+
+.bq-acct-stack .bq-acct-avatar + .bq-acct-avatar {
+  margin-inline-start: -7px;
+}
+
+.bq-acct-stack .bq-acct-avatar:nth-child(2) {
+  background: var(--color-success-light);
+}
+
+.bq-acct-stack .bq-acct-avatar:nth-child(3) {
+  background: var(--color-warning-light);
+}
+
+.bq-acct-more {
+  background: var(--color-background-secondary) !important;
+  color: var(--color-text-secondary);
+}
+
+.bq-acct-count {
+  flex-shrink: 0;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--color-background-secondary);
+  color: var(--color-text-secondary);
+  font-size: 0.62rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.bq-acct-trigger > svg:last-child {
+  flex-shrink: 0;
+  color: var(--color-text-tertiary);
+}
+
+/* The card */
+.bq-acct-sheet {
+  box-sizing: border-box;
+  width: 252px;
+  max-width: calc(100vw - 16px);
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-surface);
+  color: var(--color-text-primary);
+  box-shadow: var(--shadow-md);
+  overflow: hidden;
+  direction: rtl;
+}
+
+.bq-acct-sheet::backdrop {
+  background: transparent;
+}
+
+.bq-acct-sheet--dropdown {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+}
+
+.bq-acct-sheet--mobile {
+  width: 100%;
+  max-width: 100%;
+  margin: auto 0 0;
+  border-width: 1px 0 0;
+  border-radius: 16px 16px 0 0;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.bq-acct-sheet--mobile::backdrop {
+  background: color-mix(in srgb, var(--color-background) 60%, transparent);
+}
+
+.bq-acct-sheet[open] {
+  animation: bq-acct-in 0.16s ease-out;
+}
+
+@keyframes bq-acct-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+html[data-motion="reduced"] .bq-acct-sheet[open] {
+  animation: none;
+}
+
+.bq-acct-card {
+  display: flex;
+  flex-direction: column;
+  max-height: min(70vh, 360px);
+}
+
+.bq-acct-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 8px 10px 6px 8px;
+}
+
+.bq-acct-titles {
+  display: flex;
+  flex-direction: column;
+}
+
+.bq-acct-title {
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+
+.bq-acct-subtitle {
+  font-size: 0.64rem;
+  color: var(--color-text-secondary);
+}
+
+.bq-acct-close,
+.bq-acct-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--color-text-tertiary);
+  cursor: pointer;
+}
+
+.bq-acct-close svg,
+.bq-acct-remove svg {
+  width: 12px;
+  height: 12px;
+}
+
+.bq-acct-close:hover,
+.bq-acct-close:focus-visible {
+  background: var(--color-hover-overlay);
+  color: var(--color-text-primary);
+}
+
+.bq-acct-remove:hover,
+.bq-acct-remove:focus-visible {
+  background: var(--color-error-light);
+  color: var(--color-error);
+}
+
+/* Current account */
+.bq-acct-hero {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0 8px 6px;
+  padding: 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-selected-bg);
+}
+
+.bq-acct-hero[hidden] {
+  display: none;
+}
+
+.bq-acct-hero-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  min-width: 0;
+}
+
+.bq-acct-hero-name,
+.bq-acct-name-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.bq-acct-name {
+  overflow: hidden;
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bq-acct-chip {
+  flex-shrink: 0;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--color-primary-light);
+  color: var(--color-primary-text);
+  font-size: 0.6rem;
+  font-weight: 700;
+}
+
+.bq-acct-chip.is-owner {
+  background: var(--color-warning-light);
+  color: var(--color-text-primary);
+}
+
+.bq-acct-email {
+  max-width: 100%;
+  overflow: hidden;
+  direction: ltr;
+  font-size: 0.66rem;
+  color: var(--color-text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bq-acct-email.is-busy {
+  direction: rtl;
+  color: var(--color-primary-text);
+}
+
+.bq-acct-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.62rem;
+  font-weight: 600;
+  color: var(--color-success);
+}
+
+.bq-acct-live::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-success);
+}
+
+/* Other accounts */
+.bq-acct-section {
+  padding: 2px 12px;
+  font-size: 0.62rem;
+  font-weight: 700;
+  color: var(--color-text-tertiary);
+}
+
+.bq-acct-section[hidden],
+.bq-acct-list[hidden] {
+  display: none;
+}
+
+.bq-acct-search {
+  margin: 0 8px 4px;
+  padding: 5px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-background-secondary);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: 0.74rem;
+}
+
+.bq-acct-search:focus-visible,
+.bq-acct-close:focus-visible,
+.bq-acct-remove:focus-visible,
+.bq-acct-row:focus-visible,
+.bq-acct-add:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+
+.bq-acct-list {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0 6px 6px;
+  list-style: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* Full-width row; the forget button sits on top of it, at the end edge. */
+.bq-acct-item {
+  position: relative;
+}
+
+.bq-acct-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 5px 6px;
+  padding-inline-end: 30px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--color-text-primary);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.bq-acct-row:hover:not(:disabled) {
+  background: var(--color-hover-overlay);
+}
+
+.bq-acct-row:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.bq-acct-remove {
+  position: absolute;
+  inset-inline-end: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+@media (hover: hover) {
+  .bq-acct-remove {
+    opacity: 0;
+  }
+
+  .bq-acct-item:hover .bq-acct-remove,
+  .bq-acct-remove:focus-visible {
+    opacity: 1;
+  }
+}
+
+.bq-acct-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.bq-acct-empty {
+  padding: 12px;
+  text-align: center;
+  font-size: 0.72rem;
+  color: var(--color-text-secondary);
+}
+
+.bq-acct-foot {
+  padding: 6px 8px 8px;
+  border-top: 1px solid var(--color-border);
+}
+
+.bq-acct-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  padding: 6px 10px;
+  border: 1px dashed var(--color-border);
+  border-radius: 8px;
+  background: none;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.bq-acct-add svg {
+  width: 14px;
+  height: 14px;
+}
+
+.bq-acct-add:hover {
+  border-color: var(--color-primary);
+  background: var(--color-hover-overlay);
+}

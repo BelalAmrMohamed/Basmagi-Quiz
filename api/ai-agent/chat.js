@@ -88,7 +88,7 @@
 // server-side.
 // =============================================================================
 
-import { applyCors, requireAdmin, handleAuthError } from "../_middleware.js";
+import { applyCors, requireAdminLive, handleAuthError } from "../_middleware.js";
 import { getNextKey, hasPlatformKeys } from "./_keyPool.js";
 import { recordPlatformUsage } from "./_usage.js";
 import { chargeAgentTurn } from "./_quota.js";
@@ -554,13 +554,13 @@ export default async function handler(req, res) {
   let quotaInfo = null;
   const streamState = streamingOptions(req, res, stream === true);
   try {
-    requireAdmin(req);
+    await requireAdminLive(req);
   } catch (err) {
     // Only defer to the shared admin-token-expired message when that's
     // literally what happened (a stale admin token) — any other admin-auth
     // failure (no token, malformed token, or simply "not an admin at all")
     // just means this request should be evaluated as a regular user below.
-    if (err.message === "TOKEN_EXPIRED") {
+    if (err.message === "TOKEN_EXPIRED" || err.message === "SESSION_REVOKED") {
       handleAuthError(err, res);
       return;
     }

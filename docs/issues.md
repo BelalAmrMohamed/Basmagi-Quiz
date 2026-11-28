@@ -7,13 +7,19 @@ Issues in here have to be studies and tested well, then turned into a plan, befo
 
 ## Patches 
 
-## New Features
+### Notifications
+* Remove the `تحديد الكل كمقروء` button. Opening the notifications panel automatically marks all as read without pressing a button.
+* Replace the `nc-del` with a more button (dropdown) that has these options:
+  * Hide this notification: Removes the notification (same as the old `nc-del`).
+  * Mute notifications from <type label>: Mutes notifications from that type.
+  * Hide notifications from <type label>: Disables notifications from that type.
+* Give the `nc-item-main` item the full width of the notification item and put the more menu on it instead of next to it.
+* Remove the whole `nc-title` part, it's useless, move the `nc-tabs` in its place.
 
-### Admin Sign-In: Multi-Device & Multi-Account Support
-- **Multi-Device Sessions (Important):** Allow the same Admin/Developer email to remain signed in across multiple devices simultaneously without session conflicts or forced logouts. Ensure sessions/tokens are tracked per device so logging in on one doesn't invalidate another.
-- **Multi-Account Switcher (Multiple Emails):** Allow Admins to sign in with multiple emails in the same browser and switch between them seamlessly in the profile UI.
-  - **Verification:** Each added account must independently pass full authentication and Admin/Developer role verification (on sign-in and switch).
-  - **State Isolation:** Ensure switching accounts cleanly updates the active session token, invalidates stale cached data, and scopes local state per user so requests and UI always match the active account.
+### Question
+What does Adding `* text=auto eol=lf` in .gitattributes do?
+
+## New Features
 
 ### Result Pages
 
@@ -81,13 +87,22 @@ Think of a new way to download quizzes and lessons, maybe through canva.
 11. **Tests worth adding:** copy-tree with YouTube (§1.5), the embed/link builders (§2), the window snap math, the attachment kind mapping (§1.3), and the admin `move-item` with the `youtube` type (extend `admin-action-routing`).
 12. **Code health:** the two copies of `youtube-mcp-model.js` (`public/src/shared/` and `scripts/lib/`) can drift. Add a test that fails when they differ, or generate one from the other in the build.
 
-### Concentrate on gamefied experience and reward scheduele
 
 ### Admin & Developer Suggestions
 1. "إفراغ السلة" for scoped admins. It permanently deletes everything in their scopes, including items other admins deleted. Consider letting scoped admins purge only their own deletions, or requiring a developer for the rest.
 2. Announcement guardrails. The scoped send loops one database call per recipient, with no cooldown and no history. Add a per-admin rate limit and a small sent-announcements log. Better still, do the send as a single SQL function like broadcast_admin_notification.
-Audit log. Record who restored or purged trash, added or removed an admin, or changed scopes. Today only deleted_by on trash items is tracked.
-3. Trash usability. Search, multi-select restore, the deleter's name and the scope on each card, and a warning when an item is close to expiring.
-4. Scope stats on /admin. Counts of content items and open reports per scope, if reports can be tied to a scope.
-Last-active time on the developer's admins list.
-5. Storage panel. It's developer-only now, which is right because it deletes unused files across the whole platform. It could use a per-scope usage breakdown.
+3. Audit log. Record who restored or purged trash, added or removed an admin, or changed scopes. Today only deleted_by on trash items is tracked.
+4. Trash usability. Search, multi-select restore, the deleter's name and the scope on each card, and a warning when an item is close to expiring.
+5. Scope stats on /admin. Counts of content items and open reports per scope, if reports can be tied to a scope.
+6. Last-active time on the developer's admins list.
+7. Storage panel. It's developer-only now, which is right because it deletes unused files across the whole platform. It could use a per-scope usage breakdown.
+
+## Risks (Sign in)
+- **Browser flows untested:** I didn't run OTP or OAuth sign-in, switching, or add-account in a browser, so try those first. The switcher UI and `devices.js` were only syntax-checked.
+- **No per-device Supabase revoke:** Supabase has no API to revoke a single device's session. Revoking one device blocks its admin tokens, but its Supabase refresh token stays alive until that device signs out locally. "Sign out all other devices" does end the others' Supabase sessions.
+- **Active account is browser-wide:** Supabase keeps one session per storage key, so switching in one tab makes the other tabs follow and reload.
+- **localStorage quota:** per-account state is saved in localStorage. If it doesn't fit, the avatar images are dropped, and if it still fails, the switch aborts without losing anything.
+- **Revocation delay:** a revoke made on another server instance can take up to 30 seconds to apply, because of the cache.
+- **New redirect:** a developer who opens `/admin` is now sent to `/control`.
+
+### Concentrate on gamefied experience and reward scheduele

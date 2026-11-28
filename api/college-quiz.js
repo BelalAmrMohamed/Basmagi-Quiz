@@ -35,7 +35,7 @@
 // =============================================================================
 
 import { makeClient, envGuard } from "./_supabase.js";
-import { requireAdmin, requireUserProfile, applyCors, handleAuthError } from "./_middleware.js";
+import { requireAdminLive, requireUserProfile, applyCors, handleAuthError } from "./_middleware.js";
 import { resolveAdminId, isAuthorizedForItem, getTrashRetentionDays, computeExpiresAt } from "./_trash.js";
 import { isRateLimited } from "./_rateLimit.js";
 import { notifySearchEngines } from "./_seoNotify.js";
@@ -121,7 +121,7 @@ async function handleListColleges(req, res) {
 async function handleDeleteQuiz(req, res) {
     let adminPayload;
     try {
-        adminPayload = requireAdmin(req);
+        adminPayload = await requireAdminLive(req);
     } catch (err) {
         if (handleAuthError(err, res)) return;
         return res.status(401).json({ error: "غير مصرح" });
@@ -246,7 +246,7 @@ async function handleGetReports(req, res) {
     // 2. Admin Reports Query
     let adminPayload;
     try {
-        adminPayload = requireAdmin(req);
+        adminPayload = await requireAdminLive(req);
     } catch (err) {
         if (handleAuthError(err, res)) return;
         return res.status(401).json({ error: "غير مصرح" });
@@ -408,7 +408,7 @@ async function handlePostReports(req, res) {
     if (action === "resolve") {
         let adminPayload;
         try {
-            adminPayload = requireAdmin(req);
+            adminPayload = await requireAdminLive(req);
         } catch (err) {
             if (handleAuthError(err, res)) return;
             return res.status(401).json({ error: "غير مصرح" });
@@ -558,7 +558,7 @@ async function handleGetLessonCommentsPublic(req, res) {
         /* anonymous read is fine */
     }
     try {
-        adminPayload = requireAdmin(req);
+        adminPayload = await requireAdminLive(req);
     } catch (_) {
         /* a user-profile token or anonymous viewer is expected */
     }
@@ -718,7 +718,7 @@ async function handleLessonComments(req, res) {
         let adminPayload = null;
         let adminAuthor = null;
         try {
-            adminPayload = requireAdmin(req);
+            adminPayload = await requireAdminLive(req);
             const adminId = await resolveAdminId(supabase, adminPayload);
             if (adminId) {
                 const { data } = await supabase.from("admin_users")
@@ -786,7 +786,7 @@ async function handleLessonComments(req, res) {
         let adminId = null;
         let adminActorKey = null;
         try {
-            const payload = requireAdmin(req);
+            const payload = await requireAdminLive(req);
             adminId = await resolveAdminId(supabase, payload);
             if (!adminId && payload.email) adminActorKey = String(payload.email).toLowerCase();
         } catch (_) {
@@ -847,7 +847,7 @@ async function handleLessonComments(req, res) {
             profileId = requireUserProfile(req).profileId;
         } catch (_) {
             try {
-                adminPayload = requireAdmin(req);
+                adminPayload = await requireAdminLive(req);
                 adminId = await resolveAdminId(supabase, adminPayload);
                 if (!adminId && adminPayload.email) adminActorKey = String(adminPayload.email).toLowerCase();
             } catch (err) {
@@ -898,7 +898,7 @@ async function handleLessonComments(req, res) {
 
         if (!isOwner) {
             try {
-                requireAdmin(req);
+                await requireAdminLive(req);
             } catch (err) {
                 if (handleAuthError(err, res)) return;
                 return res.status(403).json({ error: "لا يمكنك حذف تعليق غيرك" });

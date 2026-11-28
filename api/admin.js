@@ -21,7 +21,7 @@
 // NOTE: The "change_code" / access-code actions were removed in v6.1.
 // =============================================================================
 import { publishedPlaylistFields, publishedVideoFields } from "../scripts/lib/youtube-mcp-model.js";
-import { applyCors, requireAdmin, handleAuthError } from "./_middleware.js";
+import { applyCors, requireAdminLive, handleAuthError } from "./_middleware.js";
 import { notifySearchEngines } from "./_seoNotify.js";
 import { toSlug, absUrl, quizUrl, lessonUrl, notebookUrl } from "./_urls.js";
 import { makeClient, envGuard } from "./_supabase.js";
@@ -316,7 +316,7 @@ async function handleControl(req, res) {
 
   let payload;
   try {
-    payload = requireAdmin(req);
+    payload = await requireAdminLive(req);
   } catch (err) {
     if (handleAuthError(err, res)) return;
     return res.status(500).json({ error: "Internal server error" });
@@ -2315,7 +2315,7 @@ async function handleItemActions(req, res) {
 
   let payload;
   try {
-    payload = requireAdmin(req);
+    payload = await requireAdminLive(req);
   } catch (err) {
     if (handleAuthError(err, res)) return;
     return res.status(500).json({ error: "Internal server error" });
@@ -2378,7 +2378,7 @@ async function handleItemActions(req, res) {
 async function handleStatsSync(req, res) {
   let payload;
   try {
-    payload = requireAdmin(req);
+    payload = await requireAdminLive(req);
   } catch (err) {
     if (handleAuthError(err, res)) return;
     return res.status(401).json({ error: "غير مصرح" });

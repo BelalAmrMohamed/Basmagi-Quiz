@@ -9,7 +9,16 @@
 //   cryptographically regardless of what sessionStorage holds.
 // =============================================================================
 
-import { ensureSharedSupabaseClient } from "./supabaseClientRegistry.js";
+import { ensureSharedSupabaseClient, getSharedSupabaseClient } from "./supabaseClientRegistry.js";
+import {
+  getDeviceId,
+  readRegistry,
+  upsertAccount,
+  removeAccount,
+  activateAccount,
+  invalidateAccountCaches,
+  watchActiveAccount,
+} from "./adminAccounts.js";
 
 const SESSION_KEY = "__bq_adm"; // intentionally opaque key name
 
@@ -83,8 +92,12 @@ export async function signIn(adminId) {
  * @param {string} supabaseToken
  * @returns {boolean} true if successful, false otherwise
  */
-export async function signInWithSupabase(supabaseToken) {
-  return (await exchangeSupabaseToken(supabaseToken)) === "ok";
+export async function signInWithSupabase(supabaseToken, session) {
+  // An explicit sign-in (OTP / OAuth): the only request allowed to reopen a
+  // device that was signed out from the devices list. `session` is the Supabase
+  // session the token came from, when the caller has it (the OAuth popup writes
+  // it to storage without this page's client knowing yet).
+  return (await exchangeSupabaseToken(supabaseToken, undefined, { fresh: true, session })) === "ok";
 }
 
 /**
@@ -94,19 +107,38 @@ export async function signInWithSupabase(supabaseToken) {
  * @param {string} supabaseToken
  * @param {() => boolean} [isStale] - if it returns true once the server has
  *   answered, the new token is discarded
- * @returns {Promise<"ok"|"forbidden"|"error">} "forbidden" = not an admin
+ * @param {{fresh?: boolean, session?: object}} [options] - fresh: this is an explicit sign-in
+ * @returns {Promise<"ok"|"forbidden"|"revoked"|"error">} "forbidden" = not an
+ *   admin, "revoked" = this device was signed out from the devices list
  */
-export async function exchangeSupabaseToken(supabaseToken, isStale) {
+export async function exchangeSupabaseToken(supabaseToken, isStale, { fresh = false, session } = {}) {
+  const { status, token } = await requestAdminJwt(supabaseToken, { fresh });
+  if (status !== "ok") return status;
+  if (isStale?.()) return "error";
+  commitAdminToken(token);
+  // Keep this account (and its Supabase tokens) in the multi-account registry.
+  await recordAccount(token, session);
+  return "ok";
+}
+
+/**
+ * Asks /api/auth for an admin JWT without storing it. Account switching uses
+ * this so a token is only committed after every check has passed. Sends the
+ * per-browser device id so the server keeps one session row per device.
+ *
+ * @returns {Promise<{status: "ok"|"forbidden"|"revoked"|"error", token?: string}>}
+ */
+export async function requestAdminJwt(supabaseToken, { fresh = false } = {}) {
   let res;
   try {
     res = await fetch("/api/auth", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ supabaseToken }),
+      body: JSON.stringify({ supabaseToken, deviceId: getDeviceId(), fresh }),
     });
   } catch (networkErr) {
     console.error("Network error authenticating with Supabase token");
-    return "error";
+    return { status: "error" };
   }
 
   let body = {};
@@ -116,19 +148,69 @@ export async function exchangeSupabaseToken(supabaseToken, isStale) {
 
   if (!res.ok) {
     console.warn(body.error || "Failed to authenticate as admin via Supabase");
-    return res.status === 403 ? "forbidden" : "error";
+    if (res.status === 403) return { status: "forbidden" };
+    if (res.status === 401 && body.code === "SESSION_REVOKED") return { status: "revoked" };
+    return { status: "error" };
   }
 
   const { token } = body;
-  if (!token || typeof token !== "string" || isStale?.()) {
-    return "error";
-  }
+  if (!token || typeof token !== "string") return { status: "error" };
+  return { status: "ok", token };
+}
 
+/** Makes `token` the active admin JWT (memory + the sessionStorage mirror the inline scripts read). */
+export function commitAdminToken(token) {
   _token = token;
   try {
     sessionStorage.setItem(SESSION_KEY, token);
   } catch (_) { }
-  return "ok";
+}
+
+function readClaims(token) {
+  try {
+    const part = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    return JSON.parse(atob(part));
+  } catch (_) {
+    return null;
+  }
+}
+
+/**
+ * Registers the account behind `token` (with the shared client's Supabase tokens)
+ * and gives it the per-account local state. Never throws: failing to record only
+ * means the account is not offered in the switcher.
+ */
+async function recordAccount(token, knownSession) {
+  const email = String(readClaims(token)?.email || "").toLowerCase();
+  try {
+    const client = getSharedSupabaseClient();
+    if (!client) return;
+    let session = knownSession?.refresh_token ? knownSession : null;
+    if (!session) session = (await client.auth.getSession()).data?.session;
+    if (!session || !upsertAccount(session, token)) return;
+    watchSupabaseTokens(client);
+    const { swapped } = activateAccount(email);
+    if (swapped) await invalidateAccountCaches();
+  } catch (err) {
+    console.warn("Could not record the admin account:", err);
+    removeAccount(email); // never leave the registry pointing at a different account than the token
+  }
+}
+
+let _watchingTokens = false;
+
+/**
+ * supabase-js rotates refresh tokens, so every stored account must follow its
+ * session's newest tokens or it could not be switched back to later.
+ */
+function watchSupabaseTokens(client) {
+  if (_watchingTokens || !client) return;
+  _watchingTokens = true;
+  client.auth.onAuthStateChange((event, session) => {
+    if (session && (event === "TOKEN_REFRESHED" || event === "SIGNED_IN" || event === "USER_UPDATED")) {
+      upsertAccount(session); // ignored for emails that are not in the registry
+    }
+  });
 }
 
 // ── Silent renewal ───────────────────────────────────────────────────────────
@@ -162,8 +244,21 @@ export function renewAdminToken({ force = false } = {}) {
       const { data } = await client.auth.getSession();
       const accessToken = data?.session?.access_token;
       if (!accessToken || isStale()) return;
+      // Another tab switched the browser's account: follow it instead of renewing the old one.
+      const tokenEmail = String(readClaims(current)?.email || "").toLowerCase();
+      const followedSwitch = !!tokenEmail && String(data.session.user?.email || "").toLowerCase() !== tokenEmail;
       const status = await exchangeSupabaseToken(accessToken, isStale);
-      if (status === "forbidden" && !isStale()) signOut(); // admin access removed
+      if (status === "ok" && followedSwitch && typeof window !== "undefined") window.location.reload();
+      if (status === "forbidden" && !isStale()) {
+        // admin access removed
+        removeAccount(tokenEmail);
+        signOut();
+      }
+      if (status === "revoked" && !isStale()) {
+        // signed out from the devices list: end this device's session here too
+        await fullSignOut(client, { revokeSession: false });
+        if (typeof window !== "undefined") window.location.reload();
+      }
     } catch (err) {
       console.warn("Could not renew the admin session:", err);
     } finally {
@@ -257,7 +352,25 @@ export function signOut() {
  *
  * @param {object|null} supabaseClient - initialized Supabase client, or null
  */
-export async function fullSignOut(supabaseClient) {
+export async function fullSignOut(supabaseClient, { revokeSession = true } = {}) {
+  // Close this device's session row on the server (best effort, never blocks the
+  // sign-out for long) so the token is dead and the devices list stays accurate.
+  const token = getToken();
+  const claims = token ? readClaims(token) : null;
+  if (revokeSession && token && claims?.jti) {
+    try {
+      await Promise.race([
+        fetch("/api/auth", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ action: "revoke", jti: claims.jti }),
+          keepalive: true,
+        }),
+        new Promise((resolve) => setTimeout(resolve, 2000)),
+      ]);
+    } catch (_) { }
+  }
+  if (claims?.email) removeAccount(claims.email);
   if (supabaseClient) {
     try {
       // "local": the default ("global") would also end this admin's sessions
@@ -282,6 +395,18 @@ export function hasAdminSessionHint() {
 // ── Keep the session alive on every page that uses this module ───────────────
 // (Real browsers only: not workers or test stubs.)
 if (typeof document !== "undefined" && typeof document.visibilityState === "string") {
+  // Keep every stored account's refresh token current (supabase-js rotates them),
+  // and follow a switch made in another tab.
+  if (isAdminAuthenticated() || Object.keys(readRegistry().accounts).length) {
+    ensureSharedSupabaseClient().then(watchSupabaseTokens);
+  }
+  watchActiveAccount(({ active, jwt }) => {
+    try {
+      if (jwt && active) sessionStorage.setItem(SESSION_KEY, jwt);
+      else sessionStorage.removeItem(SESSION_KEY);
+    } catch (_) { }
+    window.location.reload();
+  });
   const renew = () => { renewAdminToken(); };
   setTimeout(renew, 0);
   setInterval(renew, RENEW_CHECK_MS);

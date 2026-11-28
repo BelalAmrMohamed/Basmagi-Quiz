@@ -41,6 +41,7 @@ import {
   fullSignOut,
 } from "./adminAuth.js";
 import { ensureSharedSupabaseClient } from "./supabaseClientRegistry.js";
+import { removeAccount } from "./adminAccounts.js";
 import { _alert } from "../components/notifications/notifications.js";
 
 /**
@@ -128,6 +129,7 @@ export async function syncAdminSession({ onRecovered, onSignedOut } = {}) {
         // session here, this function would be called again on the next
         // page load, get 403 again, and loop forever.
         _alert("أنت لست من مشرفين المنصة. تم رفض الوصول.");
+        removeAccount(session.user?.email);
         await fullSignOut(client);
         // Belt-and-suspenders: also clear any Supabase localStorage keys.
         try {
@@ -135,6 +137,12 @@ export async function syncAdminSession({ onRecovered, onSignedOut } = {}) {
             .filter((k) => k.startsWith("sb-") && k.endsWith("-auth-token"))
             .forEach((k) => localStorage.removeItem(k));
         } catch (_) { }
+        if (typeof onSignedOut === "function") onSignedOut();
+      } else if (status === "revoked") {
+        // This device was signed out from the "الأجهزة المتصلة" list: finish the
+        // job here (this browser only) instead of silently signing back in.
+        removeAccount(session.user?.email);
+        await fullSignOut(client, { revokeSession: false });
         if (typeof onSignedOut === "function") onSignedOut();
       }
     } else if (session) {
