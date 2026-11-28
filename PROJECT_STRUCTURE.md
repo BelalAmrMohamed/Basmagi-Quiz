@@ -12,6 +12,7 @@ Run `npm run map` to regenerate this file.
 ```text
 منصة إمتحانات بصمجي/
 ├── _config.yml
+├── account-card-compact.patch
 ├── CHANGELOG.md
 ├── LICENSE
 ├── package-lock.json
@@ -19,7 +20,7 @@ Run `npm run map` to regenerate this file.
 ├── PROJECT_STRUCTURE.md
 ├── README.md
 ├── vercel.json
-├── api/ [818.4 KB, 18542 LOC]
+├── api/ [869.02 KB, 19594 LOC]
 │   ├── _og/ [159.61 KB, 3507 LOC]
 │   │   ├── blocks.js
 │   │   ├── common.js
@@ -30,12 +31,13 @@ Run `npm run map` to regenerate this file.
 │   │   ├── quiz.js
 │   │   └── version.js
 │   │
-│   ├── ai-agent/ [192.18 KB, 4316 LOC]
+│   ├── ai-agent/ [198.89 KB, 4415 LOC]
 │   │   ├── _botGenerators.js
 │   │   ├── _botLoop.js
 │   │   ├── _botTools.js
 │   │   ├── _keyPool.js
 │   │   ├── _providerClients.js
+│   │   ├── _providerErrors.js
 │   │   ├── _quota.js
 │   │   ├── _schemas.js
 │   │   ├── _telegramFiles.js
@@ -56,8 +58,10 @@ Run `npm run map` to regenerate this file.
 │   ├── _handle.js
 │   ├── _itemActions.js
 │   ├── _middleware.js
+│   ├── _notifications.js
 │   ├── _rateLimit.js
 │   ├── _seoNotify.js
+│   ├── _sessions.js
 │   ├── _storageGuard.js
 │   ├── _supabase.js
 │   ├── _trash.js
@@ -77,20 +81,18 @@ Run `npm run map` to regenerate this file.
 │   ├── upload-quiz.js
 │   └── user-profile.js
 │
-├── docs/ [385.19 KB, 2792 LOC]
-│   ├── plans/ [62.23 KB, 500 LOC]
+├── docs/ [122.49 KB, 2539 LOC]
+│   ├── plans/ [29.61 KB, 230 LOC]
 │   │   ├── advanced-read-aloud.md
 │   │   ├── ai-agent-on-quiz-page-prompt.md
 │   │   ├── Cpp-runtime-PLAN_remaining.md
-│   │   ├── lesson-video-export-plan.md
-│   │   └── MLWeb Image Processing Course Coverage and Performance UX — Implementation Plan.md
+│   │   └── lesson-video-export-plan.md
 │   │
 │   ├── Database-Schema-Context.md
 │   ├── Glassmorphism Folder Cards.md
-│   ├── image-1.png
-│   ├── image.png
 │   ├── issues.md
 │   ├── NOTES.md
+│   ├── offline.md
 │   └── runtimes.md
 │
 ├── docs-src/ [120.75 KB, 1761 LOC]
@@ -110,8 +112,8 @@ Run `npm run map` to regenerate this file.
 │       ├── hub.html
 │       └── legal.html
 │
-├── public/ [228.86 MB, 173579 LOC]
-│   ├── assets/ [222.24 MB, 2007 LOC]
+├── public/ [229.19 MB, 179971 LOC]
+│   ├── assets/ [222.32 MB, 2035 LOC]
 │   │   ├── document-pages/ [918.4 KB, 741 LOC]
 │   │   │   ├── chatGPT/ [370.92 KB, 313 LOC]
 │   │   │   │   ├── step-1.jpeg
@@ -183,7 +185,7 @@ Run `npm run map` to regenerate this file.
 │   │   │   ├── white-icon.png
 │   │   │   └── white-icon.svg
 │   │   │
-│   │   ├── notebook-runtime/ [2.68 MB, 526 LOC]
+│   │   ├── notebook-runtime/ [2.74 MB, 554 LOC]
 │   │   │   ├── assets/ [1.37 MB, 13 LOC]
 │   │   │   │   ├── BinaryImage.png.json
 │   │   │   │   ├── ColorImage.png.json
@@ -225,7 +227,7 @@ Run `npm run map` to regenerate this file.
 │   │   │   ├── runtime.js
 │   │   │   └── worker.js
 │   │   │
-│   │   ├── notebook-runtime-cpp/ [1.3 MB, 478 LOC]
+│   │   ├── notebook-runtime-cpp/ [1.32 MB, 478 LOC]
 │   │   │   ├── fonts/ [253.7 KB, 0 LOC]
 │   │   │   │   ├── KaTeX_AMS-Regular.woff2
 │   │   │   │   ├── KaTeX_Caligraphic-Bold.woff2
@@ -378,8 +380,8 @@ Run `npm run map` to regenerate this file.
 │   │   │   ├── 2024 - 2025 Final.pdf
 │   │   │   └── Mid 2025.pdf
 │   │   │
-│   │   ├── vendor/ [612.34 KB, 155 LOC]
-│   │   │   └── tiptap/ [612.34 KB, 155 LOC]
+│   │   ├── vendor/ [612.49 KB, 155 LOC]
+│   │   │   └── tiptap/ [612.49 KB, 155 LOC]
 │   │   │       ├── hljs-extra.js
 │   │   │       └── tiptap.js
 │   │   │
@@ -389,13 +391,13 @@ Run `npm run map` to regenerate this file.
 │   │       ├── memfs.gz
 │   │       └── sysroot.tar.gz
 │   │
-│   ├── src/ [5.55 MB, 154288 LOC]
-│   │   ├── components/ [1.03 MB, 27299 LOC]
-│   │   │   ├── ai-agent/ [698.29 KB, 16768 LOC]
+│   ├── src/ [5.68 MB, 158409 LOC]
+│   │   ├── components/ [1.1 MB, 30262 LOC]
+│   │   │   ├── ai-agent/ [701.9 KB, 17659 LOC]
 │   │   │   │   ├── components/ [10.9 KB, 266 LOC]
 │   │   │   │   │   └── ... (max depth reached)
 │   │   │   │   │
-│   │   │   │   ├── core/ [88.68 KB, 1995 LOC]
+│   │   │   │   ├── core/ [89.25 KB, 2002 LOC]
 │   │   │   │   │   └── ... (max depth reached)
 │   │   │   │   │
 │   │   │   │   ├── ai-agent-actions.js
@@ -434,11 +436,15 @@ Run `npm run map` to regenerate this file.
 │   │   │   ├── log-in/ [9.17 KB, 26 LOC]
 │   │   │   │   └── sign-in.js
 │   │   │   │
+│   │   │   ├── notification-center/ [42.53 KB, 1105 LOC]
+│   │   │   │   ├── notification-center.css
+│   │   │   │   └── notification-center.js
+│   │   │   │
 │   │   │   ├── notifications/ [35.65 KB, 1182 LOC]
 │   │   │   │   ├── notifications.css
 │   │   │   │   └── notifications.js
 │   │   │   │
-│   │   │   ├── offline-banner/ [18.23 KB, 486 LOC]
+│   │   │   ├── offline-banner/ [19.35 KB, 534 LOC]
 │   │   │   │   ├── offline-banner.css
 │   │   │   │   └── offline-banner.js
 │   │   │   │
@@ -452,7 +458,8 @@ Run `npm run map` to regenerate this file.
 │   │   │   │   ├── report-question.css
 │   │   │   │   └── report-question.js
 │   │   │   │
-│   │   │   ├── side-menu/ [123.24 KB, 3897 LOC]
+│   │   │   ├── side-menu/ [151.91 KB, 4816 LOC]
+│   │   │   │   ├── account-switcher-ui.js
 │   │   │   │   ├── menu-icon-draw.js
 │   │   │   │   ├── side-menu.css
 │   │   │   │   └── side-menu.js
@@ -466,8 +473,11 @@ Run `npm run map` to regenerate this file.
 │   │   │       ├── tooltip.css
 │   │   │       └── tooltip.js
 │   │   │
-│   │   ├── features/ [3.71 MB, 106218 LOC]
-│   │   │   ├── control/ [81.23 KB, 2718 LOC]
+│   │   ├── features/ [3.73 MB, 106683 LOC]
+│   │   │   ├── admin/ [1.23 KB, 61 LOC]
+│   │   │   │   └── admin-panel.css
+│   │   │   │
+│   │   │   ├── control/ [89.81 KB, 2938 LOC]
 │   │   │   │   ├── control-stats.css
 │   │   │   │   ├── control.css
 │   │   │   │   ├── control.js
@@ -478,12 +488,12 @@ Run `npm run map` to regenerate this file.
 │   │   │   │   ├── create-lesson.css
 │   │   │   │   └── create-lesson.js
 │   │   │   │
-│   │   │   ├── create-quiz/ [367.58 KB, 11155 LOC]
+│   │   │   ├── create-quiz/ [367.98 KB, 11170 LOC]
 │   │   │   │   ├── create-quiz.css
 │   │   │   │   ├── create-quiz.js
 │   │   │   │   └── question-navigator.js
 │   │   │   │
-│   │   │   ├── documents/ [178.5 KB, 5555 LOC]
+│   │   │   ├── documents/ [182.08 KB, 5607 LOC]
 │   │   │   │   ├── about-stats.js
 │   │   │   │   ├── about.css
 │   │   │   │   ├── doc-hub.css
@@ -494,7 +504,7 @@ Run `npm run map` to regenerate this file.
 │   │   │   │   ├── documents-shell.js
 │   │   │   │   └── documents.css
 │   │   │   │
-│   │   │   ├── export-quiz/ [350.58 KB, 9204 LOC]
+│   │   │   ├── export-quiz/ [350.25 KB, 9203 LOC]
 │   │   │   │   ├── export-to-html.js
 │   │   │   │   ├── export-to-markdown.js
 │   │   │   │   ├── export-to-pdf.js
@@ -502,10 +512,9 @@ Run `npm run map` to regenerate this file.
 │   │   │   │   ├── export-to-quiz.js
 │   │   │   │   └── export-to-word.js
 │   │   │   │
-│   │   │   ├── home/ [1.23 MB, 32291 LOC]
+│   │   │   ├── home/ [1.23 MB, 32279 LOC]
 │   │   │   │   ├── admin-icons.js
 │   │   │   │   ├── admin-item-actions.js
-│   │   │   │   ├── admin-welcome-toast.js
 │   │   │   │   ├── adminUpload.js
 │   │   │   │   ├── ai-prompts.js
 │   │   │   │   ├── app-state.js
@@ -630,7 +639,7 @@ Run `npm run map` to regenerate this file.
 │   │   │   │   ├── lesson-view.js
 │   │   │   │   └── lesson.css
 │   │   │   │
-│   │   │   ├── notebook/ [207.72 KB, 5162 LOC]
+│   │   │   ├── notebook/ [208.26 KB, 5167 LOC]
 │   │   │   │   ├── image-tool-window.css
 │   │   │   │   ├── image-tool-window.js
 │   │   │   │   ├── notebook-agent-tools.js
@@ -671,7 +680,8 @@ Run `npm run map` to regenerate this file.
 │   │   │   │   ├── result.css
 │   │   │   │   └── result.js
 │   │   │   │
-│   │   │   └── settings/ [44.99 KB, 1839 LOC]
+│   │   │   └── settings/ [49.68 KB, 1964 LOC]
+│   │   │       ├── devices.js
 │   │   │       ├── settings.css
 │   │   │       └── settings.js
 │   │   │
@@ -684,8 +694,8 @@ Run `npm run map` to regenerate this file.
 │   │   │   ├── pwa-init.js
 │   │   │   └── quiz-inline.js
 │   │   │
-│   │   ├── shared/ [755.17 KB, 18532 LOC]
-│   │   │   ├── rich-input/ [115.06 KB, 2586 LOC]
+│   │   ├── shared/ [793.95 KB, 19427 LOC]
+│   │   │   ├── rich-input/ [118.07 KB, 2650 LOC]
 │   │   │   │   ├── code-block-view.js
 │   │   │   │   ├── dictation.js
 │   │   │   │   ├── essay-field.js
@@ -697,9 +707,12 @@ Run `npm run map` to regenerate this file.
 │   │   │   │   ├── rich-input.js
 │   │   │   │   └── source-field.js
 │   │   │   │
+│   │   │   ├── accountSwitcher.js
+│   │   │   ├── adminAccounts.js
 │   │   │   ├── adminAuth.js
 │   │   │   ├── adminBadgeSync.js
 │   │   │   ├── ai-agent-authoring.js
+│   │   │   ├── ai-models.js
 │   │   │   ├── analytics-beacon.js
 │   │   │   ├── api-base.js
 │   │   │   ├── avatarEngine.js
@@ -766,7 +779,7 @@ Run `npm run map` to regenerate this file.
 │   │   │   ├── youtube-rules.js
 │   │   │   └── youtube-transcript.js
 │   │   │
-│   │   └── styles/ [68.92 KB, 2201 LOC]
+│   │   └── styles/ [64.67 KB, 1999 LOC]
 │   │       ├── advanced-liquid-metal-animations.css
 │   │       ├── embed-mode.css
 │   │       ├── markdown.css
@@ -774,6 +787,7 @@ Run `npm run map` to regenerate this file.
 │   │
 │   ├── _cpp-runtime-preview.html
 │   ├── about.html
+│   ├── admin.html
 │   ├── control.html
 │   ├── create-lesson.html
 │   ├── create-quiz.html
@@ -809,7 +823,7 @@ Run `npm run map` to regenerate this file.
 │   ├── sitemap.xml
 │   └── terms-of-service.html
 │
-├── runtimes/ [1.46 MB, 19056 LOC]
+├── runtimes/ [1.58 MB, 21140 LOC]
 │   ├── cpp/ [144.8 KB, 2410 LOC]
 │   │   └── src/ [144.8 KB, 2410 LOC]
 │   │       ├── assemble.ts
@@ -822,16 +836,19 @@ Run `npm run map` to regenerate this file.
 │   │       ├── wasm-toolchain.ts
 │   │       └── worker.ts
 │   │
-│   ├── matlab/ [949.28 KB, 8584 LOC]
-│   │   ├── interp/ [869.7 KB, 6714 LOC]
-│   │   │   ├── src/ [286.91 KB, 5371 LOC]
+│   ├── matlab/ [1.01 MB, 9927 LOC]
+│   │   ├── interp/ [978.23 KB, 9078 LOC]
+│   │   │   ├── src/ [360.68 KB, 7275 LOC]
 │   │   │   │   ├── colormaps.ts
+│   │   │   │   ├── cow.ts
+│   │   │   │   ├── docs.ts
 │   │   │   │   ├── figures.ts
 │   │   │   │   ├── index.ts
 │   │   │   │   ├── interp.ts
 │   │   │   │   ├── lib-array.ts
 │   │   │   │   ├── lib-color.ts
 │   │   │   │   ├── lib-common.ts
+│   │   │   │   ├── lib-complex.ts
 │   │   │   │   ├── lib-edge.ts
 │   │   │   │   ├── lib-filter.ts
 │   │   │   │   ├── lib-geom.ts
@@ -840,10 +857,13 @@ Run `npm run map` to regenerate this file.
 │   │   │   │   ├── lib-morph.ts
 │   │   │   │   ├── lib-plot.ts
 │   │   │   │   ├── lib-string.ts
+│   │   │   │   ├── lib-video.ts
 │   │   │   │   ├── parser.ts
+│   │   │   │   ├── progress.ts
+│   │   │   │   ├── scalar.ts
 │   │   │   │   └── values.ts
 │   │   │   │
-│   │   │   ├── test/ [565.31 KB, 1334 LOC]
+│   │   │   ├── test/ [600.07 KB, 1794 LOC]
 │   │   │   │   ├── assets/ [456.4 KB, 75 LOC]
 │   │   │   │   │   └── ... (max depth reached)
 │   │   │   │   │
@@ -854,12 +874,15 @@ Run `npm run map` to regenerate this file.
 │   │   │   │   ├── phase3.ts
 │   │   │   │   ├── phase4.ts
 │   │   │   │   ├── phase5.ts
+│   │   │   │   ├── phase6.ts
+│   │   │   │   ├── phase7.ts
+│   │   │   │   ├── phase8.ts
 │   │   │   │   └── run.ts
 │   │   │   │
 │   │   │   ├── package-lock.json
 │   │   │   └── package.json
 │   │   │
-│   │   └── src/ [79.57 KB, 1870 LOC]
+│   │   └── src/ [56.2 KB, 849 LOC]
 │   │       ├── completion-data.ts
 │   │       ├── completions.ts
 │   │       ├── engine.ts
@@ -868,10 +891,11 @@ Run `npm run map` to regenerate this file.
 │   │       ├── index.ts
 │   │       ├── language.ts
 │   │       ├── lint.ts
+│   │       ├── run-status.ts
 │   │       └── worker.ts
 │   │
-│   ├── shared/ [247.85 KB, 6561 LOC]
-│   │   ├── styles/ [69.17 KB, 3326 LOC]
+│   ├── shared/ [260.31 KB, 6799 LOC]
+│   │   ├── styles/ [70.72 KB, 3393 LOC]
 │   │   │   ├── cells.css
 │   │   │   ├── challenge.css
 │   │   │   ├── dialogs.css
@@ -902,23 +926,27 @@ Run `npm run map` to regenerate this file.
 │   │   ├── outputs.ts
 │   │   ├── plot-spec.ts
 │   │   ├── plot-view.ts
+│   │   ├── run-progress.ts
 │   │   ├── shell.ts
 │   │   ├── side-panel.ts
 │   │   ├── toolbar.ts
 │   │   └── wasm-dialog.ts
 │   │
-│   ├── test/ [75.07 KB, 1269 LOC]
+│   ├── test/ [102.79 KB, 1772 LOC]
 │   │   ├── challenge.test.mjs
 │   │   ├── completions.test.mjs
 │   │   ├── cpp-assemble.test.mjs
 │   │   ├── cpp-completions.test.mjs
 │   │   ├── cpp-engine.test.mjs
+│   │   ├── image-guard.test.mjs
 │   │   ├── indent.test.mjs
 │   │   ├── lint.test.mjs
 │   │   ├── matlab-interp.test.mjs
 │   │   ├── parity.test.mjs
 │   │   ├── plot-view.test.mjs
-│   │   └── shell.test.mjs
+│   │   ├── progress.test.mjs
+│   │   ├── shell.test.mjs
+│   │   └── time-limit.test.mjs
 │   │
 │   ├── tiptap-vendor/ [2.67 KB, 42 LOC]
 │   │   ├── hljs-extra.js
@@ -930,7 +958,7 @@ Run `npm run map` to regenerate this file.
 │   ├── package.json
 │   └── tsconfig.json
 │
-├── scripts/ [287.81 KB, 5860 LOC]
+├── scripts/ [294.2 KB, 5972 LOC]
 │   ├── lib/ [83.63 KB, 1774 LOC]
 │   │   ├── complete-question.js
 │   │   ├── content-rules.js
@@ -940,7 +968,7 @@ Run `npm run map` to regenerate this file.
 │   │   ├── youtube-mcp-model.js
 │   │   └── youtube-rules.js
 │   │
-│   ├── partials/ [35.92 KB, 608 LOC]
+│   ├── partials/ [39.5 KB, 660 LOC]
 │   │   └── sidebar.html
 │   │
 │   ├── video-prototype/ [62.87 KB, 871 LOC]
@@ -987,7 +1015,7 @@ Run `npm run map` to regenerate this file.
 │   ├── seo-check.mjs
 │   └── sync-mcp-rules.js
 │
-├── supabase/ [4.16 MB, 16765 LOC]
+├── supabase/ [4.18 MB, 17128 LOC]
 │   ├── functions/ [4.02 MB, 13531 LOC]
 │   │   ├── _shared/ [5.17 KB, 137 LOC]
 │   │   │   ├── env-shim.ts
@@ -1012,7 +1040,7 @@ Run `npm run map` to regenerate this file.
 │   │   │   ├── providers.ts
 │   │   │   └── ratelimit.ts
 │   │   │
-│   │   ├── mcp/ [253.72 KB, 4519 LOC]
+│   │   ├── mcp/ [253.75 KB, 4519 LOC]
 │   │   │   ├── complete-question.js
 │   │   │   ├── content-rules.js
 │   │   │   ├── draft-assets-lib.ts
@@ -1034,7 +1062,7 @@ Run `npm run map` to regenerate this file.
 │   │       ├── index.ts
 │   │       └── transcript.js
 │   │
-│   ├── migrations/ [130 KB, 2796 LOC]
+│   ├── migrations/ [146.08 KB, 3159 LOC]
 │   │   ├── 20260828051811_user_profiles_server_side_identity.sql
 │   │   ├── 20260901195646_courses_and_folders.sql
 │   │   ├── 20260904000000_colleges.sql
@@ -1086,17 +1114,24 @@ Run `npm run map` to regenerate this file.
 │   │   ├── 20261120130000_youtube_public_placement.sql
 │   │   ├── 20261121100000_youtube_public_grants.sql
 │   │   ├── 20261121140000_youtube_public_channel_thumbnail.sql
-│   │   └── 20261123120000_admin_requests.sql
+│   │   ├── 20261123120000_admin_requests.sql
+│   │   ├── 20261127120000_admin_notifications.sql
+│   │   ├── 20261127130000_notification_preferences.sql
+│   │   ├── 20261127140000_notification_digest.sql
+│   │   └── 20261128120000_admin_sessions.sql
 │   │
 │   └── config.toml
 │
-└── tests/ [332.63 KB, 6697 LOC]
-    ├── helpers/ [3.7 KB, 107 LOC]
+└── tests/ [360.06 KB, 7253 LOC]
+    ├── helpers/ [6.27 KB, 161 LOC]
     │   ├── dom-stub.js
-    │   └── fake-chat.js
+    │   ├── fake-chat.js
+    │   └── fake-sessions-db.js
     │
+    ├── admin-accounts.test.js
     ├── admin-action-routing.test.js
     ├── admin-requests.test.js
+    ├── admin-sessions.test.js
     ├── agent-loop.test.js
     ├── ai-agent-attachment-preview.test.js
     ├── ai-agent-bot-loop.test.js
@@ -1104,6 +1139,7 @@ Run `npm run map` to regenerate this file.
     ├── ai-agent-empty-state-refresh.test.js
     ├── ai-agent-handler-coverage.test.js
     ├── ai-agent-loop-stream.test.js
+    ├── ai-agent-models-errors.test.js
     ├── ai-agent-panel-options.test.js
     ├── ai-agent-prompts.test.js
     ├── ai-agent-provider-stream.test.js
@@ -1138,6 +1174,7 @@ Run `npm run map` to regenerate this file.
     ├── local-youtube-history.test.js
     ├── local-youtube-playlist.test.js
     ├── markdown-list-direction.test.js
+    ├── markdown-quote-code-lists.test.js
     ├── mcp-draft-assets.test.js
     ├── mcp-draft-import.test.js
     ├── mcp-import.test.js
@@ -1153,6 +1190,7 @@ Run `npm run map` to regenerate this file.
     ├── notebook-runtime-cpp.test.js
     ├── notebook-ui-parity.test.js
     ├── notebook.test.js
+    ├── notification-preferences.test.js
     ├── og-render.test.js
     ├── og-thumb.test.js
     ├── public-youtube-card.test.js
@@ -1186,14 +1224,14 @@ Run `npm run map` to regenerate this file.
 
 | Directory | Lines of Code |
 |-----------|---------------|
-| `public` | 173579 |
-| `runtimes` | 19056 |
-| `api` | 18542 |
-| `supabase` | 16765 |
-| `tests` | 6697 |
-| `scripts` | 5860 |
-| `docs` | 2792 |
-| `(root)` | 2321 |
+| `public` | 179971 |
+| `runtimes` | 21140 |
+| `api` | 19594 |
+| `supabase` | 17128 |
+| `tests` | 7253 |
+| `scripts` | 5972 |
+| `(root)` | 2757 |
+| `docs` | 2539 |
 | `docs-src` | 1761 |
 
 ### Top 10 Largest Code Files
@@ -1202,8 +1240,8 @@ Run `npm run map` to regenerate this file.
 |------|---------------|
 | `supabase/functions/ai-bot/index.ts` | 7256 |
 | `public/src/features/create-quiz/create-quiz.js` | 6006 |
-| `public/src/components/ai-agent/ai-agent.css` | 5069 |
-| `public/src/features/create-quiz/create-quiz.css` | 5038 |
+| `public/src/components/ai-agent/ai-agent.css` | 5515 |
+| `public/src/features/create-quiz/create-quiz.css` | 5053 |
 | `public/src/features/lesson/lesson.css` | 4927 |
 | `public/src/features/export-quiz/export-to-quiz.js` | 4643 |
 | `public/src/features/home/index.css` | 4094 |
@@ -1215,32 +1253,33 @@ Run `npm run map` to regenerate this file.
 
 | Extension | Files | Lines of Code | Size |
 |-----------|-------|---------------|------------|
-| .js | 451 | 131989 | 8.12 MB |
-| .ts | 81 | 25567 | 4.7 MB |
-| .css | 58 | 56964 | 1.55 MB |
-| .sql | 52 | 2796 | 130 KB |
-| .html | 38 | 19216 | 1.16 MB |
-| .mjs | 33 | 3439 | 188.91 KB |
-| .json | 26 | 841 | 1.63 MB |
-| .md | 14 | 4799 | 247.25 KB |
+| .js | 465 | 136102 | 8.38 MB |
+| .ts | 92 | 27081 | 4.79 MB |
+| .css | 60 | 58866 | 1.58 MB |
+| .sql | 56 | 3159 | 146.08 KB |
+| .html | 39 | 21320 | 1.28 MB |
+| .mjs | 36 | 3978 | 218.63 KB |
+| .json | 26 | 865 | 1.63 MB |
+| .md | 14 | 4578 | 218.64 KB |
 | .webp | 10 | 741 | 191.03 KB |
 | .py | 9 | 266 | 14.65 KB |
 | .txt | 4 | 136 | 9.15 KB |
 | .xml | 2 | 23 | 1.65 KB |
+| .patch | 1 | 404 | 9.31 KB |
 | (no extension) | 1 | 22 | 1.06 KB |
 | .skill | 1 | 13 | 2.63 KB |
 | .m | 1 | 75 | 3.37 KB |
 | .sh | 1 | 7 | 486 B |
 | .toml | 1 | 438 | 16.09 KB |
 | .yml | 1 | 41 | 1.02 KB |
-| **Total** | **784** | **247373** | **17.95 MB** |
+| **Total** | **820** | **258115** | **18.49 MB** |
 
 ### Binary / Media Files (Physical Size)
 
 | Extension | Files | Size |
 |-----------|-------|------------|
 | .jpg | 64 | 8.22 MB |
-| .png | 53 | 7.64 MB |
+| .png | 51 | 7.41 MB |
 | .woff2 | 40 | 507.41 KB |
 | .mp3 | 17 | 103.72 MB |
 | .mp4 | 16 | 72.89 MB |
@@ -1251,7 +1290,7 @@ Run `npm run map` to regenerate this file.
 | .ttf | 1 | 58.58 KB |
 | .ico | 1 | 4.19 KB |
 | .gif | 1 | 13.63 KB |
-| **Total** | **215** | **218.68 MB** |
+| **Total** | **213** | **218.45 MB** |
 
-**Grand Total Files:** 999  
-**Total Repository Size:** 236.63 MB
+**Grand Total Files:** 1033  
+**Total Repository Size:** 236.94 MB
