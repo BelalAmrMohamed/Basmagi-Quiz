@@ -8,8 +8,8 @@ import {
   getToken,
   isAdminAuthenticated,
   getAdminRoleInfo,
-  fullSignOut,
 } from "../../shared/adminAuth.js";
+import { signOutActiveAccount, finishSwitch } from "../../shared/accountSwitcher.js";
 import { syncAdminSession } from "../../shared/adminBadgeSync.js";
 
 import { _alert } from "../../components/notifications/notifications.js";
@@ -60,6 +60,13 @@ async function init() {
   // this too — this just avoids a page full of 403s).
   if (!IS_ADMIN_PAGE && !getAdminRoleInfo()?.isOwner) {
     window.location.replace("/admin");
+    return;
+  }
+
+  // 1c. The reverse: developers use /control, so a developer landing on /admin (for
+  // example after switching accounts there) is sent to /control.
+  if (IS_ADMIN_PAGE && getAdminRoleInfo()?.isOwner) {
+    window.location.replace("/control");
     return;
   }
 
@@ -1059,16 +1066,18 @@ async function deleteAdminRequest(requestId) {
 }
 
 // ── Logout ─────────────────────────────────────────────────────────────────────
-// fullSignOut() clears BOTH the local JWT AND calls supabaseClient.auth.signOut()
-// so the Supabase session in localStorage is also terminated.
-// Redirects to /my-content — the owner can decide to sign back in from there.
+// signOutActiveAccount() ends THIS device's session for the active account only (local
+// Supabase sign-out, this device's admin session revoked) and, if another account is
+// stored in this browser, switches to it. Otherwise it redirects to /my-content.
 window.logout = async function () {
+  let next = { switched: false };
   try {
-    await fullSignOut(_supabaseClient);
+    next = await signOutActiveAccount();
   } catch (err) {
     console.error("[control] Error during logout:", err);
   }
-  window.location.href = "/my-content";
+  if (next.switched) finishSwitch(next.isOwner);
+  else window.location.href = "/my-content";
 };
 
 // ── Start ───────────────────────────────────────────────────────────────────────

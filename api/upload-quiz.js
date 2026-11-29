@@ -33,7 +33,7 @@
 
 import crypto from "crypto";
 import { makeClient, envGuard } from "./_supabase.js";
-import { requireAdmin, applyCors, handleAuthError } from "./_middleware.js";
+import { requireAdminLive, applyCors, handleAuthError } from "./_middleware.js";
 import {
   validateQuizPayload,
   validatePath,
@@ -666,7 +666,7 @@ export default async function handler(req, res) {
 
   let adminPayload;
   try {
-    adminPayload = requireAdmin(req);
+    adminPayload = await requireAdminLive(req);
   } catch (err) {
     if (handleAuthError(err, res)) return;
     return res.status(401).json({ error: "غير مصرح" });

@@ -1346,3 +1346,38 @@ body.sidebar-expanded .site-footer {
   font-size: 0.9rem;
   line-height: 1.5;
 }
+
+/* الأجهزة المتصلة (devices.js) */
+.devices-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text-primary);
+}
+.devices-meta {
+  font-size: 0.8rem;
+  color: var(--color-text-secondary);
+}
+.devices-signout,
+.devices-others {
+  padding: 8px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--color-error);
+  background: transparent;
+  color: var(--color-error);
+  font-weight: 600;
+  cursor: pointer;
+}
+.devices-signout:hover:not(:disabled),
+.devices-others:hover:not(:disabled) {
+  background: var(--color-error-light);
+}
+.devices-others {
+  margin-top: 16px;
+}
+.devices-others[hidden] {
+  display: none;
+}

@@ -3,17 +3,26 @@
 // Admin sign-in endpoint — Supabase Token (email/OAuth) only.
 //
 // POST /api/auth
-// Body:         { supabaseToken: string }
-// Success 200:  { token: string }
-// Failure 401:  { error: string }
+// Body:         { supabaseToken: string, deviceId?: string, fresh?: boolean }
+// Success 200:  { token: string }    (the JWT carries a per-device `jti`)
+// Failure 401:  { error: string }    (code "SESSION_REVOKED": this device was
+//                                     signed out from the devices list)
 // Failure 403:  { error: string }  (authenticated but not an admin)
+//
+// Device sessions (Authorization: Bearer <admin JWT>), same route to keep the
+// serverless function count down:
+//   { action: "sessions" }                          -> { sessions: [...] }
+//   { action: "revoke", jti }                       -> { ok: true }
+//   { action: "revokeOthers", supabaseToken? }      -> { ok: true, revoked: n }
+//   { action: "accounts", emails: [...] }           -> { profiles: { email: { displayName, avatarUrl } } }
 //
 // NOTE: The legacy "adminId" / access-code path was removed in v6.1.
 //       Only Admin-Email-Only OAuth authentication is supported.
 // =============================================================================
 
 import jwt from "jsonwebtoken";
-import { applyCors } from "./_middleware.js";
+import { applyCors, requireAdminLive, handleAuthError } from "./_middleware.js";
+import { openSession, sanitizeDeviceId, listSessions, revokeSession, revokeOtherSessions } from "./_sessions.js";
 import { makeClient, envGuard } from "./_supabase.js";
 import { slugifyHandle, claimHandle } from "./_handle.js";
 import { pushNotification } from "./_notifications.js";
@@ -53,6 +62,103 @@ async function ensureHandle(supabase, adminId, email) {
   return handle;
 }
 
+// Picture URLs the switcher can show. The profile stores three shapes: an https URL, a base64
+// data image (uploaded / generated), and a same-origin path to a picker preset such as
+// "/assets/profile-featured/pictures/3.jpg". Anything else (or anything over the cap, which
+// would bloat the response) becomes null and the switcher shows the initial letter.
+export const SWITCHER_AVATAR_MAX = 150000;
+const SWITCHER_AVATAR_RE = /^(https:\/\/|data:image\/(png|jpe?g|webp|gif|svg\+xml);base64,)/i;
+const SWITCHER_PRESET_RE = /^\/assets\/[A-Za-z0-9_\-./]+$/;
+
+export function switcherAvatarUrl(url) {
+  if (typeof url !== "string") return null;
+  const u = url.trim();
+  if (!u || u.length > SWITCHER_AVATAR_MAX) return null;
+  if (SWITCHER_PRESET_RE.test(u) && !u.includes("..") && !u.includes("//")) return u;
+  return SWITCHER_AVATAR_RE.test(u) ? u : null;
+}
+
+// A "fresh" sign-in may reopen a device that was signed out remotely. The client
+// only asserts it, so we also require the Supabase session itself to have been
+// authenticated within this window (the `amr` claim keeps the ORIGINAL login
+// time across token refreshes). A stolen, older session cannot reopen itself.
+const FRESH_LOGIN_WINDOW_S = 5 * 60;
+
+export function authenticatedRecently(supabaseToken, nowMs = Date.now()) {
+  const claims = jwt.decode(supabaseToken);
+  const amr = Array.isArray(claims?.amr) ? claims.amr : [];
+  const times = amr.map((a) => Number(a?.timestamp)).filter(Number.isFinite);
+  if (!times.length) return false;
+  return nowMs / 1000 - Math.max(...times) <= FRESH_LOGIN_WINDOW_S;
+}
+
+/** Device-session actions: list, sign out one device, sign out all the others. */
+async function handleSessionAction(req, res, action) {
+  if (envGuard(res)) return;
+  const supabase = makeClient("service");
+  let payload;
+  try {
+    payload = await requireAdminLive(req, supabase);
+  } catch (err) {
+    if (handleAuthError(err, res)) return;
+    return res.status(401).json({ error: "غير مصرح" });
+  }
+
+  try {
+    if (action === "sessions") {
+      return res.status(200).json({ sessions: await listSessions(supabase, payload.email, payload.jti) });
+    }
+    if (action === "accounts") {
+      // Display name + profile picture of the accounts stored in this browser's switcher.
+      // Public data (the same fields profile pages show), one small query per email, capped.
+      const emails = [...new Set((Array.isArray(req.body?.emails) ? req.body.emails : [])
+        .map((e) => String(e).trim().toLowerCase())
+        .filter((e) => e.includes("@") && e.length <= 320))].slice(0, 20);
+      const profiles = {};
+      await Promise.all(emails.map(async (email) => {
+        const { data } = await supabase
+          .from("admin_users")
+          .select("display_name, avatar_url")
+          .ilike("email", email.replace(/[%_\\]/g, "\\$&"))
+          .maybeSingle();
+        if (!data) return;
+        // Unsupported or oversized pictures come back as null: the client shows an initial instead.
+        profiles[email] = {
+          displayName: data.display_name || null,
+          avatarUrl: switcherAvatarUrl(data.avatar_url),
+        };
+      }));
+      return res.status(200).json({ profiles });
+    }
+    if (action === "revoke") {
+      const ok = await revokeSession(supabase, payload.email, req.body?.jti);
+      return ok ? res.status(200).json({ ok: true }) : res.status(404).json({ error: "الجلسة غير موجودة" });
+    }
+    if (action === "revokeOthers") {
+      const revoked = await revokeOtherSessions(supabase, payload.email, payload.jti);
+      // Also end the Supabase sessions of the other devices (scope "others" keeps the
+      // session of the token we are given), so a revoked device cannot sign back in
+      // silently. Best effort: the jti revocation above already blocks their admin tokens.
+      const own = req.body?.supabaseToken;
+      if (typeof own === "string" && own) {
+        try {
+          const { data } = await supabase.auth.getUser(own);
+          if (data?.user?.email?.toLowerCase() === payload.email) {
+            await supabase.auth.admin.signOut(own, "others");
+          }
+        } catch (err) {
+          console.error("[auth] could not end the other Supabase sessions:", err?.message || err);
+        }
+      }
+      return res.status(200).json({ ok: true, revoked });
+    }
+    return res.status(400).json({ error: "إجراء غير معروف" });
+  } catch (err) {
+    console.error("[auth] session action failed:", action, err?.message || err);
+    return res.status(500).json({ error: "تعذّر تنفيذ العملية" });
+  }
+}
+
 export default async function handler(req, res) {
   applyCors(req, res);
 
@@ -60,7 +166,9 @@ export default async function handler(req, res) {
   if (req.method !== "POST")
     return res.status(405).json({ error: "Method not allowed" });
 
-  const { supabaseToken } = req.body || {};
+  const { supabaseToken, deviceId, fresh, action } = req.body || {};
+
+  if (action) return handleSessionAction(req, res, action);
 
   if (!supabaseToken) {
     return res.status(400).json({
@@ -131,6 +239,22 @@ export default async function handler(req, res) {
       .json({ error: "هذا الحساب ليس لديه صلاحيات المشرف" });
   }
 
+  // One session row per admin per device. The jti in the token is what the devices
+  // list revokes; signing in on another device never touches this one's row.
+  const session = await openSession(supabase, {
+    email: userEmail,
+    adminId: adminData?.id || null,
+    deviceId: sanitizeDeviceId(deviceId),
+    userAgent: req.headers["user-agent"],
+    fresh: fresh === true && authenticatedRecently(supabaseToken),
+  });
+  if (session.status === "revoked") {
+    return res.status(401).json({
+      error: "تم تسجيل الخروج من هذا الجهاز. سجّل الدخول مجددًا.",
+      code: "SESSION_REVOKED",
+    });
+  }
+
   // Issue the admin JWT. It still expires, but the client renews it silently from
   // the Supabase session (see adminAuth.js), so admins are not signed out. The
   // lifetime also bounds how long a leaked token stays usable.
@@ -153,7 +277,7 @@ export default async function handler(req, res) {
       id: adminData?.id || null,
     },
     process.env.JWT_SECRET,
-    { expiresIn: "7d", algorithm: "HS256" }
+    { expiresIn: "7d", algorithm: "HS256", jwtid: session.jti }
   );
 
   return res.status(200).json({ token });

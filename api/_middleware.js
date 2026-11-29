@@ -4,6 +4,8 @@
 // =============================================================================
 
 import jwt from "jsonwebtoken";
+import { makeClient } from "./_supabase.js";
+import { assertSessionActive } from "./_sessions.js";
 
 // ── CORS ──────────────────────────────────────────────────────────────────────
 
@@ -95,6 +97,23 @@ export function requireAdmin(req) {
 }
 
 /**
+ * requireAdmin() plus the per-device revocation check (api/_sessions.js).
+ * Use this wherever a request is made on behalf of an admin: a token whose jti
+ * was revoked from the "الأجهزة المتصلة" list is rejected with SESSION_REVOKED.
+ * The check is answered from a short in-memory cache and fails open when the
+ * database is unreachable (see isSessionRevoked).
+ *
+ * @param {import('http').IncomingMessage} req
+ * @param {object} [supabase] - service-role client; created lazily when omitted
+ * @returns {Promise<object>} decoded payload
+ */
+export async function requireAdminLive(req, supabase = makeClient("service")) {
+  const payload = requireAdmin(req);
+  await assertSessionActive(supabase, payload);
+  return payload;
+}
+
+/**
  * Verifies a device-profile JWT (role:"user", minted by
  * /api/user-profile?action=identify — see api/user-profile.js). This is the
  * ONLY server-verified identity anonymous students have on this platform,
@@ -125,6 +144,13 @@ export function handleAuthError(err, res) {
     res
       .status(401)
       .json({ error: "انتهت صلاحية الجلسة. يرجى تسجيل الدخول مجددًا." });
+    return true;
+  }
+  if (err.message === "SESSION_REVOKED") {
+    res.status(401).json({
+      error: "تم تسجيل الخروج من هذا الجهاز. يرجى تسجيل الدخول مجددًا.",
+      code: "SESSION_REVOKED",
+    });
     return true;
   }
   if (err.message === "UNAUTHORIZED" || err.message === "FORBIDDEN") {

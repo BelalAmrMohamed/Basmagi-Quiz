@@ -12,6 +12,7 @@ import {
 } from "../../shared/filterUtils.js";
 
 import { showNotification } from "../../components/notifications/notifications.js";
+import { initDevicesCard } from "./devices.js";
 
 const AUTOSAVE_DELAY = 800;
 
@@ -484,6 +485,7 @@ async function init() {
   const content = document.getElementById("settingsForm");
   if (skeleton) skeleton.remove();
   if (content) content.classList.remove("is-loading");
+  initDevicesCard(content);
 }
 
 init();
