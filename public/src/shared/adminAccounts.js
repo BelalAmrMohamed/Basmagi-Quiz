@@ -134,12 +134,14 @@ function readProfile(email) {
   }
 }
 
-// Only https images and base64 data images are ever used as <img src>.
-const SAFE_IMAGE = /^(https:\/\/|data:image\/(png|jpe?g|webp|gif);base64,)/i;
+// Only https images, base64 data images and same-origin picker presets ("/assets/...", the
+// shape avatarEngine stores for Featured Pictures) are ever used as <img src>. Keep in sync
+// with switcherAvatarUrl() in api/auth.js.
+const SAFE_IMAGE = /^(https:\/\/|data:image\/(png|jpe?g|webp|gif|svg\+xml);base64,|\/assets\/[A-Za-z0-9_\-./]+$)/i;
 
 /** Caches the name and picture shown in the switcher (not a security boundary: display only). */
 export function setAccountProfile(email, { displayName = null, avatarUrl = null } = {}) {
-  const safe = typeof avatarUrl === "string" && avatarUrl.length <= 150000 && SAFE_IMAGE.test(avatarUrl) ? avatarUrl : null;
+  const safe = typeof avatarUrl === "string" && avatarUrl.length <= 150000 && SAFE_IMAGE.test(avatarUrl) && !avatarUrl.includes("..") ? avatarUrl : null;
   try {
     localStorage.setItem(PROFILE_PREFIX + norm(email), JSON.stringify({ displayName, avatarUrl: safe, at: Date.now() }));
   } catch (_) { }

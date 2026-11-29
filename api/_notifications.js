@@ -42,11 +42,12 @@ export const NOTIFICATION_ACTIONS = new Set([
 ]);
 
 /** The "important" tab, and what gets pinned to the top of the list while unread. */
-export const IMPORTANT_TYPES = ["welcome", "announcement", "report_new", "storage_warning", "admin_request"];
+export const IMPORTANT_TYPES = ["welcome", "announcement", "report_new", "storage_warning", "admin_request", "new_device"];
 
 /**
  * Types an admin may mute (admin_users.notification_muted). `welcome` and `storage_warning`
- * are deliberately absent: they can never be muted. Keep in sync with the list in
+ * are deliberately absent: they can never be muted. `new_device` (a sign-in from a new device) is
+ * absent for the same reason: it is a security signal. Keep in sync with the list in
  * public/src/components/notification-center/notification-center.js.
  */
 export const MUTABLE_TYPES = ["announcement", "report_new", "report_closed", "milestone", "level_up", "badge", "upload"];

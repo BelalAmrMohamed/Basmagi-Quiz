@@ -7,15 +7,6 @@ Issues in here have to be studies and tested well, then turned into a plan, befo
 
 ## Patches 
 
-### Notifications
-* Remove the `تحديد الكل كمقروء` button. Opening the notifications panel automatically marks all as read without pressing a button.
-* Replace the `nc-del` with a more button (dropdown) that has these options:
-  * Hide this notification: Removes the notification (same as the old `nc-del`).
-  * Mute notifications from <type label>: Mutes notifications from that type.
-  * Hide notifications from <type label>: Disables notifications from that type.
-* Give the `nc-item-main` item the full width of the notification item and put the more menu on it instead of next to it.
-* Remove the whole `nc-title` part, it's useless, move the `nc-tabs` in its place.
-
 ### Question
 What does Adding `* text=auto eol=lf` in .gitattributes do?
 
@@ -73,7 +64,7 @@ Think of a new way to download quizzes and lessons, maybe through canva.
 * The local `المتصدرين` leaderboard (i.e., `#localLeaderboardCard`) will be replaced with a real leaderboard: Shows the top 10 students.
 * Sync is really bad between admins' profile and their localStorage.
 
-### YouTube Update: Recommendations (not requested; propose, do not build without a go-ahead)
+### Home Page Update (index.html)
 
 2. **Admin «نقل» for several items** and the bulk bar for published items. Today move and delete are per item. The bulk bar exists only for «محتواي».
 3. **Rename and edit description for a published item** (admin): `rename-item` and `update-item-metadata` could accept the `youtube` type like `move-item` now does. Titles from YouTube are sometimes bad for a course page.

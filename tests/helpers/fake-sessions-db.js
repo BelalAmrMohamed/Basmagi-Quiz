@@ -1,12 +1,23 @@
 // Minimal in-memory stand-in for the supabase-js query builder, just enough for
 // api/_sessions.js (one table, eq / neq / is filters, select / insert / update).
-export function makeFakeSessionsDb({ failWith = null } = {}) {
-  const state = { rows: [], reads: 0, writes: 0, failWith };
+// `admins` seeds admin_users (delete by eq filters only). `fk` mirrors admin_sessions.admin_id:
+// "set_null" (migration 20261128140000) keeps the rows, "cascade" is the old behaviour.
+export function makeFakeSessionsDb({ failWith = null, admins = [], fk = "set_null" } = {}) {
+  const state = { rows: [], reads: 0, writes: 0, failWith, rpcCalls: [], rpcError: null, admins: admins.map((a) => ({ ...a })), deleteError: null };
 
   function builder(table) {
     const q = { op: "select", patch: null, filters: [], order: null, max: null, returning: false, single: false };
     const run = () => {
       if (state.failWith) return { data: null, error: state.failWith };
+      if (q.op === "delete" && table === "admin_users") {
+        if (state.deleteError) return { data: null, error: state.deleteError };
+        const gone = state.admins.filter((r) => q.filters.every(([kind, col, val]) => kind !== "eq" || r[col] === val));
+        const ids = new Set(gone.map((r) => r.id));
+        state.admins = state.admins.filter((r) => !ids.has(r.id));
+        if (fk === "cascade") state.rows = state.rows.filter((r) => !ids.has(r.admin_id));
+        else state.rows.forEach((r) => { if (ids.has(r.admin_id)) r.admin_id = null; });
+        return { data: null, error: null };
+      }
       if (q.op === "insert") {
         state.writes += 1;
         const dup = state.rows.find((r) => r.admin_email === q.patch.admin_email && r.device_id === q.patch.device_id);
@@ -37,6 +48,7 @@ export function makeFakeSessionsDb({ failWith = null } = {}) {
     const api = {
       select() { if (q.op !== "select") q.returning = true; return api; },
       insert(patch) { q.op = "insert"; q.patch = patch; return api; },
+      delete() { q.op = "delete"; return api; },
       update(patch) { q.op = "update"; q.patch = patch; return api; },
       eq(col, val) { q.filters.push(["eq", col, val]); return api; },
       neq(col, val) { q.filters.push(["neq", col, val]); return api; },
@@ -49,5 +61,12 @@ export function makeFakeSessionsDb({ failWith = null } = {}) {
     return api;
   }
 
-  return { state, from: builder };
+  // Records push_admin_notification() calls (api/_notifications.js pushNotification).
+  const rpc = async (name, args) => {
+    state.rpcCalls.push({ name, args });
+    if (state.rpcError) return { data: null, error: state.rpcError };
+    return { data: "notification-id", error: null };
+  };
+
+  return { state, from: builder, rpc };
 }

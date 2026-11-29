@@ -6,6 +6,10 @@
 //   until a signed-in admin is found. side-menu.js calls initNotificationCenter().
 // - Data: POST /api/admin { action: "notifications-*" } (api/_notifications.js). The server
 //   creates notifications (sign-in, uploads, reports, ...); this file lists/reads/deletes them.
+// - Opening the panel marks everything as read (no button). Rows that were unread when the panel
+//   opened keep their highlight until it closes, so "what is new" stays visible.
+// - Each row has a "more" menu: hide this notification, mute its type (stays listed, no badge),
+//   or hide its type (never stored). Types that cannot be muted only offer "hide this".
 // - Wording is built here from `type` + `count` + `meta`, so grouped rows ("3 new reports on X")
 //   and wording changes need no migration.
 // - Database text (report reasons are typed by anonymous students) is written with
@@ -111,12 +115,12 @@ export function describe(n) {
 
 // Shown in the "important" tab and pinned to the top while unread. Keep in sync with
 // IMPORTANT_TYPES in api/_notifications.js.
-const IMPORTANT = new Set(["welcome", "announcement", "report_new", "storage_warning", "admin_request"]);
-const rank = (n) => (!n.read_at && IMPORTANT.has(n.type) ? 0 : 1);
+const IMPORTANT = new Set(["welcome", "announcement", "report_new", "storage_warning", "admin_request", "new_device"]);
+const rank = (n) => (isUnread(n) && IMPORTANT.has(n.type) ? 0 : 1);
 
 // ── Preferences (mute types) ─────────────────────────────────────────────────
-// Keep in sync with MUTABLE_TYPES in api/_notifications.js. `welcome` and `storage_warning`
-// are never mutable (the server refuses them too).
+// Keep in sync with MUTABLE_TYPES in api/_notifications.js. `welcome`, `storage_warning` and
+// `new_device` (a security signal) are never mutable (the server refuses them too).
 
 export const MUTABLE_TYPES = [
   { type: "announcement", label: "إعلانات المطوّرين", hint: "رسائل عامة من فريق المنصة." },
@@ -140,6 +144,7 @@ const ICONS = {
   badge: '<circle cx="12" cy="8" r="6"/><path d="M15.5 12.9 17 22l-5-3-5 3 1.5-9.1"/>',
   storage_warning: '<path d="m21.7 18-8-14a2 2 0 0 0-3.4 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
   admin_request: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/>',
+  new_device: '<rect x="2" y="4" width="14" height="11" rx="2"/><path d="M6 19h6"/><rect x="18" y="8" width="4" height="11" rx="1"/>',
   announcement: '<path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>',
   _default: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
 };
@@ -208,7 +213,10 @@ let started = false;
 let ownerId = null; // admin_users.id whose inbox is on screen
 let retried = false;
 let trigger = null, badge = null, panel = null, backdrop = null;
-let listEl = null, footEl = null, markAllBtn = null, headCount = null;
+let listEl = null, footEl = null;
+let fresh = new Set(); // ids that were unread when the panel opened: highlighted until it closes
+let autoReading = false;
+let menuEl = null, menuBtn = null; // the open "more" menu and the button that owns it
 let items = [];
 let view = "list"; // "list" | "prefs"
 let muted = new Set();
@@ -217,7 +225,7 @@ let tab = "all"; // "all" | "important"
 let tabsEl = null;
 let prefsState = "idle"; // idle | loading | ready | error
 let prefsSave = Promise.resolve();
-let gearBtn = null, titleText = null;
+let gearBtn = null, prefsLabel = null;
 const oldest = () => items.reduce((m, n) => (!m || n.updated_at < m ? n.updated_at : m), null);
 let unread = 0;
 let hasMore = false;
@@ -241,12 +249,9 @@ function renderBadge() {
     badge.textContent = unread > 99 ? "99+" : String(unread);
   }
   if (trigger) trigger.setAttribute("aria-label", unread > 0 ? `الإشعارات، ${unread} غير مقروء` : "الإشعارات");
-  if (headCount) {
-    headCount.hidden = unread <= 0 || view === "prefs";
-    headCount.textContent = unread > 99 ? "99+" : String(unread);
-  }
-  if (markAllBtn) markAllBtn.disabled = unread <= 0;
 }
+
+const isUnread = (n) => !n.read_at || fresh.has(n.id);
 
 // ── Panel DOM ────────────────────────────────────────────────────────────────
 
@@ -273,15 +278,6 @@ function buildPanel() {
   panel.hidden = true;
 
   const head = el("header", "nc-head");
-  const title = el("h2", "nc-title");
-  titleText = el("span", "", "الإشعارات");
-  title.appendChild(titleText);
-  headCount = el("span", "nc-head-count");
-  headCount.hidden = true;
-  title.appendChild(headCount);
-  markAllBtn = el("button", "nc-markall", "تحديد الكل كمقروء");
-  markAllBtn.type = "button";
-  markAllBtn.addEventListener("click", markAllRead);
   gearBtn = el("button", "nc-gear");
   gearBtn.type = "button";
   gearBtn.setAttribute("aria-label", "إعدادات الإشعارات");
@@ -291,8 +287,8 @@ function buildPanel() {
   closeBtn.type = "button";
   closeBtn.setAttribute("aria-label", "إغلاق");
   closeBtn.addEventListener("click", () => close({ returnFocus: true }));
-  head.append(title, markAllBtn, gearBtn, closeBtn);
 
+  // The tabs take the place of a title. In the settings view a label takes their place.
   tabsEl = el("div", "nc-tabs");
   tabsEl.setAttribute("role", "group");
   tabsEl.setAttribute("aria-label", "تصفية الإشعارات");
@@ -304,18 +300,23 @@ function buildPanel() {
     b.addEventListener("click", () => setTab(key));
     tabsEl.appendChild(b);
   }
+  prefsLabel = el("span", "nc-head-label", "إعدادات الإشعارات");
+  prefsLabel.hidden = true;
+  head.append(tabsEl, prefsLabel, gearBtn, closeBtn);
 
   listEl = el("ul", "nc-list");
   listEl.setAttribute("aria-live", "polite");
   footEl = el("div", "nc-foot");
 
   panel.tabIndex = -1;
-  panel.append(head, tabsEl, listEl, footEl);
+  listEl.addEventListener("scroll", closeMenu, { passive: true });
+  panel.append(head, listEl, footEl);
   document.body.append(backdrop, panel);
 }
 
 function renderList() {
   if (!listEl) return;
+  closeMenu();
   listEl.textContent = "";
   footEl.textContent = "";
 
@@ -364,10 +365,8 @@ function setTab(next) {
 function setView(next) {
   view = next;
   const prefs = view === "prefs";
-  if (titleText) titleText.textContent = prefs ? "إعدادات الإشعارات" : "الإشعارات";
-  if (markAllBtn) markAllBtn.hidden = prefs;
+  if (prefsLabel) prefsLabel.hidden = !prefs;
   if (tabsEl) tabsEl.hidden = prefs;
-  if (headCount) headCount.hidden = prefs || unread <= 0;
   if (gearBtn) {
     gearBtn.classList.toggle("nc-gear-on", prefs);
     gearBtn.setAttribute("aria-label", prefs ? "العودة إلى الإشعارات" : "إعدادات الإشعارات");
@@ -447,6 +446,16 @@ function paintSeg(seg, type) {
 }
 
 function setMode(type, mode, seg) {
+  changeMode(type, mode, () => paintSeg(seg, type));
+}
+
+/**
+ * Sets one type to on / quiet / off. Optimistic, saved in order (the last change wins), and
+ * reverted with an error toast when the save fails. The server replaces BOTH lists, so when the
+ * settings view was never opened the real lists are fetched first: otherwise saving one type from
+ * a row's menu would silently un-mute everything else.
+ */
+function changeMode(type, mode, repaint = () => { }, { onSaved } = {}) {
   const prev = modeOf(type);
   if (prev === mode) return;
   const apply = (m) => {
@@ -456,15 +465,22 @@ function setMode(type, mode, seg) {
     if (m === "quiet") quiet.add(type);
   };
   apply(mode);
-  paintSeg(seg, type); // optimistic
-  // Saves are chained so the last tap always wins on the server.
+  repaint(); // optimistic
   prefsSave = prefsSave.then(async () => {
     try {
+      if (prefsState !== "ready") {
+        const cur = await call({ action: "notifications-prefs-get" });
+        muted = new Set(cur.muted || []);
+        quiet = new Set(cur.quiet || []);
+        apply(mode);
+        prefsState = "ready";
+      }
       const data = await call({ action: "notifications-prefs-set", muted: [...muted], quiet: [...quiet] });
       if (typeof data.unread === "number") { unread = data.unread; renderBadge(); }
+      if (onSaved) onSaved();
     } catch {
       apply(prev);
-      paintSeg(seg, type);
+      repaint();
       showNotification("تعذّر حفظ الإعدادات", "حاول مرة أخرى.", "error");
     }
   });
@@ -472,7 +488,8 @@ function setMode(type, mode, seg) {
 
 function renderItem(n) {
   const d = describe(n);
-  const li = el("li", `nc-item${n.read_at ? "" : " nc-unread"}${quiet.has(n.type) ? " nc-quiet" : ""}`);
+  const unreadNow = isUnread(n);
+  const li = el("li", `nc-item${unreadNow ? " nc-unread" : ""}${quiet.has(n.type) ? " nc-quiet" : ""}`);
 
   const main = el("button", "nc-item-main");
   main.type = "button";
@@ -492,7 +509,7 @@ function renderItem(n) {
   const time = el("time", "nc-time", timeAgo(n.updated_at));
   time.dateTime = n.updated_at;
   text.appendChild(time);
-  if (!n.read_at) text.appendChild(el("span", "nc-sr", "غير مقروء"));
+  if (unreadNow) text.appendChild(el("span", "nc-sr", "غير مقروء"));
 
   const dot = el("span", "nc-dot");
   dot.setAttribute("aria-hidden", "true");
@@ -500,13 +517,107 @@ function renderItem(n) {
   main.append(icon, text, dot);
   main.addEventListener("click", () => openItem(n, d));
 
-  const del = el("button", "nc-del", "×");
-  del.type = "button";
-  del.setAttribute("aria-label", "حذف الإشعار");
-  del.addEventListener("click", (e) => { e.stopPropagation(); removeItem(n); });
+  // The row button spans the full width; the menu button floats over its inline-end corner.
+  const more = el("button", "nc-kebab");
+  more.type = "button";
+  more.setAttribute("aria-label", "المزيد من الخيارات");
+  more.setAttribute("aria-haspopup", "menu");
+  more.setAttribute("aria-expanded", "false");
+  more.appendChild(svg('<circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/>', 18));
+  more.addEventListener("click", (e) => { e.stopPropagation(); toggleMenu(n, more); });
 
-  li.append(main, del);
+  li.append(main, more);
   return li;
+}
+
+// ── "More" menu ──────────────────────────────────────────────────────────────
+
+// Wording for types that cannot be muted (they only get "hide this notification").
+const TYPE_LABELS = Object.fromEntries(MUTABLE_TYPES.map((t) => [t.type, t.label]));
+
+function closeMenu({ returnFocus = false } = {}) {
+  if (!menuEl) return;
+  menuEl.remove();
+  if (menuBtn) {
+    menuBtn.setAttribute("aria-expanded", "false");
+    menuBtn.closest(".nc-item")?.classList.remove("nc-menu-open");
+    if (returnFocus) menuBtn.focus();
+  }
+  menuEl = null;
+  menuBtn = null;
+}
+
+function toggleMenu(n, btn) {
+  if (menuBtn === btn) { closeMenu({ returnFocus: true }); return; }
+  closeMenu();
+  const label = TYPE_LABELS[n.type];
+  const choices = [
+    { text: "إخفاء هذا الإشعار", run: () => removeItem(n) },
+  ];
+  if (label) {
+    const isQuiet = quiet.has(n.type);
+    choices.push(
+      isQuiet
+        ? { text: `إلغاء كتم إشعارات ${q(label)}`, hint: "يعود العدّاد لهذا النوع", run: () => setTypeMode(n.type, "on", label) }
+        : { text: `كتم إشعارات ${q(label)}`, hint: "تبقى في القائمة بدون عدّاد", run: () => setTypeMode(n.type, "quiet", label) },
+      { text: `إخفاء إشعارات ${q(label)}`, hint: "لن تصلك بعد الآن", run: () => setTypeMode(n.type, "off", label), danger: true },
+    );
+  }
+
+  menuEl = el("div", "nc-menu");
+  menuEl.setAttribute("role", "menu");
+  for (const c of choices) {
+    const item = el("button", `nc-menu-item${c.danger ? " nc-menu-danger" : ""}`);
+    item.type = "button";
+    item.setAttribute("role", "menuitem");
+    item.appendChild(el("span", "nc-menu-text", c.text));
+    if (c.hint) item.appendChild(el("span", "nc-menu-hint", c.hint));
+    item.addEventListener("click", (e) => { e.stopPropagation(); closeMenu(); c.run(); });
+    menuEl.appendChild(item);
+  }
+  menuEl.addEventListener("keydown", onMenuKey);
+  menuBtn = btn;
+  btn.setAttribute("aria-expanded", "true");
+  btn.closest(".nc-item")?.classList.add("nc-menu-open");
+  panel.appendChild(menuEl);
+
+  // Under the button, flipped above it when there is no room; kept inside the panel.
+  const b = btn.getBoundingClientRect();
+  const p = panel.getBoundingClientRect();
+  const w = Math.min(260, p.width - 16);
+  menuEl.style.width = `${w}px`;
+  const h = menuEl.offsetHeight;
+  let top = b.bottom - p.top + 4;
+  if (top + h > p.height - 8) top = Math.max(8, b.top - p.top - h - 4);
+  menuEl.style.top = `${top}px`;
+  menuEl.style.left = `${Math.max(8, Math.min(b.left - p.left, p.width - w - 8))}px`;
+  menuEl.querySelector("button")?.focus({ preventScroll: true });
+}
+
+function onMenuKey(e) {
+  if (!menuEl) return; // Escape is handled (and the menu already closed) by the document listener
+  const items = [...menuEl.querySelectorAll("button")];
+  const i = items.indexOf(document.activeElement);
+  if (e.key === "ArrowDown") { e.preventDefault(); items[(i + 1) % items.length].focus(); }
+  else if (e.key === "ArrowUp") { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+  else if (e.key === "Home") { e.preventDefault(); items[0].focus(); }
+  else if (e.key === "End") { e.preventDefault(); items[items.length - 1].focus(); }
+  else if (e.key === "Tab") closeMenu();
+}
+
+/** Menu action for a whole type: on / quiet (kept, no badge) / off (hidden and never stored). */
+function setTypeMode(type, mode, label) {
+  changeMode(type, mode, () => renderList(), {
+    onSaved: () => {
+      if (mode === "off") {
+        items = items.filter((x) => x.type !== type); // the server hides them from now on too
+        renderList();
+        showNotification(`تم إخفاء إشعارات ${q(label)}`, "يمكنك تغيير ذلك من إعدادات الإشعارات (⚙).", "success", 6);
+      } else if (mode === "quiet") {
+        showNotification(`تم كتم إشعارات ${q(label)}`, "ستبقى في القائمة بدون عدّاد.", "success", 5);
+      }
+    },
+  });
 }
 
 // ── Actions ──────────────────────────────────────────────────────────────────
@@ -528,27 +639,41 @@ function openItem(n, d) {
   if (!d.href) { renderList(); return; }
   close();
   if (d.newTab) { window.open(d.href, "_blank", "noopener,noreferrer"); return; }
-  if (new URL(d.href, location.href).pathname === location.pathname) return;
+  const target = new URL(d.href, location.href);
+  if (target.pathname === location.pathname) {
+    // Same page: a plain "#name" link (e.g. /settings#devices) just moves to that section.
+    if (/^#[A-Za-z][\w-]*$/.test(target.hash)) {
+      if (location.hash === target.hash) window.dispatchEvent(new Event("hashchange"));
+      else location.hash = target.hash;
+    }
+    return;
+  }
   location.assign(d.href);
 }
 
-async function markAllRead() {
-  const before = items.map((n) => n.read_at);
-  const prev = unread;
+/**
+ * Opening the panel marks everything as read, with no button. The rows that were unread keep
+ * their highlight (`fresh`) until the panel closes. Silent: a failed save just retries the next
+ * time the panel opens or refreshes.
+ */
+async function autoMarkRead() {
+  if (!isOpen || view !== "list" || autoReading) return;
+  const pending = items.filter((n) => !n.read_at);
+  if (!pending.length && unread <= 0) return;
+  autoReading = true;
+  const prevUnread = unread;
   const now = new Date().toISOString();
-  items.forEach((n) => { if (!n.read_at) n.read_at = now; });
+  pending.forEach((n) => { fresh.add(n.id); n.read_at = now; });
   unread = 0;
   renderBadge();
-  renderList();
   try {
     await call({ action: "notifications-read-all" });
   } catch {
-    items.forEach((n, i) => { n.read_at = before[i]; });
-    unread = prev;
+    pending.forEach((n) => { n.read_at = null; fresh.delete(n.id); });
+    unread = prevUnread;
     renderBadge();
-    renderList();
-    showNotification("تعذّر تحديد الإشعارات كمقروءة", "حاول مرة أخرى.", "error");
   }
+  autoReading = false;
 }
 
 async function removeItem(n) {
@@ -590,7 +715,7 @@ async function loadFirstPage({ silent = false } = {}) {
   }
   loading = false;
   renderBadge();
-  if (isOpen) renderList();
+  if (isOpen) { renderList(); autoMarkRead(); }
 }
 
 async function loadMore() {
@@ -681,7 +806,12 @@ function position() {
 }
 
 function onKeydown(e) {
-  if (e.key === "Escape") { e.preventDefault(); close({ returnFocus: true }); return; }
+  if (e.key === "Escape") {
+    e.preventDefault();
+    if (menuEl) closeMenu({ returnFocus: true }); // first Esc closes the menu, the next one the panel
+    else close({ returnFocus: true });
+    return;
+  }
   if (e.key === "Tab" && isMobile()) {
     const f = [...panel.querySelectorAll("button:not([disabled])")];
     if (!f.length) return;
@@ -694,7 +824,8 @@ function onKeydown(e) {
 }
 
 function onDocClick(e) {
-  if (!panel.contains(e.target) && !trigger.contains(e.target)) close();
+  if (!panel.contains(e.target) && !trigger.contains(e.target)) { close(); return; }
+  if (menuEl && !menuEl.contains(e.target) && !(menuBtn && menuBtn.contains(e.target))) closeMenu();
 }
 
 function open() {
@@ -707,6 +838,7 @@ function open() {
   renderBadge();
   renderList();
   position();
+  autoMarkRead();
   requestAnimationFrame(() => panel.classList.add("nc-open"));
   document.addEventListener("click", onDocClick, true);
   document.addEventListener("keydown", onKeydown, true);
@@ -720,6 +852,8 @@ function open() {
 function close({ returnFocus = false } = {}) {
   if (!isOpen) return;
   isOpen = false;
+  closeMenu();
+  fresh = new Set();
   panel.classList.remove("nc-open");
   panel.hidden = true;
   backdrop.hidden = true;

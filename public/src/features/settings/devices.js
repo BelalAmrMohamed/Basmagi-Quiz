@@ -17,6 +17,20 @@ async function api(body) {
 
 const fmt = (iso) => (iso ? new Date(iso).toLocaleString("ar", { dateStyle: "medium", timeStyle: "short" }) : "—");
 
+// /settings#devices (the "new device" notification link): the card is created after the page
+// loads, so the browser's own anchor scroll finds nothing. Scroll to it here, now and on
+// later hash changes. Only the plain "#devices" hash is recognised.
+function scrollToDevicesIfRequested() {
+  if (location.hash !== "#devices") return;
+  const card = document.getElementById("devicesCard");
+  if (!card) return;
+  const reduced = document.documentElement.getAttribute("data-motion") === "reduced";
+  card.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+  const heading = card.querySelector("#devices-heading");
+  if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
+}
+window.addEventListener("hashchange", scrollToDevicesIfRequested);
+
 export function initDevicesCard(parent) {
   if (!parent || !getAdminRoleInfo() || document.getElementById("devicesCard")) return;
   const card = document.createElement("section");
@@ -25,6 +39,7 @@ export function initDevicesCard(parent) {
   card.setAttribute("aria-labelledby", "devices-heading");
   card.innerHTML = '<h2 id="devices-heading">الأجهزة المتصلة</h2><div class="devices-list" id="devicesList"></div><button type="button" class="devices-others" id="devicesOthers">تسجيل الخروج من كل الأجهزة الأخرى</button>';
   parent.append(card);
+  scrollToDevicesIfRequested();
   const list = card.querySelector("#devicesList");
   const othersBtn = card.querySelector("#devicesOthers");
 

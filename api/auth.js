@@ -62,6 +62,22 @@ async function ensureHandle(supabase, adminId, email) {
   return handle;
 }
 
+// Picture URLs the switcher can show. The profile stores three shapes: an https URL, a base64
+// data image (uploaded / generated), and a same-origin path to a picker preset such as
+// "/assets/profile-featured/pictures/3.jpg". Anything else (or anything over the cap, which
+// would bloat the response) becomes null and the switcher shows the initial letter.
+export const SWITCHER_AVATAR_MAX = 150000;
+const SWITCHER_AVATAR_RE = /^(https:\/\/|data:image\/(png|jpe?g|webp|gif|svg\+xml);base64,)/i;
+const SWITCHER_PRESET_RE = /^\/assets\/[A-Za-z0-9_\-./]+$/;
+
+export function switcherAvatarUrl(url) {
+  if (typeof url !== "string") return null;
+  const u = url.trim();
+  if (!u || u.length > SWITCHER_AVATAR_MAX) return null;
+  if (SWITCHER_PRESET_RE.test(u) && !u.includes("..") && !u.includes("//")) return u;
+  return SWITCHER_AVATAR_RE.test(u) ? u : null;
+}
+
 // A "fresh" sign-in may reopen a device that was signed out remotely. The client
 // only asserts it, so we also require the Supabase session itself to have been
 // authenticated within this window (the `amr` claim keeps the ORIGINAL login
@@ -106,11 +122,10 @@ async function handleSessionAction(req, res, action) {
           .ilike("email", email.replace(/[%_\\]/g, "\\$&"))
           .maybeSingle();
         if (!data) return;
-        const url = data.avatar_url;
-        // Oversized data URLs would bloat this response: the client shows an initial instead.
+        // Unsupported or oversized pictures come back as null: the client shows an initial instead.
         profiles[email] = {
           displayName: data.display_name || null,
-          avatarUrl: typeof url === "string" && url.length <= 150000 ? url : null,
+          avatarUrl: switcherAvatarUrl(data.avatar_url),
         };
       }));
       return res.status(200).json({ profiles });

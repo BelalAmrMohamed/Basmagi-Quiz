@@ -789,7 +789,9 @@ async function handleLessonComments(req, res) {
             const payload = await requireAdminLive(req);
             adminId = await resolveAdminId(supabase, payload);
             if (!adminId && payload.email) adminActorKey = String(payload.email).toLowerCase();
-        } catch (_) {
+        } catch (adminErr) {
+            // A revoked admin token must say so (the browser signs itself out on it).
+            if (adminErr?.message === "SESSION_REVOKED" && handleAuthError(adminErr, res)) return;
             try {
                 profileId = requireUserProfile(req).profileId;
             } catch (err) {

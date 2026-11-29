@@ -17,6 +17,7 @@
 // =============================================================================
 
 import { randomUUID } from "node:crypto";
+import { pushNotification } from "./_notifications.js";
 
 // A "not revoked" answer is trusted for this long. A revoke done on another
 // serverless instance is therefore noticed within this window. A "revoked"
@@ -74,6 +75,47 @@ export function deviceLabelFromUserAgent(userAgent) {
   return browser || os || "جهاز غير معروف";
 }
 
+// ── "New device signed in" notification ──────────────────────────────────────
+
+/**
+ * True when this admin has never had a session row, i.e. this is their very first sign-in
+ * (the welcome notification covers that one). null = unknown (lookup failed): the caller
+ * skips the notification rather than guess.
+ */
+async function hasNoSessionsYet(supabase, adminId) {
+  if (!adminId) return null;
+  try {
+    const { data, error } = await supabase.from("admin_sessions").select("jti").eq("admin_id", adminId).limit(1);
+    if (error) throw error;
+    return !(data && data.length);
+  } catch (err) {
+    console.error("[sessions] first-session lookup failed (no notification):", err?.message || err);
+    return null;
+  }
+}
+
+/**
+ * Tells an admin that a new device signed in to their account. Best effort: NEVER throws and
+ * never affects the sign-in. Developer-only owners (no admin_users row, so no inbox) get nothing.
+ * `new_device` is an IMPORTANT type (pinned while unread) but not mutable: it is a security signal.
+ */
+export async function notifyNewDevice(supabase, { adminId, jti, label }) {
+  if (!adminId || !jti) return null;
+  try {
+    return await pushNotification(supabase, adminId, {
+      type: "new_device",
+      title: "تسجيل دخول من جهاز جديد",
+      body: label || "جهاز غير معروف",
+      href: "/settings#devices",
+      meta: { device: label || null },
+      dedupeKey: `new_device:${jti}`,
+    });
+  } catch (err) {
+    console.error("[sessions] new-device notification failed (ignored):", err?.message || err);
+    return null;
+  }
+}
+
 // ── Opening a session (called by api/auth.js) ────────────────────────────────
 
 /**
@@ -110,6 +152,8 @@ export async function openSession(supabase, { email, adminId = null, deviceId, u
     if (error) throw error;
 
     if (!row) {
+      // Looked up BEFORE the insert so "first ever session" is judged on the old state.
+      const firstEver = adminId ? await hasNoSessionsYet(supabase, adminId) : null;
       const ins = await supabase.from("admin_sessions").insert({
         jti,
         admin_email: cleanEmail,
@@ -121,6 +165,7 @@ export async function openSession(supabase, { email, adminId = null, deviceId, u
       });
       if (!ins.error) {
         remember(statusCache, jti, { revoked: false, at: now });
+        if (adminId && firstEver === false) await notifyNewDevice(supabase, { adminId, jti, label });
         return { status: "ok", jti };
       }
       // Two tabs of one browser signing in together: the other insert won.
@@ -142,6 +187,7 @@ export async function openSession(supabase, { email, adminId = null, deviceId, u
       if (upd.error) throw upd.error;
       remember(statusCache, row.jti, { revoked: true, at: now });
       remember(statusCache, jti, { revoked: false, at: now });
+      if (adminId) await notifyNewDevice(supabase, { adminId, jti, label });
       return { status: "ok", jti };
     }
 
@@ -154,6 +200,36 @@ export async function openSession(supabase, { email, adminId = null, deviceId, u
     console.error("[sessions] openSession failed, failing open:", err?.message || err);
     return { status: "unavailable", jti: randomUUID() };
   }
+}
+
+// ── Removing an admin (called by api/admin.js `remove_admin`) ────────────────
+
+/**
+ * Ends every session of the admin, then deletes the admin_users row.
+ *
+ * Order matters. The removed admin's JWT keeps `role: "admin"` until it expires, so its
+ * sessions are revoked FIRST. Deleting the row afterwards must not erase them: a jti with no
+ * row counts as ACTIVE (fail-open), which is why admin_sessions.admin_id is ON DELETE SET NULL
+ * (migration 20261128140000). If the revoke fails nothing is deleted, so the removal can be
+ * retried; a second revoke after the delete catches a sign-in that slipped in between.
+ *
+ * @returns {Promise<{ok: true} | {ok: false, stage: "revoke"|"delete", error: any}>}
+ */
+export async function removeAdminAndSessions(supabase, email, now = Date.now()) {
+  const target = String(email || "").trim().toLowerCase();
+  try {
+    await revokeOtherSessions(supabase, target, null, now);
+  } catch (error) {
+    return { ok: false, stage: "revoke", error };
+  }
+  const { error } = await supabase.from("admin_users").delete().eq("email", target);
+  if (error) return { ok: false, stage: "delete", error };
+  try {
+    await revokeOtherSessions(supabase, target, null, now);
+  } catch (err) {
+    console.error("[sessions] second revoke after admin removal failed (ignored):", err?.message || err);
+  }
+  return { ok: true };
 }
 
 // ── Checking a session (called on every admin request) ───────────────────────

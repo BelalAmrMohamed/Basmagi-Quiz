@@ -22,6 +22,7 @@
 // =============================================================================
 import { publishedPlaylistFields, publishedVideoFields } from "../scripts/lib/youtube-mcp-model.js";
 import { applyCors, requireAdminLive, handleAuthError } from "./_middleware.js";
+import { removeAdminAndSessions } from "./_sessions.js";
 import { notifySearchEngines } from "./_seoNotify.js";
 import { toSlug, absUrl, quizUrl, lessonUrl, notebookUrl } from "./_urls.js";
 import { makeClient, envGuard } from "./_supabase.js";
@@ -157,13 +158,14 @@ async function handleControlPost(req, res, payload, supabase) {
     const { email } = req.body;
     if (!email) return res.status(400).json({ error: "Email is required" });
 
-    const { error } = await supabase
-      .from("admin_users")
-      .delete()
-      .eq("email", email.toLowerCase());
-
-    if (error) {
-      return res.status(500).json({ error: "Failed to remove admin" });
+    // Ends the admin's sessions BEFORE deleting the row (their JWT keeps role "admin" until it
+    // expires; withFreshScopes only drops scopes). See removeAdminAndSessions in _sessions.js.
+    const removed = await removeAdminAndSessions(supabase, email);
+    if (!removed.ok) {
+      console.error("[admin] remove_admin failed at", removed.stage, removed.error?.message || removed.error);
+      return res.status(500).json({
+        error: removed.stage === "revoke" ? "Failed to end the admin's sessions" : "Failed to remove admin",
+      });
     }
 
     return res.status(200).json({ success: true });

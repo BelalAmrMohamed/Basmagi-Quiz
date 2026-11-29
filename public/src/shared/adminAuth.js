@@ -10,6 +10,7 @@
 // =============================================================================
 
 import { ensureSharedSupabaseClient, getSharedSupabaseClient } from "./supabaseClientRegistry.js";
+import { installSessionRevokedWatcher } from "./sessionWatcher.js";
 import {
   getDeviceId,
   readRegistry,
@@ -268,6 +269,16 @@ export function renewAdminToken({ force = false } = {}) {
   return _renewal;
 }
 
+/** Local sign-out for a token the server reports as revoked, then reload (revoke-on-server is skipped: already done). */
+async function endRevokedSession(token) {
+  const email = String(readClaims(token)?.email || "").toLowerCase();
+  if (getToken() !== token) return; // already signed out or switched account
+  if (email) removeAccount(email);
+  const client = getSharedSupabaseClient() || (await ensureSharedSupabaseClient());
+  await fullSignOut(client, { revokeSession: false });
+  if (typeof window !== "undefined") window.location.reload();
+}
+
 function isDueForRenewal(token) {
   try {
     const part = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
@@ -407,6 +418,9 @@ if (typeof document !== "undefined" && typeof document.visibilityState === "stri
     } catch (_) { }
     window.location.reload();
   });
+  // Instant sign-out when this device is revoked from the devices list (any admin API call
+  // that answers 401 SESSION_REVOKED), same local sign-out as the revoked-renewal path.
+  installSessionRevokedWatcher({ getToken, onRevoked: endRevokedSession });
   const renew = () => { renewAdminToken(); };
   setTimeout(renew, 0);
   setInterval(renew, RENEW_CHECK_MS);
