@@ -37,7 +37,11 @@ import {
   sweepExpiredTrash,
   purgeQuizMedia,
   collectCascadeItems,
+  planTrashEmpty,
+  trashWarnDays,
+  trashDeleterNames,
 } from "./_trash.js";
+import { recordAudit, handleAuditList } from "./_audit.js";
 import { canPlaceItemServer, validateItemName, hasQuizNameCollision, hasLessonNameCollision, hasNotebookNameCollision } from "./_itemActions.js";
 import { validateQuizPayload, computeStats } from "./_validateQuiz.js";
 import {
@@ -59,6 +63,19 @@ import { STORAGE_ACTIONS, handleStorageAction, handleCronPurge } from "./_storag
 import { NOTIFICATION_ACTIONS, handleNotificationAction, pushNotification, notifyUpload } from "./_notifications.js";
 
 const MAX_BIO_LENGTH = 280;
+
+/** Audit helper for the handlers below: resolves the actor's admin id unless the caller already has it. */
+async function auditAs(supabase, payload, entry, adminId) {
+  let actorAdminId = adminId;
+  if (actorAdminId === undefined) {
+    try {
+      actorAdminId = await resolveAdminId(supabase, payload);
+    } catch {
+      actorAdminId = null;
+    }
+  }
+  return recordAudit(supabase, { actorEmail: payload?.email, actorAdminId: actorAdminId || null, ...entry });
+}
 
 // ── admin-stats clients ──────────────────────────────────────────────────────
 // Public GET/read paths stay on the anon key so RLS keeps governing what's
@@ -92,6 +109,19 @@ async function handleControlGet(req, res, payload, supabase) {
     return res.status(500).json({ error: "Failed to fetch data" });
   }
 
+  // Latest activity per admin: ONE grouped read of admin_sessions.last_seen_at (maintained by
+  // touchSession, at most one write per device every 5 minutes), no per-admin queries and no
+  // new write on any request. `null` = the lookup failed, so the UI shows nothing instead of
+  // claiming "never signed in".
+  let lastSeen = null;
+  try {
+    const { data: seenRows, error: seenError } = await supabase.rpc("admin_last_seen");
+    if (seenError) throw seenError;
+    lastSeen = new Map((seenRows || []).map((r) => [String(r.admin_email || "").toLowerCase(), r.last_seen_at]));
+  } catch (err) {
+    console.error("[admin] last-seen lookup failed (ignored):", err?.message || err);
+  }
+
   // Platform stats — quiz & category counts from the quizzes table.
   const { count: quizCount } = await supabase
     .from("quizzes")
@@ -119,7 +149,11 @@ async function handleControlGet(req, res, payload, supabase) {
   if (requestsError) console.error("[admin] Failed to fetch admin requests:", requestsError.message);
 
   return res.status(200).json({
-    admins: admins || [],
+    admins: (admins || []).map((a) => ({
+      ...a,
+      last_active_at: lastSeen ? lastSeen.get(String(a.email || "").toLowerCase()) || null : null,
+    })),
+    lastActiveAvailable: lastSeen !== null,
     colleges: colleges || [],
     adminRequests: adminRequests || [],
     platformStats: {
@@ -151,6 +185,7 @@ async function handleControlPost(req, res, payload, supabase) {
       return res.status(500).json({ error: "Failed to add admin" });
     }
 
+    await auditAs(supabase, payload, { action: "admin_add", target: data?.email || email.toLowerCase() });
     return res.status(200).json({ admin: data });
   }
 
@@ -168,6 +203,7 @@ async function handleControlPost(req, res, payload, supabase) {
       });
     }
 
+    await auditAs(supabase, payload, { action: "admin_remove", target: String(email).toLowerCase() });
     return res.status(200).json({ success: true });
   }
 
@@ -177,6 +213,19 @@ async function handleControlPost(req, res, payload, supabase) {
       return res
         .status(400)
         .json({ error: "Email and valid scopes array are required" });
+    }
+
+    // The value before the change, for the audit log (a failed read only loses the "before").
+    let before;
+    try {
+      const { data: prev } = await supabase
+        .from("admin_users")
+        .select("allowed_scopes")
+        .eq("email", email.toLowerCase())
+        .maybeSingle();
+      before = prev ? prev.allowed_scopes ?? null : undefined;
+    } catch {
+      before = undefined;
     }
 
     const { data, error } = await supabase
@@ -190,6 +239,12 @@ async function handleControlPost(req, res, payload, supabase) {
       return res.status(500).json({ error: "Failed to update admin scopes" });
     }
 
+    await auditAs(supabase, payload, {
+      action: "admin_scopes_change",
+      target: email.toLowerCase(),
+      // null = "every scope" (the column default); undefined (unknown) is dropped from the JSON.
+      meta: { before, after: data.allowed_scopes ?? null },
+    });
     return res.status(200).json({ success: true, allowed_scopes: data.allowed_scopes });
   }
 
@@ -455,6 +510,8 @@ const ITEM_ACTIONS = new Set([
   "trash-restore",
   "trash-empty",
   "trash-settings",
+  "audit-log-list",
+  "scope-stats",
   "delete-folder",
   "delete-course",
   "move-item",
@@ -541,6 +598,22 @@ async function fetchItemForAuth(supabase, itemType, itemId) {
   return null;
 }
 
+// ── action=scope-stats ───────────────────────────────────────────────────────
+// Content and open-report counts per scope for the /admin dashboard. ONE SQL call
+// (admin_scope_stats, migration 20261129120000). A developer sees every scope; everyone else only
+// the scopes they hold right now (withFreshScopes), and none when they hold none.
+async function handleScopeStats(req, res, adminPayload, supabase) {
+  const scopes = adminPayload.isOwner ? null : Array.isArray(adminPayload.allowed_scopes) ? adminPayload.allowed_scopes : [];
+  try {
+    const { data, error } = await supabase.rpc("admin_scope_stats", { p_scopes: scopes });
+    if (error) throw error;
+    return res.status(200).json({ scopes: data || [], all: scopes === null });
+  } catch (e) {
+    console.error("[admin:scope-stats] failed:", e?.message || e);
+    return res.status(500).json({ error: "تعذّر تحميل الإحصائيات." });
+  }
+}
+
 // ── action=trash-list ────────────────────────────────────────────────────────
 // Lists trash_items, scoped by the caller's allowed_scopes unless they're an
 // owner (same scoping semantics as the rest of item-management). Opportunis-
@@ -575,7 +648,15 @@ async function handleTrashList(req, res, adminPayload, adminId, supabase) {
     visible = visible.filter((row) => row.deleted_by === adminId || hasScopeMatch(row));
   }
 
+  const deleterNames = await trashDeleterNames(supabase, visible);
+  const retentionDays = await getTrashRetentionDays(supabase);
+
   return res.status(200).json({
+    // The current retention setting and the "about to expire" window derived from it (see trashWarnDays).
+    retentionDays,
+    warnDays: trashWarnDays(retentionDays),
+    // Developers may empty everything; everyone else only what they deleted themselves.
+    canEmptyAll: !!adminPayload.isOwner,
     items: visible.map((row) => ({
       id: row.id,
       itemType: row.item_type,
@@ -583,6 +664,8 @@ async function handleTrashList(req, res, adminPayload, adminId, supabase) {
       name: row.snapshot?.title || row.snapshot?.name || row.snapshot?.data?.meta?.title || "بدون اسم",
       batchId: row.batch_id,
       deletedBy: row.deleted_by,
+      deletedByName: row.deleted_by ? deleterNames.get(row.deleted_by) || null : null,
+      deletedByMe: !!adminId && row.deleted_by === adminId,
       deletedAt: row.deleted_at,
       expiresAt: row.expires_at,
       educationType: row.education_type,
@@ -596,7 +679,80 @@ async function handleTrashList(req, res, adminPayload, adminId, supabase) {
 // together). Falls back to "restore to root/course-level" when the original
 // parent_folder_id/course_id no longer exists (it may itself have been
 // purged since).
+const TRASH_BULK_MAX = 50;
+
+/** A minimal `res` that records status + body, so the single-item restore can be reused per id. */
+function captureRes() {
+  const c = { status: 200, body: null };
+  const r = {
+    status(s) { c.status = s; return r; },
+    json(b) { c.body = b; return r; },
+  };
+  return { c, r };
+}
+
+const trashRowName = (row) =>
+  row?.snapshot?.title || row?.snapshot?.name || row?.snapshot?.data?.meta?.title || "بدون اسم";
+
+// Body: { trashItemId } (one item + its batch) or { trashItemIds: [...] } (several, up to 50).
+// Authorization is per item, exactly as for a single restore (restoreTrashAnchor). ONE audit row
+// per request.
 async function handleTrashRestore(req, res, adminPayload, adminId, supabase) {
+  const body = req.body || {};
+  const ids = Array.isArray(body.trashItemIds)
+    ? [...new Set(body.trashItemIds.filter((i) => typeof i === "string" && i))].slice(0, TRASH_BULK_MAX)
+    : body.trashItemId ? [body.trashItemId] : [];
+  const bulk = Array.isArray(body.trashItemIds);
+  if (!ids.length) return res.status(400).json({ error: "معرف العنصر المطلوب استعادته مفقود." });
+
+  // Names for the audit row, read before the rows disappear (best effort).
+  let named = [];
+  try {
+    const { data } = await supabase.from("trash_items").select("id, item_type, snapshot").in("id", ids);
+    named = (data || []).map((r) => ({ type: r.item_type, name: String(trashRowName(r)).slice(0, 120) }));
+  } catch {
+    named = [];
+  }
+
+  let restored = 0;
+  const failed = [];
+  let denied = 0;
+  let missing = 0;
+  let single = null;
+  for (const id of ids) {
+    const { c, r } = captureRes();
+    await restoreTrashAnchor({ body: { trashItemId: id } }, r, adminPayload, adminId, supabase);
+    single = c;
+    if (c.status === 403) denied += 1;
+    else if (c.status === 404) missing += 1;
+    else {
+      restored += c.body?.restored || 0;
+      failed.push(...(c.body?.failed || []));
+    }
+  }
+
+  if (restored > 0) {
+    await auditAs(supabase, adminPayload, {
+      action: "trash_restore",
+      target: named.length === 1 ? named[0].name : `${ids.length} عناصر`,
+      meta: { requested: ids.length, restored, failed: failed.length, items: named.slice(0, 10) },
+    }, adminId);
+  }
+
+  if (!bulk) return res.status(single.status).json(single.body);
+  if (restored === 0 && denied === ids.length) {
+    return res.status(403).json({ error: "ليس لديك صلاحية لاستعادة العناصر المحددة." });
+  }
+  return res.status(restored === 0 && failed.length ? 500 : 200).json({
+    success: restored > 0,
+    restored,
+    failed,
+    denied,
+    missing,
+  });
+}
+
+async function restoreTrashAnchor(req, res, adminPayload, adminId, supabase) {
   const { trashItemId } = req.body || {};
   if (!trashItemId) return res.status(400).json({ error: "معرف العنصر المطلوب استعادته مفقود." });
 
@@ -823,13 +979,14 @@ async function handleTrashRestore(req, res, adminPayload, adminId, supabase) {
 // everything in the caller's scope). Permanently deletes trash_items rows
 // AND cleans up any associated quiz media.
 async function handleTrashEmpty(req, res, adminPayload, adminId, supabase) {
-  const { trashItemId, all } = req.body || {};
+  const { trashItemId, all, dryRun, expected } = req.body || {};
 
   if (!trashItemId && !all) {
     return res.status(400).json({ error: "حدد عنصراً للحذف النهائي أو استخدم all لإفراغ السلة." });
   }
 
   let rowsToPurge = [];
+  let emptyPlan = null;
 
   if (trashItemId) {
     const { data: anchor } = await supabase.from("trash_items").select("*").eq("id", trashItemId).maybeSingle();
@@ -840,27 +997,38 @@ async function handleTrashEmpty(req, res, adminPayload, adminId, supabase) {
     const { data: batchRows } = await supabase.from("trash_items").select("*").eq("batch_id", anchor.batch_id);
     rowsToPurge = batchRows || [anchor];
   } else {
-    let query = supabase.from("trash_items").select("*");
-    if (!adminPayload.isOwner) {
-      if (!adminPayload.allowed_scopes?.length) {
-        // A non-owner admin with no scopes and no owned items has nothing
-        // they're authorized to bulk-empty — require at least one of those
-        // rather than silently purging nothing (which would look like a
-        // no-op bug) or everything (a privilege escalation).
-        const { data: ownRows } = await supabase.from("trash_items").select("*").eq("deleted_by", adminId);
-        rowsToPurge = ownRows || [];
-      } else {
-        const { data } = await query.in("education_type", adminPayload.allowed_scopes);
-        rowsToPurge = data || [];
-      }
-    } else {
-      const { data } = await query;
-      rowsToPurge = data || [];
+    // "إفراغ السلة": a developer empties everything; every other admin only the items they
+    // deleted themselves. Items other admins deleted in their scopes stay and are counted in
+    // `skipped` (see planTrashEmpty in _trash.js).
+    let plan;
+    try {
+      plan = await planTrashEmpty(supabase, adminPayload, adminId);
+    } catch (e) {
+      console.error("[admin:trash-empty] plan failed:", e?.message || e);
+      return res.status(500).json({ error: "تعذّر تحديد العناصر التي سيتم حذفها." });
+    }
+    emptyPlan = plan;
+    rowsToPurge = plan.purge;
+    // The dialog told the admin exactly how many items go; if that changed meanwhile, ask again.
+    if (!dryRun && Number.isInteger(expected) && expected !== plan.purge.length) {
+      return res.status(409).json({
+        error: "تغيّرت محتويات السلة منذ عرض رسالة التأكيد. أعد المحاولة.",
+        willPurge: plan.purge.length,
+      });
+    }
+    if (dryRun) {
+      return res.status(200).json({
+        dryRun: true,
+        willPurge: plan.purge.length,
+        byType: plan.byType,
+        skipped: plan.skipped,
+        isOwner: plan.isOwner,
+      });
     }
   }
 
   if (rowsToPurge.length === 0) {
-    return res.status(200).json({ success: true, purged: 0 });
+    return res.status(200).json({ success: true, purged: 0, skipped: emptyPlan?.skipped || 0 });
   }
 
   const quizSnapshots = rowsToPurge
@@ -876,7 +1044,15 @@ async function handleTrashEmpty(req, res, adminPayload, adminId, supabase) {
     return res.status(500).json({ error: "فشل الحذف النهائي. حاول مجددًا." });
   }
 
-  return res.status(200).json({ success: true, purged: ids.length });
+  await auditAs(supabase, adminPayload, {
+    action: "trash_purge",
+    target: trashItemId ? String(trashRowName(rowsToPurge.find((r) => r.id === trashItemId) || rowsToPurge[0])).slice(0, 200) : "إفراغ السلة",
+    meta: trashItemId
+      ? { mode: "item", count: ids.length }
+      : { mode: "all", count: ids.length, skipped: emptyPlan?.skipped || 0, byType: emptyPlan?.byType || {}, owner: !!adminPayload.isOwner },
+  }, adminId);
+
+  return res.status(200).json({ success: true, purged: ids.length, skipped: emptyPlan?.skipped || 0 });
 }
 
 // ── action=trash-settings ────────────────────────────────────────────────────
@@ -2334,6 +2510,8 @@ async function handleItemActions(req, res) {
   if (action === "trash-restore") return handleTrashRestore(req, res, payload, adminId, supabase);
   if (action === "trash-empty") return handleTrashEmpty(req, res, payload, adminId, supabase);
   if (action === "trash-settings") return handleTrashSettings(req, res, payload, adminId, supabase);
+  if (action === "audit-log-list") return handleAuditList(req, res, payload, supabase);
+  if (action === "scope-stats") return handleScopeStats(req, res, payload, supabase);
   if (action === "delete-folder") return handleDeleteTree(req, res, payload, adminId, supabase, "folder");
   if (action === "delete-course") return handleDeleteTree(req, res, payload, adminId, supabase, "course");
   if (action === "move-item") return handleMoveItem(req, res, payload, adminId, supabase);
@@ -2354,7 +2532,7 @@ async function handleItemActions(req, res) {
   if (action === "publish-youtube") return handlePublishYoutube(req, res, payload, adminId, supabase);
   if (action === "list-youtube-public") return handleListYoutubePublished(req, res, payload, adminId, supabase);
   if (action === "unpublish-youtube") return handleUnpublishYoutube(req, res, payload, adminId, supabase);
-  if (STORAGE_ACTIONS.has(action)) return handleStorageAction(req, res, action, adminId, supabase);
+  if (STORAGE_ACTIONS.has(action)) return handleStorageAction(req, res, action, adminId, supabase, payload);
   if (NOTIFICATION_ACTIONS.has(action)) return handleNotificationAction(req, res, action, payload, adminId, supabase);
 
   return res.status(400).json({ error: "Invalid action" });
@@ -3091,6 +3269,9 @@ function isStatsGet(req) {
     typeof q.id !== "undefined"
   );
 }
+
+// Exported so tests can drive the handlers with an injected Supabase client (the default export builds its own).
+export { handleControlGet, handleControlPost, handleTrashList, handleTrashRestore, handleTrashEmpty, handleScopeStats };
 
 export default async function handler(req, res) {
   // GET: route by query params — control has none of these.

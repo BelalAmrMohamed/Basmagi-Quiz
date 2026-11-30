@@ -64,7 +64,7 @@ Think of a new way to download quizzes and lessons, maybe through canva.
 * The local `المتصدرين` leaderboard (i.e., `#localLeaderboardCard`) will be replaced with a real leaderboard: Shows the top 10 students.
 * Sync is really bad between admins' profile and their localStorage.
 
-### Home Page Update (index.html)
+### Home Page Update
 
 2. **Admin «نقل» for several items** and the bulk bar for published items. Today move and delete are per item. The bulk bar exists only for «محتواي».
 3. **Rename and edit description for a published item** (admin): `rename-item` and `update-item-metadata` could accept the `youtube` type like `move-item` now does. Titles from YouTube are sometimes bad for a course page.

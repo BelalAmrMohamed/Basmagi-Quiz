@@ -23,6 +23,7 @@
 import jwt from "jsonwebtoken";
 import { applyCors, requireAdminLive, handleAuthError } from "./_middleware.js";
 import { openSession, sanitizeDeviceId, listSessions, revokeSession, revokeOtherSessions } from "./_sessions.js";
+import { recordAudit } from "./_audit.js";
 import { makeClient, envGuard } from "./_supabase.js";
 import { slugifyHandle, claimHandle } from "./_handle.js";
 import { pushNotification } from "./_notifications.js";
@@ -93,9 +94,9 @@ export function authenticatedRecently(supabaseToken, nowMs = Date.now()) {
 }
 
 /** Device-session actions: list, sign out one device, sign out all the others. */
-async function handleSessionAction(req, res, action) {
-  if (envGuard(res)) return;
-  const supabase = makeClient("service");
+export async function handleSessionAction(req, res, action, injectedSupabase = null) {
+  if (!injectedSupabase && envGuard(res)) return;
+  const supabase = injectedSupabase || makeClient("service");
   let payload;
   try {
     payload = await requireAdminLive(req, supabase);
@@ -136,6 +137,15 @@ async function handleSessionAction(req, res, action) {
     }
     if (action === "revokeOthers") {
       const revoked = await revokeOtherSessions(supabase, payload.email, payload.jti);
+      if (revoked > 0) {
+        await recordAudit(supabase, {
+          actorEmail: payload.email,
+          actorAdminId: payload.id || null,
+          action: "sessions_revoke_others",
+          target: "الأجهزة الأخرى",
+          meta: { revoked },
+        });
+      }
       // Also end the Supabase sessions of the other devices (scope "others" keeps the
       // session of the token we are given), so a revoked device cannot sign back in
       // silently. Best effort: the jti revocation above already blocks their admin tokens.

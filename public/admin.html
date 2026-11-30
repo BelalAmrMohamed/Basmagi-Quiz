@@ -774,6 +774,9 @@
             <div class="panel-body">
                 <p class="admin-hint">تظهر لك سلة المهملات والإعلانات ضمن هذه المراحل فقط.</p>
                 <div id="adminScopeChips" class="admin-scope-chips"></div>
+                <div class="scope-stats-title">إحصائيات مراحلك</div>
+                <div id="scopeStats" class="scope-stats" aria-live="polite"></div>
+                <p class="admin-hint" id="scopeStatsNote" hidden>البلاغات المعدودة هي بلاغات أسئلة الامتحانات المفتوحة فقط؛ بلاغات تعليقات الدروس غير مرتبطة بمرحلة.</p>
                 <div class="admin-quick-links">
                     <a class="btn-nav" href="/reports">البلاغات</a>
                     <a class="btn-nav" href="/my-content">محتواي</a>
@@ -800,6 +803,11 @@
                         <button class="btn-primary" type="submit" id="announceSendBtn">إرسال الإعلان</button>
                     </div>
                 </form>
+                <div class="announce-history" id="announceHistoryBox" hidden>
+                    <div class="announce-history-title" id="announceHistoryTitle"></div>
+                    <div id="announceHistory" class="announce-history-list"></div>
+                    <button type="button" class="btn-nav" id="announceHistoryMore" hidden>عرض المزيد</button>
+                </div>
             </div>
         </div>
     </div>
@@ -816,6 +824,16 @@
                 </div>
             </div>
             <div class="panel-body">
+                <div class="trash-toolbar">
+                    <input type="search" id="trashSearch" class="trash-search" placeholder="ابحث بالاسم…" aria-label="بحث في سلة المهملات" autocomplete="off">
+                    <label class="trash-select-all"><input type="checkbox" id="trashSelectAll"> تحديد الكل</label>
+                </div>
+                <div class="trash-bulk-bar" id="trashBulkBar" hidden>
+                    <span id="trashBulkCount"></span>
+                    <button type="button" class="btn-restore" id="trashBulkRestore">↺ استعادة المحدد</button>
+                    <button type="button" class="btn-nav" id="trashBulkClear">إلغاء التحديد</button>
+                </div>
+                <p class="trash-note" id="trashNote" hidden></p>
                 <div class="trash-filter-tabs" id="trashFilterTabs">
                     <button type="button" class="trash-filter-tab active" data-filter="all">الكل</button>
                     <button type="button" class="trash-filter-tab" data-filter="quiz">امتحانات</button>

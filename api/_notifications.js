@@ -15,13 +15,19 @@
 //   notifications-scope-preview   -> { total, receiving, silent }  any admin; body: { scopes: [..] }
 //   notifications-scope-broadcast -> { sent }  any admin; body: { title, body?, href?, scopes: [..] }
 //       Reaches only the OTHER admins who share at least one of `scopes`; a non-owner may only
-//       pick scopes they hold themselves.
+//       pick scopes they hold themselves. Both run as ONE SQL call (migration
+//       20261129110000_scoped_announcements.sql) that also enforces the per-admin rate limit
+//       (429 + retryAfter) and writes the history row.
+//   announcements-history -> { items, hasMore }  any admin: own sends; developer: everyone's
+//       body: { limit?, before? }
 //   notifications-list also takes { filter: "important" }
 //
 // Rows are only created through push_admin_notification() / broadcast_admin_notification()
 // (supabase/migrations/20261127120000_admin_notifications.sql), which also do the
 // grouping / de-duplication atomically.
 // =============================================================================
+
+import { recordAudit } from "./_audit.js";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PAGE_DEFAULT = 20;
@@ -39,6 +45,7 @@ export const NOTIFICATION_ACTIONS = new Set([
   "notifications-broadcast-preview",
   "notifications-scope-preview",
   "notifications-scope-broadcast",
+  "announcements-history",
 ]);
 
 /** The "important" tab, and what gets pinned to the top of the list while unread. */
@@ -121,32 +128,46 @@ export async function broadcastNotification(supabase, n) {
 
 
 export const ALL_SCOPES = ["Primary", "Middle", "High", "University", "Featured"];
-const SCOPE_BROADCAST_MAX = 500;
+
+/** Mirrors send_scoped_announcement() in the migration; used only for the Arabic error text. */
+export const ANNOUNCEMENT_LIMITS = {
+  admin: { perHour: 5, cooldownSeconds: 60 },
+  owner: { perHour: 30, cooldownSeconds: 10 },
+};
+
+function waitText(seconds) {
+  const s = Math.max(1, Math.ceil(Number(seconds) || 1));
+  return s < 60 ? `${s} ثانية` : `${Math.ceil(s / 60)} دقيقة`;
+}
 
 /**
- * Resolves the recipients of a scoped announcement: the other admins sharing at least one of the
- * requested scopes. Returns { error } (an HTTP-ready message) or { scopes, recipients }.
- * A NULL allowed_scopes row means "every scope" (same default as api/auth.js).
+ * Maps a {ok:false, reason} answer of the announcement SQL functions to an HTTP status and an
+ * Arabic message. Returns { status, error, retryAfter? }.
  */
-async function resolveScopeRecipients(supabase, payload, adminId, rawScopes) {
-  const requested = [...new Set(Array.isArray(rawScopes) ? rawScopes : [])].filter((s) => ALL_SCOPES.includes(s));
-  if (!requested.length) return { status: 400, error: "اختر مرحلة واحدة على الأقل." };
-  const mine = Array.isArray(payload?.allowed_scopes) && payload.allowed_scopes.length ? payload.allowed_scopes : ALL_SCOPES;
-  if (!payload?.isOwner && requested.some((s) => !mine.includes(s))) {
-    return { status: 403, error: "لا يمكنك الإرسال إلى مرحلة خارج صلاحياتك." };
+export function announcementFailure(result, isOwner) {
+  const limits = isOwner ? ANNOUNCEMENT_LIMITS.owner : ANNOUNCEMENT_LIMITS.admin;
+  switch (result?.reason) {
+    case "no_scopes":
+      return { status: 400, error: "اختر مرحلة واحدة على الأقل." };
+    case "forbidden_scope":
+      return { status: 403, error: "لا يمكنك الإرسال إلى مرحلة خارج صلاحياتك." };
+    case "bad_title":
+      return { status: 400, error: "العنوان مطلوب (حتى 200 حرف)." };
+    case "cooldown":
+      return {
+        status: 429,
+        retryAfter: result.retry_after,
+        error: `انتظر ${waitText(result.retry_after)} قبل إرسال إعلان آخر.`,
+      };
+    case "hourly_limit":
+      return {
+        status: 429,
+        retryAfter: result.retry_after,
+        error: `وصلت إلى الحد الأقصى (${limits.perHour} إعلانات في الساعة). يمكنك الإرسال مجددًا بعد ${waitText(result.retry_after)}.`,
+      };
+    default:
+      return { status: 400, error: "تعذّر إرسال الإعلان." };
   }
-  const { data, error } = await supabase
-    .from("admin_users")
-    .select("id, allowed_scopes, notification_muted, notification_quiet");
-  if (error) throw error;
-  const recipients = (data || [])
-    .filter((r) => r.id !== adminId)
-    .filter((r) => {
-      const theirs = Array.isArray(r.allowed_scopes) && r.allowed_scopes.length ? r.allowed_scopes : ALL_SCOPES;
-      return requested.some((s) => theirs.includes(s));
-    })
-    .slice(0, SCOPE_BROADCAST_MAX);
-  return { scopes: requested, recipients };
 }
 
 // ── Endpoints ────────────────────────────────────────────────────────────────
@@ -220,20 +241,30 @@ export async function handleNotificationAction(req, res, action, payload, adminI
         // Fresh key per announcement: two different announcements must both arrive.
         dedupeKey: `announcement:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`,
       });
+      await recordAudit(supabase, {
+        actorEmail: payload?.email,
+        actorAdminId: adminId,
+        action: "announcement_send",
+        target: title.slice(0, 200),
+        meta: { scoped: false, recipients: sent },
+      });
       return res.status(200).json({ sent });
     }
 
     if (action === "notifications-scope-preview" || action === "notifications-scope-broadcast") {
-      const r = await resolveScopeRecipients(supabase, payload, adminId, body.scopes);
-      if (r.error) return res.status(r.status).json({ error: r.error });
-      const has = (row, col) => Array.isArray(row[col]) && row[col].includes("announcement");
+      const isOwner = !!payload?.isOwner;
       if (action === "notifications-scope-preview") {
-        const receiving = r.recipients.filter((row) => !has(row, "notification_muted"));
-        return res.status(200).json({
-          total: r.recipients.length,
-          receiving: receiving.length,
-          silent: receiving.filter((row) => has(row, "notification_quiet")).length,
+        const { data, error } = await supabase.rpc("preview_scoped_announcement", {
+          p_sender: adminId || null,
+          p_is_owner: isOwner,
+          p_scopes: Array.isArray(body.scopes) ? body.scopes : [],
         });
+        if (error) throw error;
+        if (!data?.ok) {
+          const f = announcementFailure(data, isOwner);
+          return res.status(f.status).json({ error: f.error });
+        }
+        return res.status(200).json({ total: data.total, receiving: data.receiving, silent: data.silent });
       }
       const title = typeof body.title === "string" ? body.title.trim() : "";
       const text = typeof body.body === "string" ? body.body.trim() : "";
@@ -241,21 +272,55 @@ export async function handleNotificationAction(req, res, action, payload, adminI
       if (!title || title.length > 200) return res.status(400).json({ error: "العنوان مطلوب (حتى 200 حرف)." });
       if (text.length > 1000) return res.status(400).json({ error: "النص طويل جدًا (حتى 1000 حرف)." });
       if (rawHref && !safeHref(rawHref)) return res.status(400).json({ error: "الرابط يجب أن يكون مسارًا داخليًا يبدأ بـ /" });
-      const stamp = `${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
-      let sent = 0;
-      for (const row of r.recipients) {
-        if (has(row, "notification_muted")) continue;
-        const stored = await pushNotification(supabase, row.id, {
-          type: "announcement",
-          title,
-          body: text,
-          href: rawHref || null,
-          meta: { scopes: r.scopes, scoped: true },
-          dedupeKey: `announcement:${stamp}:${row.id}`,
-        });
-        if (stored) sent += 1;
+      const { data, error } = await supabase.rpc("send_scoped_announcement", {
+        p_sender: adminId || null,
+        p_sender_email: String(payload?.email || ""),
+        p_is_owner: isOwner,
+        p_scopes: Array.isArray(body.scopes) ? body.scopes : [],
+        p_title: title,
+        p_body: text || null,
+        p_href: rawHref || null,
+      });
+      if (error) throw error;
+      if (!data?.ok) {
+        const f = announcementFailure(data, isOwner);
+        if (f.retryAfter) res.setHeader?.("Retry-After", String(Math.ceil(f.retryAfter)));
+        return res.status(f.status).json({ error: f.error, ...(f.retryAfter ? { retryAfter: f.retryAfter } : {}) });
       }
-      return res.status(200).json({ sent });
+      await recordAudit(supabase, {
+        actorEmail: payload?.email,
+        actorAdminId: adminId,
+        action: "announcement_send",
+        target: title.slice(0, 200),
+        meta: { scopes: data.scopes, recipients: data.sent, announcementId: data.id, scoped: true },
+      });
+      return res.status(200).json({ sent: data.sent });
+    }
+
+    if (action === "announcements-history") {
+      const limit = Math.min(Math.max(parseInt(body.limit, 10) || 10, 1), PAGE_MAX);
+      let q = supabase
+        .from("admin_announcements")
+        .select("id, sender_email, scopes, title, recipients, created_at")
+        .order("created_at", { ascending: false })
+        .limit(limit + 1);
+      if (!payload?.isOwner) q = q.eq("sender_email", String(payload?.email || "").toLowerCase());
+      if (typeof body.before === "string" && !Number.isNaN(Date.parse(body.before))) q = q.lt("created_at", body.before);
+      const { data, error } = await q;
+      if (error) throw error;
+      const rows = data || [];
+      const hasMore = rows.length > limit;
+      return res.status(200).json({
+        items: (hasMore ? rows.slice(0, limit) : rows).map((r) => ({
+          id: r.id,
+          sender: r.sender_email,
+          scopes: r.scopes || [],
+          title: r.title,
+          recipients: r.recipients,
+          createdAt: r.created_at,
+        })),
+        hasMore,
+      });
     }
 
     // An owner without an admin_users row has no inbox; the bell must not error.

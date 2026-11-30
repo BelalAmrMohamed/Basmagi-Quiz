@@ -905,6 +905,11 @@
                             <button class="btn-primary" type="submit" id="announceSendBtn">إرسال الإعلان</button>
                         </div>
                     </form>
+                <div class="announce-history" id="announceHistoryBox" hidden>
+                    <div class="announce-history-title" id="announceHistoryTitle"></div>
+                    <div id="announceHistory" class="announce-history-list"></div>
+                    <button type="button" class="btn-nav" id="announceHistoryMore" hidden>عرض المزيد</button>
+                </div>
                 </div>
             </div>
 
@@ -935,6 +940,29 @@
         <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:8px 0">
             <button type="button" id="storageCleanBtn" class="btn-nav">حذف الملفات غير المستخدمة</button>
             <span id="storageCleanMsg" role="status"></span>
+        </div>
+        <div class="storage-scope">
+            <button type="button" id="storageScopeBtn" class="btn-nav">توزيع المساحة حسب المرحلة</button>
+            <div id="storageByScope" class="storage-by-scope" role="status"></div>
+        </div>
+    </section>
+
+    <!-- AUDIT LOG (developer-only) -->
+    <section id="auditSection" class="main-grid" hidden>
+        <div class="panel" style="grid-column: 1 / -1;">
+            <div class="panel-header trash-panel-header">
+                <div class="panel-title">سجل النشاط</div>
+                <div class="audit-filters">
+                    <select id="auditActor" class="trash-scope-filter" aria-label="تصفية حسب المشرف"><option value="">كل المشرفين</option></select>
+                    <select id="auditAction" class="trash-scope-filter" aria-label="تصفية حسب الإجراء"></select>
+                    <button type="button" class="btn-nav" id="auditRefresh">تحديث</button>
+                </div>
+            </div>
+            <div class="panel-body">
+                <div id="auditList" class="audit-list"></div>
+                <button type="button" class="btn-nav" id="auditMore" hidden>عرض المزيد</button>
+                <p class="admin-hint">يُحتفظ بالسجل 365 يومًا ثم يُحذف تلقائيًا.</p>
+            </div>
         </div>
     </section>
     <!-- ADMIN REQUESTS VIEW -->
@@ -979,6 +1007,16 @@
                 </div>
             </div>
             <div class="panel-body">
+                <div class="trash-toolbar">
+                    <input type="search" id="trashSearch" class="trash-search" placeholder="ابحث بالاسم…" aria-label="بحث في سلة المهملات" autocomplete="off">
+                    <label class="trash-select-all"><input type="checkbox" id="trashSelectAll"> تحديد الكل</label>
+                </div>
+                <div class="trash-bulk-bar" id="trashBulkBar" hidden>
+                    <span id="trashBulkCount"></span>
+                    <button type="button" class="btn-restore" id="trashBulkRestore">↺ استعادة المحدد</button>
+                    <button type="button" class="btn-nav" id="trashBulkClear">إلغاء التحديد</button>
+                </div>
+                <p class="trash-note" id="trashNote" hidden></p>
                 <div class="trash-filter-tabs" id="trashFilterTabs">
                     <button type="button" class="trash-filter-tab active" data-filter="all">الكل</button>
                     <button type="button" class="trash-filter-tab" data-filter="quiz">امتحانات</button>
