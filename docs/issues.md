@@ -64,7 +64,7 @@ Think of a new way to download quizzes and lessons, maybe through canva.
 * The local `المتصدرين` leaderboard (i.e., `#localLeaderboardCard`) will be replaced with a real leaderboard: Shows the top 10 students.
 * Sync is really bad between admins' profile and their localStorage.
 
-### Home Page Update
+### Home Page Update (After the YouTube Videos/Playlists Update)
 
 2. **Admin «نقل» for several items** and the bulk bar for published items. Today move and delete are per item. The bulk bar exists only for «محتواي».
 3. **Rename and edit description for a published item** (admin): `rename-item` and `update-item-metadata` could accept the `youtube` type like `move-item` now does. Titles from YouTube are sometimes bad for a course page.
@@ -77,16 +77,6 @@ Think of a new way to download quizzes and lessons, maybe through canva.
 10. **Quota and performance:** cache `channels.list` and `videos.list` results, batch ids, and lazy-load card images. Consider moving published playlist `items` out of the catalog fetch (already lazy) and paginating long lists.
 11. **Tests worth adding:** copy-tree with YouTube (§1.5), the embed/link builders (§2), the window snap math, the attachment kind mapping (§1.3), and the admin `move-item` with the `youtube` type (extend `admin-action-routing`).
 12. **Code health:** the two copies of `youtube-mcp-model.js` (`public/src/shared/` and `scripts/lib/`) can drift. Add a test that fails when they differ, or generate one from the other in the build.
-
-
-### Admin & Developer Suggestions
-1. "إفراغ السلة" for scoped admins. It permanently deletes everything in their scopes, including items other admins deleted. Consider letting scoped admins purge only their own deletions, or requiring a developer for the rest.
-2. Announcement guardrails. The scoped send loops one database call per recipient, with no cooldown and no history. Add a per-admin rate limit and a small sent-announcements log. Better still, do the send as a single SQL function like broadcast_admin_notification.
-3. Audit log. Record who restored or purged trash, added or removed an admin, or changed scopes. Today only deleted_by on trash items is tracked.
-4. Trash usability. Search, multi-select restore, the deleter's name and the scope on each card, and a warning when an item is close to expiring.
-5. Scope stats on /admin. Counts of content items and open reports per scope, if reports can be tied to a scope.
-6. Last-active time on the developer's admins list.
-7. Storage panel. It's developer-only now, which is right because it deletes unused files across the whole platform. It could use a per-scope usage breakdown.
 
 ## Risks (Sign in)
 - **Browser flows untested:** I didn't run OTP or OAuth sign-in, switching, or add-account in a browser, so try those first. The switcher UI and `devices.js` were only syntax-checked.
