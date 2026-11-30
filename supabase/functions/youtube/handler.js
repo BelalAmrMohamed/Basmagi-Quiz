@@ -34,7 +34,9 @@ import {
 
 const API_BASE = "https://www.googleapis.com/youtube/v3";
 const RATE_LIMIT_PER_MINUTE = 30;
-const CACHE_TTL_MS = 5 * 60_000;
+const CACHE_TTL_MS = 10 * 60_000;
+// Edge/CDN caching of read-only GET successes (errors are never cached).
+const CDN_CACHE_CONTROL = "public, s-maxage=3600, stale-while-revalidate=86400";
 const CACHE_MAX_ENTRIES = 500;
 const cache = new Map(); // key -> { at, value }
 
@@ -51,6 +53,7 @@ const ERRORS = {
 
 function fail(res, code, extra = {}) {
   const [status, error] = ERRORS[code];
+  res.setHeader?.("Cache-Control", "private, no-store");
   return res.status(status).json({ error, code, ...extra });
 }
 
@@ -94,7 +97,7 @@ function normalizeSnippet(id, snippet = {}) {
  * only means cards fall back to the placeholder glyph.
  */
 async function fetchChannelAvatars(channelIds) {
-  const ids = [...new Set(channelIds.filter((id) => /^UC[A-Za-z0-9_-]{22}$/.test(id || "")))].slice(0, YOUTUBE_LIMITS.detailBatchMax);
+  const ids = [...new Set(channelIds.filter((id) => /^UC[A-Za-z0-9_-]{22}$/.test(id || "")))];
   const out = new Map();
   const missing = [];
   for (const id of ids) {
@@ -102,11 +105,13 @@ async function fetchChannelAvatars(channelIds) {
     if (hit !== null && hit !== undefined) out.set(id, hit.url || "");
     else missing.push(id);
   }
-  if (missing.length) {
+  // channels.list takes at most 50 ids per call: chunk instead of dropping the rest.
+  for (let i = 0; i < missing.length; i += YOUTUBE_LIMITS.detailBatchMax) {
+    const chunk = missing.slice(i, i + YOUTUBE_LIMITS.detailBatchMax);
     try {
       const data = await callYoutube("channels", {
         part: "snippet",
-        id: missing.join(","),
+        id: chunk.join(","),
         fields: "items(id,snippet/thumbnails)",
       });
       for (const it of data.items || []) {
@@ -315,7 +320,10 @@ export default async function handler(req, res) {
     else if (action === "transcript") body = await actionTranscript(id, lang, debug === "1");
     else return fail(res, "bad_request");
 
-    res.setHeader("Cache-Control", "private, no-store");
+    // Search/video/playlist and successful transcripts are read-only and shareable; debug runs and
+    // "no transcript" answers stay uncached so a retry hits the source again.
+    const shareable = action !== "transcript" || (body?.available === true && debug !== "1");
+    res.setHeader("Cache-Control", shareable ? CDN_CACHE_CONTROL : "private, no-store");
     return res.status(200).json(body);
   } catch (err) {
     if (err?.code === "bad_request" && err.message) {

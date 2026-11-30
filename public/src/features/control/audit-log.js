@@ -12,6 +12,9 @@ export const AUDIT_LABELS = {
   announcement_send: "إرسال إعلان",
   storage_cleanup: "تنظيف ملفات الوسائط",
   sessions_revoke_others: "تسجيل الخروج من الأجهزة الأخرى",
+  item_move_bulk: "نقل عدة عناصر",
+  youtube_rename: "تعديل عنوان أو وصف يوتيوب",
+  youtube_refresh: "تحديث بيانات يوتيوب",
 };
 
 const SCOPES = { Primary: "الابتدائية", Middle: "الإعدادية", High: "الثانوية", University: "الجامعية", Featured: "مسارات مميزة" };

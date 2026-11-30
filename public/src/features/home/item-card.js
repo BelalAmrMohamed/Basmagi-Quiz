@@ -89,6 +89,11 @@ function buildYoutubeMedia(o) {
   hover.setAttribute("aria-hidden", "true");
   hover.innerHTML = `<span class="ytc-hover-icon">${isPlaylist ? PLAYLIST_ICON : PLAY_ICON}</span>`;
   media.append(hover);
+  if (o.youtube.unavailable) {
+    const flag = el("span", "ytc-unavailable", "غير متاح");
+    flag.title = "لم يعد هذا المحتوى متاحاً على يوتيوب (قد يكون خاصاً أو محذوفاً)";
+    media.append(flag);
+  }
   const badgeText = o.youtube.badge;
   if (badgeText) {
     const badge = el("span", "ytc-badge");
@@ -193,6 +198,7 @@ export function createItemCard(o) {
 
   if (o.youtube) {
     card.classList.add("ytc");
+    if (o.youtube.unavailable) card.classList.add("is-unavailable");
     card.append(buildYoutubeMedia(o), buildYoutubeRow(o));
   } else {
     if (o.thumbnailUrl && isAllowedThumbnailUrl(o.thumbnailUrl)) {

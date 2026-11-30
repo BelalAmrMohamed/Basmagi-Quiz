@@ -1,7 +1,7 @@
 import { showNotification } from "../../components/notifications/notifications.js";
 
 /** Shared editor for quiz/lesson description and source metadata. */
-export function openDescriptionSourceModal({ title, description = "", source = "", onSave }) {
+export function openDescriptionSourceModal({ title, description = "", source = "", onSave, showSource = true, descriptionMax = 1200 }) {
   const overlay = document.createElement("div");
   overlay.className = "item-metadata-overlay";
   overlay.dir = "rtl";
@@ -50,10 +50,16 @@ export function openDescriptionSourceModal({ title, description = "", source = "
   const sourceCount = modal.querySelector(".item-metadata-source-count");
   const errorBox = modal.querySelector(".item-metadata-error");
   const saveButton = modal.querySelector(".item-metadata-save");
+  descriptionField.maxLength = descriptionMax;
+  if (!showSource) {
+    // Items without a "source" (published YouTube items) edit the description only.
+    sourceField.closest("label")?.remove();
+    modal.querySelector("#item-metadata-title").textContent = "الوصف";
+  }
   descriptionField.value = description || "";
   sourceField.value = source || "";
   const updateCount = () => {
-    descriptionCount.textContent = `${descriptionField.value.length} / 1200`;
+    descriptionCount.textContent = `${descriptionField.value.length} / ${descriptionMax}`;
     sourceCount.textContent = `${sourceField.value.length} / 500`;
   };
   updateCount();

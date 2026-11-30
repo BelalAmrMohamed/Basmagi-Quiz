@@ -12,7 +12,7 @@ import {
   isAllowedThumbnailUrl,
   isValidVideoId,
 } from "../../shared/youtube-rules.js";
-import { openYoutubeWindow, buildInfo, buildDescriptionPanel, iconButton, DESCRIPTION_ICON, BACK_ICON } from "./youtube-player-window.js";
+import { openYoutubeWindow, buildUnavailableNotice, buildInfo, buildDescriptionPanel, iconButton, DESCRIPTION_ICON, BACK_ICON } from "./youtube-player-window.js";
 import { attachSplit } from "./youtube-split.js";
 import { fetchVideoDetails } from "./youtube-library.js";
 import { mapDetailsForInfo, readListHidden, writeListHidden } from "./youtube-window-utils.js";
@@ -34,7 +34,10 @@ export function openYoutubePlaylistWindow(entry) {
   const items = (Array.isArray(entry?.playlist?.items) ? entry.playlist.items : [])
     .filter((it) => isValidVideoId(it?.videoId));
   let content;
-  if (items.length) {
+  if (entry?.unavailable) {
+    content = el("div", "ytw-pane");
+    content.append(buildUnavailableNotice("هذه القائمة لم تعد متاحة على يوتيوب. قد تكون أصبحت خاصة أو تم حذفها."));
+  } else if (items.length) {
     content = buildPlaylistPane(entry, items);
   } else {
     content = el("div", "ytw-pane");

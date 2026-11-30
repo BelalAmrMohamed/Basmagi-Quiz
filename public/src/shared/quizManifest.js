@@ -277,7 +277,7 @@ async function fetchDbManifest(timeoutMs = MANIFEST_FETCH_TIMEOUT_MS) {
       // (those are fetched when a playlist is opened).
       supabase
         .from("youtube_public")
-        .select("id, course_id, folder_id, kind, youtube_id, playlist_id, title, channel_title, channel_thumbnail_url, description, thumbnail_url, published_at, duration_seconds, item_count, total_count, partial, created_at")
+        .select("id, course_id, folder_id, kind, youtube_id, playlist_id, title, channel_title, channel_thumbnail_url, description, thumbnail_url, published_at, duration_seconds, item_count, total_count, partial, created_at, unavailable_at")
         .eq("is_published", true)
         .order("created_at", { ascending: true }),
     ]),
@@ -478,6 +478,7 @@ async function buildSubjects(quizzes, lessons, courses, folders, notebooks = [],
       totalCount: Number(row.total_count) || 0,
       partial: Boolean(row.partial),
       createdAt: row.created_at || null,
+      unavailableAt: row.unavailable_at || null,
       courseId: row.course_id || null,
       folderId: row.folder_id || null,
       folderSegments,

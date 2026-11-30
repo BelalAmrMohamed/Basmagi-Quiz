@@ -17,6 +17,13 @@ test("YouTube admin actions are routed to handleItemActions", () => {
   for (const a of ["publish-youtube", "list-youtube-public", "unpublish-youtube"]) assert.ok(items.has(a), a);
 });
 
+test("move/rename/metadata and the new bulk/refresh actions are routed, and move-item accepts youtube", () => {
+  const items = setItems("ITEM_ACTIONS");
+  for (const a of ["move-item", "move-items", "rename-item", "update-item-metadata", "refresh-youtube-metadata"]) assert.ok(items.has(a), a);
+  const move = src.slice(src.indexOf("async function moveOneItem"), src.indexOf("async function handleMoveItem("));
+  assert.match(move, /itemType !== "youtube"/);
+});
+
 test("every youtube/notebook/lesson branch in handleItemActions is routable", () => {
   const body = src.slice(src.indexOf("async function handleItemActions"), src.indexOf("// admin-stats handlers"));
   const dispatched = [...body.matchAll(/action === "([a-z-]+)"/g)].map((m) => m[1]);

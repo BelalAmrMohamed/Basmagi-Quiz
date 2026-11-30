@@ -9,8 +9,8 @@ import { getFromStorage, setInStorage } from "../../shared/storage-helpers.js";
 import { buildLocalYoutubeVideoEntry, findSameLevelVideoDuplicate } from "./local-youtube-video.js";
 import { buildLocalYoutubePlaylistEntry, findSameLevelPlaylistDuplicate } from "./local-youtube-playlist.js";
 import { openItemDropdownMenu, createActionGroupSubmenu } from "./item-dropdown-menu.js";
-import { canManageItem, openSharedMoveToDialog, deleteSharedItem } from "./admin-item-actions.js";
-import { DUPLICATE_ICON_SVG, SPARKLE_ICON_SVG, TRASH_ICON_SVG, MOVE_TO_ICON_SVG } from "./icons.js";
+import { canManageItem, openSharedMoveToDialog, deleteSharedItem, renameSharedItem, editSharedItemMetadata } from "./admin-item-actions.js";
+import { DUPLICATE_ICON_SVG, SPARKLE_ICON_SVG, TRASH_ICON_SVG, MOVE_TO_ICON_SVG, RENAME_ICON_SVG, EDIT_ICON_SVG } from "./icons.js";
 import { ensureSharedSupabaseClient } from "../../shared/supabaseClientRegistry.js";
 import { showNotification } from "../../components/notifications/notifications.js";
 import { youtubeLinkActions } from "./youtube-link-actions.js";
@@ -100,6 +100,8 @@ export function openPublishedYoutubeMenu(item, trigger) {
     if (canManageItem(item)) {
       menu.appendChild(createActionGroupSubmenu([
         { label: `نقل ${noun}`, icon: MOVE_TO_ICON_SVG, onClick: () => openSharedMoveToDialog(item) },
+        { label: "تغيير العنوان", icon: RENAME_ICON_SVG, onClick: () => { void renameSharedItem(item); } },
+        { label: "تعديل الوصف", icon: EDIT_ICON_SVG, onClick: () => editSharedItemMetadata(item) },
         { label: `حذف ${noun}`, icon: TRASH_ICON_SVG, danger: true, onClick: () => deleteSharedItem(item) },
       ], closeMenu, reposition));
     }

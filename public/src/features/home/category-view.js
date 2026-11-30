@@ -23,6 +23,7 @@ import { isRecentlyAdded } from "./date-utils.js";
 import { getSubjectIcon } from "./subject-icons.js";
 import { createExamCard, createLessonCard, createNotebookCard, createFolderCard } from "./item-card.js";
 import { createPublishedYoutubeCard } from "./public-youtube-card.js";
+import { createAdminCategoryToolbar } from "./admin-bulk-move.js";
 import { buildContainerInfoRows } from "./info-details.js";
 import { openItemDropdownMenu, createActionGroupSubmenu, createExamInfoSubmenu } from "./item-dropdown-menu.js";
 import { showFolderInfoModal } from "./folder-info-modal.js";
@@ -176,6 +177,10 @@ export function renderCategory(category) {
     );
     if (subscribeBanner) fragment.appendChild(subscribeBanner);
 
+    // Admin tools (selection mode, YouTube refresh) need every card with its item.
+    const adminEntries = [];
+    const trackCard = (card, item) => { adminEntries.push({ card, item }); return card; };
+
     // Render subcategories
     (category.subcategories || []).forEach((subCatKey) => {
       const subCat = categoryTree[subCatKey];
@@ -184,27 +189,33 @@ export function renderCategory(category) {
         const itemCount = stats.quizCount;
         const card = createCategoryCard(subCat.name, itemCount, true, subCat, true, formatCategoryContents(stats));
         card.onclick = () => renderCategory(subCat);
-        fragment.appendChild(card);
+        fragment.appendChild(trackCard(card, subCat));
       }
     });
 
     // Render exams
     (category.exams || []).forEach((exam) => {
       const card = createExamCard(exam);
-      fragment.appendChild(card);
+      fragment.appendChild(trackCard(card, exam));
     });
 
     (category.lessons || []).forEach((lesson) => {
-      fragment.appendChild(createLessonCard(lesson));
+      fragment.appendChild(trackCard(createLessonCard(lesson), lesson));
     });
 
     (category.notebooks || []).forEach((notebook) => {
-      fragment.appendChild(createNotebookCard(notebook));
+      fragment.appendChild(trackCard(createNotebookCard(notebook), notebook));
     });
 
     (category.youtube || []).forEach((item) => {
-      fragment.appendChild(createPublishedYoutubeCard(item));
+      fragment.appendChild(trackCard(createPublishedYoutubeCard(item), item));
     });
+
+    const adminTools = createAdminCategoryToolbar(adminEntries, container);
+    if (adminTools) {
+      fragment.insertBefore(adminTools.toolbar, fragment.firstChild);
+      fragment.appendChild(adminTools.bar);
+    }
 
     container.appendChild(fragment);
 

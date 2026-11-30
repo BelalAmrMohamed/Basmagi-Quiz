@@ -31,6 +31,9 @@ export const AUDIT_ACTIONS = [
   "announcement_send",
   "storage_cleanup",
   "sessions_revoke_others",
+  "item_move_bulk",
+  "youtube_rename",
+  "youtube_refresh",
 ];
 
 function safeMeta(meta) {

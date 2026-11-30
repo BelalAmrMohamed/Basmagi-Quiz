@@ -471,10 +471,20 @@ export function buildInfo({ publishedAt, description }) {
   return wrap;
 }
 
+/** Friendly message shown in place of the player when an item is flagged unavailable. */
+export function buildUnavailableNotice(text) {
+  const box = el("div", "yt-unavailable-notice");
+  box.setAttribute("role", "status");
+  box.append(el("strong", "", "غير متاح"), el("p", "", text));
+  return box;
+}
+
 function buildVideoPane(item, videoId) {
   const pane = el("div", "ytw-playlist");
   const main = el("div", "ytw-split-main");
-  if (isValidVideoId(videoId)) {
+  if (item?.unavailable) {
+    main.append(buildUnavailableNotice("هذا الفيديو لم يعد متاحاً على يوتيوب. قد يكون أصبح خاصاً أو تم حذفه."));
+  } else if (isValidVideoId(videoId)) {
     const frame = el("div", "yt-embed ytw-video");
     const iframe = document.createElement("iframe");
     iframe.src = embedUrl(videoId);
