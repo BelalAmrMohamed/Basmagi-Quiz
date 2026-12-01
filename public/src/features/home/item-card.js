@@ -34,6 +34,8 @@ import { isAllowedThumbnailUrl, formatDurationSeconds } from "../../shared/youtu
 import { describePlaylistCount } from "./local-youtube-playlist.js";
 import { cardProgressView } from "./youtube-progress.js";
 import { selectActions } from "./admin-select-bridge.js";
+import { buildFolderCardModel } from "./folder-card-model.js";
+import { createPocket, createFiles, createFront, createChips } from "./folder-card-parts.js";
 import { readProgress, PROGRESS_EVENT } from "./youtube-progress-store.js";
 import { updateBulkActionBar } from "./user-content-view.js";
 import {
@@ -326,20 +328,39 @@ function isSelectionModeActive() {
 }
 
 /**
- * Builds a folder card (manila tab). Activation (click / Enter / Space) calls
- * `onOpen`; while «محتواي» is in selection mode a click toggles the checkbox.
- * @param {{title:string, subtext:string, isNew?:boolean, selectId?:string,
+ * Builds a folder card: a glass folder whose pocket shows what is inside (files by kind + count chips,
+ * see folder-card-model.js / folder-card.css). Activation (click / Enter / Space) calls `onOpen`; while
+ * «محتواي» is in selection mode a click toggles the checkbox.
+ * @param {{title:string, subtext?:string, contents?:object|null, labelPlacement?:string, isNew?:boolean, selectId?:string,
  *   onOpen:()=>void, onMore?:(btn:HTMLElement, e:Event)=>void}} o
+ *   `contents`: {quizCount, lessonCount, notebookCount, videoCount, playlistCount, subfolderCount}; without
+ *   it the pocket stays closed and `subtext` is the second line.
  */
 export function createFolderCard(o) {
+  const model = buildFolderCardModel(o);
   const card = el("div", "item-card");
   card.dataset.cardKind = "folder";
+  card.dataset.dominant = model.dominant;
+  card.dataset.place = model.placement;
+  if (model.empty) card.dataset.empty = "";
   card.setAttribute("role", "button");
   card.tabIndex = 0;
-  card.setAttribute("aria-label", `${o.title}, ${o.subtext}`);
+  card.setAttribute("aria-label", model.ariaLabel);
   const shape = el("span", "shape");
   shape.setAttribute("aria-hidden", "true");
-  card.append(shape);
+  card.append(shape, createPocket(), createFiles(model.files));
+
+  const { front, content } = createFront();
+  const label = el("div", "fc-label");
+  const h = el("h3", null, o.title);
+  h.dataset.tooltipText = o.title;
+  h.dataset.tooltipClampedOnly = "true";
+  const meta = el("div", "ic-meta", null);
+  meta.append(el("span", null, model.meta));
+  label.append(h, meta);
+  content.append(label);
+  if (model.chips.length) content.append(createChips(model.chips));
+  card.append(front);
 
   let checkbox = null;
   if (o.selectId) {
@@ -363,16 +384,6 @@ export function createFolderCard(o) {
     badge.setAttribute("aria-label", "مضاف حديثاً");
     card.append(badge);
   }
-
-  const body = el("div", "ic-body");
-  const chip = el("span", "item-type-chip", "📁 مجلد");
-  chip.setAttribute("aria-hidden", "true");
-  const h = el("h3", null, o.title);
-  h.dataset.tooltipText = o.title;
-  h.dataset.tooltipClampedOnly = "true";
-  body.append(chip, h, el("div", "ic-meta", null));
-  body.lastChild.append(el("span", null, o.subtext));
-  card.append(body);
 
   if (o.onMore) {
     const more = el("button", "exam-more-btn");

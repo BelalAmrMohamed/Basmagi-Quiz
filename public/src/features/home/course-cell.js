@@ -12,6 +12,8 @@ import { isRecentlyAdded } from "./date-utils.js";
 import { getSubjectIcon } from "./subject-icons.js";
 import { getItemText } from "./item-text.js";
 import { toSlug } from "./slug-utils.js";
+import { totalItems, contentChips, summarizeContents, formatTotalItems, EMPTY_TEXT } from "./folder-card-model.js";
+import { createChips } from "./folder-card-parts.js";
 
 export function courseHref(course) {
   return `/course/${encodeURIComponent(toSlug(course.name))}`;
@@ -24,21 +26,28 @@ export function courseSubtext(itemCount) {
 /**
  * @param {object} o
  * @param {string} o.name
- * @param {string} o.subtext        line under the name
+ * @param {string} [o.subtext]      line under the name (defaults to formatTotalItems when contents is given)
+ * @param {object} [o.contents]     counts object for «عناصر» label + per-kind chips
  * @param {string} [o.icon]         emoji; defaults to getSubjectIcon(name)
  * @param {string} [o.href]
  * @param {object} [o.courseData]   used for the «جديد» badge
  * @param {() => void} o.onActivate
  */
-export function createCourseCell({ name, subtext, icon, href = "#", courseData = null, onActivate }) {
+export function createCourseCell({ name, subtext, contents = null, icon, href = "#", courseData = null, onActivate }) {
   const li = document.createElement("li");
   li.className = "hx";
+
+  const hasContents = contents != null;
+  const total = hasContents ? totalItems(contents) : 0;
+  const resolvedSubtext = subtext ?? (hasContents ? (total ? formatTotalItems(total) : EMPTY_TEXT) : "");
+  const chips = hasContents ? contentChips(contents) : [];
+  const ariaSummary = hasContents ? summarizeContents(contents) : resolvedSubtext;
 
   const face = document.createElement("a");
   face.className = "face";
   face.href = href;
   face.title = name;
-  face.setAttribute("aria-label", `${name}, ${subtext}`);
+  face.setAttribute("aria-label", ariaSummary ? `${name}, ${ariaSummary}` : name);
 
   const i = document.createElement("i");
   i.setAttribute("aria-hidden", "true");
@@ -50,9 +59,10 @@ export function createCourseCell({ name, subtext, icon, href = "#", courseData =
 
   const s = document.createElement("s");
   s.dir = "auto";
-  s.textContent = subtext;
+  s.textContent = resolvedSubtext;
 
   face.append(i, b, s);
+  if (chips.length) face.append(createChips(chips));
   face.addEventListener("click", (e) => {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();

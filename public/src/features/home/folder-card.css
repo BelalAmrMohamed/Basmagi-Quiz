@@ -1,0 +1,187 @@
+/* Glass folder card — the folder on the platform and in «محتواي» (createFolderCard in item-card.js,
+   what it draws is decided by folder-card-model.js).
+
+   Three layers, back to front, in one 340 x 216 stage that scales with the card (the card keeps that
+   aspect ratio, so the shapes never distort):
+     1. back panel   — `.shape`: tinted with the colour of what the folder mostly holds
+     2. files        — `.fc-files`: up to 3 sheets peeking from the pocket, one per kind of content
+     3. front glass  — `.fc-front`: frosted panel; carries the title, the second line and the count chips
+   Hover leans the front panel on its bottom hinge and lifts the files; keyboard focus and press (touch)
+   open it further and fan the files. Only transforms change (never layout), and nothing needs hover
+   to be read: files and chips are drawn at rest.
+
+   The design is left-to-right; «left» is the inline START. The whole folder (back tab, front step) and
+   the label placement mirror in RTL. Colours come from the --fc-* tokens in themes.css, nothing else.
+   Motion: html[data-motion="reduced"] (High Performance Mode) only, never the OS media query. */
+
+.item-card[data-card-kind="folder"] {
+  --c: var(--cv-folder);
+  --fc-uy: .46296%;          /* 1 unit of the 216-high stage, as a share of the card height */
+  --fc-k: var(--fc-empty);   /* accent of the dominant content (data-dominant) */
+  --fc-rw: 1px;              /* outline width of the silhouette (3px for the focus ring) */
+  --fc-hinge: 0deg; --fc-lift: 0; --fc-spread: 0%; --fc-fan: 0deg;
+  --fc-back-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 340 216' preserveAspectRatio='none'%3E%3Cpath d='M0 48A20 20 0 0 1 20 28L146 28C170 28 172 0 198 0L320 0A20 20 0 0 1 340 20L340 196A20 20 0 0 1 320 216L20 216A20 20 0 0 1 0 196Z'/%3E%3C/svg%3E");
+  --fc-front-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 340 158' preserveAspectRatio='none'%3E%3Cpath d='M0 20A20 20 0 0 1 20 0L118 0C144 0 146 28 172 28L320 28A20 20 0 0 1 340 48L340 138A20 20 0 0 1 320 158L20 158A20 20 0 0 1 0 138Z'/%3E%3C/svg%3E");
+  display: block;
+  padding: 0;
+  aspect-ratio: 340 / 216;
+  align-self: start;
+  min-width: 0;
+}
+.item-card[data-card-kind="folder"]:dir(rtl) { --fc-front-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 340 158' preserveAspectRatio='none'%3E%3Cpath transform='matrix(-1 0 0 1 340 0)' d='M0 20A20 20 0 0 1 20 0L118 0C144 0 146 28 172 28L320 28A20 20 0 0 1 340 48L340 138A20 20 0 0 1 320 158L20 158A20 20 0 0 1 0 138Z'/%3E%3C/svg%3E"); }
+
+.item-card[data-card-kind="folder"][data-dominant="quiz"]     { --fc-k: var(--fc-quiz); }
+.item-card[data-card-kind="folder"][data-dominant="lesson"]   { --fc-k: var(--fc-lesson); }
+.item-card[data-card-kind="folder"][data-dominant="notebook"] { --fc-k: var(--fc-notebook); }
+.item-card[data-card-kind="folder"][data-dominant="youtube"]  { --fc-k: var(--fc-youtube); }
+.item-card[data-card-kind="folder"][data-dominant="folder"]   { --fc-k: var(--fc-folder); }
+
+/* kind colour, shared by the sheets and the chips */
+.item-card[data-card-kind="folder"] [data-kind="quiz"],
+.fc-chips [data-kind="quiz"]     { --fc-kc: var(--fc-quiz); }
+.item-card[data-card-kind="folder"] [data-kind="lesson"],
+.fc-chips [data-kind="lesson"]   { --fc-kc: var(--fc-lesson); }
+.item-card[data-card-kind="folder"] [data-kind="notebook"],
+.fc-chips [data-kind="notebook"] { --fc-kc: var(--fc-notebook); }
+.item-card[data-card-kind="folder"] [data-kind="youtube"],
+.fc-chips [data-kind="youtube"]  { --fc-kc: var(--fc-youtube); }
+.item-card[data-card-kind="folder"] [data-kind="folder"],
+.fc-chips [data-kind="folder"]   { --fc-kc: var(--fc-folder); }
+
+/* ---------- 1 · back panel (the silhouette; hover / focus / selected strokes come from --stroke) ---------- */
+.item-card[data-card-kind="folder"] > .shape {
+  filter: drop-shadow(var(--fc-rw) 0 0 var(--stroke)) drop-shadow(calc(var(--fc-rw) * -1) 0 0 var(--stroke))
+          drop-shadow(0 var(--fc-rw) 0 var(--stroke)) drop-shadow(0 calc(var(--fc-rw) * -1) 0 var(--stroke))
+          drop-shadow(0 0 var(--blur) var(--glow));
+}
+.item-card[data-card-kind="folder"] > .shape::before {
+  background: linear-gradient(165deg,
+    color-mix(in srgb, var(--fc-k) 34%, var(--fc-back-from)),
+    color-mix(in srgb, var(--fc-k) 14%, var(--fc-back-to)));
+  -webkit-mask: var(--fc-back-mask) 0 0 / 100% 100% no-repeat;
+          mask: var(--fc-back-mask) 0 0 / 100% 100% no-repeat;
+}
+.item-card[data-card-kind="folder"] .fc-pocket {
+  position: absolute; z-index: 0; pointer-events: none;
+  inset-inline: 4.4%; top: calc(34 * var(--fc-uy)); height: calc(52 * var(--fc-uy));
+  border-radius: .9rem .9rem 0 0;
+  background: var(--fc-pocket);
+  box-shadow: inset 0 .5rem .9rem -.25rem var(--fc-shadow);
+}
+/* an empty folder: an empty pocket, outlined */
+.item-card[data-card-kind="folder"][data-empty] .fc-pocket {
+  background: color-mix(in srgb, var(--fc-pocket) 55%, transparent);
+  outline: 1.5px dashed var(--fc-sheet-edge); outline-offset: -1.5px;
+}
+
+/* ---------- 2 · files in the pocket ---------- */
+.item-card[data-card-kind="folder"] .fc-files {
+  position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  clip-path: inset(0);                 /* files rise, but never out of the card */
+}
+.fc-file {
+  --fy: 64; --fx: 0%; --fr: 0deg; --fs: 0;
+  position: absolute; inset-inline: 9%;
+  top: calc(var(--fy) * var(--fc-uy)); height: calc(100 * var(--fc-uy));
+  box-sizing: border-box; display: flex; align-items: flex-start; gap: .4rem;
+  padding: .2rem .65rem 0;
+  border: 1px solid var(--fc-sheet-edge); border-block-end: 0; border-top: 3px solid var(--fc-kc);
+  border-radius: .7rem .7rem 0 0;
+  background: var(--fc-sheet);
+  box-shadow: 0 -2px 6px -2px var(--fc-shadow);
+  transform-origin: 50% 100%;
+  transform: translate(calc(var(--fx) + var(--fs) * var(--fc-spread)), calc(var(--fc-lift) * 1%))
+             rotate(calc(var(--fr) + var(--fs) * var(--fc-fan)));
+  transition: transform .5s cubic-bezier(.34, 1.36, .5, 1) calc(var(--fd, 0) * 40ms);
+}
+.fc-file[data-depth="0"] { --fy: 64; --fd: 0; --fs: 0;  --fx: 0%;   --fr: -.6deg; }
+.fc-file[data-depth="1"] { --fy: 46; --fd: 1; --fs: -1; --fx: 1.2%; --fr: 1deg; }
+.fc-file[data-depth="2"] { --fy: 28; --fd: 2; --fs: 1;  --fx: -1.2%; --fr: -1.2deg; }
+.fc-file-line { flex: 0 0 34%; height: .3rem; margin-block-start: .3rem; border-radius: 99px; background: var(--fc-sheet-line); }
+.fc-file-ico { margin-inline-start: auto; width: .85rem; height: .85rem; color: var(--fc-kc); }
+.fc-file-ico svg, .fc-chip svg { display: block; width: 100%; height: 100%; }
+
+/* ---------- 3 · frosted front glass, hinged on its bottom edge ---------- */
+.item-card[data-card-kind="folder"] .fc-front {
+  position: absolute; inset-inline: 0; bottom: 0; z-index: 1;
+  height: calc(158 * var(--fc-uy));
+  background: linear-gradient(to bottom, var(--fc-tint-top), var(--fc-tint-bottom));
+  -webkit-backdrop-filter: blur(12px) saturate(1.4);
+          backdrop-filter: blur(12px) saturate(1.4);
+  -webkit-mask: var(--fc-front-mask) 0 0 / 100% 100% no-repeat;
+          mask: var(--fc-front-mask) 0 0 / 100% 100% no-repeat;
+  transform-origin: 50% 100%;
+  transform: perspective(760px) rotateX(var(--fc-hinge));
+  transition: transform .45s cubic-bezier(.34, 1.36, .5, 1);
+}
+.item-card[data-card-kind="folder"] .fc-front::before {   /* specular glint on the raised corner */
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(60% 90% at 20% 0%, var(--fc-spec), transparent 70%);
+}
+.item-card[data-card-kind="folder"]:dir(rtl) .fc-front::before {
+  background: radial-gradient(60% 90% at 80% 0%, var(--fc-spec), transparent 70%);
+}
+.item-card[data-card-kind="folder"] .fc-rim { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; fill: none; }
+.item-card[data-card-kind="folder"] .fc-rim path { stroke: var(--fc-rim); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.item-card[data-card-kind="folder"]:dir(rtl) .fc-rim { transform: scaleX(-1); }
+
+/* label + chips; the step of the front is 28/158 of its height, the label never sits above it */
+.item-card[data-card-kind="folder"] .fc-content {
+  position: absolute; inset: 0; box-sizing: border-box;
+  display: flex; flex-direction: column; justify-content: flex-end; gap: .4rem;
+  padding: .5rem 1.05rem .75rem; min-width: 0;
+}
+.item-card[data-card-kind="folder"][data-place^="top"] .fc-content { justify-content: flex-start; }
+.item-card[data-card-kind="folder"][data-place^="top"] .fc-content::before { content: ""; flex: none; height: 17.7%; }
+.item-card[data-card-kind="folder"][data-place^="top"] .fc-chips { margin-block-start: auto; }
+.fc-label { display: flex; flex-direction: column; gap: .1rem; min-width: 0; max-width: 100%; align-self: flex-start; }
+.item-card[data-card-kind="folder"][data-place="top-end"] .fc-label { align-self: flex-end; max-width: 64%; }
+
+.item-card[data-card-kind="folder"] h3 { padding: 0; color: var(--fc-ink); font-size: 1.05rem; }
+.item-card[data-card-kind="folder"] .ic-meta { color: var(--fc-ink-soft); font-size: .8rem; }
+
+.fc-chips { display: flex; flex-wrap: wrap; gap: .3rem; min-width: 0; }
+.fc-chip {
+  display: inline-flex; align-items: center; gap: .25rem; height: 1.35rem; padding-inline: .35rem;
+  border-radius: 99px; background: var(--fc-chip-bg); color: var(--fc-chip-ink);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fc-chip-ink) 14%, transparent);
+  font-size: .72rem; font-weight: 700; line-height: 1; white-space: nowrap;
+}
+.fc-chip svg { flex: none; width: .8rem; height: .8rem; color: var(--fc-kc); }
+.fc-chip b { font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* ---------- ⋮ menu, «جديد», selection checkbox: on the back tab, above the glass ---------- */
+.item-card[data-card-kind="folder"] .exam-more-btn {
+  inset-block-start: .55rem; z-index: 3;
+  background: var(--fc-chip-bg); color: var(--fc-chip-ink);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fc-chip-ink) 14%, transparent);
+}
+@media (hover: hover) {
+  .item-card[data-card-kind="folder"] .exam-more-btn:hover { background: color-mix(in srgb, var(--fc-chip-ink) 12%, var(--fc-chip-bg)); color: var(--fc-chip-ink); }
+}
+.item-card[data-card-kind="folder"] > .new-badge,
+.item-card[data-card-kind="folder"] > .mcp-new-badge { inset-block-start: .65rem; inset-inline-end: 2.9rem; z-index: 4; }
+.user-content-container .item-card[data-card-kind="folder"] .user-content-select-checkbox { top: .6rem; z-index: 5; }
+.item-card[data-card-kind="folder"] .admin-select-checkbox { z-index: 5; }
+
+/* ---------- states ---------- */
+@media (hover: hover) {
+  .item-card[data-card-kind="folder"]:hover { --fc-hinge: -9deg; --fc-lift: -12; --fc-spread: 2%; --fc-fan: 1.2deg; }
+}
+/* open: keyboard focus, and the press of a finger — the touch equivalent of the hover lean */
+.item-card[data-card-kind="folder"]:is(:focus-visible, :active) { --fc-hinge: -17deg; --fc-lift: -26; --fc-spread: 5%; --fc-fan: 3deg; }
+
+.item-card[data-card-kind="folder"]:focus-visible { outline: none; }
+.item-card[data-card-kind="folder"]:is(:focus-visible, :has(:focus-visible)) { --stroke: var(--fc-focus); --fc-rw: 3px; }
+.admin-select-mode .item-card[data-card-kind="folder"].is-selected {
+  outline: none; --stroke: var(--c); --fc-rw: 2px; --blur: 10px; --glow: color-mix(in srgb, var(--c) 40%, transparent);
+}
+@media (forced-colors: active) {
+  .item-card[data-card-kind="folder"]:focus-visible { outline: 3px solid Highlight; outline-offset: 2px; }
+}
+
+/* ---------- High Performance Mode: no blur (the tint alone is legible), no transitions ---------- */
+html[data-motion="reduced"] .item-card[data-card-kind="folder"] .fc-front {
+  -webkit-backdrop-filter: none; backdrop-filter: none; transition: none;
+}
+html[data-motion="reduced"] .item-card[data-card-kind="folder"] .fc-file { transition: none; }

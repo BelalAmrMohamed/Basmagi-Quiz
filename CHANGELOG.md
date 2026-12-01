@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## Glass folder cards
+- Folder cards (platform folders and «محتواي») are now glass folders: back panel tinted by what the folder mostly holds, up to 3 files peeking from the pocket (exam, lesson, notebook, YouTube, subfolder), compact count chips, frosted front panel. Hover leans the front panel; keyboard focus and press (touch) open it and fan the files. Nothing needs hover to be read.
+- An empty folder shows an empty (dashed) pocket and «لا يوجد محتوى بعد». The aria-label now includes the contents summary.
+- Pure logic in `folder-card-model.js` (unit-tested); DOM in `folder-card-parts.js`; styles in `folder-card.css` with new `--fc-*` tokens per theme in `themes.css`. Layout is logical (RTL mirrors the shapes and the label placement); High Performance Mode drops the blur.
+- `cards-v2.css` no longer uses `prefers-reduced-motion` (removed from the legacy list in `tests/motion-switch.test.js`).
+- `createCategoryCard` takes a 7th `contents` argument; `getCategoryContentsStats` is exported.
+
 ## MLWeb: frequency domain, simulated camera, single-source docs
 - Complex numbers (`1i`, `1j`, `+ - .* ./ *`, `exp`, `abs`, `angle`, `real`, `imag`, `conj`, `sum`, `mean`, indexing, `disp`) and `fft`, `ifft`, `fft2`, `ifft2` (padding, `dim`, `'symmetric'`), `fftshift`, `ifftshift`. Other functions given a complex value report `complex values are not supported`.
 - Simulated camera for Lecture 9: `imaqhwinfo`, `videoinput`, `preview`, `closepreview`, `getsnapshot`, `start`, `stop`, `isrunning`, `delete`, `webcam`, `snapshot`. Deterministic demo scene (static for the first 2 s, then a rectangle crosses the frame every 12 s); real webcams are not available.

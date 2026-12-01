@@ -1,5 +1,5 @@
 /* Item cards (folder / quiz / lesson / notebook) on the platform and in «محتواي».
-   Folder = manila tab · quiz = ticket · lesson = dog-eared page · notebook = spiral cell.
+   Folder = glass folder (folder-card.css) · quiz = ticket · lesson = dog-eared page · notebook = spiral cell.
    Markup: createItemCard / createFolderCard in item-card.js. Neutral faces: the
    type colour only appears on the chip, primary button, and hover/selected stroke. */
 
@@ -23,7 +23,7 @@ html[data-theme="dark"] {
 /* ---------- card root ---------- */
 .item-card {
   --pad: .8rem; --btn-h: 2.1rem; --acts-h: calc(var(--btn-h) + 1.1rem);
-  --gut: 0px; --tab: 22px; --ear: 22px;
+  --gut: 0px; --ear: 22px;
   --face: var(--hv-base);
   --stroke: var(--hv-edge);
   --blur: 0px; --glow: transparent;
@@ -36,7 +36,6 @@ html[data-theme="dark"] {
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
-.item-card[data-card-kind="folder"]   { --c: var(--cv-folder); padding-top: calc(var(--tab) + .45rem); gap: .25rem; }
 .item-card[data-card-kind="quiz"]     { --c: var(--cv-quiz); padding-bottom: 0; }
 .item-card[data-card-kind="lesson"]   { --c: var(--cv-lesson); }
 .item-card[data-card-kind="notebook"] { --c: var(--cv-notebook); --gut: 2.7rem; }
@@ -61,10 +60,6 @@ html[data-theme="dark"] {
 .item-card > .shape::before { content: ""; position: absolute; inset: 0; background: var(--face); transition: background-color .2s; }
 .item-card:dir(rtl) > .shape { transform: scaleX(-1); }
 
-.item-card[data-card-kind="folder"] > .shape::before {
-  border-radius: 12px;
-  clip-path: polygon(0 0, calc(46% - 10px) 0, 46% var(--tab), calc(100% - 10px) var(--tab), 100% calc(var(--tab) + 10px), 100% 100%, 0 100%);
-}
 .item-card[data-card-kind="quiz"] > .shape::before {
   border-radius: 14px;
   -webkit-mask: radial-gradient(circle 9px at 0 calc(100% - var(--acts-h)), #0000 98%, #000) 0 0 / 51% 100% no-repeat,
@@ -99,7 +94,6 @@ html[data-theme="dark"] {
 
 /* ---------- content ---------- */
 .ic-body { display: flex; flex-direction: column; align-items: flex-start; gap: .3rem; min-width: 0; }
-.item-card[data-card-kind="folder"] .ic-body { gap: .15rem; }
 
 .item-type-chip {
   display: inline-flex; align-items: center; gap: .3em; margin: 0;
@@ -109,16 +103,12 @@ html[data-theme="dark"] {
   border: 1px solid color-mix(in srgb, var(--c) 40%, transparent);
 }
 .item-card[data-card-kind="lesson"] .item-type-chip { margin-inline-start: 1.1rem; }
-.item-card[data-card-kind="folder"] .item-type-chip {
-  position: absolute; inset-block-start: 2px; inset-inline-start: .8rem;
-}
 
 .item-card h3 {
   margin: 0; width: 100%; max-width: 100%; text-align: start; unicode-bidi: plaintext; color: var(--hv-ink);
   font-size: 1rem; font-weight: 700; line-height: 1.35;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.item-card[data-card-kind="folder"] h3 { font-size: 1.05rem; box-sizing: border-box; padding-inline-end: 1.9rem; }
 .item-card[data-card-kind="notebook"] h3 { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: .95rem; }
 
 .ic-desc {
@@ -179,7 +169,6 @@ html[data-theme="dark"] {
   background: transparent; box-shadow: none; color: var(--hv-mute); cursor: pointer;
   transition: background-color .2s, color .2s;
 }
-.item-card[data-card-kind="folder"] .exam-more-btn { inset-block-start: calc(var(--tab) - .1rem); }
 .item-card .exam-more-btn::before { content: ""; position: absolute; inset: -6px; }
 .item-card .exam-more-btn svg { width: 17px; height: 17px; }
 @media (hover: hover) {
@@ -195,8 +184,6 @@ html[data-theme="dark"] {
   background: var(--c); color: var(--cv-on);
   font-size: .7rem; font-weight: 800; line-height: 1.6; pointer-events: none;
 }
-.item-card[data-card-kind="folder"] > .new-badge,
-.item-card[data-card-kind="folder"] > .mcp-new-badge { inset-block-start: calc(var(--tab) + .1rem); }
 .item-card > .mcp-new-badge::before { content: "✦ "; font-size: .65rem; }
 
 /* ---------- selection checkbox (replaces ⋮ while selecting) ---------- */
@@ -206,7 +193,6 @@ html[data-theme="dark"] {
   border: 2px solid var(--hv-edge); border-radius: 6px;
   background-color: transparent; box-shadow: none;
 }
-.user-content-container .item-card[data-card-kind="folder"] .user-content-select-checkbox { top: calc(var(--tab) + .1rem); }
 .user-content-container .item-card .user-content-select-checkbox:hover { border-color: var(--c); transform: none; }
 .user-content-container .item-card .user-content-select-checkbox:checked {
   background-color: var(--c); border-color: var(--c); box-shadow: none; background-image: var(--cv-tick);
@@ -214,7 +200,7 @@ html[data-theme="dark"] {
 
 /* ---------- phones ---------- */
 @media (max-width: 600px) {
-  .item-card { --pad: .7rem; --btn-h: 2.3rem; --tab: 20px; --ear: 20px; }
+  .item-card { --pad: .7rem; --btn-h: 2.3rem; --ear: 20px; }
   .item-card[data-card-kind="notebook"] { --gut: 2.3rem; }
   .item-card > .gut { font-size: .52rem; }
 }
@@ -223,7 +209,3 @@ html[data-theme="dark"] {
   50% { filter: drop-shadow(1px 0 0 var(--stroke)) drop-shadow(-1px 0 0 var(--stroke)) drop-shadow(0 1px 0 var(--stroke)) drop-shadow(0 -1px 0 var(--stroke)) drop-shadow(0 0 24px var(--glow)); }
 }
 html[data-motion="reduced"] .item-card.mcp-new-item > .shape { animation: none; }
-
-@media (prefers-reduced-motion: reduce) {
-  .item-card.mcp-new-item > .shape { animation: none; }
-}

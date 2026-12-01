@@ -5,20 +5,7 @@
 
 Issues in here have to be studies and tested well, then turned into a plan, before actually implementing it.
 
-## Patches 
-
-### Notebook Page
-
-Missing AI Tools:
-* There are necessary AI Tools that are missing from the Notebook page, like the ability to edit the whole notebook at once. There might be other missing tools, too.
-
-Code Cells:
-Make the code cells in the notebook page more like actual VS Code cells.
-
-Related files:
-* `runtimes\shared\`
-
-Before coding anything, I want you to ask me the questions you need to make sure you understand what I mean and give me recommendations in case you have better ideas that me.
+## Patches
 
 ### AI Agent Chat
 * **Thinking UI:** The way thinking is displayed needs to be improved, it's bad. The AI Agent's Chat might be missing other necessary features in typical AI Chats.
@@ -40,6 +27,12 @@ Make the code cells in the notebook page more like actual VS Code cells.
 
 Related files:
 * `runtimes\shared\`
+
+Before coding anything, I want you to ask me the questions you need to make sure you understand what I mean and give me recommendations in case you have better ideas that me.
+
+### The YouTube Form (I.E., `إضافة فيديو يوتيوب`)
+
+Improve the form.
 
 ### Result Pages
 

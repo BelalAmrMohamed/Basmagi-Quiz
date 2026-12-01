@@ -188,7 +188,7 @@ export function renderCategory(category) {
       if (subCat) {
         const stats = getCategoryContentsStats(subCat);
         const itemCount = stats.quizCount;
-        const card = createCategoryCard(subCat.name, itemCount, true, subCat, true, formatCategoryContents(stats));
+        const card = createCategoryCard(subCat.name, itemCount, true, subCat, true, null, stats);
         card.onclick = () => renderCategory(subCat);
         fragment.appendChild(trackCard(card, subCat));
       }
@@ -285,12 +285,17 @@ function createCourseSubscribeBanner(course) {
   return banner;
 }
 
-/** Folder card for a subcategory inside a course. */
-export function createCategoryCard(name, itemCount, isFolder = false, courseData = null, isSubfolder = true, subtextOverride = null) {
+/**
+ * Folder card for a subcategory inside a course.
+ * `contents` (the counts from getCategoryContentsStats) draws the files and chips of what is inside;
+ * without it the pocket stays closed and the count text is the second line.
+ */
+export function createCategoryCard(name, itemCount, isFolder = false, courseData = null, isSubfolder = true, subtextOverride = null, contents = null) {
   const subtext = subtextOverride || `${itemCount > 2 ? itemCount : ""} ${getItemText(itemCount)}`.trim();
   return createFolderCard({
     title: name,
     subtext,
+    contents,
     isNew: !!courseData && isRecentlyAdded(courseData.createdAt),
     onMore: courseData ? (btn) => openFolderMenu(btn, courseData) : null,
     onOpen: null,
@@ -418,7 +423,8 @@ function openFolderMenu(btn, courseData) {
   });
 }
 
-function getCategoryContentsStats(category) {
+/** Counts of everything inside a folder, its subfolders included (the input of folder-card-model.js). */
+export function getCategoryContentsStats(category) {
   const tree = getCategoryTree() || {};
   let quizCount = 0;
   let lessonCount = 0;
@@ -439,15 +445,4 @@ function getCategoryContentsStats(category) {
   };
   visit(category);
   return { quizCount, lessonCount, notebookCount, videoCount, playlistCount, subfolderCount };
-}
-
-function formatCategoryContents({ quizCount, lessonCount, notebookCount = 0, videoCount = 0, playlistCount = 0, subfolderCount }) {
-  const parts = [];
-  if (quizCount) parts.push(`${quizCount} ${quizCount === 1 ? "امتحان" : "امتحانات"}`);
-  if (lessonCount) parts.push(`${lessonCount} ${lessonCount === 1 ? "درس" : "دروس"}`);
-  if (notebookCount) parts.push(`${notebookCount} ${notebookCount === 1 ? "دفتر" : "دفاتر"}`);
-  if (videoCount) parts.push(`${videoCount} ${videoCount === 1 ? "فيديو" : "فيديوهات"}`);
-  if (playlistCount) parts.push(`${playlistCount} ${playlistCount === 1 ? "قائمة تشغيل" : "قوائم تشغيل"}`);
-  if (subfolderCount) parts.push(`${subfolderCount} ${subfolderCount === 1 ? "مجلد" : "مجلدات"}`);
-  return parts.join(" · ") || "لا يوجد محتوى بعد";
 }

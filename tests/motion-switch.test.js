@@ -35,7 +35,6 @@ const LEGACY = [
   "public/src/features/documents/about-stats.js",
   "public/src/features/documents/about.css",
   "public/src/features/documents/doc-steps.css",
-  "public/src/features/home/cards-v2.css",
   "public/src/features/home/hive.css",
   "public/src/features/home/user-course-card.css",
   "public/src/features/lesson/lesson-tts.js",

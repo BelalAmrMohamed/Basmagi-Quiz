@@ -14,7 +14,9 @@
 // }
 // ============================================================================
 
-import { getFolderContentsCount, formatFolderAndQuizCount } from "./folder-counts.js";
+import { getFolderContentsCount } from "./folder-counts.js";
+import { totalItems, contentChips, summarizeContents, formatTotalItems, EMPTY_TEXT } from "./folder-card-model.js";
+import { createChips } from "./folder-card-parts.js";
 import { getSubjectIcon } from "./subject-icons.js";
 import { MORE_DOTS_ICON_SVG } from "./icons.js";
 
@@ -24,6 +26,8 @@ const TYPE_INFO = {
   course: { glyph: "📚", label: "مادة" },
   lesson: { glyph: "📘", label: "درس" },
   notebook: { glyph: "💻", label: "دفتر" },
+  youtube_video: { glyph: "▶️", label: "فيديو" },
+  youtube_playlist: { glyph: "📑", label: "قائمة تشغيل" },
   quiz: { glyph: "📄", label: "امتحان" },
 };
 
@@ -47,8 +51,7 @@ function buildToc(children, all, getCounts) {
     li.appendChild(el("span", "ucc-toc-dots"));
     let tail = TYPE_INFO[type].label;
     if (type === "folder") {
-      const c = getCounts(all, child.id || child.meta?.id);
-      const n = c.quizCount + c.lessonCount + c.notebookCount;
+      const n = totalItems(getCounts(all, child.id || child.meta?.id));
       if (n > 0) tail = String(n);
     }
     li.appendChild(el("span", "ucc-toc-tail", tail));
@@ -77,9 +80,10 @@ export function createUserCourseCard(item, deps) {
 
   // ── Data ──────────────────────────────────────────────────────────────────
   const all = readUserContent();
-  const { subfolderCount, quizCount, lessonCount, notebookCount, videoCount, playlistCount } = getFolderContentsCount(all, itemId);
-  const total = subfolderCount + quizCount + lessonCount + notebookCount + videoCount + playlistCount;
-  const summary = formatFolderAndQuizCount(subfolderCount, quizCount, lessonCount, notebookCount, videoCount, playlistCount);
+  const counts = getFolderContentsCount(all, itemId);
+  const total = totalItems(counts);
+  const chips = contentChips(counts);
+  const summary = summarizeContents(counts);
   let children = [];
   try { children = getChildren(all, itemId) || []; } catch { children = []; }
   if (total === 0) card.classList.add("is-empty");
@@ -125,7 +129,10 @@ export function createUserCourseCard(item, deps) {
   } else {
     body.appendChild(el("p", "ucc-hint", "فارغة · اسحب محتوى إلى هنا"));
   }
-  body.appendChild(el("p", "ucc-summary", summary));
+  const footer = el("div", "ucc-footer");
+  footer.appendChild(el("p", "ucc-summary", total ? formatTotalItems(total) : EMPTY_TEXT));
+  if (chips.length) footer.appendChild(createChips(chips));
+  body.appendChild(footer);
   card.appendChild(body);
 
   // ── ⋮ menu ────────────────────────────────────────────────────────────────

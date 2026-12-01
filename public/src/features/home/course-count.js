@@ -6,6 +6,8 @@
 import { getCategoryTree } from "./app-state.js";
 import { getFromStorage } from "../../shared/storage-helpers.js";
 import { isRowReachable } from "./user-content-folders.js";
+import { totalItems, contentChips, formatTotalItems, EMPTY_TEXT } from "./folder-card-model.js";
+import { createChips } from "./folder-card-parts.js";
 
 let cache = new WeakMap();
 
@@ -99,6 +101,19 @@ export function getUserContentBreakdown(userContent) {
     folderCount,
     courseCount,
     total: quizCount + lessonCount + notebookCount + videoCount + playlistCount + folderCount + courseCount,
+  };
+}
+
+/** Map a user-content breakdown to the folder-card counts shape (courses + folders → subfolderCount). */
+export function userContentToFolderCounts(breakdown) {
+  const b = breakdown || {};
+  return {
+    quizCount: b.quizCount || 0,
+    lessonCount: b.lessonCount || 0,
+    notebookCount: b.notebookCount || 0,
+    videoCount: b.videoCount || 0,
+    playlistCount: b.playlistCount || 0,
+    subfolderCount: (b.folderCount || 0) + (b.courseCount || 0),
   };
 }
 
@@ -240,13 +255,21 @@ export function refreshUserContentCard() {
     '[data-user-content-card="true"]',
   );
   if (!card) return;
+  const face = card.querySelector(".face");
   const subtextEl = card.querySelector(".face s");
-  if (!subtextEl) return;
+  if (!face || !subtextEl) return;
   const userContent = JSON.parse(getFromStorage("user_quizzes", "[]"));
   const breakdown = getUserContentBreakdown(userContent);
-  subtextEl.textContent = formatUserContentBreakdown(breakdown);
-  subtextEl.title = formatUserContentBreakdown(breakdown, {
+  const counts = userContentToFolderCounts(breakdown);
+  const total = totalItems(counts);
+  const chips = contentChips(counts);
+  const fullSummary = formatUserContentBreakdown(breakdown, {
     includeCourses: true,
     includeFolders: true,
   });
+  subtextEl.textContent = total ? formatTotalItems(total) : EMPTY_TEXT;
+  subtextEl.title = fullSummary;
+  face.setAttribute("aria-label", `محتواي, ${fullSummary}`);
+  face.querySelector(".fc-chips")?.remove();
+  if (chips.length) face.appendChild(createChips(chips));
 }

@@ -150,6 +150,24 @@ body {
   text-overflow: ellipsis;
 }
 
+.hive-root .face .fc-chips {
+  justify-content: center;
+  gap: .22em;
+  max-width: 100%;
+}
+
+.hive-root .face .fc-chip {
+  height: 1.35em;
+  padding-inline: .34em;
+  font-size: .7em;
+  gap: .2em;
+}
+
+.hive-root .face .fc-chip svg {
+  width: .85em;
+  height: .85em;
+}
+
 /* keep text clear of the ⋮ button that sits at the bottom of the cell */
 .hive-root .hx:has(> .exam-more-btn) .face {
   padding-bottom: calc(var(--w) * .13);
@@ -420,6 +438,16 @@ html[dir="rtl"] .hive-root .hx:has(> .subscribe-btn-container)>.exam-more-btn {
 
   .hive-root .hx:has(> .subscribe-btn-container)>.exam-more-btn {
     top: 15%;
+  }
+
+  .hive-root .face .fc-chips {
+    gap: .15em;
+  }
+
+  .hive-root .face .fc-chip {
+    height: 1.25em;
+    padding-inline: .25em;
+    font-size: .65em;
   }
 }
 
