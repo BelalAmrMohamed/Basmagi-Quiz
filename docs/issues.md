@@ -7,6 +7,11 @@ Issues in here have to be studies and tested well, then turned into a plan, befo
 
 ## Patches
 
+### Home Page
+Notebooks don't calculate the number of view (المشاهدات) like lessons, make it do it.
+
+### Profile Page Admin Accounts
+
 ### AI Agent Chat
 * **Thinking UI:** The way thinking is displayed needs to be improved, it's bad. The AI Agent's Chat might be missing other necessary features in typical AI Chats.
 

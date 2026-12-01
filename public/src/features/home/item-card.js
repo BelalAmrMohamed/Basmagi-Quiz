@@ -355,11 +355,13 @@ export function createFolderCard(o) {
   const h = el("h3", null, o.title);
   h.dataset.tooltipText = o.title;
   h.dataset.tooltipClampedOnly = "true";
+  label.append(h);
+  const footer = el("div", "fc-footer");
   const meta = el("div", "ic-meta", null);
   meta.append(el("span", null, model.meta));
-  label.append(h, meta);
-  content.append(label);
-  if (model.chips.length) content.append(createChips(model.chips));
+  footer.append(meta);
+  if (model.chips.length) footer.append(createChips(model.chips));
+  content.append(label, footer);
   card.append(front);
 
   let checkbox = null;

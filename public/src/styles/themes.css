@@ -278,9 +278,9 @@ html[data-theme="dark"] {
   --fc-back-from: #2b303c;
   --fc-back-to: #14171e;
   --fc-pocket: #0b0d12;
-  --fc-sheet: #2c313d;
-  --fc-sheet-edge: #464d5f;
-  --fc-sheet-line: #3f4555;
+  --fc-sheet: #343b4a;
+  --fc-sheet-edge: #555e74;
+  --fc-sheet-line: #495266;
   --fc-shadow: rgba(0, 0, 0, 0.6);
   --fc-chip-bg: #242935;
   --fc-chip-ink: #e7eaf0;
@@ -414,9 +414,9 @@ html[data-theme="dark-slate"] {
   --fc-back-from: #3a475d;
   --fc-back-to: #1e293b;
   --fc-pocket: #0f172a;
-  --fc-sheet: #334155;
-  --fc-sheet-edge: #52627b;
-  --fc-sheet-line: #475569;
+  --fc-sheet: #3b4b63;
+  --fc-sheet-edge: #61738f;
+  --fc-sheet-line: #526279;
   --fc-shadow: rgba(2, 6, 23, 0.55);
   --fc-chip-bg: #293548;
   --fc-chip-ink: #e2e8f0;
