@@ -11,6 +11,7 @@ Issues in here have to be studies and tested well, then turned into a plan, befo
 Notebooks don't calculate the number of view (المشاهدات) like lessons, make it do it.
 
 ### Profile Page Admin Accounts
+The profile page (i.e., `/profile` and `/@username) and the sidebar's profile picture and name (and probably the whole platform) have many bugs and issues related to properly syncing admin and developer accounts.
 
 ### AI Agent Chat
 * **Thinking UI:** The way thinking is displayed needs to be improved, it's bad. The AI Agent's Chat might be missing other necessary features in typical AI Chats.
