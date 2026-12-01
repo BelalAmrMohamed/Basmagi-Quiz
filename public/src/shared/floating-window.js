@@ -379,6 +379,17 @@ export function floatingTopZ() {
   return floatStack.topZ();
 }
 
+/** Pure: the id of the front-most window that is not minimized (order is back -> front). */
+export function topmostVisibleId(order, isMinimized) {
+  for (let i = order.length - 1; i >= 0; i--) if (!isMinimized(order[i])) return order[i];
+  return null;
+}
+
+/** True when `id` is the front-most non-minimized floating window (only it reacts to keys). */
+export function isTopmostFloating(id) {
+  return topmostVisibleId(floatStack.ids(), (x) => Boolean(floating.get(x)?.isMinimized?.())) === id;
+}
+
 /** Brings a registered window above all others. */
 export function raiseFloating(id) {
   if (!floating.has(id)) return;

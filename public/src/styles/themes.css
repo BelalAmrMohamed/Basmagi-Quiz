@@ -105,8 +105,11 @@ html[data-theme="light"] {
      sit on top of thumbnails and video, so they stay dark in every theme. */
   --yt-scrim: rgba(8, 10, 18, 0.62);
   --yt-media-bg: #000;
-  --yt-badge-bg: rgba(0, 0, 0, 0.78);
+  /* Solid (never transparent): sits on bright thumbnails, must keep 4.5:1 in every theme
+     (tests/youtube-badge-contrast.test.js). */
+  --yt-badge-bg: #14161c;
   --yt-badge-fg: #fff;
+  --yt-flag-fg: #ff9e9e;
   --yt-hover-scrim: rgba(0, 0, 0, 0.36);
   --yt-on-primary: #fff;
   --yt-window-bg: var(--color-surface);
@@ -483,6 +486,7 @@ html[data-animations="enabled"][data-theme="dark"] {
    is hard to find, like the loading skeletons and spinners below.
    ===================================================================== */
 html[data-motion="reduced"] *:not(.ai-agent-dictation-wave, .ai-agent-dictation-wave *,
+  .is-loading-anim, .is-loading-anim *,
   .ai-agent-msg-loading, .ai-agent-msg-loading *,
   .ai-agent-typing, .ai-agent-typing *,
   .ai-agent-typing-dots, .ai-agent-typing-dots *,
@@ -506,6 +510,7 @@ html[data-motion="reduced"] *:not(.ai-agent-dictation-wave, .ai-agent-dictation-
   .create-quiz-modal__prompt-hint-arrow, .create-quiz-modal__prompt-hint-arrow *,
   .cm-cursorLayer, .cm-cursorLayer *),
 html[data-motion="reduced"] *:not(.ai-agent-dictation-wave, .ai-agent-dictation-wave *,
+  .is-loading-anim, .is-loading-anim *,
   .ai-agent-msg-loading, .ai-agent-msg-loading *,
   .ai-agent-typing, .ai-agent-typing *,
   .ai-agent-typing-dots, .ai-agent-typing-dots *,
@@ -529,6 +534,7 @@ html[data-motion="reduced"] *:not(.ai-agent-dictation-wave, .ai-agent-dictation-
   .create-quiz-modal__prompt-hint-arrow, .create-quiz-modal__prompt-hint-arrow *,
   .cm-cursorLayer, .cm-cursorLayer *)::before,
 html[data-motion="reduced"] *:not(.ai-agent-dictation-wave, .ai-agent-dictation-wave *,
+  .is-loading-anim, .is-loading-anim *,
   .ai-agent-msg-loading, .ai-agent-msg-loading *,
   .ai-agent-typing, .ai-agent-typing *,
   .ai-agent-typing-dots, .ai-agent-typing-dots *,

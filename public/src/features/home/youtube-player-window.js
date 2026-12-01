@@ -9,14 +9,16 @@
 // Plays through YouTube's privacy-enhanced embed; text is set with textContent.
 // =============================================================================
 
-import { embedUrl, isValidVideoId } from "../../shared/youtube-rules.js";
+import { isValidVideoId } from "../../shared/youtube-rules.js";
+import { buildPlayerSrc } from "./youtube-embed.js";
+import { trackIframe, resumeFor } from "./youtube-player-bridge.js";
 import { attachSplit } from "./youtube-split.js";
 import { YOUTUBE_ICON_SVG } from "./icons.js";
 import {
   animateTo, clampToViewport, cornerFromPoint, lockPageScroll, motionDelay,
   readCorner, writeCorner,
   registerMinimized, unregisterMinimized, setMinimizedCorner, setMinimizedDragging,
-  registerFloating, raiseFloating, floatingTopZ, touchFloatingOpened,
+  registerFloating, raiseFloating, floatingTopZ, touchFloatingOpened, isTopmostFloating,
 } from "../../shared/floating-window.js";
 
 const MIN_CORNER_KEY = "bq-youtube-window-minimized-corner";
@@ -127,7 +129,13 @@ export function openYoutubeWindow({ title, content, onClose, key } = {}) {
     </div>
     <div class="ytw-body"></div>
     ${RESIZE_DIRS.map((d) => `<div class="ytw-resizer" data-dir="${d}"></div>`).join("")}
+    <span class="ytw-sentinel ytw-sentinel--end" tabindex="0" aria-hidden="true"></span>
   `;
+  const sentinelStart = el("span", "ytw-sentinel ytw-sentinel--start");
+  sentinelStart.tabIndex = 0;
+  sentinelStart.setAttribute("aria-hidden", "true");
+  win.prepend(sentinelStart);
+  const sentinelEnd = win.querySelector(".ytw-sentinel--end");
   win.querySelector(".ytw-title").textContent = title || "";
   if (content) win.querySelector(".ytw-body").append(content);
 
@@ -191,6 +199,8 @@ export function openYoutubeWindow({ title, content, onClose, key } = {}) {
     const label = on ? "استعادة" : "تصغير";
     minBtn.setAttribute("aria-label", label);
     minBtn.title = label;
+    sentinelStart.tabIndex = sentinelEnd.tabIndex = on ? -1 : 0; // the trap is off while minimized
+    if (on) focusOpener();
   };
   const setMaximized = (on, from) => {
     if (on === state.maximized) return;
@@ -236,12 +246,41 @@ export function openYoutubeWindow({ title, content, onClose, key } = {}) {
   }
 
   let closed = false;
-  const onKey = (e) => {
-    if (e.key !== "Escape" || e.defaultPrevented) return;
-    e.preventDefault();
-    if (state.maximized) setMaximized(false);
-    else close();
+  const focusOpener = () => {
+    if (returnFocus && typeof returnFocus.focus === "function" && document.contains(returnFocus)) returnFocus.focus();
   };
+  const focusables = () => [...win.querySelectorAll('a[href], button, input, select, textarea, iframe, [tabindex]')]
+    .filter((n) => !n.disabled && n.tabIndex >= 0 && !n.classList.contains("ytw-sentinel") && !n.closest("[hidden]") && n.getClientRects().length > 0);
+  const typing = (t) => t instanceof Element && Boolean(t.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]'));
+  // Keys: Esc = minimize, F = toggle maximize, Tab = focus trap. Only the front-most non-minimized
+  // window reacts; typing fields and Ctrl/Alt/Meta combos are ignored. NOTE: a key pressed while the
+  // YouTube iframe itself has focus goes to the iframe document and can never be captured here;
+  // the start/end sentinels keep Tab from escaping the window from inside the iframe.
+  const onKey = (e) => {
+    if (e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (state.minimized || !isTopmostFloating(pillId)) return;
+    if (e.key === "Tab") {
+      const list = focusables();
+      if (!list.length) { e.preventDefault(); win.focus(); return; }
+      const first = list[0], last = list[list.length - 1], active = document.activeElement;
+      if (!win.contains(active) || active === win) { e.preventDefault(); (e.shiftKey ? last : first).focus(); }
+      else if (e.shiftKey && active === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && active === last) { e.preventDefault(); first.focus(); }
+      return;
+    }
+    if (typing(e.target)) return;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      if (state.maximized) setMaximized(false);
+      setMinimized(true);
+    } else if (e.key === "f" || e.key === "F") {
+      e.preventDefault();
+      state.snapRestore = null;
+      toggleMax();
+    }
+  };
+  sentinelStart.addEventListener("focus", () => { const l = focusables(); (l[l.length - 1] || win).focus(); });
+  sentinelEnd.addEventListener("focus", () => { const l = focusables(); (l[0] || win).focus(); });
   const onViewport = () => {
     if (state.minimized) return; // the registry re-lays out pills on resize / keyboard
     if (state.maximized) return;
@@ -263,9 +302,7 @@ export function openYoutubeWindow({ title, content, onClose, key } = {}) {
     state.unlock = null;
     win.remove();
     onClose?.();
-    if (returnFocus && typeof returnFocus.focus === "function" && document.contains(returnFocus)) {
-      returnFocus.focus();
-    }
+    focusOpener();
   };
 
   win.querySelector(".ytw-btn--close").addEventListener("click", close);
@@ -487,7 +524,10 @@ function buildVideoPane(item, videoId) {
   } else if (isValidVideoId(videoId)) {
     const frame = el("div", "yt-embed ytw-video");
     const iframe = document.createElement("iframe");
-    iframe.src = embedUrl(videoId);
+    const start = resumeFor(videoId);
+    iframe.src = buildPlayerSrc(videoId, { start, origin: window.location.origin });
+    pane.tracker = trackIframe(iframe);
+    pane.tracker.setVideo(videoId);
     iframe.title = item?.meta?.title || "فيديو";
     iframe.referrerPolicy = "strict-origin-when-cross-origin";
     iframe.allow = "accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share";
@@ -533,5 +573,6 @@ function buildVideoPane(item, videoId) {
 export function openYoutubeVideoPlayer(item) {
   const videoId = item?.meta?.youtubeId || item?.video?.videoId;
   const title = item?.meta?.title || "فيديو";
-  openYoutubeWindow({ title, content: buildVideoPane(item, videoId), key: `video:${item?.id || videoId}` });
+  const pane = buildVideoPane(item, videoId);
+  openYoutubeWindow({ title, content: pane, key: `video:${item?.id || videoId}`, onClose: () => pane.tracker?.dispose() });
 }

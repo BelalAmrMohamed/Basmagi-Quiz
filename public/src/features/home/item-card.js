@@ -32,6 +32,8 @@ import { appendNotebookMenuEntries, fetchPlatformNotebookRow, showNotebookDownlo
 import { getSelectedUserContent } from "./app-state.js";
 import { isAllowedThumbnailUrl, formatDurationSeconds } from "../../shared/youtube-rules.js";
 import { describePlaylistCount } from "./local-youtube-playlist.js";
+import { cardProgressView } from "./youtube-progress.js";
+import { readProgress, PROGRESS_EVENT } from "./youtube-progress-store.js";
 import { updateBulkActionBar } from "./user-content-view.js";
 import {
   createUserContentActions, createUserLessonActions, createUserNotebookActions,
@@ -78,6 +80,8 @@ function buildYoutubeMedia(o) {
     const img = el("img");
     img.src = o.thumbnailUrl;
     img.alt = "";
+    img.width = 480;
+    img.height = 270;
     img.loading = "lazy";
     img.decoding = "async";
     img.referrerPolicy = "no-referrer";
@@ -104,6 +108,39 @@ function buildYoutubeMedia(o) {
   return media;
 }
 
+/** Thin progress bar + watched / «متابعة» mark on a YouTube card; refreshes when progress is saved. */
+function bindYoutubeProgress(card, media, o) {
+  const id = o.kind === "playlist" ? o.youtube.playlistId : o.youtube.videoId;
+  if (!id) return;
+  const baseLabel = card.getAttribute("aria-label");
+  const bar = el("div", "ytc-progress");
+  bar.setAttribute("role", "progressbar");
+  bar.setAttribute("aria-label", "تقدّم المشاهدة");
+  bar.setAttribute("aria-valuemin", "0");
+  bar.setAttribute("aria-valuemax", "100");
+  bar.append(el("span", "ytc-progress-fill"));
+  const mark = el("span", "ytc-watched");
+  media.append(bar, mark);
+  const paint = () => {
+    const v = cardProgressView(readProgress(), { playlist: o.kind === "playlist", id });
+    bar.hidden = v.percent <= 0;
+    bar.setAttribute("aria-valuenow", String(v.percent));
+    bar.style.setProperty("--ytc-p", `${v.percent}%`);
+    mark.hidden = !(v.watched || v.resume);
+    mark.textContent = v.watched ? "✓ تمت المشاهدة" : v.resume ? "متابعة" : "";
+    const extra = v.watched ? "تمت المشاهدة" : v.resume ? "متابعة" : v.percent > 0 ? `تمت مشاهدة ${v.percent}%` : "";
+    card.setAttribute("aria-label", extra ? `${baseLabel} — ${extra}` : baseLabel);
+  };
+  let seen = false;
+  const onProgress = () => {
+    if (card.isConnected) seen = true;
+    else if (seen) return window.removeEventListener(PROGRESS_EVENT, onProgress);
+    paint();
+  };
+  window.addEventListener(PROGRESS_EVENT, onProgress);
+  paint();
+}
+
 /** One compact row: title (direction from the title itself) and the channel icon. */
 function buildYoutubeRow(o) {
   const row = el("div", "ytc-row");
@@ -122,6 +159,8 @@ function buildYoutubeRow(o) {
   if (isAllowedThumbnailUrl(o.youtube.channelThumbnailUrl)) {
     const img = el("img", "ytc-channel-img");
     img.alt = "";
+    img.width = 24;
+    img.height = 24;
     img.loading = "lazy";
     img.decoding = "async";
     img.referrerPolicy = "no-referrer";
@@ -199,7 +238,9 @@ export function createItemCard(o) {
   if (o.youtube) {
     card.classList.add("ytc");
     if (o.youtube.unavailable) card.classList.add("is-unavailable");
-    card.append(buildYoutubeMedia(o), buildYoutubeRow(o));
+    const media = buildYoutubeMedia(o);
+    card.append(media, buildYoutubeRow(o));
+    bindYoutubeProgress(card, media, o);
   } else {
     if (o.thumbnailUrl && isAllowedThumbnailUrl(o.thumbnailUrl)) {
       const thumbBox = el("div", "ic-thumb");
@@ -494,7 +535,7 @@ export function createUserYoutubeVideoCard(video) {
     selectId: video.id || video.meta?.id,
     title: video.meta?.title || "فيديو بدون عنوان",
     thumbnailUrl: video.meta?.thumbnailUrl,
-    youtube: { badge: duration, channel: video.meta?.channelTitle, channelThumbnailUrl: video.meta?.channelThumbnailUrl },
+    youtube: { videoId: video.meta?.youtubeId || video.video?.videoId, badge: duration, channel: video.meta?.channelTitle, channelThumbnailUrl: video.meta?.channelThumbnailUrl },
     onMore: a.more,
   });
 }
@@ -508,7 +549,7 @@ export function createUserYoutubePlaylistCard(entry) {
     selectId: entry.id || entry.meta?.id,
     title: entry.meta?.title || "قائمة بدون عنوان",
     thumbnailUrl: entry.meta?.thumbnailUrl,
-    youtube: { badge: describePlaylistCount(entry), channel: entry.meta?.channelTitle, channelThumbnailUrl: entry.meta?.channelThumbnailUrl },
+    youtube: { playlistId: entry.meta?.playlistId || entry.playlist?.id, badge: describePlaylistCount(entry), channel: entry.meta?.channelTitle, channelThumbnailUrl: entry.meta?.channelThumbnailUrl },
     onMore: a.more,
   });
 }

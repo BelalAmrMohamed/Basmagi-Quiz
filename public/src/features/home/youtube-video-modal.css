@@ -1484,8 +1484,8 @@ html .ytw.is-min.fw-placed:not(.is-dragging) {
   padding: 2px 8px;
   border-radius: 6px;
   background: var(--yt-badge-bg);
-  color: var(--color-error);
-  border: 1px solid var(--color-error);
+  color: var(--yt-flag-fg);
+  border: 1px solid var(--yt-flag-fg);
   font-size: .75rem;
   font-weight: 700;
   line-height: 1.5;
@@ -1620,5 +1620,78 @@ html .ytw.is-min.fw-placed:not(.is-dragging) {
 
 .admin-select-mode .item-card.is-selected {
   outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+/* ── Watch progress, playlist tools, a11y ────────────────────────────────── */
+.ytc-progress {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 4px;
+  background: var(--yt-scrim);
+  z-index: 1;
+}
+
+.ytc-progress-fill {
+  display: block;
+  width: var(--ytc-p, 0%);
+  height: 100%;
+  background: var(--color-primary);
+}
+
+.ytc-watched {
+  position: absolute;
+  bottom: 10px;
+  left: 8px;
+  right: auto;
+  z-index: 1;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--yt-badge-bg);
+  color: var(--yt-badge-fg);
+  font-size: .72rem;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.ytc-progress[hidden],
+.ytc-watched[hidden],
+.ytw-list li[hidden],
+.ytw-search-none[hidden] {
+  display: none;
+}
+
+.ytw-sentinel {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.ytw-search {
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 6px;
+  padding: 6px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md, 10px);
+  background: var(--color-surface);
+  color: inherit;
+  font: inherit;
+}
+
+.ytw-autoplay[aria-checked="true"] {
+  border-color: var(--color-primary);
+}
+
+.ytw-search:focus-visible,
+.ytw-autoplay:focus-visible,
+.ytw-tool-btn:focus-visible,
+.ytw-nav-btn:focus-visible,
+.ytw-btn-ghost:focus-visible {
+  outline: 2px solid var(--color-focus-ring, var(--color-primary));
   outline-offset: 2px;
 }

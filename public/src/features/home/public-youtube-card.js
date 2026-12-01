@@ -35,6 +35,8 @@ export function createPublishedYoutubeCard(item) {
     title: item.title || (isPlaylist ? "قائمة بدون عنوان" : "فيديو بدون عنوان"),
     thumbnailUrl: item.thumbnailUrl,
     youtube: {
+      videoId: isPlaylist ? null : item.youtubeId,
+      playlistId: isPlaylist ? item.playlistId : null,
       badge: isPlaylist ? publishedCountLabel(item) : formatDurationSeconds(item.durationSeconds),
       channel: item.channelTitle,
       channelThumbnailUrl: item.channelThumbnailUrl,

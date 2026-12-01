@@ -34,6 +34,8 @@ import { guideAction, GUIDE_TOAST_SECONDS } from "../../shared/guide-links.js";
 import { userProfile } from "../../shared/userProfile.js";
 import { generateQuizId } from "../../shared/quizId.js";
 import { getManifest, invalidateManifestCache } from "../../shared/quizManifest.js";
+import { youtubeThumbFor, publishedYoutubeKeys, findYoutubeDuplicates, youtubeResults } from "./youtube-upload-review.js";
+import { isAllowedThumbnailUrl } from "../../shared/youtube-rules.js";
 import { UPLOAD_ICON_SVG } from "./icons.js";
 import { buildCourseUploadPayload, buildFolderUploadPayload } from "./user-content-folders.js";
 
@@ -267,6 +269,7 @@ function injectStyles() {
       background:var(--color-border);
     }
     .adm-thread-icon { flex-shrink:0; font-size:.95rem; line-height:1; }
+    .adm-thread-thumb { flex-shrink:0; width:64px; height:36px; object-fit:cover; border-radius:4px; background:var(--yt-media-bg, #000); }
     .adm-thread-label { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     .adm-thread-count {
       flex-shrink:0; font-size:.72rem; font-weight:700; color:var(--color-text-tertiary);
@@ -856,11 +859,44 @@ function renderStep3({ educationType, college, year, term, subject, subfolder })
 // @returns {HTMLUListElement}
 const MAX_VISIBLE_SIBLINGS = 6;
 
+// Warns (before upload) about YouTube rows that are already published or repeated in the batch.
+// Uses the manifest that is already loaded; a failure just means no warning (the server still maps 23505).
+async function showYoutubeDuplicateWarning(items) {
+  try {
+    if (!(items || []).some((i) => i.type === "youtube_video" || i.type === "youtube_playlist")) return;
+    const { categoryTree } = await getManifest();
+    const dups = findYoutubeDuplicates(items, publishedYoutubeKeys(categoryTree));
+    const holder = document.getElementById("adm-tree-holder");
+    if (!dups.length || !holder || holder.parentNode.querySelector(".adm-dup-warning")) return;
+    const names = dups.slice(0, 5).map((d) => d.name || "يوتيوب").join("، ");
+    const p = document.createElement("p");
+    p.className = "adm-hint adm-dup-warning";
+    p.setAttribute("role", "alert");
+    p.style.color = "var(--color-warning, var(--color-error))";
+    p.textContent = `تنبيه: ${dups.length} من عناصر يوتيوب منشورة بالفعل أو مكررة وسيتم تخطيها: ${names}${dups.length > 5 ? ` و${dups.length - 5} أخرى` : ""}`;
+    holder.before(p);
+  } catch (_) { /* no warning */ }
+}
+
+// Final step: per-item results for the YouTube rows (success / duplicate / failed), then the
+// remaining (non-YouTube) failures.
+function renderUploadResults(resultEl, items, failed) {
+  if (!resultEl) return;
+  const { rows, consumed } = youtubeResults(items, failed);
+  const esc = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  const li = (mark, text) => `<li class="adm-batch-item">${mark} ${esc(text)}</li>`;
+  const parts = rows.map((r) => r.status === "ok" ? li("✔", `${r.name}: تم الرفع`)
+    : r.status === "duplicate" ? li("⚠", `${r.name}: مكرر — ${r.reason}`) : li(ICON.x, `${r.name}: فشل — ${r.reason}`));
+  failed.forEach((f, i) => { if (!consumed.has(i)) parts.push(li(ICON.x, `${f.name}: ${f.reason}`)); });
+  if (parts.length) resultEl.innerHTML = `<ul class="adm-batch-list" aria-label="نتائج الرفع">${parts.join("")}</ul>`;
+}
+
 function renderThreadTree(items, root, rootChain) {
+  showYoutubeDuplicateWarning(items); // async; the tree holder exists by the time it resolves
   const list = document.createElement("ul");
   list.className = "adm-thread-root";
 
-  function makeRow(icon, label, badge, isNested = false) {
+  function makeRow(icon, label, badge, isNested = false, thumbUrl = "", iconTitle = "") {
     const row = document.createElement("div");
     row.className = "adm-thread-row";
     row.innerHTML =
@@ -869,6 +905,19 @@ function renderThreadTree(items, root, rootChain) {
       `<span class="adm-thread-label"></span>` +
       (badge ? `<span class="adm-thread-count">${badge}</span>` : "");
     row.querySelector(".adm-thread-label").textContent = label;
+    if (iconTitle) row.querySelector(".adm-thread-icon").title = iconTitle;
+    if (thumbUrl && isAllowedThumbnailUrl(thumbUrl)) {
+      const img = document.createElement("img");
+      img.className = "adm-thread-thumb";
+      img.width = 64;
+      img.height = 36;
+      img.alt = "";
+      img.loading = "lazy";
+      img.decoding = "async";
+      img.referrerPolicy = "no-referrer";
+      img.src = thumbUrl;
+      row.querySelector(".adm-thread-icon").after(img);
+    }
     return row;
   }
 
@@ -931,7 +980,7 @@ function renderThreadTree(items, root, rootChain) {
         const label = isYoutube ? item.name || "يوتيوب" : isNotebook
           ? item.notebook?.title || item.name || "دفتر"
           : isLesson ? item.lesson?.title || item.name || "درس" : item.quiz?.meta?.title || item.name || "امتحان";
-        li.appendChild(makeRow(isYoutubePlaylist ? ICON.playlist : isYoutube ? ICON.video : isNotebook ? ICON.notebook : isLesson ? ICON.lesson : ICON.quiz, label, "", true));
+        li.appendChild(makeRow(isYoutubePlaylist ? ICON.playlist : isYoutube ? ICON.video : isNotebook ? ICON.notebook : isLesson ? ICON.lesson : ICON.quiz, label, "", true, isYoutube ? youtubeThumbFor(item) : "", isYoutube ? (isYoutubePlaylist ? "قائمة تشغيل يوتيوب" : "فيديو يوتيوب") : ""));
       }
       sublist.appendChild(li);
     }
@@ -1018,7 +1067,7 @@ async function doFolderUpload({ educationType, college, year, term }) {
     ${hdr("رفع مجلد إلى قاعدة البيانات")}
     ${stepsHTML(3)}
     <div class="adm-body">
-      <p class="adm-hint" id="adm-folder-hint"><span class="adm-spinner" style="width:14px;height:14px;display:inline-block;vertical-align:-2px;margin-inline-end:6px;"></span>جارٍ رفع المجلد…</p>
+      <p class="adm-hint" id="adm-folder-hint"><span class="adm-spinner is-loading-anim" style="width:14px;height:14px;display:inline-block;vertical-align:-2px;margin-inline-end:6px;"></span>جارٍ رفع المجلد…</p>
       <div id="adm-folder-result"></div>
       <div class="adm-btns" id="adm-folder-btns" style="display:none;">
         <button class="adm-btn adm-btn-primary" onclick="window.__admClose()">إغلاق</button>
@@ -1065,11 +1114,7 @@ async function doFolderUpload({ educationType, college, year, term }) {
     }
   }
 
-  if (resultEl && failed.length > 0) {
-    resultEl.innerHTML = `<ul class="adm-batch-list">${failed
-      .map((f) => `<li class="adm-batch-item">${ICON.x} ${f.name}: ${f.reason}</li>`)
-      .join("")}</ul>`;
-  }
+  renderUploadResults(resultEl, items, failed);
 
   document.getElementById("adm-folder-btns").style.display = "flex";
 }
@@ -1141,7 +1186,7 @@ async function doCourseUpload({ educationType, college, year, term }) {
     ${hdr("رفع المواد إلى المنصة")}
     ${stepsHTML(3)}
     <div class="adm-body">
-      <p class="adm-hint" id="adm-course-hint"><span class="adm-spinner" style="width:14px;height:14px;display:inline-block;vertical-align:-2px;margin-inline-end:6px;"></span>جارٍ رفع ${courseRows.length > 1 ? "المواد" : "المادة"}…</p>
+      <p class="adm-hint" id="adm-course-hint"><span class="adm-spinner is-loading-anim" style="width:14px;height:14px;display:inline-block;vertical-align:-2px;margin-inline-end:6px;"></span>جارٍ رفع ${courseRows.length > 1 ? "المواد" : "المادة"}…</p>
       <div id="adm-course-result"></div>
       <div class="adm-btns" id="adm-course-btns" style="display:none;">
         <button class="adm-btn adm-btn-primary" onclick="window.__admClose()">إغلاق</button>
@@ -1188,11 +1233,7 @@ async function doCourseUpload({ educationType, college, year, term }) {
     }
   }
 
-  if (resultEl && failed.length > 0) {
-    resultEl.innerHTML = `<ul class="adm-batch-list">${failed
-      .map((f) => `<li class="adm-batch-item">${ICON.x} ${f.name}: ${f.reason}</li>`)
-      .join("")}</ul>`;
-  }
+  renderUploadResults(resultEl, items, failed);
 
   document.getElementById("adm-course-btns").style.display = "flex";
 }
@@ -1335,7 +1376,7 @@ async function doFolderUploadToExisting({ educationType, college, year, term }) 
     ${hdr("رفع المجلد إلى المنصة")}
     ${stepsHTML(4)}
     <div class="adm-body">
-      <p class="adm-hint" id="adm-folder-target-hint"><span class="adm-spinner" style="width:14px;height:14px;display:inline-block;vertical-align:-2px;margin-inline-end:6px;"></span>جارٍ رفع المجلد…</p>
+      <p class="adm-hint" id="adm-folder-target-hint"><span class="adm-spinner is-loading-anim" style="width:14px;height:14px;display:inline-block;vertical-align:-2px;margin-inline-end:6px;"></span>جارٍ رفع المجلد…</p>
       <div id="adm-folder-target-result"></div>
       <div class="adm-btns" id="adm-folder-target-btns" style="display:none;">
         <button class="adm-btn adm-btn-primary" onclick="window.__admClose()">إغلاق</button>
@@ -1382,11 +1423,7 @@ async function doFolderUploadToExisting({ educationType, college, year, term }) 
     }
   }
 
-  if (resultEl && failed.length > 0) {
-    resultEl.innerHTML = `<ul class="adm-batch-list">${failed
-      .map((f) => `<li class="adm-batch-item">${ICON.x} ${f.name}: ${f.reason}</li>`)
-      .join("")}</ul>`;
-  }
+  renderUploadResults(resultEl, items, failed);
 
   document.getElementById("adm-folder-target-btns").style.display = "flex";
 }
@@ -1433,7 +1470,7 @@ async function doUpload({ educationType, college, subject, year, term, subfolder
     let msgEl = li.querySelector(".adm-progress-msg");
     li.className = `adm-progress-item ${state}`;
     if (state === "uploading") {
-      iconEl.innerHTML = `<span class="adm-spinner" style="border-top-color:var(--color-primary);border-color:var(--color-border);width:14px;height:14px;margin:0;"></span>`;
+      iconEl.innerHTML = `<span class="adm-spinner is-loading-anim" style="border-top-color:var(--color-primary);border-color:var(--color-border);width:14px;height:14px;margin:0;"></span>`;
       if (!msgEl) { msgEl = document.createElement("span"); msgEl.className = "adm-progress-msg"; li.appendChild(msgEl); }
       msgEl.textContent = "جارٍ الرفع…";
     } else if (state === "done") {
@@ -1667,7 +1704,7 @@ async function _openWizard(quizzes) {
 
     _overlay.innerHTML = `<div class="adm-card">
       ${hdr("رفع إلى قاعدة البيانات")}
-      <div class="adm-loading"><span class="adm-spinner"></span> جارٍ تحميل بيانات المنصة…</div>
+      <div class="adm-loading is-loading-anim"><span class="adm-spinner is-loading-anim"></span> جارٍ تحميل بيانات المنصة…</div>
     </div>`;
     window.__admClose = closeModal;
 
@@ -1746,7 +1783,7 @@ export async function openCourseUploadModal(courseRows, userContent) {
 
     _overlay.innerHTML = `<div class="adm-card">
       ${hdr("رفع المواد إلى المنصة")}
-      <div class="adm-loading"><span class="adm-spinner"></span> جارٍ تحميل بيانات المنصة…</div>
+      <div class="adm-loading is-loading-anim"><span class="adm-spinner is-loading-anim"></span> جارٍ تحميل بيانات المنصة…</div>
     </div>`;
     window.__admClose = closeModal;
 
@@ -1816,7 +1853,7 @@ export async function openFolderUploadModal({ folders, quizzes, lessons, noteboo
 
     _overlay.innerHTML = `<div class="adm-card">
       ${hdr("رفع المجلد إلى المنصة")}
-      <div class="adm-loading"><span class="adm-spinner"></span> جارٍ تحميل بيانات المنصة…</div>
+      <div class="adm-loading is-loading-anim"><span class="adm-spinner is-loading-anim"></span> جارٍ تحميل بيانات المنصة…</div>
     </div>`;
     window.__admClose = closeModal;
 
@@ -1878,7 +1915,7 @@ export async function openLocalFolderTreeUpload(folderTree) {
 
     _overlay.innerHTML = `<div class="adm-card">
       ${hdr("رفع مجلد إلى قاعدة البيانات")}
-      <div class="adm-loading"><span class="adm-spinner"></span> جارٍ تحميل بيانات المنصة…</div>
+      <div class="adm-loading is-loading-anim"><span class="adm-spinner is-loading-anim"></span> جارٍ تحميل بيانات المنصة…</div>
     </div>`;
     window.__admClose = closeModal;
 

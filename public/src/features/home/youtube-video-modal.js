@@ -53,6 +53,8 @@ function thumb(url, className) {
     const img = el("img");
     img.src = url;
     img.alt = "";
+    img.width = 160;
+    img.height = 90;
     img.loading = "lazy";
     img.decoding = "async";
     img.referrerPolicy = "no-referrer";
