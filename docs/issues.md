@@ -25,8 +25,6 @@ What does Adding `* text=auto eol=lf` in .gitattributes do?
 #### Clear Code Cells
 New Feature `Clear Code Cells`: A feature that clears code cells, so after reading the notebook and understanding it, students can clear all the code cells and start writing the code themselves to test their understanding. The current "Reset to published version" feature can still reset it to the published version.
 
-Remove the `notebook_export_file`, it does nothing, it's useless.
-
 ### The YouTube Form (I.E., `إضافة فيديو يوتيوب`)
 
 Improve the form: 

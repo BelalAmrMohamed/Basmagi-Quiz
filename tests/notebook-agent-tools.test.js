@@ -135,12 +135,11 @@ test("workspace file tools list, read, and write files", async () => {
   await assert.rejects(runNotebookTool({ name: "notebook_read_file", input: { path: "../secret.txt" } }, { handle: h, runtime: "matlab", bridge }), /غير صالح/);
 });
 
-test("workspace rename/delete, samples, search_cells, and export_file work", async () => {
+test("workspace rename/delete, samples, and search_cells work", async () => {
   const h = fakeHandle([
     { type: "markdown", source: "# Zooming\nPixel replication" },
     { type: "code", source: "A = imread('pepper.png');\nimshow(A);" },
   ]);
-  h.exportFile = (fmt) => `lesson.${fmt}`;
   const files = new Map([["old.png", { width: 10, height: 10, channels: 3, fileSize: 100 }]]);
   const mlweb = {
     files,
@@ -161,6 +160,4 @@ test("workspace rename/delete, samples, search_cells, and export_file work", asy
 
   const searchOut = await runNotebookTool({ name: "notebook_search_cells", input: { query: "imread" } }, { handle: h, runtime: "matlab" });
   assert.match(searchOut, /خلية 2 \[code\]/);
-  const exportOut = await runNotebookTool({ name: "notebook_export_file", input: { format: "ipynb" } }, { handle: h, runtime: "matlab" });
-  assert.match(exportOut, /lesson\.ipynb/);
 });

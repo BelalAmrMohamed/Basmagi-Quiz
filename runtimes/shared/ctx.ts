@@ -75,6 +75,8 @@ export interface Ctx {
   resetWorkspace(): void;
   /** Discard local edits and show the published cells again. */
   resetToPublished(): void;
+  /** Empty all code cells and their outputs while keeping markdown cells and challenges intact. */
+  clearCodeCells(): void;
   /** Put a challenge cell back to its starter code and clear its result. */
   resetChallenge(cell: UiCell): void;
   /** Replace all cells (import). */

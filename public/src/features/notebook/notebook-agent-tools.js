@@ -16,7 +16,6 @@ export const NOTEBOOK_AGENT_TOOLS = [
   "notebook_run_cell",
   "notebook_run_all",
   "notebook_clear_outputs",
-  "notebook_export_file",
   "notebook_list_files",
   "notebook_read_file",
   "notebook_write_file",
@@ -306,14 +305,6 @@ export async function runNotebookTool(toolCall, { handle, runtime, bridge = null
         if (matched.length) hits.push(`خلية ${idx + 1} [${c.type}] (${matched.length} سطر):\n${matched.slice(0, 8).join("\n")}${matched.length > 8 ? `\n  … +${matched.length - 8} أسطر أخرى` : ""}`);
       });
       return hits.length ? `نتائج البحث عن "${q}" (${hits.length} خلية):\n${hits.join("\n")}` : `لا توجد نتائج مطابقة لـ "${q}".`;
-    }
-    case "notebook_export_file": {
-      const allowed = new Set(["ipynb", "json", "html", "script", "zip"]);
-      const format = allowed.has(input.format) ? input.format : "ipynb";
-      const includeOutputs = input.includeOutputs !== false;
-      if (!handle.exportFile) throw fail("التصدير غير متاح في هذه الصفحة حالياً.");
-      const fileName = await handle.exportFile(format, includeOutputs);
-      return `✅ تم تصدير الدفتر وتنزيله بصيغة ${format.toUpperCase()}: "${fileName}".`;
     }
     case "notebook_run_cell": {
       const n = cellNumber(input.cell, cells.length);
