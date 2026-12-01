@@ -14,7 +14,10 @@ import { renderMarkdown as renderSharedMarkdown } from "../../shared/markdown.js
 import { createWorkspaceBridge } from "../../shared/workspace-bridge.js";
 import { exportNotebookZip } from "../../shared/notebook-bundle.js";
 import { loadRuntime } from "../../shared/runtime-loader.js";
-import { _prompt } from "../../components/notifications/notifications.js";
+import { _confirm, _prompt, showNotification } from "../../components/notifications/notifications.js";
+import { getToken, isAdminAuthenticated } from "../../shared/adminAuth.js";
+import { normalizeNotebookContent } from "../../shared/content-rules.js";
+import { prepareNotebookAssets, rollbackAssets } from "../../shared/notebook-publish-assets.js";
 import { RUNTIME_CONFIG } from "../../shared/runtime-config.js";
 import "./image-tool-window.js";
 import "./notebook-output-controls.js";
@@ -173,18 +176,26 @@ async function init() {
   $("notebookStatus").hidden = true;
   $("contentArea").setAttribute("aria-busy", "false");
   const wsKey = isLocal ? ref : `pub_${notebook.id}`;
-  mountNotebookAgent({ getHandle: () => handle, notebook, lang });
+  let wsBridge = null;
+  mountNotebookAgent({ getHandle: () => handle, getBridge: () => wsBridge, notebook, lang });
   window.__mlwebExport = {
     zip: () => exportNotebookZip({
       title: notebook.title, description: notebook.description, source: row.source || row.meta?.source || "", runtime: notebook.runtime, language: lang,
       cells: (handle?.getCells?.() || notebook.cells).map(cellToPlain), keys: [wsKey], assets: notebook.assets,
     }).catch((e) => window.dispatchEvent(new CustomEvent("notebook:notice", { detail: e.message || "Export failed" }))),
   };
-  if (!isLocal) addCopyBar({ title: notebook.title, description: notebook.description, source: row.source || "", runtime: notebook.runtime, assets: notebook.assets }, lang, () => (handle?.getCells?.() || notebook.cells).map(cellToPlain), wsKey);
-  restoreFiles(wsKey, notebook.assets).then((bridge) => bridge && import("./notebook-files-strip.js").then(({ mountFilesStrip }) => mountFilesStrip({
-    before: $("notebookRoot"), lang, bridge,
-    getMeta: () => ({ title: notebook.title, description: notebook.description, source: row.source || "", runtime: notebook.runtime, language: lang, cells: (handle?.getCells?.() || notebook.cells).map(cellToPlain), assets: notebook.assets }),
-  }))).catch((e) => console.warn("[notebook-page] files strip failed:", e));
+  if (!isLocal) {
+    addCopyBar({ title: notebook.title, description: notebook.description, source: row.source || "", runtime: notebook.runtime, assets: notebook.assets }, lang, () => (handle?.getCells?.() || notebook.cells).map(cellToPlain), wsKey);
+    addAdminApplyBar({ notebook, lang, wsKey, getCells: () => (handle?.getCells?.() || notebook.cells).map(cellToPlain) });
+    if (row.course_id) void mountCourseNotebooksDropdown({ courseId: row.course_id, currentId: notebook.id, lang });
+  }
+  restoreFiles(wsKey, notebook.assets).then((bridge) => {
+    wsBridge = bridge;
+    return bridge && import("./notebook-files-strip.js").then(({ mountFilesStrip }) => mountFilesStrip({
+      before: $("notebookRoot"), lang, bridge,
+      getMeta: () => ({ title: notebook.title, description: notebook.description, source: row.source || "", runtime: notebook.runtime, language: lang, cells: (handle?.getCells?.() || notebook.cells).map(cellToPlain), assets: notebook.assets }),
+    }));
+  }).catch((e) => console.warn("[notebook-page] files strip failed:", e));
 }
 
 /** /notebook/new and /notebook/edit/<id>: the editor (and, for admins, publishing) loads on demand. */
@@ -248,6 +259,172 @@ function addCopyBar(nb, lang, getCells, wsKey) {
   };
   new MutationObserver(() => { if (!queued) { queued = true; requestAnimationFrame(inject); } }).observe(root, { childList: true, subtree: true });
   inject();
+}
+
+/**
+ * Admin-only "Apply to Public" button in the notebook toolbar (#bar).
+ * Lets admins push live edits from /notebook/:ref directly to notebook_public via /api/admin.
+ */
+function addAdminApplyBar({ notebook, lang, wsKey, getCells }) {
+  const ar = lang === "ar";
+  const label = ar ? "تطبيق على الدفتر العام" : "Apply to Public";
+  const savingLabel = ar ? "جاري الحفظ…" : "Applying…";
+  let busy = false;
+  const root = $("notebookRoot");
+
+  const run = async (btn) => {
+    if (busy) return;
+    const cells = getCells();
+    const ok = await _confirm(
+      ar
+        ? `هل تريد تطبيق التعديلات الحالية (${cells.length} خلية) على الدفتر العام المنشور "${notebook.title}"؟`
+        : `Apply current changes (${cells.length} cells) to the live public notebook "${notebook.title}"?`,
+    );
+    if (!ok) return;
+    busy = true;
+    btn.disabled = true;
+    btn.textContent = savingLabel;
+    let up = { cells, assets: notebook.assets || [], reserved: [] };
+    try {
+      up = await prepareNotebookAssets({ workspaceKey: wsKey, cells, knownAssets: notebook.assets || [], compress: true });
+      const content = { ...normalizeNotebookContent(up.cells, lang, notebook.runtime), ...(up.assets.length ? { assets: up.assets } : {}) };
+      const res = await fetch("/api/admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${getToken()}` },
+        body: JSON.stringify({ action: "update-notebook", id: notebook.id, title: notebook.title, runtime: notebook.runtime, content }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        await rollbackAssets(up.reserved);
+        throw new Error(body.error || (ar ? "فشل تحديث الدفتر العام." : "Failed to update public notebook."));
+      }
+      notebook.assets = up.assets;
+      notebook.cells = up.cells;
+      showNotification(ar ? "تم التحديث" : "Updated", ar ? "تم تطبيق التعديلات على الدفتر العام بنجاح." : "Changes applied to the public notebook.", "success");
+    } catch (e) {
+      showNotification(ar ? "تعذر الحفظ" : "Update failed", e.message || "Unknown error", "error");
+    } finally {
+      busy = false;
+      btn.disabled = false;
+      btn.textContent = label;
+    }
+  };
+
+  let queued = false;
+  const inject = () => {
+    queued = false;
+    const menu = root.querySelector(".toolbar-menu-items");
+    if (!menu) return;
+    const existing = menu.querySelector("[data-nb-apply-public]");
+    if (!isAdminAuthenticated()) { existing?.remove(); return; }
+    if (existing) return;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.setAttribute("role", "menuitem");
+    btn.className = "nb-apply-public-item";
+    btn.dataset.nbApplyPublic = "";
+    btn.textContent = label;
+    btn.addEventListener("click", () => {
+      btn.closest("details")?.removeAttribute("open");
+      void run(btn);
+    });
+    const copyBtn = menu.querySelector("[data-nb-edit-copy]");
+    if (copyBtn && copyBtn.parentNode === menu) menu.insertBefore(btn, copyBtn);
+    else menu.append(btn);
+  };
+  new MutationObserver(() => { if (!queued) { queued = true; requestAnimationFrame(inject); } }).observe(root, { childList: true, subtree: true });
+  window.addEventListener("storage", inject);
+  window.addEventListener("admin:session-changed", inject);
+  inject();
+}
+
+/**
+ * Dynamic course notebooks dropdown: lists all published notebooks in the same course
+ * (grouped by folder when folders exist), with the current notebook highlighted.
+ */
+async function mountCourseNotebooksDropdown({ courseId, currentId, lang }) {
+  try {
+    const supabase = await ensureSharedSupabaseClient();
+    if (!supabase) return;
+    const [{ data: notebooks, error }, { data: folders }] = await Promise.all([
+      supabase
+        .from("notebook_public")
+        .select("id, slug, title, folder_id, sort_order, created_at")
+        .eq("course_id", courseId)
+        .order("sort_order", { ascending: true, nullsFirst: false })
+        .order("created_at", { ascending: true }),
+      supabase
+        .from("folders")
+        .select("id, name")
+        .eq("course_id", courseId)
+        .order("name", { ascending: true }),
+    ]);
+    if (error || !Array.isArray(notebooks) || notebooks.length < 2) return;
+
+    const ar = lang === "ar";
+    const nav = document.createElement("div");
+    nav.className = "nb-course-nav";
+    nav.id = "notebookCourseNav";
+
+    const select = document.createElement("select");
+    select.id = "notebookCourseSelect";
+    select.className = "nb-course-select";
+    select.title = ar ? "دروس المادة" : "Course notebooks";
+    select.setAttribute("aria-label", ar ? "دروس المادة: اختر دفتراً" : "Course notebooks: select a notebook");
+
+    const byRef = new Map();
+    const makeOption = (nb) => {
+      const val = String(nb.slug || nb.id);
+      byRef.set(val, nb);
+      const opt = document.createElement("option");
+      opt.value = val;
+      const isCurrent = nb.id === currentId;
+      opt.textContent = isCurrent ? `✓ ${nb.title}` : nb.title;
+      if (isCurrent) opt.selected = true;
+      return opt;
+    };
+
+    const folderMap = new Map((folders || []).map((f) => [f.id, f.name]));
+    const unfoldered = notebooks.filter((n) => !n.folder_id || !folderMap.has(n.folder_id));
+    for (const nb of unfoldered) select.append(makeOption(nb));
+
+    for (const f of folders || []) {
+      const items = notebooks.filter((n) => n.folder_id === f.id);
+      if (!items.length) continue;
+      const group = document.createElement("optgroup");
+      group.label = f.name;
+      for (const nb of items) group.append(makeOption(nb));
+      select.append(group);
+    }
+
+    select.addEventListener("change", () => {
+      const chosen = byRef.get(select.value);
+      if (!chosen || chosen.id === currentId) return;
+      location.href = `/notebook/${encodeURIComponent(chosen.slug || chosen.id)}`;
+    });
+
+    const idx = notebooks.findIndex((n) => n.id === currentId);
+    const count = document.createElement("span");
+    count.className = "nb-course-nav-count";
+    count.textContent = idx >= 0 ? `${idx + 1} / ${notebooks.length}` : `${notebooks.length}`;
+
+    nav.append(select, count);
+    const root = $("notebookRoot");
+    let queuedNav = false;
+    const placeNav = () => {
+      queuedNav = false;
+      const actions = root.querySelector("#actions");
+      if (!actions) return;
+      if (nav.parentNode === actions) return;
+      const anchor = actions.querySelector("#localNote") || actions.querySelector(".toolbar-menu");
+      if (anchor && anchor.parentNode === actions) actions.insertBefore(nav, anchor);
+      else actions.append(nav);
+    };
+    new MutationObserver(() => { if (!queuedNav) { queuedNav = true; requestAnimationFrame(placeNav); } }).observe(root, { childList: true, subtree: true });
+    placeNav();
+  } catch (e) {
+    console.warn("[notebook-page] course dropdown failed:", e);
+  }
 }
 
 /** Workspace files: the visitor's own saved files first, then the published manifest (missing names only). */

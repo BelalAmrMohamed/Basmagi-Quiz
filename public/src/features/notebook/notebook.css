@@ -114,6 +114,45 @@ body.sidebar-expanded {
   }
 }
 
+/* Dynamic course notebooks dropdown inside #bar */
+.nb-course-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.nb-course-select {
+  min-width: 140px;
+  max-width: 240px;
+  text-overflow: ellipsis;
+  font: inherit;
+  min-height: 32px;
+  padding: 3px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--line, rgba(128, 128, 128, .35));
+  background: var(--panel, transparent);
+  color: inherit;
+  cursor: pointer;
+}
+
+.nb-course-select:focus {
+  outline: 2px solid var(--color-primary, #3b82f6);
+  outline-offset: 1px;
+}
+
+.nb-course-nav-count {
+  font-size: .78rem;
+  opacity: .72;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.mlweb .toolbar-menu-items button[data-nb-apply-public] {
+  font-weight: 600;
+  color: var(--accent, #3b82f6);
+}
+
 /* "My files" strip (folder sync + Google Drive feedback); hidden until it has something to show */
 .nb-files-strip {
   display: flex;

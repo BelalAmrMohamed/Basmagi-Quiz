@@ -61,6 +61,11 @@
   font-size: 1.4rem;
   line-height: 1;
   cursor: pointer;
+  transition: background-color 140ms ease, transform 140ms ease;
+}
+
+.yt-modal__close:hover {
+  background: var(--color-background-secondary);
 }
 
 .yt-modal__close:focus-visible,
@@ -87,6 +92,13 @@
   font: inherit;
   cursor: pointer;
   border-bottom: 2px solid transparent;
+  border-radius: 8px 8px 0 0;
+  transition: opacity 140ms ease, background-color 140ms ease, border-color 140ms ease;
+}
+
+.yt-tab:hover {
+  opacity: 0.95;
+  background: var(--color-background-secondary);
 }
 
 .yt-tab.is-active {
@@ -96,12 +108,21 @@
 }
 
 .yt-modal__status {
-  min-height: 1.2em;
   font-size: 0.9rem;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--color-background-secondary);
+  border: 1px solid var(--color-border);
+}
+
+.yt-modal__status:empty {
+  display: none;
 }
 
 .yt-modal__status[data-kind="error"] {
   color: var(--color-error);
+  border-color: color-mix(in srgb, var(--color-error) 35%, transparent);
+  background: color-mix(in srgb, var(--color-error) 10%, transparent);
 }
 
 .yt-modal__body {
@@ -126,6 +147,11 @@
   background: var(--quiz-input-bg);
   color: inherit;
   font: inherit;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.yt-input:hover:not(:focus) {
+  border-color: color-mix(in srgb, var(--color-primary) 45%, var(--color-border));
 }
 
 .yt-btn {
@@ -137,6 +163,15 @@
   background: transparent;
   cursor: pointer;
   white-space: nowrap;
+  transition: background-color 140ms ease, border-color 140ms ease, opacity 140ms ease, transform 120ms ease;
+}
+
+.yt-btn:hover:not(:disabled) {
+  background: var(--color-background-secondary);
+}
+
+.yt-btn:active:not(:disabled) {
+  transform: scale(0.98);
 }
 
 .yt-btn--primary {
@@ -144,6 +179,11 @@
   border-color: transparent;
   color: var(--yt-on-primary);
   font-weight: 700;
+}
+
+.yt-btn--primary:hover:not(:disabled) {
+  background: var(--color-primary);
+  filter: brightness(1.06);
 }
 
 .yt-btn--ghost {
@@ -227,6 +267,7 @@
 
 .yt-embed {
   position: relative;
+  flex-shrink: 0;
   width: 100%;
   aspect-ratio: 16 / 9;
   border-radius: 12px;

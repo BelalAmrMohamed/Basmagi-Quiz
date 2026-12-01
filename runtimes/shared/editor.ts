@@ -7,12 +7,14 @@
 import { EditorState, Prec, type Extension } from '@codemirror/state';
 import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
-import { HighlightStyle, bracketMatching, indentOnInput, indentUnit, syntaxHighlighting } from '@codemirror/language';
+import { HighlightStyle, bracketMatching, codeFolding, foldGutter, foldKeymap, indentOnInput, indentUnit, syntaxHighlighting } from '@codemirror/language';
 import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } from '@codemirror/autocomplete';
+import { closeSearchPanel, highlightSelectionMatches, search, searchKeymap, searchPanelOpen } from '@codemirror/search';
 import { tags } from '@lezer/highlight';
 import type { Engine } from './engine';
 import { indentGuides } from './indent-guides';
 import { editorLint } from './lint';
+import { createVsCodeSearchPanel, replaceVisibleField, vsCodeSearchKeymap } from './vscode-search';
 
 export const highlightStyle = HighlightStyle.define([
   { tag: tags.keyword, color: 'var(--syntax-keyword)', fontWeight: '650' },
@@ -49,12 +51,39 @@ export type EditorHooks = {
   /** Text was pasted into an editor that held nothing else (or all of it was selected). */ pasteReplaced?(text: string): void;
 };
 
+function foldChevron(open: boolean): HTMLElement {
+  const span = document.createElement('span');
+  span.className = 'cm-fold-chevron' + (open ? ' is-open' : '');
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 16 16');
+  svg.setAttribute('width', '12');
+  svg.setAttribute('height', '12');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '1.6');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  const p = document.createElementNS(ns, 'path');
+  p.setAttribute('d', open ? 'M4.5 6L8 9.5L11.5 6' : 'M6 4.5L9.5 8L6 11.5');
+  svg.append(p);
+  span.append(svg);
+  return span;
+}
+
 /** Build an editor state. Kept per cell by the shell so undo history survives re-renders. */
 export function createEditorState(engine: Engine, doc: string, hooks: EditorHooks): EditorState {
   const { extensions, completions, lint } = engine.editor;
   const base: Extension[] = [
-    lineNumbers(), highlightActiveLine(), highlightActiveLineGutter(), drawSelection(),
+    lineNumbers(),
+    foldGutter({ markerDOM: foldChevron }),
+    codeFolding(),
+    highlightActiveLine(), highlightActiveLineGutter(), drawSelection(),
     history(), indentOnInput(), bracketMatching(), closeBrackets(),
+    highlightSelectionMatches(),
+    replaceVisibleField,
+    search({ top: true, createPanel: createVsCodeSearchPanel }),
     syntaxHighlighting(highlightStyle),
     editorTheme,
     EditorState.tabSize.of(4),
@@ -69,10 +98,11 @@ export function createEditorState(engine: Engine, doc: string, hooks: EditorHook
     Prec.highest(keymap.of([
       { key: 'Shift-Enter', run: () => { hooks.runAdvance(); return true; } },
       { key: 'Mod-Enter', run: () => { hooks.runStay(); return true; } },
-      { key: 'Escape', run: () => { hooks.escape(); return true; } },
+      { key: 'Escape', run: (view) => searchPanelOpen(view.state) ? (closeSearchPanel(view), view.focus(), true) : (hooks.escape(), true) },
+      ...vsCodeSearchKeymap,
       indentWithTab,
     ])),
-    keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...historyKeymap, ...completionKeymap]),
+    keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...searchKeymap, ...foldKeymap, ...historyKeymap, ...completionKeymap]),
     EditorView.domEventHandlers({
       paste(e, view) {
         const text = e.clipboardData?.getData('text/plain');

@@ -98,8 +98,8 @@ export function openYoutubeVideoModal() {
 
   const tabs = el("div", "yt-modal__tabs");
   tabs.setAttribute("role", "tablist");
-  const tabSearch = el("button", "yt-tab is-active", "بحث في يوتيوب");
-  const tabUrl = el("button", "yt-tab", "لصق رابط");
+  const tabSearch = el("button", "yt-tab", "بحث في يوتيوب");
+  const tabUrl = el("button", "yt-tab is-active", "لصق رابط");
   const tabHistory = el("button", "yt-tab", "السجل");
   for (const t of [tabSearch, tabUrl, tabHistory]) {
     t.type = "button";
@@ -115,7 +115,7 @@ export function openYoutubeVideoModal() {
   document.body.append(overlay);
   activeOverlay = overlay;
 
-  let mode = "search";
+  let mode = "url";
   let searchSeq = 0;
   let viewSeq = 0; // guards preview/playlist loads against tab switches
   let searchTimer = null;
@@ -210,6 +210,8 @@ export function openYoutubeVideoModal() {
       }
       const seq = ++searchSeq;
       search.loading = true;
+      go.disabled = true;
+      go.textContent = "جارٍ البحث…";
       if (!pageToken) search.items = [];
       renderResults(results, search, pageToken ? "more" : "first");
       try {
@@ -221,10 +223,14 @@ export function openYoutubeVideoModal() {
           nextPageToken: data.nextPageToken,
           loading: false,
         };
+        go.disabled = false;
+        go.textContent = "بحث";
         renderResults(results, search, "done");
       } catch (err) {
         if (seq !== searchSeq || mode !== "search") return;
         search.loading = false;
+        go.disabled = false;
+        go.textContent = "بحث";
         renderResults(results, search, "done");
         setStatus(err.message, "error");
       }

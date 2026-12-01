@@ -295,6 +295,7 @@ export function appendNotebookMenuEntries(menu, closeMenu, reposition, row, { pl
   const basicRows = [
     { label: "ID", val: info.id, multiline: true, copyable: true, ltr: true },
     { label: "الخلايا", val: cellCount },
+    ...(platform ? [{ label: "المشاهدات", val: "…", loadVal: () => fetchNotebookViewCount(info.id) }] : []),
     ...(platform && info.createdBy ? [{ label: "إعداد", val: "…", loadVal: () => fetchCreatorName(info.createdBy) }] : []),
     ...(platform ? [] : [{ label: "كود / نص", val: `${info.codeCount} / ${info.markdownCount}` }, { label: "اللغة", val: info.language === "ar" ? "العربية" : "English" }]),
   ].filter((r) => r.val || r.val === 0);
