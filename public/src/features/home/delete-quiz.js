@@ -56,10 +56,11 @@ export function canDeleteQuiz(exam) {
  * @param {object} exam - manifest exam entry (must have `id`, `dbId`)
  * @returns {Promise<boolean>} true if the quiz was moved to the trash
  */
-export async function deleteQuizFromDatabase(exam) {
+export async function deleteQuizFromDatabase(exam, { quiet = false } = {}) {
+  const say = (...a) => { if (!quiet) showNotification(...a); };
   const token = getToken();
   if (!token) {
-    showNotification("خطأ", "يجب تسجيل الدخول كمشرف أولاً", "error");
+    say("خطأ", "يجب تسجيل الدخول كمشرف أولاً", "error");
     return false;
   }
 
@@ -75,7 +76,7 @@ export async function deleteQuizFromDatabase(exam) {
     });
   } catch (networkErr) {
     console.error("Network error deleting quiz:", networkErr);
-    showNotification(
+    say(
       "خطأ",
       "تعذّر الاتصال بالخادم. تحقق من اتصالك بالإنترنت.",
       "error",
@@ -89,7 +90,7 @@ export async function deleteQuizFromDatabase(exam) {
       body = await res.json();
     } catch (_) {}
     console.error("Delete failed:", res.status, body);
-    showNotification(
+    say(
       "خطأ",
       body.error || "فشل حذف الامتحان. حاول مرة أخرى.",
       "error",
@@ -103,7 +104,7 @@ export async function deleteQuizFromDatabase(exam) {
   // category of write).
   invalidateManifestCache();
 
-  showNotification(
+  say(
     "تم النقل إلى سلة المهملات",
     `تم نقل "${exam.title || exam.id}" إلى سلة المهملات`,
     "success",

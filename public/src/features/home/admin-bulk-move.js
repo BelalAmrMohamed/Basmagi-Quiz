@@ -1,16 +1,17 @@
 // =============================================================================
 // public/src/features/home/admin-bulk-move.js
 // Admin toolbar of a course / folder view (published content):
-//   «تحديد عدة عناصر»  selection mode + bulk bar (count · نقل · تحديد الكل · إلغاء التحديد)
-//   «تحديث بيانات يوتيوب» manual refresh of the published YouTube items shown in the view
+//   selection mode (started from an item's «إدارة» ▸ «تحديد») + bulk bar (count · نقل · حذف · تحديد الكل · إلغاء التحديد · إنهاء التحديد)
+//   refreshYoutubeMetadata(): manual refresh, used per item from the «إدارة» menu
 // Both are admin-only UX; the server (move-items / refresh-youtube-metadata) is the real gate.
 // =============================================================================
 
 import { isAdminAuthenticated } from "../../shared/adminAuth.js";
 import { showNotification } from "../../components/notifications/notifications.js";
 import {
-  canManageItem, postAdminAction, refreshSharedArea, resolveItemType, resolveItemId, openSharedBulkMoveDialog,
+  canManageItem, postAdminAction, refreshSharedArea, resolveItemType, resolveItemId, openSharedBulkMoveDialog, deleteSharedItems,
 } from "./admin-item-actions.js";
+import { setSelectHandler } from "./admin-select-bridge.js";
 import {
   BULK_MOVE_MAX, REFRESH_POST_MAX, chunk, summarizeRefresh, collectFreshYoutube,
 } from "./admin-bulk-model.js";
@@ -65,37 +66,8 @@ export function createAdminCategoryToolbar(entries, container) {
   const toolbar = el("div", "admin-category-toolbar");
   toolbar.setAttribute("role", "toolbar");
   toolbar.setAttribute("aria-label", "أدوات المشرف");
-  const selectBtn = el("button", "admin-tool-btn", "تحديد عدة عناصر");
-  selectBtn.type = "button";
-  selectBtn.setAttribute("aria-pressed", "false");
-  toolbar.append(selectBtn);
-
-  const youtubeItems = manageable.map((e) => e.item).filter((i) => resolveItemType(i) === "youtube");
-  let status = null;
-  if (youtubeItems.length) {
-    const refreshBtn = el("button", "admin-tool-btn", "تحديث بيانات يوتيوب");
-    refreshBtn.type = "button";
-    status = el("span", "admin-tool-status");
-    status.setAttribute("role", "status");
-    refreshBtn.addEventListener("click", async () => {
-      if (refreshBtn.disabled) return;
-      refreshBtn.disabled = true;
-      status.textContent = "جارٍ التحديث…";
-      try {
-        const counts = await refreshYoutubeMetadata(youtubeItems, (done, total) => { status.textContent = `جارٍ التحديث… ${done} / ${total}`; });
-        const summary = summarizeRefresh(counts);
-        status.textContent = summary;
-        showNotification("اكتمل تحديث بيانات يوتيوب", summary, counts.failed ? "warning" : "success", 8);
-        if (counts.updated + counts.unavailable + counts.restored > 0) await refreshSharedArea();
-      } catch (err) {
-        console.error("[youtube] refresh failed", err);
-        status.textContent = "تعذّر التحديث. حاول مرة أخرى.";
-      } finally {
-        refreshBtn.disabled = false;
-      }
-    });
-    toolbar.append(refreshBtn, status);
-  }
+  // The toolbar itself is empty now: «تحديد» and «تحديث بيانات يوتيوب» live in each item's «إدارة» menu.
+  toolbar.hidden = true;
 
   // ── Bulk bar (sticky at the bottom of the grid; removed with the grid on re-render) ──
   const bar = el("div", "admin-bulk-bar");
@@ -106,14 +78,17 @@ export function createAdminCategoryToolbar(entries, container) {
   count.setAttribute("aria-live", "polite");
   const moveBtn = el("button", "admin-tool-btn admin-tool-btn--primary", "نقل");
   const allBtn = el("button", "admin-tool-btn", "تحديد الكل");
+  const deleteBtn = el("button", "admin-tool-btn admin-tool-btn--danger", "حذف");
   const clearBtn = el("button", "admin-tool-btn", "إلغاء التحديد");
-  for (const b of [moveBtn, allBtn, clearBtn]) b.type = "button";
-  bar.append(count, moveBtn, allBtn, clearBtn);
+  const doneBtn = el("button", "admin-tool-btn", "إنهاء التحديد");
+  for (const b of [moveBtn, deleteBtn, allBtn, clearBtn, doneBtn]) b.type = "button";
+  bar.append(count, moveBtn, deleteBtn, allBtn, clearBtn, doneBtn);
 
   const checkboxes = new Map();
   const sync = () => {
     count.textContent = `${selected.size} محدد`;
     moveBtn.disabled = selected.size === 0;
+    deleteBtn.disabled = selected.size === 0;
     clearBtn.disabled = selected.size === 0;
     allBtn.disabled = selected.size >= BULK_MOVE_MAX || manageable.every((e) => selected.has(idOf(e)));
     for (const [key, box] of checkboxes) {
@@ -153,12 +128,21 @@ export function createAdminCategoryToolbar(entries, container) {
   const setMode = (on) => {
     container.classList.toggle("admin-select-mode", on);
     bar.hidden = !on;
-    selectBtn.setAttribute("aria-pressed", String(on));
-    selectBtn.textContent = on ? "إنهاء التحديد" : "تحديد عدة عناصر";
     if (!on) selected.clear();
     sync();
   };
-  selectBtn.addEventListener("click", () => setMode(!container.classList.contains("admin-select-mode")));
+  doneBtn.addEventListener("click", () => setMode(false));
+  deleteBtn.addEventListener("click", () => {
+    if (!selected.size) return;
+    void deleteSharedItems([...selected.values()].map((e) => e.item), { onDone: () => setMode(false) });
+  });
+  // «تحديد» in an item's «إدارة» menu: enter selection mode with that item selected.
+  setSelectHandler((item) => {
+    const key = `${resolveItemType(item)}:${resolveItemId(item)}`;
+    const entry = manageable.find((e) => idOf(e) === key);
+    setMode(true);
+    if (entry && !selected.has(key)) toggle(entry);
+  }, () => container.isConnected);
   allBtn.addEventListener("click", () => {
     for (const e of manageable) { if (selected.size >= BULK_MOVE_MAX) break; selected.set(idOf(e), e); }
     if (manageable.length > BULK_MOVE_MAX) showNotification("الحد الأقصى", `تم تحديد أول ${BULK_MOVE_MAX} عنصراً فقط.`, "info");

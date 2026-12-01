@@ -1695,3 +1695,8 @@ html .ytw.is-min.fw-placed:not(.is-dragging) {
   outline: 2px solid var(--color-focus-ring, var(--color-primary));
   outline-offset: 2px;
 }
+
+.admin-tool-btn--danger {
+  border-color: var(--color-error);
+  color: var(--color-error);
+}

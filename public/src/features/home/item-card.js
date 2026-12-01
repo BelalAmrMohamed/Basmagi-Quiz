@@ -33,6 +33,7 @@ import { getSelectedUserContent } from "./app-state.js";
 import { isAllowedThumbnailUrl, formatDurationSeconds } from "../../shared/youtube-rules.js";
 import { describePlaylistCount } from "./local-youtube-playlist.js";
 import { cardProgressView } from "./youtube-progress.js";
+import { selectActions } from "./admin-select-bridge.js";
 import { readProgress, PROGRESS_EVENT } from "./youtube-progress-store.js";
 import { updateBulkActionBar } from "./user-content-view.js";
 import {
@@ -748,6 +749,7 @@ function showExamActionsOverlay(exam, showDownloadPopup, triggerBtn) {
 
       const adminSubmenu = createActionGroupSubmenu(
         [
+          ...selectActions(exam),
           {
             // تغيير العنوان — quizzes/folders/courses.
             label: "تغيير العنوان",
@@ -913,6 +915,7 @@ function openLessonActionsMenu(lesson, trigger) {
 
     if (canManageItem({ ...lesson, itemType: "lesson" })) {
       const adminMenu = createActionGroupSubmenu([
+        ...selectActions({ ...lesson, itemType: "lesson" }),
         { label: "تغيير العنوان", icon: RENAME_ICON_SVG, onClick: () => renameSharedItem({ ...lesson, itemType: "lesson" }) },
         {
           label: "الوصف والمصدر", icon: EDIT_ICON_SVG,
@@ -966,6 +969,7 @@ function openNotebookActionsMenu(notebook, trigger) {
     appendNotebookMenuEntries(menu, closeMenu, reposition, notebook, { platform: true });
     if (canManageItem(item)) {
       menu.appendChild(createActionGroupSubmenu([
+        ...selectActions(item),
         { label: "تغيير العنوان", icon: RENAME_ICON_SVG, onClick: () => renameSharedItem(item) },
         { label: "الوصف والمصدر", icon: EDIT_ICON_SVG, onClick: () => editSharedItemMetadata(item) },
         { label: "تعديل الدفتر", icon: EDIT_ICON_SVG, onClick: () => { window.location.href = `/notebook/edit/${encodeURIComponent(notebook.id)}`; } },

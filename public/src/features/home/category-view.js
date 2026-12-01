@@ -24,6 +24,7 @@ import { getSubjectIcon } from "./subject-icons.js";
 import { createExamCard, createLessonCard, createNotebookCard, createFolderCard } from "./item-card.js";
 import { createPublishedYoutubeCard } from "./public-youtube-card.js";
 import { createAdminCategoryToolbar } from "./admin-bulk-move.js";
+import { selectActions } from "./admin-select-bridge.js";
 import { buildContainerInfoRows } from "./info-details.js";
 import { openItemDropdownMenu, createActionGroupSubmenu, createExamInfoSubmenu } from "./item-dropdown-menu.js";
 import { showFolderInfoModal } from "./folder-info-modal.js";
@@ -386,6 +387,7 @@ function openFolderMenu(btn, courseData) {
 
       const adminSubmenu = createActionGroupSubmenu(
         [
+          ...selectActions(courseData),
           {
             // نقل — shared Move-Source dialog over the DB
             // courses+folders tree.

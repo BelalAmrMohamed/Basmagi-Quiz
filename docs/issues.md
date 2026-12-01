@@ -8,7 +8,8 @@ Issues in here have to be studies and tested well, then turned into a plan, befo
 ## Patches 
 
 ### AI Agent Chat
-Thinking UI: The way thinking is displayed needs to be improved, it's bad. The AI Agent's Chat might be missing other necessary features in typical AI Chats.
+* **Thinking UI:** The way thinking is displayed needs to be improved, it's bad. The AI Agent's Chat might be missing other necessary features in typical AI Chats.
+* **AI Agent Window**: All of the animations and trasitions should work on the HIGH PERFORMANCE MODE.
 
 ### Notebook Page: Missing AI Tools
 * There are necessary AI Tools that are missing from the Notebook page, like the ability to edit the whole notebook at once. There might be other missing tools, too.

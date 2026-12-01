@@ -576,6 +576,54 @@ export async function openSharedMoveToDialog(item) {
  * @param {object[]} items manifest items (quiz / folder / lesson / notebook / youtube)
  * @param {{onDone?: () => void}} [opts]
  */
+const BULK_DELETE_ACTIONS = { youtube: "unpublish-youtube", notebook: "delete-notebook", lesson: "delete-lesson", folder: "delete-folder" };
+
+/**
+ * Bulk delete with one confirmation. Quizzes, lessons, notebooks and folders go to the trash;
+ * published YouTube items are removed from the platform (as the single delete does). Courses are skipped.
+ */
+export async function deleteSharedItems(items, { onDone } = {}) {
+  const typed = (items || [])
+    .map((item) => ({ item, itemType: resolveItemType(item), itemId: resolveItemId(item) }))
+    .filter((t) => t.itemType && t.itemType !== "course" && t.itemId);
+  if (!typed.length) {
+    showNotification("تعذّر الحذف", "لا توجد عناصر قابلة للحذف في التحديد.", "error");
+    return false;
+  }
+  const yt = typed.filter((t) => t.itemType === "youtube").length;
+  const trash = typed.length - yt;
+  const lines = [`سيتم حذف ${typed.length} عنصر.`];
+  if (trash) lines.push(`${trash} منها ستُنقل إلى سلة المهملات ويمكن استعادتها لاحقاً.`);
+  if (yt) lines.push(`${yt} من عناصر يوتيوب ستُحذف من المنصة نهائياً (لا يؤثر على الفيديو في يوتيوب).`);
+  if (typed.some((t) => t.itemType === "folder")) lines.push("المجلدات تُحذف مع كل ما تحتويه.");
+  if (!(await _confirm(lines.join(" ")))) return false;
+
+  let ok = 0;
+  const failed = [];
+  for (const t of typed) {
+    const label = t.item.title || t.item.name || "عنصر";
+    let done = false;
+    try {
+      if (t.itemType === "quiz") {
+        const { deleteQuizFromDatabase } = await import("./delete-quiz.js");
+        done = await deleteQuizFromDatabase(t.item, { quiet: true });
+      } else {
+        done = Boolean(await postAdminAction(BULK_DELETE_ACTIONS[t.itemType], { id: t.itemId }));
+      }
+    } catch (err) {
+      console.error("[admin] bulk delete item failed", err);
+    }
+    if (done) ok += 1; else failed.push(label);
+  }
+  const failedText = failed.length ? ` • تعذّر حذف ${failed.length}: ${failed.slice(0, 3).join("، ")}${failed.length > 3 ? "…" : ""}` : "";
+  showNotification(failed.length ? "اكتمل الحذف جزئياً" : "تم الحذف", `تم حذف ${ok} من ${typed.length}${failedText}`, failed.length ? "warning" : "success", 8);
+  if (ok > 0) {
+    onDone?.();
+    await refreshSharedArea();
+  }
+  return ok > 0;
+}
+
 export async function openSharedBulkMoveDialog(items, { onDone } = {}) {
   const typed = (items || [])
     .map((item) => ({ item, itemType: resolveItemType(item), itemId: resolveItemId(item) }))
