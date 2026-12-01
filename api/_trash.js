@@ -338,3 +338,87 @@ export async function collectCascadeItems(supabase, { courseId, folderId }) {
 
     return { folders, quizzes, lessons, notebooks };
 }
+
+// ── "إفراغ السلة" and the trash list (item-management actions in api/admin.js) ──────────
+
+/**
+ * How many days before an item's expires_at the UI starts warning that it is about to be
+ * deleted for good: a fifth of the retention window, between 1 and 7 days. With the default
+ * 30-day retention that is 6 days.
+ * @param {number} retentionDays the current trash_retention_days setting
+ */
+export function trashWarnDays(retentionDays) {
+    const days = Number(retentionDays);
+    if (!Number.isFinite(days) || days < 1) return 1;
+    return Math.min(7, Math.max(1, Math.ceil(days * 0.2)));
+}
+
+/**
+ * Decides what "إفراغ السلة" (empty everything) may delete for this caller. Enforced on the
+ * server; the client only mirrors it.
+ *
+ *   developer (isOwner)  -> every trash row.
+ *   anyone else          -> ONLY the rows they deleted themselves (deleted_by = their admin id).
+ *                           Rows of other admins in their scopes, and rows whose deleter was
+ *                           removed (deleted_by NULL), are never purged here: they are
+ *                           reported back as `skipped`, so the UI can say how many and why.
+ *                           An admin with no scopes can still purge their own rows.
+ *
+ * @param {import('@supabase/supabase-js').SupabaseClient} supabase
+ * @param {{isOwner?: boolean, allowed_scopes?: string[]}} adminPayload (already passed through withFreshScopes)
+ * @param {string|null} adminId admin_users.id of the caller
+ * @returns {Promise<{purge: object[], skipped: number, byType: Record<string, number>, isOwner: boolean}>}
+ */
+export async function planTrashEmpty(supabase, adminPayload, adminId) {
+    const isOwner = !!adminPayload?.isOwner;
+    let purge = [];
+    let skipped = 0;
+
+    if (isOwner) {
+        const { data, error } = await supabase.from("trash_items").select("*");
+        if (error) throw error;
+        purge = data || [];
+    } else {
+        if (adminId) {
+            const { data, error } = await supabase.from("trash_items").select("*").eq("deleted_by", adminId);
+            if (error) throw error;
+            purge = data || [];
+        }
+        const scopes = Array.isArray(adminPayload?.allowed_scopes) ? adminPayload.allowed_scopes : [];
+        if (scopes.length) {
+            const { data, error } = await supabase
+                .from("trash_items")
+                .select("id, deleted_by")
+                .in("education_type", scopes);
+            if (error) throw error;
+            const own = new Set(purge.map((r) => r.id));
+            skipped = (data || []).filter((r) => !own.has(r.id)).length;
+        }
+    }
+
+    const byType = {};
+    for (const row of purge) byType[row.item_type] = (byType[row.item_type] || 0) + 1;
+    return { purge, skipped, byType, isOwner };
+}
+
+/**
+ * Display names for the admins who deleted the given trash rows: display_name, else the part of
+ * the e-mail before "@" (the full address is not shown to other admins). Best effort: on any
+ * failure every name is simply missing.
+ * @returns {Promise<Map<string, string>>} admin id -> name
+ */
+export async function trashDeleterNames(supabase, rows) {
+    const names = new Map();
+    const ids = [...new Set((rows || []).map((r) => r.deleted_by).filter(Boolean))];
+    if (!ids.length) return names;
+    try {
+        const { data, error } = await supabase.from("admin_users").select("id, email, display_name").in("id", ids);
+        if (error) throw error;
+        for (const a of data || []) {
+            names.set(a.id, (a.display_name || "").trim() || String(a.email || "").split("@")[0] || "مشرف");
+        }
+    } catch (e) {
+        console.error("[trash] deleter names lookup failed:", e?.message || e);
+    }
+    return names;
+}

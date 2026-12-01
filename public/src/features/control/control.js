@@ -13,6 +13,8 @@ import { signOutActiveAccount, finishSwitch } from "../../shared/accountSwitcher
 import { syncAdminSession } from "../../shared/adminBadgeSync.js";
 
 import { _alert } from "../../components/notifications/notifications.js";
+import { initAuditLog } from "./audit-log.js";
+import { relativeTimeAr, exactTimeAr } from "./time-ar.js";
 
 // This module serves two pages: /control (developers, data-page="control") and
 // /admin (scoped admins, data-page="admin"). Elements that only exist on one of
@@ -95,6 +97,9 @@ async function init() {
   // refresh-button handler once the session is ready.
   if (IS_ADMIN_PAGE) initAdminPage();
   else loadData();
+  loadAnnounceHistory(true);
+  if (IS_ADMIN_PAGE) loadScopeStats();
+  else initAuditLog({ post: postAdminItemAction });
   document.getElementById("refreshTrashBtn").click();
 }
 
@@ -392,12 +397,24 @@ async function loadData() {
                         <span class="admin-meta-item">أُضيف بواسطة: ${admin.added_by}</span>
                         <span class="meta-dot"></span>
                         <span class="admin-meta-item">${date}</span>
+                        <span class="meta-dot"></span>
+                        <span class="admin-meta-item admin-last-active"></span>
                     </div>
                 <div class="admin-actions" style="margin-top: 10px; display: flex; gap: 8px;">
                     <button class="btn-primary" style="padding: 4px 8px; font-size: 0.9em;" onclick='openScopeModal("${admin.email}", ${JSON.stringify(admin.allowed_scopes || ["Primary", "Middle", "High", "University", "Featured"])})'>&#128274;&nbsp;الصلاحيات</button>
                     <button class="btn-remove" style="padding: 4px 8px; font-size: 0.9em;" onclick="removeAdmin('${admin.email}')">&#10005;&nbsp;إزالة</button>
                 </div>
             `;
+        const seen = card.querySelector(".admin-last-active");
+        if (!data.lastActiveAvailable) {
+          seen.remove();
+          seen.previousElementSibling?.remove();
+        } else if (admin.last_active_at) {
+          seen.textContent = `آخر نشاط: ${relativeTimeAr(admin.last_active_at)}`;
+          seen.title = exactTimeAr(admin.last_active_at);
+        } else {
+          seen.textContent = "لم يسجل الدخول بعد";
+        }
         list.appendChild(card);
       });
     }
@@ -583,11 +600,90 @@ $on("announceForm", "submit", async (e) => {
       const { sent } = await postAdminItemAction(sendAction, { title, body, href, scopes });
       showMessage(`تم إرسال الإعلان إلى ${sent} مشرف`);
       e.target.reset();
+      loadAnnounceHistory(true);
     } catch (err) {
       showMessage(err.message, true);
     }
   });
 });
+
+// ── Announcement history (own sends; a developer sees everyone's) ───────────────
+let announceCursor = null;
+
+async function loadAnnounceHistory(reset) {
+  const box = document.getElementById("announceHistoryBox");
+  if (!box) return;
+  const list = document.getElementById("announceHistory");
+  const more = document.getElementById("announceHistoryMore");
+  const isOwner = !!getAdminRoleInfo()?.isOwner;
+  document.getElementById("announceHistoryTitle").textContent = isOwner ? "سجل الإعلانات المرسلة" : "إعلاناتك السابقة";
+  if (reset) announceCursor = null;
+  try {
+    const data = await postAdminItemAction("announcements-history", { before: announceCursor || undefined });
+    box.hidden = false;
+    if (reset) list.replaceChildren();
+    for (const it of data.items) {
+      const row = document.createElement("div");
+      row.className = "announce-history-item";
+      const name = document.createElement("div");
+      name.className = "announce-history-name";
+      name.textContent = it.title;
+      const meta = document.createElement("div");
+      meta.className = "announce-history-meta";
+      const scopes = (it.scopes || []).map((s) => SCOPE_LABELS[s] || s).join("، ");
+      meta.textContent = [isOwner ? it.sender : null, scopes, `${it.recipients} مستلم`, relativeTimeAr(it.createdAt)].filter(Boolean).join(" · ");
+      meta.title = exactTimeAr(it.createdAt);
+      row.append(name, meta);
+      list.appendChild(row);
+    }
+    if (!list.children.length) {
+      list.appendChild(Object.assign(document.createElement("div"), { className: "announce-hint", textContent: "لا توجد إعلانات سابقة." }));
+    }
+    if (data.items.length) announceCursor = data.items[data.items.length - 1].createdAt;
+    more.hidden = !data.hasMore;
+  } catch (_) {
+    box.hidden = true;
+  }
+}
+$on("announceHistoryMore", "click", () => loadAnnounceHistory(false));
+
+// ── /admin: content + open-report counts per scope ──────────────────────────────
+async function loadScopeStats() {
+  const host = document.getElementById("scopeStats");
+  if (!host) return;
+  try {
+    const { scopes } = await postAdminItemAction("scope-stats");
+    host.replaceChildren(
+      ...scopes.map((s) => {
+        const card = document.createElement("div");
+        card.className = "scope-stat-card";
+        const name = document.createElement("div");
+        name.className = "scope-stat-name";
+        name.textContent = SCOPE_LABELS[s.scope] || s.scope;
+        card.appendChild(name);
+        for (const [label, key, alert] of [
+          ["امتحانات", "quizzes"], ["دروس", "lessons"], ["دفاتر", "notebooks"], ["فيديوهات يوتيوب", "youtube"],
+          ["مجلدات", "folders"], ["مواد", "courses"], ["بلاغات مفتوحة", "openReports", true],
+        ]) {
+          const row = document.createElement("div");
+          row.className = "scope-stat-row" + (alert && s[key] > 0 ? " scope-stat-row--alert" : "");
+          const l = document.createElement("span");
+          l.textContent = label;
+          const v = document.createElement("b");
+          v.textContent = Number(s[key] || 0).toLocaleString("ar-EG");
+          row.append(l, v);
+          card.appendChild(row);
+        }
+        return card;
+      }),
+    );
+    if (!scopes.length) host.textContent = "لا توجد مراحل ضمن صلاحياتك.";
+    const note = document.getElementById("scopeStatsNote");
+    if (note) note.hidden = !scopes.length;
+  } catch (err) {
+    host.textContent = err.message;
+  }
+}
 
 $on("collegeForm", "submit", saveCollege);
 $on("cancelCollegeEdit", "click", resetCollegeForm);
@@ -683,60 +779,172 @@ function daysUntil(expiresAtIso) {
   return Math.ceil(diffMs / (1000 * 60 * 60 * 24));
 }
 
+let trashMeta = { retentionDays: 30, warnDays: 6, canEmptyAll: false };
+let trashQuery = "";
+const trashSelected = new Set();
+
+// Arabic-friendly search key: no diacritics/tatweel, alef and ya/ta-marbuta variants unified.
+const trashKey = (str) =>
+  String(str || "")
+    .toLowerCase()
+    .replace(/[\u064B-\u0652\u0640]/g, "")
+    .replace(/[أإآ]/g, "ا")
+    .replace(/ى/g, "ي")
+    .replace(/ة/g, "ه");
+
+function visibleTrashItems() {
+  const q = trashKey(trashQuery.trim());
+  return trashItemsCache
+    .filter((item) => trashFilter === "all" || item.itemType === trashFilter)
+    .filter((item) => trashScope === "all" || item.educationType === trashScope)
+    .filter((item) => !q || trashKey(item.name).includes(q));
+}
+
+function updateTrashBulkBar() {
+  const bar = document.getElementById("trashBulkBar");
+  if (!bar) return;
+  bar.hidden = trashSelected.size === 0;
+  document.getElementById("trashBulkCount").textContent = `تم تحديد ${trashSelected.size.toLocaleString("ar-EG")} عنصر`;
+  const all = document.getElementById("trashSelectAll");
+  const visible = visibleTrashItems();
+  if (all) all.checked = visible.length > 0 && visible.every((i) => trashSelected.has(i.id));
+}
+
 function renderTrashList() {
   const list = document.getElementById("trashList");
-  const filtered = trashItemsCache
-    .filter((item) => trashFilter === "all" || item.itemType === trashFilter)
-    .filter((item) => trashScope === "all" || item.educationType === trashScope);
+  const filtered = visibleTrashItems();
   const countBadge = document.getElementById("trashCount");
   if (countBadge) {
     countBadge.textContent = String(trashItemsCache.length);
     countBadge.hidden = trashItemsCache.length === 0;
+  }
+  // Selection only ever holds items that still exist.
+  const known = new Set(trashItemsCache.map((i) => i.id));
+  for (const id of [...trashSelected]) if (!known.has(id)) trashSelected.delete(id);
+
+  const emptyBtn = document.getElementById("emptyTrashBtn");
+  if (emptyBtn) {
+    emptyBtn.textContent = trashMeta.canEmptyAll ? "إفراغ السلة" : "حذف عناصري نهائياً";
+    emptyBtn.title = trashMeta.canEmptyAll ? "" : "يحذف نهائياً العناصر التي حذفتَها أنت فقط";
+  }
+  const note = document.getElementById("trashNote");
+  if (note) {
+    note.hidden = trashItemsCache.length === 0;
+    note.textContent = `تُحذف العناصر نهائياً بعد ${trashMeta.retentionDays.toLocaleString("ar-EG")} يوماً من حذفها. استعادة مجلد أو مادة تستعيد كل ما بداخلها معاً.`;
   }
 
   list.replaceChildren();
   if (!filtered.length) {
     const emptyState = document.createElement("div");
     emptyState.className = "admin-empty";
-    emptyState.textContent = "سلة المهملات فارغة";
+    emptyState.textContent = trashItemsCache.length && (trashQuery.trim() || trashFilter !== "all" || trashScope !== "all")
+      ? "لا توجد نتائج مطابقة."
+      : "سلة المهملات فارغة";
     list.appendChild(emptyState);
+    updateTrashBulkBar();
     return;
   }
 
   filtered.forEach((item) => {
     const daysLeft = daysUntil(item.expiresAt);
+    const soon = daysLeft !== null && daysLeft <= trashMeta.warnDays;
     const urgent = daysLeft !== null && daysLeft <= 3;
 
     const card = document.createElement("div");
-    card.className = "trash-card";
-    card.innerHTML = `
-      <div class="trash-card-info">
-        <div class="trash-card-name">
-          <span class="trash-type-badge">${TRASH_TYPE_LABELS[item.itemType] || item.itemType}</span>
-          <span></span>
-        </div>
-        <div class="trash-card-meta">
-          <span class="admin-meta-item">حُذف في: ${formatTrashDate(item.deletedAt)}</span>
-          <span class="meta-dot"></span>
-          <span class="admin-meta-item trash-expiry${urgent ? " trash-expiry--urgent" : ""}">
-            ${daysLeft === null ? "—" : daysLeft > 0 ? `يُحذف نهائياً خلال ${daysLeft} يوم` : "سيُحذف نهائياً قريباً"}
-          </span>
-        </div>
-      </div>
-      <div class="trash-card-actions">
-        <button class="btn-restore" data-action="restore">↺ استعادة</button>
-        <button class="btn-remove" data-action="purge">&#10005; حذف نهائي</button>
-      </div>
-    `;
-    card.querySelector(".trash-card-name span:last-child").textContent = item.name;
+    card.className = "trash-card" + (soon ? " trash-card--soon" : "");
 
-    card.querySelector('[data-action="restore"]').onclick = (e) =>
-      restoreTrashItem(item, e.currentTarget);
-    card.querySelector('[data-action="purge"]').onclick = () => purgeTrashItem(item);
+    const check = document.createElement("input");
+    check.type = "checkbox";
+    check.className = "trash-card-check";
+    check.checked = trashSelected.has(item.id);
+    check.setAttribute("aria-label", `تحديد ${item.name}`);
+    check.onchange = () => {
+      if (check.checked) trashSelected.add(item.id);
+      else trashSelected.delete(item.id);
+      updateTrashBulkBar();
+    };
 
+    const info = document.createElement("div");
+    info.className = "trash-card-info";
+    const nameRow = document.createElement("div");
+    nameRow.className = "trash-card-name";
+    const badge = document.createElement("span");
+    badge.className = "trash-type-badge";
+    badge.textContent = TRASH_TYPE_LABELS[item.itemType] || item.itemType;
+    const nameEl = document.createElement("span");
+    nameEl.textContent = item.name;
+    nameRow.append(badge, nameEl);
+    if (item.educationType) {
+      const sc = document.createElement("span");
+      sc.className = "trash-scope-badge";
+      sc.textContent = SCOPE_LABELS[item.educationType] || item.educationType;
+      nameRow.appendChild(sc);
+    }
+
+    const meta = document.createElement("div");
+    meta.className = "trash-card-meta";
+    const addMeta = (text, cls = "") => {
+      if (meta.children.length) meta.appendChild(Object.assign(document.createElement("span"), { className: "meta-dot" }));
+      meta.appendChild(Object.assign(document.createElement("span"), { className: `admin-meta-item ${cls}`.trim(), textContent: text }));
+    };
+    addMeta(`حذفه: ${item.deletedByMe ? "أنت" : item.deletedByName || "مشرف محذوف"}`);
+    addMeta(`حُذف في: ${formatTrashDate(item.deletedAt)}`);
+    const expiry = daysLeft === null ? "—" : daysLeft > 0 ? `يُحذف نهائياً خلال ${daysLeft.toLocaleString("ar-EG")} يوم` : "سيُحذف نهائياً قريباً";
+    addMeta(`${soon ? "⚠ " : ""}${expiry}`, `trash-expiry${urgent ? " trash-expiry--urgent" : ""}${soon ? " trash-expiry--soon" : ""}`);
+    info.append(nameRow, meta);
+
+    const actions = document.createElement("div");
+    actions.className = "trash-card-actions";
+    const restoreBtn = document.createElement("button");
+    restoreBtn.className = "btn-restore";
+    restoreBtn.textContent = "↺ استعادة";
+    restoreBtn.onclick = (e) => restoreTrashItem(item, e.currentTarget);
+    const purgeBtn = document.createElement("button");
+    purgeBtn.className = "btn-remove";
+    purgeBtn.innerHTML = "&#10005; حذف نهائي";
+    purgeBtn.onclick = () => purgeTrashItem(item);
+    actions.append(restoreBtn, purgeBtn);
+
+    card.append(check, info, actions);
     list.appendChild(card);
   });
+  updateTrashBulkBar();
 }
+
+async function restoreSelectedTrash(button) {
+  const ids = [...trashSelected];
+  if (!ids.length) return;
+  await withButtonLoading(button, async () => {
+    try {
+      const data = await postAdminItemAction("trash-restore", { trashItemIds: ids });
+      const extra = [];
+      if (data.failed?.length) extra.push(`تعذّرت استعادة ${data.failed.length}`);
+      if (data.denied) extra.push(`${data.denied} ليس لديك صلاحية عليها`);
+      showMessage(`تمت استعادة ${data.restored} عنصر${extra.length ? "، " + extra.join("، ") : ""}.`, data.restored === 0);
+      trashSelected.clear();
+      loadTrash();
+    } catch (err) {
+      showMessage(err.message, true);
+    }
+  });
+}
+
+$on("trashSearch", "input", (e) => {
+  trashQuery = e.target.value;
+  renderTrashList();
+});
+$on("trashSelectAll", "change", (e) => {
+  for (const item of visibleTrashItems()) {
+    if (e.target.checked) trashSelected.add(item.id);
+    else trashSelected.delete(item.id);
+  }
+  renderTrashList();
+});
+$on("trashBulkClear", "click", () => {
+  trashSelected.clear();
+  renderTrashList();
+});
+$on("trashBulkRestore", "click", (e) => restoreSelectedTrash(e.currentTarget));
 
 // Same 3-row shimmer markup as the static placeholder in control.html (see
 // .control-skeleton-row/.control-skeleton-block in control.css) — reused
@@ -757,6 +965,11 @@ async function loadTrash() {
     if (currentLoadId !== trashLoadId) return;
     if (!Array.isArray(data.items)) throw new Error("فشل تحميل سلة المهملات.");
     trashItemsCache = data.items;
+    trashMeta = {
+      retentionDays: data.retentionDays ?? 30,
+      warnDays: data.warnDays ?? 6,
+      canEmptyAll: !!data.canEmptyAll,
+    };
     renderTrashList();
   } catch (err) {
     if (currentLoadId === trashLoadId) {
@@ -840,11 +1053,37 @@ function closeTypedConfirmModal() {
 }
 window.closeTypedConfirmModal = closeTypedConfirmModal;
 
-function openEmptyTrashConfirm() {
+async function openEmptyTrashConfirm() {
+  // Ask the server what exactly would be deleted for THIS admin, and say so in the dialog.
+  let plan;
+  try {
+    plan = await postAdminItemAction("trash-empty", { all: true, dryRun: true });
+  } catch (err) {
+    showMessage(err.message, true);
+    return;
+  }
+  if (!plan.willPurge) {
+    showMessage(
+      plan.skipped
+        ? `لا توجد عناصر حذفتَها أنت. ${plan.skipped} عنصر حذفها مشرفون آخرون ولن تُحذف من هنا.`
+        : "لا توجد عناصر لحذفها.",
+    );
+    return;
+  }
+  const parts = Object.entries(plan.byType)
+    .map(([type, n]) => `${n} ${TRASH_TYPE_LABELS[type] || type}`)
+    .join("، ");
+  let bodyHtml = plan.isOwner
+    ? `سيتم حذف كل العناصر الموجودة في سلة المهملات (${plan.willPurge}: ${parts}) نهائياً`
+    : `سيتم حذف ${plan.willPurge} عنصر حذفتَها أنت (${parts}) نهائياً`;
+  bodyHtml += "، بما في ذلك ملفات الوسائط المرتبطة بها. لا يمكن التراجع عن هذا الإجراء.";
+  if (plan.skipped) {
+    bodyHtml += ` لن يُحذف ${plan.skipped} عنصر حذفه مشرفون آخرون في مراحلك، وسيبقى في السلة.`;
+  }
   openConfirmModal({
     icon: "&#9888;",
-    title: "إفراغ سلة المهملات",
-    bodyHtml: "سيتم حذف كل العناصر المرئية لك في سلة المهملات نهائياً، بما في ذلك ملفات الوسائط المرتبطة بها. لا يمكن التراجع عن هذا الإجراء.",
+    title: plan.isOwner ? "إفراغ سلة المهملات" : "حذف عناصري نهائياً",
+    bodyHtml,
     confirmLabel: "متابعة",
     onConfirm: () => {
       // Keep the trash section hidden through the handoff to the typed
@@ -853,7 +1092,7 @@ function openEmptyTrashConfirm() {
       // moment before the typed modal takes over.
       hideTrashSectionForModal(true);
       document.getElementById("typedConfirmBody").textContent =
-        `اكتب العبارة التالية بالضبط لتأكيد إفراغ السلة نهائياً:`;
+        `اكتب العبارة التالية بالضبط لتأكيد حذف ${plan.willPurge} عنصر نهائياً:`;
       document.getElementById("typedConfirmPhrase").textContent = EMPTY_TRASH_PHRASE;
       document.getElementById("typedConfirmModal").classList.add("show");
 
@@ -865,8 +1104,9 @@ function openEmptyTrashConfirm() {
       confirmBtn.onclick = async () => {
         await withButtonLoading(confirmBtn, async () => {
           try {
-            const data = await postAdminItemAction("trash-empty", { all: true });
-            showMessage(`تم حذف ${data.purged} عنصر نهائياً.`);
+            // `expected` makes the server refuse if the trash changed since the dialog was shown.
+            const data = await postAdminItemAction("trash-empty", { all: true, expected: plan.willPurge });
+            showMessage(`تم حذف ${data.purged} عنصر نهائياً${data.skipped ? `، وبقي ${data.skipped} عنصر حذفه مشرفون آخرون` : ""}.`);
             loadTrash();
           } catch (err) {
             showMessage(err.message, true);

@@ -228,17 +228,98 @@ export function applyInline(s, options = {}) {
     return `\x01IM${idx}\x01`;
   });
 
-  // ── Inline code ─────────────────────────────────────────────────────────
-  s = s.replace(/`([^`\n]+)`/g, '<code class="inline-code">$1</code>');
-  // ── Bold + italic combined ───────────────────────────────────────────────
-  s = s.replace(/\*\*\*([^*]+)\*\*\*/g, "<strong><em>$1</em></strong>");
-  // ── Bold ────────────────────────────────────────────────────────────────
-  s = s.replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>");
-  // Underscore emphasis must only fire at a word boundary
-  s = s.replace(/(^|[^\w])__([^_\n]+)__(?!\w)/g, "$1<strong>$2</strong>");
-  // ── Italic ──────────────────────────────────────────────────────────────
-  s = s.replace(/\*([^*\n]+)\*/g, "<em>$1</em>");
-  s = s.replace(/(^|[^\w])_([^_\n]+)_(?!\w)/g, "$1<em>$2</em>");
+  // ── Inline code (stashed so *, _, ~, == inside code are never formatted) ──
+  const iCodeStash = [];
+  s = s.replace(/`([^`\n]+)`/g, (_, code) => {
+    const idx = iCodeStash.length;
+    iCodeStash.push(`<code class="inline-code">${code}</code>`);
+    return `\x01IC${idx}\x01`;
+  });
+  // ── Bold & Italic (CommonMark-style delimiter stack for nested */_) ───────
+  // Kept self-contained inside applyInline() so export-to-quiz.js can inline
+  // applyInline.toString() without extra module-scope dependencies.
+  const applyEmphasis = (input) => {
+    const isWs = (c) => c === "" || /\s/.test(c);
+    const isPunct = (c) => c !== "" && /[\p{P}\p{S}]/u.test(c);
+    const parts = [];
+    const delims = [];
+    let textStart = 0;
+    for (let i = 0; i < input.length; ) {
+      const ch = input[i];
+      if (ch !== "*" && ch !== "_") {
+        i++;
+        continue;
+      }
+      if (i > textStart) parts.push(input.slice(textStart, i));
+      let j = i;
+      while (j < input.length && input[j] === ch) j++;
+      const count = j - i;
+      const before = i > 0 ? input[i - 1] : "";
+      const after = j < input.length ? input[j] : "";
+      const leftFlank = !isWs(after) && (!isPunct(after) || isWs(before) || isPunct(before));
+      const rightFlank = !isWs(before) && (!isPunct(before) || isWs(after) || isPunct(after));
+      const canOpen = ch === "*" ? leftFlank : leftFlank && (!rightFlank || isPunct(before));
+      const canClose = ch === "*" ? rightFlank : rightFlank && (!leftFlank || isPunct(after));
+      const partIdx = parts.length;
+      parts.push(input.slice(i, j));
+      delims.push({
+        partIdx,
+        ch,
+        count,
+        origCount: count,
+        canOpen,
+        canClose,
+        openTags: [],
+        closeTags: [],
+      });
+      i = j;
+      textStart = j;
+    }
+    if (textStart < input.length) parts.push(input.slice(textStart));
+    if (delims.length === 0) return input;
+
+    const openersBottom = {};
+    for (let ci = 0; ci < delims.length; ci++) {
+      const closer = delims[ci];
+      while (closer.canClose && closer.count > 0) {
+        const key = `${closer.ch}_${closer.origCount % 3}`;
+        const bottom = openersBottom[key] ?? -1;
+        let found = -1;
+        for (let oi = ci - 1; oi > bottom; oi--) {
+          const opener = delims[oi];
+          if (opener.ch !== closer.ch || !opener.canOpen || opener.count === 0) continue;
+          if ((opener.canOpen && opener.canClose) || (closer.canOpen && closer.canClose)) {
+            if ((opener.origCount + closer.origCount) % 3 === 0 &&
+                (opener.origCount % 3 !== 0 || closer.origCount % 3 !== 0)) {
+              continue;
+            }
+          }
+          found = oi;
+          break;
+        }
+        if (found < 0) {
+          openersBottom[key] = ci - 1;
+          break;
+        }
+        const opener = delims[found];
+        const useCount = opener.count >= 2 && closer.count >= 2 ? 2 : 1;
+        const tag = useCount === 2 ? "strong" : "em";
+        opener.count -= useCount;
+        closer.count -= useCount;
+        opener.openTags.unshift(`<${tag}>`);
+        closer.closeTags.push(`</${tag}>`);
+        for (let k = found + 1; k < ci; k++) {
+          delims[k].canOpen = false;
+          delims[k].canClose = false;
+        }
+      }
+    }
+    for (const d of delims) {
+      parts[d.partIdx] = d.closeTags.join("") + d.ch.repeat(d.count) + d.openTags.join("");
+    }
+    return parts.join("");
+  };
+  s = applyEmphasis(s);
   // ── Strikethrough ───────────────────────────────────────────────────────
   s = s.replace(/~~([^~\n]+)~~/g, "<del>$1</del>");
   // ── Highlight ───────────────────────────────────────────────────────────
@@ -338,7 +419,8 @@ export function applyInline(s, options = {}) {
   );
 
 
-  // Restore inline math placeholders
+  // Restore inline code and inline math placeholders
+  s = s.replace(/\x01IC(\d+)\x01/g, (_, i) => iCodeStash[parseInt(i)]);
   s = s.replace(/\x01IM(\d+)\x01/g, (_, i) => iMathStash[parseInt(i)]);
   return s;
 }

@@ -150,6 +150,54 @@ body {
   text-overflow: ellipsis;
 }
 
+.hive-root .face .fc-chips {
+  justify-content: center;
+  flex-wrap: nowrap;
+  gap: .18em;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.hive-root .face .fc-chip {
+  position: relative;
+  isolation: isolate;
+  --hx-c: .34em;
+  height: 1.3em;
+  padding-inline: .42em;
+  border-radius: 0;
+  box-shadow: none;
+  background: var(--hv-edge);
+  color: var(--hv-ink);
+  clip-path: polygon(var(--hx-c) 0, calc(100% - var(--hx-c)) 0, 100% 50%, calc(100% - var(--hx-c)) 100%, var(--hx-c) 100%, 0 50%);
+  font-size: .64em;
+  gap: .18em;
+}
+
+.hive-root .face .fc-chip::before {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  z-index: -1;
+  background: var(--hv-cell-lo);
+  clip-path: inherit;
+  transition: background-color .1s;
+}
+
+.hive-root .face:hover .fc-chip::before,
+.hive-root .face:focus-visible .fc-chip::before {
+  background: var(--hv-cell);
+}
+
+.hive-root .face .fc-chip svg {
+  width: .85em;
+  height: .85em;
+}
+
+/* Keep chips on a single row: if 4+ kinds are present, omit the folder chip (the total still includes it). */
+.hive-root .face .fc-chips:has(.fc-chip:nth-child(4)) .fc-chip[data-kind="folder"] {
+  display: none;
+}
+
 /* keep text clear of the ⋮ button that sits at the bottom of the cell */
 .hive-root .hx:has(> .exam-more-btn) .face {
   padding-bottom: calc(var(--w) * .13);
@@ -265,9 +313,10 @@ html[dir="rtl"] .hive-root .hx>.exam-more-btn {
   border: 0;
 }
 
-/* search results: keep two-line titles clear of the button */
+/* search results: keep two-line titles and chips clear of the button */
 .hive-root .hx:has(> .subscribe-btn-container) .face {
-  padding-bottom: 26%;
+  padding-bottom: 29%;
+  gap: .18em;
 }
 
 .hive-root .hx:has(> .subscribe-btn-container) .face b {
@@ -420,6 +469,16 @@ html[dir="rtl"] .hive-root .hx:has(> .subscribe-btn-container)>.exam-more-btn {
 
   .hive-root .hx:has(> .subscribe-btn-container)>.exam-more-btn {
     top: 15%;
+  }
+
+  .hive-root .face .fc-chips {
+    gap: .14em;
+  }
+
+  .hive-root .face .fc-chip {
+    height: 1.25em;
+    padding-inline: .34em;
+    font-size: .6em;
   }
 }
 

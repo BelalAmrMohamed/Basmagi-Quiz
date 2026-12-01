@@ -16,8 +16,8 @@ import {
 import { updateBreadcrumb } from "./breadcrumb.js";
 import { getCourseItemCount } from "./course-count.js";
 import { addSubscribeButton } from "./subscribe-button.js";
-import { createCategoryCard, renderCategory } from "./category-view.js";
-import { createCourseCell, createComb, courseHref, courseSubtext } from "./course-cell.js";
+import { createCategoryCard, renderCategory, getCategoryContentsStats } from "./category-view.js";
+import { createCourseCell, createComb, courseHref } from "./course-cell.js";
 import { attachCourseActionsMenu } from "./root-view.js";
 import { createExamCard, createUserContentCard } from "./item-card.js";
 import { renderRootCategories } from "./root-view.js";
@@ -176,11 +176,10 @@ function renderCourseSearchResults(courses) {
 
     // Render course cells with subscribe button
     courses.forEach((course) => {
-      const itemCount = getCourseItemCount(course);
       const categoryTree = getCategoryTree();
       const card = createCourseCell({
         name: course.name,
-        subtext: courseSubtext(itemCount),
+        contents: getCategoryContentsStats(course),
         href: courseHref(course),
         courseData: course,
         onActivate: () => renderCategory(categoryTree[course.key]),
@@ -245,6 +244,8 @@ function renderQuizSearchResults(exams) {
             true,
             null,
             true,
+            null,
+            getCategoryContentsStats(subCat),
           );
           card.onclick = () => renderCategory(subCat);
           fragment.appendChild(card);
@@ -278,4 +279,4 @@ function renderQuizSearchResults(exams) {
   } catch (error) {
     console.error("Error rendering quiz search results:", error);
   }
-}
+}

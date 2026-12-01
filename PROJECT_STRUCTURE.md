@@ -521,6 +521,9 @@ Run `npm run map` to regenerate this file.
 │   │   │   │   ├── breadcrumb.js
 │   │   │   │   ├── cards-v2.css
 │   │   │   │   ├── category-view.js
+│   │   │   │   ├── folder-card-model.js
+│   │   │   │   ├── folder-card-parts.js
+│   │   │   │   ├── folder-card.css
 │   │   │   │   ├── connect-card.js
 │   │   │   │   ├── console-ui.js
 │   │   │   │   ├── copy-to-my-content.js

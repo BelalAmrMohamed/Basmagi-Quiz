@@ -152,6 +152,7 @@ export function gradeEssay(userInput, modelAnswer) {
       .replace(/(?<=[0-9])(?=[a-z(])/g, "*")
       .replace(/(?<=[a-z)])(?=[0-9(])/g, "*")
       .replace(/(?<=\))(?=[a-z])/g, "*")
+      .trim()
       .replace(/\s+/g, "*")
       .replace(/\((\d+(?:\.\d+)?)\)/g, "$1");
 
@@ -172,7 +173,22 @@ export function gradeEssay(userInput, modelAnswer) {
       if (start < value.length) parts.push(value.slice(start));
       return parts;
     };
+    const stripOuterParens = (value) => {
+      while (value.startsWith("(") && value.endsWith(")")) {
+        let depth = 0;
+        let wrapsAll = true;
+        for (let i = 0; i < value.length - 1; i++) {
+          if (value[i] === "(") depth++;
+          else if (value[i] === ")") depth--;
+          if (depth === 0) { wrapsAll = false; break; }
+        }
+        if (!wrapsAll) break;
+        value = value.slice(1, -1);
+      }
+      return value;
+    };
     const canonicalSide = (value) => {
+      value = stripOuterParens(value);
       const terms = splitTopLevel(value, "+-").map((term) => {
         const sign = term.startsWith("-") ? "-" : "";
         const body = /^[+-]/.test(term) ? term.slice(1) : term;

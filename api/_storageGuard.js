@@ -7,10 +7,12 @@
 //   storage-reserve                -> reserve one object (quiz-media direct uploads)
 //   storage-release                -> release reservations (failed upload / aborted publish)
 //   notebook-asset-upload-urls     -> reserve + signed upload URLs for a publish run
-//   storage-orphans-list / -delete -> unreferenced objects (admin cleanup)
+//   storage-orphans-list / -delete -> unreferenced objects (admin cleanup; the delete is audited)
+//   storage-usage-by-scope         -> { rows:[{scope,bytes,files}], totalBytes, totalFiles }  developer-only, read-only
 // =============================================================================
 import { NOTEBOOK_ASSET_MIME, LIMITS } from "../scripts/lib/content-rules.js";
 import { broadcastNotification } from "./_notifications.js";
+import { recordAudit, AUDIT_RETENTION_DAYS } from "./_audit.js";
 
 const BUCKETS = new Set(["notebook-assets", "quiz-media"]);
 const SHA_RE = /^[0-9a-f]{64}$/;
@@ -24,7 +26,7 @@ const reasonText = (r) => REASONS[r.reason] || "تعذر حجز مساحة ال�
 
 export const STORAGE_ACTIONS = new Set([
   "storage-usage", "storage-reserve", "storage-release",
-  "notebook-asset-upload-urls", "storage-orphans-list", "storage-orphans-delete",
+  "notebook-asset-upload-urls", "storage-orphans-list", "storage-orphans-delete", "storage-usage-by-scope",
 ]);
 
 function publicUrl(bucket, path) {
@@ -57,9 +59,17 @@ async function maybeWarnStorage(supabase, reserved) {
   }
 }
 
-export async function handleStorageAction(req, res, action, adminId, supabase) {
+export async function handleStorageAction(req, res, action, adminId, supabase, payload = null) {
   const body = req.body || {};
   try {
+    if (action === "storage-usage-by-scope") {
+      // Developer-only and read-only. It scans every content row, so the panel asks for it on demand.
+      if (!payload?.isOwner) return res.status(403).json({ error: "هذه الصلاحية للمطوّر فقط." });
+      const { data, error } = await supabase.rpc("storage_usage_by_scope");
+      if (error) throw error;
+      return res.status(200).json(data);
+    }
+
     if (action === "storage-usage") {
       const { data, error } = await supabase.rpc("storage_usage");
       if (error) throw error;
@@ -128,13 +138,25 @@ export async function handleStorageAction(req, res, action, adminId, supabase) {
       const { data, error } = await supabase.rpc("storage_orphans");
       if (error) throw error;
       let removed = 0;
+      let bytes = 0;
       for (const bucket of BUCKETS) {
-        const paths = (data || []).filter((o) => o.bucket === bucket).map((o) => o.path);
+        const objs = (data || []).filter((o) => o.bucket === bucket);
+        const paths = objs.map((o) => o.path);
         if (!paths.length) continue;
         const { error: rErr } = await supabase.storage.from(bucket).remove(paths);
         if (rErr) { console.error("[storage-orphans] remove failed:", rErr.message); continue; }
         await supabase.rpc("storage_release", { p_bucket: bucket, p_paths: paths });
         removed += paths.length;
+        bytes += objs.reduce((n, o) => n + Number(o.size || 0), 0);
+      }
+      if (removed > 0) {
+        await recordAudit(supabase, {
+          actorEmail: payload?.email,
+          actorAdminId: adminId || null,
+          action: "storage_cleanup",
+          target: "ملفات غير مستخدمة",
+          meta: { removed, bytes },
+        });
       }
       return res.status(200).json({ removed });
     }
@@ -164,7 +186,16 @@ export async function handleCronPurge(req, res, supabase) {
       await supabase.storage.from("draft-assets").remove(chunk);
       await supabase.rpc("storage_release", { p_bucket: "draft-assets", p_paths: chunk });
     }
-    return res.status(200).json({ purged: paths.length });
+    // Audit-log retention rides on the same daily cron (best effort: never fails the draft purge).
+    let auditPurged = null;
+    try {
+      const { data: n, error: aErr } = await supabase.rpc("purge_admin_audit_log", { p_keep_days: AUDIT_RETENTION_DAYS });
+      if (aErr) throw aErr;
+      auditPurged = Number(n) || 0;
+    } catch (e) {
+      console.error("[cron:purge-audit] failed (ignored):", e?.message || e);
+    }
+    return res.status(200).json({ purged: paths.length, auditPurged });
   } catch (e) {
     console.error("[cron:purge-drafts] failed:", e?.message || e);
     return res.status(500).json({ error: "purge failed" });

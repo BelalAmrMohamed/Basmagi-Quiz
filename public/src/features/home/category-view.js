@@ -23,6 +23,8 @@ import { isRecentlyAdded } from "./date-utils.js";
 import { getSubjectIcon } from "./subject-icons.js";
 import { createExamCard, createLessonCard, createNotebookCard, createFolderCard } from "./item-card.js";
 import { createPublishedYoutubeCard } from "./public-youtube-card.js";
+import { createAdminCategoryToolbar } from "./admin-bulk-move.js";
+import { selectActions } from "./admin-select-bridge.js";
 import { buildContainerInfoRows } from "./info-details.js";
 import { openItemDropdownMenu, createActionGroupSubmenu, createExamInfoSubmenu } from "./item-dropdown-menu.js";
 import { showFolderInfoModal } from "./folder-info-modal.js";
@@ -176,35 +178,45 @@ export function renderCategory(category) {
     );
     if (subscribeBanner) fragment.appendChild(subscribeBanner);
 
+    // Admin tools (selection mode, YouTube refresh) need every card with its item.
+    const adminEntries = [];
+    const trackCard = (card, item) => { adminEntries.push({ card, item }); return card; };
+
     // Render subcategories
     (category.subcategories || []).forEach((subCatKey) => {
       const subCat = categoryTree[subCatKey];
       if (subCat) {
         const stats = getCategoryContentsStats(subCat);
         const itemCount = stats.quizCount;
-        const card = createCategoryCard(subCat.name, itemCount, true, subCat, true, formatCategoryContents(stats));
+        const card = createCategoryCard(subCat.name, itemCount, true, subCat, true, null, stats);
         card.onclick = () => renderCategory(subCat);
-        fragment.appendChild(card);
+        fragment.appendChild(trackCard(card, subCat));
       }
     });
 
     // Render exams
     (category.exams || []).forEach((exam) => {
       const card = createExamCard(exam);
-      fragment.appendChild(card);
+      fragment.appendChild(trackCard(card, exam));
     });
 
     (category.lessons || []).forEach((lesson) => {
-      fragment.appendChild(createLessonCard(lesson));
+      fragment.appendChild(trackCard(createLessonCard(lesson), lesson));
     });
 
     (category.notebooks || []).forEach((notebook) => {
-      fragment.appendChild(createNotebookCard(notebook));
+      fragment.appendChild(trackCard(createNotebookCard(notebook), notebook));
     });
 
     (category.youtube || []).forEach((item) => {
-      fragment.appendChild(createPublishedYoutubeCard(item));
+      fragment.appendChild(trackCard(createPublishedYoutubeCard(item), item));
     });
+
+    const adminTools = createAdminCategoryToolbar(adminEntries, container);
+    if (adminTools) {
+      fragment.insertBefore(adminTools.toolbar, fragment.firstChild);
+      fragment.appendChild(adminTools.bar);
+    }
 
     container.appendChild(fragment);
 
@@ -273,12 +285,17 @@ function createCourseSubscribeBanner(course) {
   return banner;
 }
 
-/** Folder card for a subcategory inside a course. */
-export function createCategoryCard(name, itemCount, isFolder = false, courseData = null, isSubfolder = true, subtextOverride = null) {
+/**
+ * Folder card for a subcategory inside a course.
+ * `contents` (the counts from getCategoryContentsStats) draws the files and chips of what is inside;
+ * without it the pocket stays closed and the count text is the second line.
+ */
+export function createCategoryCard(name, itemCount, isFolder = false, courseData = null, isSubfolder = true, subtextOverride = null, contents = null) {
   const subtext = subtextOverride || `${itemCount > 2 ? itemCount : ""} ${getItemText(itemCount)}`.trim();
   return createFolderCard({
     title: name,
     subtext,
+    contents,
     isNew: !!courseData && isRecentlyAdded(courseData.createdAt),
     onMore: courseData ? (btn) => openFolderMenu(btn, courseData) : null,
     onOpen: null,
@@ -375,6 +392,7 @@ function openFolderMenu(btn, courseData) {
 
       const adminSubmenu = createActionGroupSubmenu(
         [
+          ...selectActions(courseData),
           {
             // نقل — shared Move-Source dialog over the DB
             // courses+folders tree.
@@ -405,7 +423,8 @@ function openFolderMenu(btn, courseData) {
   });
 }
 
-function getCategoryContentsStats(category) {
+/** Counts of everything inside a folder, its subfolders included (the input of folder-card-model.js). */
+export function getCategoryContentsStats(category) {
   const tree = getCategoryTree() || {};
   let quizCount = 0;
   let lessonCount = 0;
@@ -426,15 +445,4 @@ function getCategoryContentsStats(category) {
   };
   visit(category);
   return { quizCount, lessonCount, notebookCount, videoCount, playlistCount, subfolderCount };
-}
-
-function formatCategoryContents({ quizCount, lessonCount, notebookCount = 0, videoCount = 0, playlistCount = 0, subfolderCount }) {
-  const parts = [];
-  if (quizCount) parts.push(`${quizCount} ${quizCount === 1 ? "امتحان" : "امتحانات"}`);
-  if (lessonCount) parts.push(`${lessonCount} ${lessonCount === 1 ? "درس" : "دروس"}`);
-  if (notebookCount) parts.push(`${notebookCount} ${notebookCount === 1 ? "دفتر" : "دفاتر"}`);
-  if (videoCount) parts.push(`${videoCount} ${videoCount === 1 ? "فيديو" : "فيديوهات"}`);
-  if (playlistCount) parts.push(`${playlistCount} ${playlistCount === 1 ? "قائمة تشغيل" : "قوائم تشغيل"}`);
-  if (subfolderCount) parts.push(`${subfolderCount} ${subfolderCount === 1 ? "مجلد" : "مجلدات"}`);
-  return parts.join(" · ") || "لا يوجد محتوى بعد";
 }

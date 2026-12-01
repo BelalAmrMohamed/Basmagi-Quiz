@@ -51,6 +51,7 @@ globalThis.fetch = async (input, init = {}) => {
     switch (table) {
       case "courses": return json([FIXTURES.course]);
       case "folders": return json([{ id: "f1", name: "Sub" }]);
+      case "quiz_public":
       case "quizzes": return json([{ title: "Midterm", subject: "Computer Ethics", data: { meta: { title: "Midterm", author: "Belal" }, stats: { questionCount: 20, questionTypes: ["MCQ"] } } }]);
       case "lesson_public": return json([FIXTURES.lesson]);
       case "notebook_public": return json([FIXTURES.notebook]);

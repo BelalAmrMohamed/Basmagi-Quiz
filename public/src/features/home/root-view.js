@@ -21,16 +21,16 @@ import { renderTitleBreadcrumb } from "./title-breadcrumb.js";
 import { updateBulkActionBar, renderUserContentView } from "./user-content-view.js";
 import { setFolderState, deleteAllUserContent } from "./user-content-folders.js";
 import {
-  getCourseItemCount,
   getUserContentBreakdown,
+  userContentToFolderCounts,
   formatUserContentBreakdown,
   refreshUserContentCard,
   exportUserContentAsJson,
   getUserContentStorageWarning,
 } from "./course-count.js";
 
-import { renderCategory, getCategoriesLazy } from "./category-view.js";
-import { createCourseCell, createComb, setCapMessage, courseHref, courseSubtext } from "./course-cell.js";
+import { renderCategory, getCategoriesLazy, getCategoryContentsStats } from "./category-view.js";
+import { createCourseCell, createComb, setCapMessage, courseHref } from "./course-cell.js";
 import { openItemDropdownMenu } from "./item-dropdown-menu.js";
 import { createExamInfoSubmenu, createActionGroupSubmenu } from "./item-dropdown-menu.js";
 import { showCourseInfoModal } from "./course-actions.js";
@@ -343,7 +343,7 @@ export async function renderRootCategories() {
       const breakdown = getUserContentBreakdown(userContent);
       const quizzesCard = createCourseCell({
         name: "محتواي",
-        subtext: formatUserContentBreakdown(breakdown),
+        contents: userContentToFolderCounts(breakdown),
         icon: "✏️",
         href: "/my-content",
         onActivate: () => {
@@ -495,10 +495,9 @@ export async function renderRootCategories() {
     // Show subscribed courses if any
     if (subscribedCourses.length > 0) {
       subscribedCourses.forEach((course) => {
-        const itemCount = getCourseItemCount(course);
         const card = createCourseCell({
           name: course.name,
-          subtext: courseSubtext(itemCount),
+          contents: getCategoryContentsStats(course),
           href: courseHref(course),
           courseData: course,
           onActivate: () => renderCategory(categoryTree[course.key]),
@@ -516,10 +515,9 @@ export async function renderRootCategories() {
       // Show all courses if no subscriptions
       const rootCategories = getCategoriesLazy();
       rootCategories.forEach((category) => {
-        const itemCount = getCourseItemCount(category);
         const card = createCourseCell({
           name: category.name,
-          subtext: courseSubtext(itemCount),
+          contents: getCategoryContentsStats(category),
           href: courseHref(category),
           courseData: category,
           onActivate: () => renderCategory(category),

@@ -622,15 +622,6 @@ html[data-theme="dark-slate"] .aiw {
   }
 }
 
-html[data-motion="reduced"] .aiw,
-html[data-motion="reduced"] .aiw.is-minimized {
-  transition: none;
-}
-
-html[data-motion="reduced"] .aiw-snap-preview {
-  transition: opacity .01s;
-}
-
 
 
 /* =============================================================================
@@ -909,24 +900,6 @@ html[data-motion="reduced"] .aiw-snap-preview {
   transition: left 0.22s ease-out, top 0.22s ease-out, width 0.22s ease-out, height 0.22s ease-out !important;
 }
 
-html[data-motion="reduced"] .aiw.is-snapping {
-  transition: none !important;
-}
-
-/* High-Performance Mode (<html data-motion="reduced">, the platform's own switch; it already follows the OS preference by default):
-   no animation or transition anywhere on the AI window: open/close, minimize/restore,
-   maximize, aero snap + preview, corner glide, pill, and every hover/opacity effect. */
-html[data-motion="reduced"] .aiw,
-html[data-motion="reduced"] .aiw *,
-html[data-motion="reduced"] .aiw *::before,
-html[data-motion="reduced"] .aiw *::after,
-html[data-motion="reduced"] .aiw::before,
-html[data-motion="reduced"] .aiw::after,
-html[data-motion="reduced"] .aiw-snap-preview {
-  animation: none !important;
-  transition: none !important;
-}
-
 /* Minimized pill slot comes from shared/floating-window.js (all pills laid out together):
    it wins over the per-corner classes above, which remain only as a pre-layout fallback. */
 /* Specificity is raised on purpose: the bottom-left corner fallbacks above are (0,6,0) with !important
@@ -977,8 +950,4 @@ html body .aiw.is-minimized.fw-placed.fw-placed.fw-placed:not(.is-dragging) {
 
 .aiw-layer.is-closing {
   pointer-events: none;
-}
-
-html[data-motion="reduced"] .aiw-layer {
-  transition: none;
 }

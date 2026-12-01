@@ -263,7 +263,7 @@ export function openInlineCreateQuizModal() {
     if (!file) return;
 
     importBtn.innerHTML =
-      '<span class="adm-spinner" style="margin: 0; border-color: var(--color-primary); border-top-color: transparent;"></span> استخراج...';
+      '<span class="adm-spinner is-loading-anim" style="margin: 0; border-color: var(--color-primary); border-top-color: transparent;"></span> استخراج...';
     importBtn.disabled = true;
 
     try {

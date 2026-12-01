@@ -32,6 +32,11 @@ import { appendNotebookMenuEntries, fetchPlatformNotebookRow, showNotebookDownlo
 import { getSelectedUserContent } from "./app-state.js";
 import { isAllowedThumbnailUrl, formatDurationSeconds } from "../../shared/youtube-rules.js";
 import { describePlaylistCount } from "./local-youtube-playlist.js";
+import { cardProgressView } from "./youtube-progress.js";
+import { selectActions } from "./admin-select-bridge.js";
+import { buildFolderCardModel } from "./folder-card-model.js";
+import { createPocket, createFiles, createFront, createChips } from "./folder-card-parts.js";
+import { readProgress, PROGRESS_EVENT } from "./youtube-progress-store.js";
 import { updateBulkActionBar } from "./user-content-view.js";
 import {
   createUserContentActions, createUserLessonActions, createUserNotebookActions,
@@ -78,6 +83,8 @@ function buildYoutubeMedia(o) {
     const img = el("img");
     img.src = o.thumbnailUrl;
     img.alt = "";
+    img.width = 480;
+    img.height = 270;
     img.loading = "lazy";
     img.decoding = "async";
     img.referrerPolicy = "no-referrer";
@@ -89,6 +96,11 @@ function buildYoutubeMedia(o) {
   hover.setAttribute("aria-hidden", "true");
   hover.innerHTML = `<span class="ytc-hover-icon">${isPlaylist ? PLAYLIST_ICON : PLAY_ICON}</span>`;
   media.append(hover);
+  if (o.youtube.unavailable) {
+    const flag = el("span", "ytc-unavailable", "غير متاح");
+    flag.title = "لم يعد هذا المحتوى متاحاً على يوتيوب (قد يكون خاصاً أو محذوفاً)";
+    media.append(flag);
+  }
   const badgeText = o.youtube.badge;
   if (badgeText) {
     const badge = el("span", "ytc-badge");
@@ -97,6 +109,39 @@ function buildYoutubeMedia(o) {
     media.append(badge);
   }
   return media;
+}
+
+/** Thin progress bar + watched / «متابعة» mark on a YouTube card; refreshes when progress is saved. */
+function bindYoutubeProgress(card, media, o) {
+  const id = o.kind === "playlist" ? o.youtube.playlistId : o.youtube.videoId;
+  if (!id) return;
+  const baseLabel = card.getAttribute("aria-label");
+  const bar = el("div", "ytc-progress");
+  bar.setAttribute("role", "progressbar");
+  bar.setAttribute("aria-label", "تقدّم المشاهدة");
+  bar.setAttribute("aria-valuemin", "0");
+  bar.setAttribute("aria-valuemax", "100");
+  bar.append(el("span", "ytc-progress-fill"));
+  const mark = el("span", "ytc-watched");
+  media.append(bar, mark);
+  const paint = () => {
+    const v = cardProgressView(readProgress(), { playlist: o.kind === "playlist", id });
+    bar.hidden = v.percent <= 0;
+    bar.setAttribute("aria-valuenow", String(v.percent));
+    bar.style.setProperty("--ytc-p", `${v.percent}%`);
+    mark.hidden = !(v.watched || v.resume);
+    mark.textContent = v.watched ? "✓ تمت المشاهدة" : v.resume ? "متابعة" : "";
+    const extra = v.watched ? "تمت المشاهدة" : v.resume ? "متابعة" : v.percent > 0 ? `تمت مشاهدة ${v.percent}%` : "";
+    card.setAttribute("aria-label", extra ? `${baseLabel} — ${extra}` : baseLabel);
+  };
+  let seen = false;
+  const onProgress = () => {
+    if (card.isConnected) seen = true;
+    else if (seen) return window.removeEventListener(PROGRESS_EVENT, onProgress);
+    paint();
+  };
+  window.addEventListener(PROGRESS_EVENT, onProgress);
+  paint();
 }
 
 /** One compact row: title (direction from the title itself) and the channel icon. */
@@ -117,6 +162,8 @@ function buildYoutubeRow(o) {
   if (isAllowedThumbnailUrl(o.youtube.channelThumbnailUrl)) {
     const img = el("img", "ytc-channel-img");
     img.alt = "";
+    img.width = 24;
+    img.height = 24;
     img.loading = "lazy";
     img.decoding = "async";
     img.referrerPolicy = "no-referrer";
@@ -193,7 +240,10 @@ export function createItemCard(o) {
 
   if (o.youtube) {
     card.classList.add("ytc");
-    card.append(buildYoutubeMedia(o), buildYoutubeRow(o));
+    if (o.youtube.unavailable) card.classList.add("is-unavailable");
+    const media = buildYoutubeMedia(o);
+    card.append(media, buildYoutubeRow(o));
+    bindYoutubeProgress(card, media, o);
   } else {
     if (o.thumbnailUrl && isAllowedThumbnailUrl(o.thumbnailUrl)) {
       const thumbBox = el("div", "ic-thumb");
@@ -278,20 +328,41 @@ function isSelectionModeActive() {
 }
 
 /**
- * Builds a folder card (manila tab). Activation (click / Enter / Space) calls
- * `onOpen`; while «محتواي» is in selection mode a click toggles the checkbox.
- * @param {{title:string, subtext:string, isNew?:boolean, selectId?:string,
+ * Builds a folder card: a glass folder whose pocket shows what is inside (files by kind + count chips,
+ * see folder-card-model.js / folder-card.css). Activation (click / Enter / Space) calls `onOpen`; while
+ * «محتواي» is in selection mode a click toggles the checkbox.
+ * @param {{title:string, subtext?:string, contents?:object|null, labelPlacement?:string, isNew?:boolean, selectId?:string,
  *   onOpen:()=>void, onMore?:(btn:HTMLElement, e:Event)=>void}} o
+ *   `contents`: {quizCount, lessonCount, notebookCount, videoCount, playlistCount, subfolderCount}; without
+ *   it the pocket stays closed and `subtext` is the second line.
  */
 export function createFolderCard(o) {
+  const model = buildFolderCardModel(o);
   const card = el("div", "item-card");
   card.dataset.cardKind = "folder";
+  card.dataset.dominant = model.dominant;
+  card.dataset.place = model.placement;
+  if (model.empty) card.dataset.empty = "";
   card.setAttribute("role", "button");
   card.tabIndex = 0;
-  card.setAttribute("aria-label", `${o.title}, ${o.subtext}`);
+  card.setAttribute("aria-label", model.ariaLabel);
   const shape = el("span", "shape");
   shape.setAttribute("aria-hidden", "true");
-  card.append(shape);
+  card.append(shape, createPocket(), createFiles(model.files));
+
+  const { front, content } = createFront();
+  const label = el("div", "fc-label");
+  const h = el("h3", null, o.title);
+  h.dataset.tooltipText = o.title;
+  h.dataset.tooltipClampedOnly = "true";
+  label.append(h);
+  const footer = el("div", "fc-footer");
+  const meta = el("div", "ic-meta", null);
+  meta.append(el("span", null, model.meta));
+  footer.append(meta);
+  if (model.chips.length) footer.append(createChips(model.chips));
+  content.append(label, footer);
+  card.append(front);
 
   let checkbox = null;
   if (o.selectId) {
@@ -315,16 +386,6 @@ export function createFolderCard(o) {
     badge.setAttribute("aria-label", "مضاف حديثاً");
     card.append(badge);
   }
-
-  const body = el("div", "ic-body");
-  const chip = el("span", "item-type-chip", "📁 مجلد");
-  chip.setAttribute("aria-hidden", "true");
-  const h = el("h3", null, o.title);
-  h.dataset.tooltipText = o.title;
-  h.dataset.tooltipClampedOnly = "true";
-  body.append(chip, h, el("div", "ic-meta", null));
-  body.lastChild.append(el("span", null, o.subtext));
-  card.append(body);
 
   if (o.onMore) {
     const more = el("button", "exam-more-btn");
@@ -488,7 +549,7 @@ export function createUserYoutubeVideoCard(video) {
     selectId: video.id || video.meta?.id,
     title: video.meta?.title || "فيديو بدون عنوان",
     thumbnailUrl: video.meta?.thumbnailUrl,
-    youtube: { badge: duration, channel: video.meta?.channelTitle, channelThumbnailUrl: video.meta?.channelThumbnailUrl },
+    youtube: { videoId: video.meta?.youtubeId || video.video?.videoId, badge: duration, channel: video.meta?.channelTitle, channelThumbnailUrl: video.meta?.channelThumbnailUrl },
     onMore: a.more,
   });
 }
@@ -502,7 +563,7 @@ export function createUserYoutubePlaylistCard(entry) {
     selectId: entry.id || entry.meta?.id,
     title: entry.meta?.title || "قائمة بدون عنوان",
     thumbnailUrl: entry.meta?.thumbnailUrl,
-    youtube: { badge: describePlaylistCount(entry), channel: entry.meta?.channelTitle, channelThumbnailUrl: entry.meta?.channelThumbnailUrl },
+    youtube: { playlistId: entry.meta?.playlistId || entry.playlist?.id, badge: describePlaylistCount(entry), channel: entry.meta?.channelTitle, channelThumbnailUrl: entry.meta?.channelThumbnailUrl },
     onMore: a.more,
   });
 }
@@ -701,6 +762,7 @@ function showExamActionsOverlay(exam, showDownloadPopup, triggerBtn) {
 
       const adminSubmenu = createActionGroupSubmenu(
         [
+          ...selectActions(exam),
           {
             // تغيير العنوان — quizzes/folders/courses.
             label: "تغيير العنوان",
@@ -866,6 +928,7 @@ function openLessonActionsMenu(lesson, trigger) {
 
     if (canManageItem({ ...lesson, itemType: "lesson" })) {
       const adminMenu = createActionGroupSubmenu([
+        ...selectActions({ ...lesson, itemType: "lesson" }),
         { label: "تغيير العنوان", icon: RENAME_ICON_SVG, onClick: () => renameSharedItem({ ...lesson, itemType: "lesson" }) },
         {
           label: "الوصف والمصدر", icon: EDIT_ICON_SVG,
@@ -919,6 +982,7 @@ function openNotebookActionsMenu(notebook, trigger) {
     appendNotebookMenuEntries(menu, closeMenu, reposition, notebook, { platform: true });
     if (canManageItem(item)) {
       menu.appendChild(createActionGroupSubmenu([
+        ...selectActions(item),
         { label: "تغيير العنوان", icon: RENAME_ICON_SVG, onClick: () => renameSharedItem(item) },
         { label: "الوصف والمصدر", icon: EDIT_ICON_SVG, onClick: () => editSharedItemMetadata(item) },
         { label: "تعديل الدفتر", icon: EDIT_ICON_SVG, onClick: () => { window.location.href = `/notebook/edit/${encodeURIComponent(notebook.id)}`; } },

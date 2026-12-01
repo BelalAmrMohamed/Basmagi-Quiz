@@ -1,6 +1,6 @@
 // public/src/features/home/user-content-folders.js
 import { inferQuestionType } from "../../shared/rate-answers.js";
-import { getFolderContentsCount, formatFolderAndQuizCount } from "./folder-counts.js";
+import { getFolderContentsCount } from "./folder-counts.js";
 import { getFromStorage, setInStorage } from "../../shared/storage-helpers.js";
 import { _prompt, _confirm, _confirmTyped, showNotification } from "../../components/notifications/notifications.js";
 import { isAdminAuthenticated } from "../../shared/adminAuth.js";
@@ -1766,12 +1766,12 @@ export function createFolderOrCourseCard(item) {
   }
   const itemId = item.id || item.meta?.id;
   const title = item.meta?.title || "";
-  const { subfolderCount, quizCount, lessonCount, notebookCount, videoCount, playlistCount } = getFolderContentsCount(readUserContent(), itemId);
+  const contents = getFolderContentsCount(readUserContent(), itemId);
   const type = item.meta?.type || "folder";
 
   const card = createFolderCard({
     title,
-    subtext: formatFolderAndQuizCount(subfolderCount, quizCount, lessonCount, notebookCount, videoCount, playlistCount),
+    contents,
     selectId: itemId,
     onOpen: () => navigateToFolder(itemId, title),
     onMore: (_btn, e) => showContextMenu(e, type, itemId, title),

@@ -169,7 +169,7 @@ export function motionDelay(ms) {
  * (the stylesheet defines it on `.is-snapping`). Reduced motion: applies instantly.
  * `onDone` runs once, after the transition (or a safety timeout).
  */
-export function animateTo(win, target, { important = false, duration = 220, onDone } = {}) {
+export function animateTo(win, target, { important = false, duration = 220, respectReducedMotion = true, onDone } = {}) {
   const set = (prop, value) => win.style.setProperty(prop, value, important ? "important" : "");
   const apply = () => {
     set("left", `${target.left}px`);
@@ -178,7 +178,7 @@ export function animateTo(win, target, { important = false, duration = 220, onDo
     if (target.height != null) set("height", `${target.height}px`);
     if (important) { set("right", "auto"); set("bottom", "auto"); }
   };
-  if (prefersReducedMotion()) {
+  if (respectReducedMotion && prefersReducedMotion()) {
     // High-Performance Mode / reduced motion: final position at once, no transition class left behind.
     win.classList.remove("is-snapping");
     apply();
@@ -377,6 +377,17 @@ function applyFloatZ() {
 /** Highest z-index currently used by a floating window (for previews/overlays that must sit above). */
 export function floatingTopZ() {
   return floatStack.topZ();
+}
+
+/** Pure: the id of the front-most window that is not minimized (order is back -> front). */
+export function topmostVisibleId(order, isMinimized) {
+  for (let i = order.length - 1; i >= 0; i--) if (!isMinimized(order[i])) return order[i];
+  return null;
+}
+
+/** True when `id` is the front-most non-minimized floating window (only it reacts to keys). */
+export function isTopmostFloating(id) {
+  return topmostVisibleId(floatStack.ids(), (x) => Boolean(floating.get(x)?.isMinimized?.())) === id;
 }
 
 /** Brings a registered window above all others. */

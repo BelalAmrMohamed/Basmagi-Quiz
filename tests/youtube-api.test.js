@@ -66,6 +66,37 @@ test("search normalizes results and never echoes the API key", async () => {
   assert.equal(JSON.stringify(res.body).includes("test-key-123"), false);
 });
 
+test("successful reads are CDN-cacheable, errors are never cached", async () => {
+  const okRes = await call({ action: "video", ids: ID }, { fetchImpl: ok({ items: [] }) });
+  assert.equal(okRes.statusCode, 200);
+  assert.equal(okRes.headers["Cache-Control"], "public, s-maxage=3600, stale-while-revalidate=86400");
+  const bad = await call({ action: "video", ids: ID }, { fetchImpl: fail(403, "quotaExceeded") });
+  assert.equal(bad.headers["Cache-Control"], "private, no-store");
+});
+
+test("channel avatars are fetched in batches of 50 and videos are cached", async () => {
+  const ids = Array.from({ length: 50 }, (_, i) => `vid${String(i + 700).padStart(8, "0")}`);
+  const channel = (i) => `UC${String(i).padStart(22, "x")}`;
+  const urls = [];
+  const f = async (url) => {
+    const u = new URL(String(url));
+    urls.push(u);
+    if (u.pathname.endsWith("/videos")) {
+      return ok({ items: u.searchParams.get("id").split(",").map((id, i) => ({ id, snippet: { title: "t", channelId: channel(i), channelTitle: "c" }, contentDetails: { duration: "PT1M" }, status: {} })) })();
+    }
+    return ok({ items: u.searchParams.get("id").split(",").map((id) => ({ id, snippet: { thumbnails: {} } })) })();
+  };
+  const first = await call({ action: "video", ids: ids.join(",") }, { fetchImpl: f });
+  assert.equal(first.statusCode, 200);
+  assert.equal(first.body.items.length, 50);
+  assert.equal(urls.filter((u) => u.pathname.endsWith("/videos")).length, 1, "one videos.list call");
+  assert.ok(urls.filter((u) => u.pathname.endsWith("/channels")).every((u) => u.searchParams.get("id").split(",").length <= 50));
+  const n = urls.length;
+  await call({ action: "video", ids: ids.join(",") }, { fetchImpl: f });
+  assert.equal(urls.filter((u) => u.pathname.endsWith("/videos")).length, 1, "second read served from the cache");
+  assert.ok(urls.length >= n);
+});
+
 test("quota exhaustion maps to a stable 429 with no Google message", async () => {
   const res = await call({ action: "video", ids: ID }, { fetchImpl: fail(403, "quotaExceeded") });
   assert.equal(res.statusCode, 429);

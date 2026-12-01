@@ -20,6 +20,7 @@ export function toVideoEntry(item) {
       publishedAt: item.publishedAt,
     },
     video: { videoId: item.youtubeId, durationSeconds: item.durationSeconds },
+    unavailable: Boolean(item.unavailableAt),
   };
 }
 
@@ -27,6 +28,7 @@ export function toPlaylistEntry(item, items) {
   return {
     meta: { type: "youtube_playlist", title: item.title, playlistId: item.playlistId, channelTitle: item.channelTitle, channelThumbnailUrl: item.channelThumbnailUrl },
     playlist: { id: item.playlistId, title: item.title, channelTitle: item.channelTitle, itemCount: item.itemCount, partial: item.partial, items },
+    unavailable: Boolean(item.unavailableAt),
   };
 }
 

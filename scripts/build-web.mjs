@@ -73,6 +73,7 @@ const HOME_CSS = [
   "src/features/home/hive-tokens.css",
   "src/features/home/hive.css",
   "src/features/home/cards-v2.css",
+  "src/features/home/folder-card.css",
   "src/features/home/user-course-card.css",
 ];
 const shared = { bundle: true, minify: !watch, sourcemap: watch ? "inline" : false, logLevel: "info", legalComments: "none" };

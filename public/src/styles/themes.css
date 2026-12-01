@@ -105,8 +105,11 @@ html[data-theme="light"] {
      sit on top of thumbnails and video, so they stay dark in every theme. */
   --yt-scrim: rgba(8, 10, 18, 0.62);
   --yt-media-bg: #000;
-  --yt-badge-bg: rgba(0, 0, 0, 0.78);
+  /* Solid (never transparent): sits on bright thumbnails, must keep 4.5:1 in every theme
+     (tests/youtube-badge-contrast.test.js). */
+  --yt-badge-bg: #14161c;
   --yt-badge-fg: #fff;
+  --yt-flag-fg: #ff9e9e;
   --yt-hover-scrim: rgba(0, 0, 0, 0.36);
   --yt-on-primary: #fff;
   --yt-window-bg: var(--color-surface);
@@ -118,6 +121,32 @@ html[data-theme="light"] {
   --yt-ctrl-max: var(--color-success);
   --yt-snap-bg: color-mix(in srgb, var(--color-primary) 18%, transparent);
   --yt-snap-border: color-mix(in srgb, var(--color-primary) 75%, var(--color-surface));
+
+  /* Glass folder cards (features/home/folder-card.css, model in folder-card-model.js).
+     Text and chips sit on the frosted front panel: tests/folder-card-contrast.test.js checks every
+     ink/background pair here at 4.5:1 (icons and the focus ring at 3:1) against the worst backdrop. */
+  --fc-ink: #111827;
+  --fc-ink-soft: #374151;
+  --fc-tint-top: rgba(255, 255, 255, 0.78);
+  --fc-tint-bottom: rgba(255, 255, 255, 0.93);
+  --fc-rim: rgba(255, 255, 255, 0.9);
+  --fc-spec: rgba(255, 255, 255, 0.55);
+  --fc-back-from: #e4e7f1;
+  --fc-back-to: #c9cee0;
+  --fc-pocket: #b3bad3;
+  --fc-sheet: #ffffff;
+  --fc-sheet-edge: #c3c9dc;
+  --fc-sheet-line: #d3d8e6;
+  --fc-shadow: rgba(17, 24, 39, 0.28);
+  --fc-chip-bg: #eef0f7;
+  --fc-chip-ink: #1f2937;
+  --fc-focus: #4338ca;
+  --fc-quiz: #2563eb;
+  --fc-lesson: #047857;
+  --fc-notebook: #7c3aed;
+  --fc-youtube: #c4302b;
+  --fc-folder: #b45309;
+  --fc-empty: #6b7280;
 
   --quiz-card-bg: rgba(255, 255, 255, 0.3);
   --quiz-card-border: #000;
@@ -237,6 +266,32 @@ html[data-theme="light"] {
 html[data-theme="dark"] {
   color-scheme: dark;
 
+  /* Glass folder cards (features/home/folder-card.css, model in folder-card-model.js).
+     Text and chips sit on the frosted front panel: tests/folder-card-contrast.test.js checks every
+     ink/background pair here at 4.5:1 (icons and the focus ring at 3:1) against the worst backdrop. */
+  --fc-ink: #f3f4f6;
+  --fc-ink-soft: #cbd0da;
+  --fc-tint-top: rgba(14, 16, 22, 0.76);
+  --fc-tint-bottom: rgba(10, 12, 16, 0.92);
+  --fc-rim: rgba(255, 255, 255, 0.35);
+  --fc-spec: rgba(255, 255, 255, 0.12);
+  --fc-back-from: #2b303c;
+  --fc-back-to: #14171e;
+  --fc-pocket: #0b0d12;
+  --fc-sheet: #343b4a;
+  --fc-sheet-edge: #555e74;
+  --fc-sheet-line: #495266;
+  --fc-shadow: rgba(0, 0, 0, 0.6);
+  --fc-chip-bg: #242935;
+  --fc-chip-ink: #e7eaf0;
+  --fc-focus: #93c5fd;
+  --fc-quiz: #60a5fa;
+  --fc-lesson: #34d399;
+  --fc-notebook: #a78bfa;
+  --fc-youtube: #f87171;
+  --fc-folder: #f5b942;
+  --fc-empty: #9ca3af;
+
   --quiz-card-bg: rgba(255, 255, 255, 0.03);
   --quiz-card-border: #333333;
   --quiz-input-bg: #171717;
@@ -346,6 +401,32 @@ html[data-theme="dark"] {
 /* ==================== DARK SLATE THEME ==================== */
 html[data-theme="dark-slate"] {
   color-scheme: dark;
+
+  /* Glass folder cards (features/home/folder-card.css, model in folder-card-model.js).
+     Text and chips sit on the frosted front panel: tests/folder-card-contrast.test.js checks every
+     ink/background pair here at 4.5:1 (icons and the focus ring at 3:1) against the worst backdrop. */
+  --fc-ink: #f8fafc;
+  --fc-ink-soft: #cbd5e1;
+  --fc-tint-top: rgba(15, 23, 42, 0.74);
+  --fc-tint-bottom: rgba(15, 23, 42, 0.92);
+  --fc-rim: rgba(255, 255, 255, 0.35);
+  --fc-spec: rgba(255, 255, 255, 0.14);
+  --fc-back-from: #3a475d;
+  --fc-back-to: #1e293b;
+  --fc-pocket: #0f172a;
+  --fc-sheet: #3b4b63;
+  --fc-sheet-edge: #61738f;
+  --fc-sheet-line: #526279;
+  --fc-shadow: rgba(2, 6, 23, 0.55);
+  --fc-chip-bg: #293548;
+  --fc-chip-ink: #e2e8f0;
+  --fc-focus: #a5b4fc;
+  --fc-quiz: #60a5fa;
+  --fc-lesson: #34d399;
+  --fc-notebook: #a78bfa;
+  --fc-youtube: #f87171;
+  --fc-folder: #f5b942;
+  --fc-empty: #94a3b8;
 
   --quiz-card-bg: rgba(30, 41, 59, 0.3);
   --quiz-card-border: #1e293b;
@@ -483,12 +564,15 @@ html[data-animations="enabled"][data-theme="dark"] {
    is hard to find, like the loading skeletons and spinners below.
    ===================================================================== */
 html[data-motion="reduced"] *:not(.ai-agent-dictation-wave, .ai-agent-dictation-wave *,
+  .is-loading-anim, .is-loading-anim *,
   .ai-agent-msg-loading, .ai-agent-msg-loading *,
   .ai-agent-typing, .ai-agent-typing *,
   .ai-agent-typing-dots, .ai-agent-typing-dots *,
   .ai-agent-typing-icon, .ai-agent-typing-icon *,
   .ai-agent-msg-speak-btn, .ai-agent-msg-speak-btn *,
   .ai-agent-fab[aria-busy="true"], .ai-agent-fab[aria-busy="true"] *,
+  .aiw, .aiw *,
+  .aiw-snap-preview, .aiw-snap-preview *,
   .aiw.is-minimized.is-busy, .aiw.is-minimized.is-busy *,
   .aiw-working, .aiw-working *,
   [class*="skeleton"], [class*="skeleton"] *,
@@ -506,12 +590,15 @@ html[data-motion="reduced"] *:not(.ai-agent-dictation-wave, .ai-agent-dictation-
   .create-quiz-modal__prompt-hint-arrow, .create-quiz-modal__prompt-hint-arrow *,
   .cm-cursorLayer, .cm-cursorLayer *),
 html[data-motion="reduced"] *:not(.ai-agent-dictation-wave, .ai-agent-dictation-wave *,
+  .is-loading-anim, .is-loading-anim *,
   .ai-agent-msg-loading, .ai-agent-msg-loading *,
   .ai-agent-typing, .ai-agent-typing *,
   .ai-agent-typing-dots, .ai-agent-typing-dots *,
   .ai-agent-typing-icon, .ai-agent-typing-icon *,
   .ai-agent-msg-speak-btn, .ai-agent-msg-speak-btn *,
   .ai-agent-fab[aria-busy="true"], .ai-agent-fab[aria-busy="true"] *,
+  .aiw, .aiw *,
+  .aiw-snap-preview, .aiw-snap-preview *,
   .aiw.is-minimized.is-busy, .aiw.is-minimized.is-busy *,
   .aiw-working, .aiw-working *,
   [class*="skeleton"], [class*="skeleton"] *,
@@ -529,12 +616,15 @@ html[data-motion="reduced"] *:not(.ai-agent-dictation-wave, .ai-agent-dictation-
   .create-quiz-modal__prompt-hint-arrow, .create-quiz-modal__prompt-hint-arrow *,
   .cm-cursorLayer, .cm-cursorLayer *)::before,
 html[data-motion="reduced"] *:not(.ai-agent-dictation-wave, .ai-agent-dictation-wave *,
+  .is-loading-anim, .is-loading-anim *,
   .ai-agent-msg-loading, .ai-agent-msg-loading *,
   .ai-agent-typing, .ai-agent-typing *,
   .ai-agent-typing-dots, .ai-agent-typing-dots *,
   .ai-agent-typing-icon, .ai-agent-typing-icon *,
   .ai-agent-msg-speak-btn, .ai-agent-msg-speak-btn *,
   .ai-agent-fab[aria-busy="true"], .ai-agent-fab[aria-busy="true"] *,
+  .aiw, .aiw *,
+  .aiw-snap-preview, .aiw-snap-preview *,
   .aiw.is-minimized.is-busy, .aiw.is-minimized.is-busy *,
   .aiw-working, .aiw-working *,
   [class*="skeleton"], [class*="skeleton"] *,

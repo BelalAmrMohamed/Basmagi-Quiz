@@ -103,7 +103,7 @@ export function buildInfoSkeletonHtml({ title = true, pills = 3, rows = 5, card 
   const rowsHtml = Array.from({ length: rows }, (_, i) =>
     `<div class="info-skel info-skel--row" style="width:${i % 2 ? 70 : 92}%"></div>`).join("");
   return `
-    <div class="info-skeleton" role="status" aria-busy="true" aria-label="جاري التحميل">
+    <div class="info-skeleton is-loading-anim" role="status" aria-busy="true" aria-label="جاري التحميل">
       ${title ? '<div class="info-skel info-skel--title"></div>' : ""}
       ${pills ? `<div class="info-skeleton-pills">${pillsHtml}</div>` : ""}
       ${rowsHtml}

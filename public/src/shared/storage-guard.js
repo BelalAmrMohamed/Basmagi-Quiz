@@ -22,6 +22,7 @@ export const reserveStorage = (bucket, path, size, kind = "image") => call({ act
 export const releaseStorage = (bucket, paths) => call({ action: "storage-release", bucket, paths }).catch(() => null);
 export const fetchStorageUsage = () => call({ action: "storage-usage" });
 export const listOrphans = () => call({ action: "storage-orphans-list" });
+export const fetchStorageUsageByScope = () => call({ action: "storage-usage-by-scope" });
 export const deleteOrphans = () => call({ action: "storage-orphans-delete" });
 export const requestNotebookUploads = (files) => call({ action: "notebook-asset-upload-urls", files });
 

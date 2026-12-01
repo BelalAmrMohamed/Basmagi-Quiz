@@ -37,6 +37,7 @@ import {
 } from "../../components/notifications/notifications.js";
 import { openMoveToDialogWithSource } from "./move-to-dialog.js";
 import { openDescriptionSourceModal } from "./description-source-modal.js";
+import { summarizeMoveResults } from "./admin-bulk-model.js";
 
 // ── Type / id resolution ─────────────────────────────────────────────────────
 // The item shapes fed into this module (see quizManifest.js):
@@ -53,7 +54,7 @@ import { openDescriptionSourceModal } from "./description-source-modal.js";
 //                course_id, parent_folder_id, created_by, ... }
 //   - course:  { id (course DB uuid), name, education_type, parent: null,
 //                created_by, ... }
-function resolveItemType(item) {
+export function resolveItemType(item) {
   if (!item) return null;
   if (item.itemType === "lesson") return "lesson";
   if (item.itemType === "notebook") return "notebook";
@@ -76,7 +77,7 @@ function resolveItemType(item) {
 }
 
 /** The DB row id used by every /api/admin item action for this item. */
-function resolveItemId(item) {
+export function resolveItemId(item) {
   if (!item) return null;
   if (item.dbId) return item.dbId; // quizzes use the Supabase row uuid
   return item.id || null; // lessons/folders/courses key off their own row uuid directly
@@ -261,11 +262,11 @@ export async function renameSharedItem(item) {
   return true;
 }
 
-/** Edit description/source for a shared quiz or lesson. */
+/** Edit description/source for a shared quiz or lesson (description only for a published YouTube item). */
 export function editSharedItemMetadata(item) {
   const itemType = resolveItemType(item);
   const itemId = resolveItemId(item);
-  if (!["quiz", "lesson", "notebook"].includes(itemType) || !itemId) {
+  if (!["quiz", "lesson", "notebook", "youtube"].includes(itemType) || !itemId) {
     showNotification("تعذّر الوصف والمصدر", "تعذّر تحديد الامتحان أو الدرس أو الدفتر المطلوب.", "error");
     return;
   }
@@ -273,8 +274,10 @@ export function editSharedItemMetadata(item) {
     title: item.title || "العنصر المحدد",
     description: item.description || item.meta?.description || "",
     source: item.source || item.meta?.source || "",
+    showSource: itemType !== "youtube",
+    descriptionMax: itemType === "youtube" ? 5000 : 1200,
     onSave: async ({ description, source }) => {
-      const result = await postAdminAction("update-item-metadata", { itemType, itemId, description, source });
+      const result = await postAdminAction("update-item-metadata", { itemType, itemId, description, ...(itemType === "youtube" ? {} : { source }) });
       if (!result) return false;
       await refreshSharedArea();
       return true;
@@ -562,5 +565,135 @@ export async function openSharedMoveToDialog(item) {
     },
   };
 
+  openMoveToDialogWithSource(source);
+}
+
+/**
+ * «نقل» for several items at once (one move-items call). `items` all live in the same course/folder
+ * view, so the destinations are that course's tree, like the single-item dialog. The server result
+ * is summarised in Arabic (how many moved, and why the others did not); the dialog's own generic
+ * notifications are replaced by that summary.
+ * @param {object[]} items manifest items (quiz / folder / lesson / notebook / youtube)
+ * @param {{onDone?: () => void}} [opts]
+ */
+const BULK_DELETE_ACTIONS = { youtube: "unpublish-youtube", notebook: "delete-notebook", lesson: "delete-lesson", folder: "delete-folder" };
+
+/**
+ * Bulk delete with one confirmation. Quizzes, lessons, notebooks and folders go to the trash;
+ * published YouTube items are removed from the platform (as the single delete does). Courses are skipped.
+ */
+export async function deleteSharedItems(items, { onDone } = {}) {
+  const typed = (items || [])
+    .map((item) => ({ item, itemType: resolveItemType(item), itemId: resolveItemId(item) }))
+    .filter((t) => t.itemType && t.itemType !== "course" && t.itemId);
+  if (!typed.length) {
+    showNotification("تعذّر الحذف", "لا توجد عناصر قابلة للحذف في التحديد.", "error");
+    return false;
+  }
+  const yt = typed.filter((t) => t.itemType === "youtube").length;
+  const trash = typed.length - yt;
+  const lines = [`سيتم حذف ${typed.length} عنصر.`];
+  if (trash) lines.push(`${trash} منها ستُنقل إلى سلة المهملات ويمكن استعادتها لاحقاً.`);
+  if (yt) lines.push(`${yt} من عناصر يوتيوب ستُحذف من المنصة نهائياً (لا يؤثر على الفيديو في يوتيوب).`);
+  if (typed.some((t) => t.itemType === "folder")) lines.push("المجلدات تُحذف مع كل ما تحتويه.");
+  if (!(await _confirm(lines.join(" ")))) return false;
+
+  let ok = 0;
+  const failed = [];
+  for (const t of typed) {
+    const label = t.item.title || t.item.name || "عنصر";
+    let done = false;
+    try {
+      if (t.itemType === "quiz") {
+        const { deleteQuizFromDatabase } = await import("./delete-quiz.js");
+        done = await deleteQuizFromDatabase(t.item, { quiet: true });
+      } else {
+        done = Boolean(await postAdminAction(BULK_DELETE_ACTIONS[t.itemType], { id: t.itemId }));
+      }
+    } catch (err) {
+      console.error("[admin] bulk delete item failed", err);
+    }
+    if (done) ok += 1; else failed.push(label);
+  }
+  const failedText = failed.length ? ` • تعذّر حذف ${failed.length}: ${failed.slice(0, 3).join("، ")}${failed.length > 3 ? "…" : ""}` : "";
+  showNotification(failed.length ? "اكتمل الحذف جزئياً" : "تم الحذف", `تم حذف ${ok} من ${typed.length}${failedText}`, failed.length ? "warning" : "success", 8);
+  if (ok > 0) {
+    onDone?.();
+    await refreshSharedArea();
+  }
+  return ok > 0;
+}
+
+export async function openSharedBulkMoveDialog(items, { onDone } = {}) {
+  const typed = (items || [])
+    .map((item) => ({ item, itemType: resolveItemType(item), itemId: resolveItemId(item) }))
+    .filter((t) => t.itemType && t.itemType !== "course" && t.itemId);
+  if (!typed.length) {
+    showNotification("تعذّر النقل", "لا توجد عناصر قابلة للنقل في التحديد.", "error");
+    return;
+  }
+  const courseIdOf = (t) => (t.itemType === "folder" ? t.item.course_id : t.item.courseId);
+  const destinationCourseId = courseIdOf(typed[0]);
+  if (!destinationCourseId || typed.some((t) => courseIdOf(t) !== destinationCourseId)) {
+    showNotification("تعذّر النقل", "العناصر المحددة ليست من المادة نفسها. حدّث الصفحة وحاول مرة أخرى.", "error");
+    return;
+  }
+  const nodes = await fetchSharedDestinationNodes();
+  if (!nodes) {
+    showNotification("خطأ", "تعذّر تحميل قائمة الوجهات. حاول مرة أخرى.", "error");
+    return;
+  }
+  const destinationNodes = nodes.filter((node) =>
+    node.prefix === "course" ? node.raw.id === destinationCourseId : node.raw.course_id === destinationCourseId);
+  const nodesByPrefix = new Map(destinationNodes.map((n) => [n.id, n]));
+  const movingFolders = typed.filter((t) => t.itemType === "folder").map((t) => `folder:${t.itemId}`);
+  const first = typed[0].item;
+  const currentId = first.folderId || first.parent_folder_id
+    ? `folder:${first.folderId || first.parent_folder_id}`
+    : `course:${destinationCourseId}`;
+
+  let summary = null;
+  const source = {
+    itemLabel: `${typed.length} عنصر`,
+    rootLabel: null,
+    includeRoot: false,
+    // The dialog announces its own generic result; show the detailed summary instead (once).
+    showNotification(title, message, type) {
+      if (summary) {
+        const s = summary;
+        summary = null;
+        showNotification(s.title, s.message, s.type, 10);
+      } else {
+        showNotification(title, message, type);
+      }
+    },
+    isCurrentDestination(nodeId) { return (nodeId || null) === currentId; },
+    getNodes() { return destinationNodes.map((n) => ({ id: n.id, parentId: n.parentId, title: n.title, icon: n.icon })); },
+    getDisabledReason(nodeId) {
+      if (movingFolders.includes(nodeId)) return "لا يمكن نقل مجلد إلى نفسه.";
+      if (movingFolders.some((f) => isFolderDescendant(nodesByPrefix, f, nodeId))) return "لا يمكن نقل مجلد إلى داخل نفسه أو أحد مجلداته الفرعية.";
+      return null;
+    },
+    isFullyBlocked(nodeId) {
+      return movingFolders.includes(nodeId) || movingFolders.some((f) => isFolderDescendant(nodesByPrefix, f, nodeId));
+    },
+    async moveTo(nodeId) {
+      const target = nodesByPrefix.get(nodeId);
+      if (!target) return { moved: 0, blocked: typed.length };
+      const res = await postAdminAction("move-items", {
+        items: typed.map((t) => ({ itemType: t.itemType, itemId: t.itemId })),
+        targetCourseId: target.prefix === "course" ? target.raw.id : target.raw.course_id,
+        targetFolderId: target.prefix === "folder" ? target.raw.id : null,
+      });
+      if (!res) return { moved: 0, blocked: 0, saveFailed: true };
+      summary = summarizeMoveResults(res.results);
+      // Everything is reported by the summary, so the dialog gets no separate "blocked" count.
+      return { moved: summary.moved, blocked: summary.moved ? 0 : summary.failed };
+    },
+    async onMoved() {
+      onDone?.();
+      await refreshSharedArea();
+    },
+  };
   openMoveToDialogWithSource(source);
 }

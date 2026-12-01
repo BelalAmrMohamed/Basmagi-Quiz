@@ -1547,3 +1547,277 @@ input::placeholder {
     color: var(--text-dim);
     font-size: 0.82rem;
 }
+
+/* ── Trash: search, selection, expiry warning, deleter/scope badges ───────── */
+.trash-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+}
+
+.trash-search {
+    flex: 1 1 200px;
+    min-width: 0;
+    padding: 8px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--bg-card2);
+    color: var(--text);
+    font: inherit;
+}
+
+.trash-search:focus {
+    outline: none;
+    border-color: var(--gold);
+}
+
+.trash-select-all {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-muted);
+    font-size: 0.88rem;
+    cursor: pointer;
+}
+
+.trash-bulk-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 8px 12px;
+    margin-bottom: 10px;
+    border-radius: 10px;
+    border: 1px solid var(--border-strong);
+    background: var(--gold-dim);
+    color: var(--text);
+    font-size: 0.9rem;
+}
+
+.trash-bulk-bar[hidden],
+.trash-note[hidden] {
+    display: none;
+}
+
+.trash-note {
+    margin: 0 0 10px;
+    color: var(--text-muted);
+    font-size: 0.84rem;
+}
+
+.trash-card-check {
+    flex: 0 0 auto;
+    align-self: center;
+    margin-inline-end: 10px;
+    width: 18px;
+    height: 18px;
+    accent-color: var(--gold);
+}
+
+.trash-scope-badge {
+    display: inline-block;
+    padding: 1px 8px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+    font-size: 0.74rem;
+}
+
+.trash-expiry.trash-expiry--soon {
+    color: var(--color-warning);
+    font-weight: 600;
+}
+
+.trash-card--soon {
+    border-color: var(--color-warning);
+}
+
+/* ── Announcement history ─────────────────────────────────────────────────── */
+.announce-history {
+    margin-top: 16px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+}
+
+.announce-history[hidden] {
+    display: none;
+}
+
+.announce-history-title {
+    font-weight: 600;
+    margin-bottom: 8px;
+    color: var(--text);
+}
+
+.announce-history-item {
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border);
+}
+
+.announce-history-item:last-child {
+    border-bottom: 0;
+}
+
+.announce-history-name {
+    color: var(--text);
+    font-size: 0.92rem;
+    overflow-wrap: anywhere;
+}
+
+.announce-history-meta {
+    color: var(--text-dim);
+    font-size: 0.8rem;
+}
+
+/* ── Scope stats (/admin) ─────────────────────────────────────────────────── */
+.scope-stats-title {
+    margin: 14px 0 8px;
+    font-weight: 600;
+    color: var(--text);
+}
+
+.scope-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+    gap: 10px;
+}
+
+.scope-stat-card {
+    padding: 12px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background: var(--bg-card2);
+}
+
+.scope-stat-name {
+    font-weight: 600;
+    color: var(--gold-light);
+    margin-bottom: 6px;
+}
+
+.scope-stat-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 0.86rem;
+    color: var(--text-muted);
+}
+
+.scope-stat-row b {
+    color: var(--text);
+}
+
+.scope-stat-row--alert b {
+    color: var(--color-warning);
+}
+
+/* ── Admins list: last activity ───────────────────────────────────────────── */
+.admin-last-active {
+    cursor: help;
+}
+
+/* ── Audit log (/control) ─────────────────────────────────────────────────── */
+.audit-filters {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    align-items: center;
+}
+
+.audit-list {
+    display: flex;
+    flex-direction: column;
+    margin-bottom: 10px;
+}
+
+.audit-row {
+    padding: 9px 0;
+    border-bottom: 1px solid var(--border);
+}
+
+.audit-row-head {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.audit-action {
+    font-weight: 600;
+    color: var(--text);
+}
+
+.audit-time {
+    color: var(--text-dim);
+    font-size: 0.82rem;
+    cursor: help;
+}
+
+.audit-row-meta {
+    color: var(--text-muted);
+    font-size: 0.84rem;
+    overflow-wrap: anywhere;
+}
+
+/* ── Storage: usage per scope ─────────────────────────────────────────────── */
+.storage-scope {
+    margin: 8px 0;
+}
+
+.storage-by-scope {
+    margin-top: 8px;
+}
+
+.storage-scope-row {
+    display: grid;
+    grid-template-columns: minmax(90px, 140px) 1fr auto;
+    gap: 10px;
+    align-items: center;
+    padding: 4px 0;
+    font-size: 0.86rem;
+    color: var(--text-muted);
+}
+
+.storage-scope-bar {
+    height: 8px;
+    border-radius: 999px;
+    background: var(--bg-card2);
+    overflow: hidden;
+}
+
+.storage-scope-bar > span {
+    display: block;
+    height: 100%;
+    background: var(--gold);
+    transition: width 0.3s ease;
+}
+
+html[data-motion="reduced"] .storage-scope-bar > span {
+    transition: none;
+}
+
+@media (max-width: 640px) {
+    .storage-scope-row {
+        grid-template-columns: 1fr auto;
+    }
+
+    .storage-scope-bar {
+        grid-column: 1 / -1;
+        order: 3;
+    }
+
+    .trash-toolbar {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .trash-search {
+        flex: 0 0 auto;
+    }
+
+    .scope-stats {
+        grid-template-columns: 1fr;
+    }
+}
