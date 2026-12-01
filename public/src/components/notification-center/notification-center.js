@@ -210,6 +210,7 @@ async function call(body) {
 // ── State ────────────────────────────────────────────────────────────────────
 
 let started = false;
+let listenersBound = false;
 let ownerId = null; // admin_users.id whose inbox is on screen
 let retried = false;
 let trigger = null, badge = null, panel = null, backdrop = null;
@@ -769,7 +770,7 @@ function maybeToastWelcome() {
 // ── Polling ──────────────────────────────────────────────────────────────────
 
 async function pollCount() {
-  if (document.visibilityState !== "visible" || !getToken()) return;
+  if (!started || document.visibilityState !== "visible" || !getToken()) return;
   try {
     const { unread: n } = await call({ action: "notifications-count" });
     failures = 0;
@@ -785,8 +786,12 @@ async function pollCount() {
 
 function schedulePoll() {
   clearTimeout(pollTimer);
+  if (!started) return;
   const wait = Math.min(POLL_MS * 2 ** Math.min(failures, 3), 5 * 60_000);
-  pollTimer = setTimeout(async () => { await pollCount(); schedulePoll(); }, wait);
+  pollTimer = setTimeout(async () => {
+    await pollCount();
+    if (started) schedulePoll();
+  }, wait);
 }
 
 // ── Open / close ─────────────────────────────────────────────────────────────
@@ -867,7 +872,6 @@ function close({ returnFocus = false } = {}) {
 // ── Init ─────────────────────────────────────────────────────────────────────
 
 export function initNotificationCenter() {
-  if (started) return;
   trigger = document.getElementById("notificationCenterItem");
   badge = document.getElementById("notificationCenterBadge");
   if (!trigger) {
@@ -881,20 +885,52 @@ export function initNotificationCenter() {
 
   // `id` is admin_users.id: students (and an owner with no admin row) have no inbox.
   const info = getAdminRoleInfo();
-  if (!info || !info.id) return;
+  if (!info || !info.id) {
+    if (started) {
+      close();
+      trigger.hidden = true;
+      items = [];
+      unread = 0;
+      failures = 0;
+      renderBadge();
+      clearTimeout(pollTimer);
+      pollTimer = null;
+      started = false;
+      ownerId = null;
+    }
+    return;
+  }
+
+  if (started && ownerId === info.id) {
+    trigger.hidden = false;
+    return;
+  }
+
+  if (started) {
+    close();
+    items = [];
+    unread = 0;
+    failures = 0;
+    prefsState = "idle";
+    renderBadge();
+  }
+
   started = true;
   ownerId = info.id;
-
   trigger.hidden = false;
-  trigger.addEventListener("click", (e) => {
-    e.preventDefault();
-    if (isOpen) close(); else open();
-  });
 
-  // adminUpload.js nudges this right after a successful upload instead of waiting for the poll.
-  window.addEventListener(REFRESH_EVENT, () => loadFirstPage({ silent: true }));
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") pollCount(); });
-  window.addEventListener("online", pollCount);
+  if (!listenersBound) {
+    listenersBound = true;
+    trigger.addEventListener("click", (e) => {
+      e.preventDefault();
+      if (isOpen) close(); else open();
+    });
+
+    // adminUpload.js nudges this right after a successful upload instead of waiting for the poll.
+    window.addEventListener(REFRESH_EVENT, () => { if (started) loadFirstPage({ silent: true }); });
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") pollCount(); });
+    window.addEventListener("online", pollCount);
+  }
 
   loadFirstPage({ silent: true });
   schedulePoll();

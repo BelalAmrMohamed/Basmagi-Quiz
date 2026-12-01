@@ -987,6 +987,7 @@ export function refreshAdminUI() {
 
   syncMobileControlLink();
   renderMobileAccountSwitcher();
+  initNotificationCenter();
 }
 
 // populateDropdown() is defined further down (only when the dropdown markup

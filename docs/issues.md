@@ -7,12 +7,23 @@ Issues in here have to be studies and tested well, then turned into a plan, befo
 
 ## Patches 
 
+### Notebook Page
+
+Missing AI Tools:
+* There are necessary AI Tools that are missing from the Notebook page, like the ability to edit the whole notebook at once. There might be other missing tools, too.
+
+Code Cells:
+Make the code cells in the notebook page more like actual VS Code cells.
+
+Related files:
+* `runtimes\shared\`
+
+Before coding anything, I want you to ask me the questions you need to make sure you understand what I mean and give me recommendations in case you have better ideas that me.
+
 ### AI Agent Chat
 * **Thinking UI:** The way thinking is displayed needs to be improved, it's bad. The AI Agent's Chat might be missing other necessary features in typical AI Chats.
-* **AI Agent Window**: All of the animations and trasitions should work on the HIGH PERFORMANCE MODE.
 
-### Notifications Button (I.E., `#notificationCenterItem`)
-The notification button doesn't appear in the first page load. The first page load takes about a second or two until it recognises a person is an Admin/Developer, which is kind of annoying, but when it does, the notification button doesn't appear until the user reloads the page.
+Before coding anything, I want you to ask me the questions you need to make sure you understand what I mean and give me recommendations in case you have better ideas that me.
 
 ### Question
 What does Adding `* text=auto eol=lf` in .gitattributes do?
