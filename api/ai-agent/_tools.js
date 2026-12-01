@@ -365,12 +365,15 @@ export const NOTEBOOK_ADD_CELL_TOOL = {
 
 export const NOTEBOOK_EDIT_CELL_TOOL = {
   name: "notebook_edit_cell",
-  description: "Replace the content of an existing cell (fix a bug, improve code, rewrite an explanation). Give the cell number exactly as listed in the notebook context, and the COMPLETE new source (not a diff). Optionally set or remove its challenge. Execute immediately when the user's request is clear.",
+  description: "Edit an existing cell (fix a bug, improve code, rewrite an explanation, change type/stdin, or move it). Give the cell number exactly as listed in the notebook context, and when changing source provide the COMPLETE new source (not a diff). Optionally set/remove its challenge or move it to a new 1-based position. Execute immediately when the user's request is clear.",
   input_schema: {
     type: "object",
     properties: {
       cell: { type: "integer", description: "1-based cell number." },
+      type: { type: "string", enum: ["markdown", "code"], description: "Optional new cell type." },
       source: { type: "string", description: "Complete new source for the cell." },
+      stdin: { type: "string", description: "C++ only: input for cin." },
+      position: { type: "integer", description: "Optional new 1-based position to move the cell to." },
       challenge: { ...NOTEBOOK_CHALLENGE_SCHEMA, description: NOTEBOOK_CHALLENGE_SCHEMA.description + " Omit to leave the cell's challenge unchanged." },
       removeChallenge: { type: "boolean", description: "true to turn a challenge cell back into an ordinary code cell." },
     },
@@ -395,6 +398,151 @@ export const NOTEBOOK_RUN_CELL_TOOL = {
     type: "object",
     properties: { cell: { type: "integer", description: "1-based cell number of a code cell." } },
     required: ["cell"],
+  },
+};
+
+export const NOTEBOOK_SET_CELLS_TOOL = {
+  name: "notebook_set_cells",
+  description: "Replace the entire cell list of the open notebook at once (1–200 cells). Use when restructuring, translating, reordering, or rewriting the whole notebook. Execute immediately when the user's request is clear (the user has a 1-click Undo button on the tool card).",
+  input_schema: {
+    type: "object",
+    properties: {
+      cells: {
+        type: "array",
+        description: "Complete ordered list of cells (1–200).",
+        items: NOTEBOOK_CELL_ITEM_SCHEMA,
+      },
+    },
+    required: ["cells"],
+  },
+};
+
+export const NOTEBOOK_RUN_ALL_TOOL = {
+  name: "notebook_run_all",
+  description: "Run all code cells in the open notebook in order and report each cell's output, errors, and challenge status.",
+  input_schema: {
+    type: "object",
+    properties: {},
+  },
+};
+
+export const NOTEBOOK_CLEAR_OUTPUTS_TOOL = {
+  name: "notebook_clear_outputs",
+  description: "Clear printed outputs from one code cell (when cell is given) or from all cells in the open notebook (when cell is omitted).",
+  input_schema: {
+    type: "object",
+    properties: {
+      cell: { type: "integer", description: "Optional 1-based cell number. Omit to clear all cells." },
+    },
+  },
+};
+
+export const NOTEBOOK_LIST_FILES_TOOL = {
+  name: "notebook_list_files",
+  description: "List all files currently in the notebook's virtual workspace (uploaded images, data files, helper scripts, and published assets).",
+  input_schema: {
+    type: "object",
+    properties: {},
+  },
+};
+
+export const NOTEBOOK_READ_FILE_TOOL = {
+  name: "notebook_read_file",
+  description: "Read a text file from the notebook's virtual workspace (e.g. .m, .cpp, .txt, .csv, .json). For binary/image files, returns file metadata (name, mime, size).",
+  input_schema: {
+    type: "object",
+    properties: {
+      path: { type: "string", description: "Filename or path in the workspace (e.g. 'data.txt' or 'helper.m')." },
+    },
+    required: ["path"],
+  },
+};
+
+export const NOTEBOOK_WRITE_FILE_TOOL = {
+  name: "notebook_write_file",
+  description: "Create or overwrite a text file in the notebook's virtual workspace (e.g. 'input.txt', 'helper.m', 'data.csv').",
+  input_schema: {
+    type: "object",
+    properties: {
+      path: { type: "string", description: "Filename or path in the workspace." },
+      content: { type: "string", description: "Text content to write to the file." },
+      mime: { type: "string", description: "Optional MIME type (defaults to 'text/plain')." },
+    },
+    required: ["path", "content"],
+  },
+};
+
+export const NOTEBOOK_DELETE_FILE_TOOL = {
+  name: "notebook_delete_file",
+  description: "Delete a file from the notebook's virtual workspace (Current Folder). Ask for confirmation first if the user did not explicitly request deleting that specific file.",
+  input_schema: {
+    type: "object",
+    properties: {
+      path: { type: "string", description: "Filename in the workspace to delete." },
+    },
+    required: ["path"],
+  },
+};
+
+export const NOTEBOOK_RENAME_FILE_TOOL = {
+  name: "notebook_rename_file",
+  description: "Rename a file in the notebook's virtual workspace (Current Folder).",
+  input_schema: {
+    type: "object",
+    properties: {
+      from: { type: "string", description: "Current filename." },
+      to: { type: "string", description: "New filename (no slashes)." },
+    },
+    required: ["from", "to"],
+  },
+};
+
+export const NOTEBOOK_LIST_SAMPLES_TOOL = {
+  name: "notebook_list_samples",
+  description: "List the built-in platform sample images available in Current Folder -> Samples, showing which ones are already loaded and which can be added.",
+  input_schema: {
+    type: "object",
+    properties: {},
+  },
+};
+
+export const NOTEBOOK_ADD_FROM_SAMPLES_TOOL = {
+  name: "notebook_add_from_samples",
+  description: "Add one or more built-in platform sample images from Current Folder -> Samples into the active notebook workspace so code cells can use them (e.g. imread).",
+  input_schema: {
+    type: "object",
+    properties: {
+      names: { type: "array", items: { type: "string" }, description: "Sample filenames to add (e.g. ['pepper.png'])." },
+      all: { type: "boolean", description: "Set true to add all missing sample images at once." },
+    },
+  },
+};
+
+export const NOTEBOOK_SEARCH_CELLS_TOOL = {
+  name: "notebook_search_cells",
+  description: "Search for a keyword, variable name, or regex across all cells in the open notebook (useful when a large notebook exceeds context limits). Returns matching cell numbers, types, line numbers, and snippets.",
+  input_schema: {
+    type: "object",
+    properties: {
+      query: { type: "string", description: "Text or regular expression to search for." },
+      caseSensitive: { type: "boolean", description: "Match case (default false)." },
+      regexp: { type: "boolean", description: "Treat query as regular expression (default false)." },
+      cellType: { type: "string", enum: ["all", "code", "markdown"], description: "Filter by cell type (default 'all')." },
+    },
+    required: ["query"],
+  },
+};
+
+export const NOTEBOOK_EXPORT_FILE_TOOL = {
+  name: "notebook_export_file",
+  description: "Export and download the open notebook in the requested format: 'ipynb' (Jupyter), 'json', 'html' (printable report / PDF via browser print), 'script' (.m or .cpp), or 'zip' (notebook + workspace files).",
+  input_schema: {
+    type: "object",
+    properties: {
+      format: { type: "string", enum: ["ipynb", "json", "html", "script", "zip"], description: "Export format." },
+      includeOutputs: { type: "boolean", description: "Include cell outputs where supported (default true)." },
+    },
+    required: ["format"],
   },
 };
 

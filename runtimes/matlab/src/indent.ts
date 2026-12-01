@@ -9,9 +9,11 @@
 // =============================================================================
 import { EditorSelection, Prec, type Extension, type Text } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
+import { foldService } from '@codemirror/language';
 
 const UNIT = 4;
 const OPENERS = new Set(['if', 'for', 'while', 'parfor', 'switch', 'function', 'try']);
+const FOLD_OPENERS = new Set([...OPENERS, 'classdef', 'methods', 'properties', 'events']);
 const MID = new Set(['else', 'elseif', 'catch']);
 const CASE = new Set(['case', 'otherwise']);
 export const DEDENT_WORD = /^\s*(end|else|elseif|case|otherwise|catch)$/;
@@ -121,4 +123,33 @@ const dedentOnKeyword = EditorView.inputHandler.of((view, from, to, text) => {
 
 export function matlabIndent(): Extension {
   return [Prec.high(keymap.of([{ key: 'Enter', run: enterCommand }])), dedentOnKeyword];
+}
+
+function blockDelta(words: string[]): number {
+  let delta = 0;
+  words.forEach((w, k) => {
+    if (w === 'end') delta--;
+    else if (FOLD_OPENERS.has(w) && (k === 0 || /^(if|for|while|parfor|switch|try)$/.test(w))) delta++;
+  });
+  return delta;
+}
+
+export function matlabFoldRange(doc: Text, lineStart: number, lineEnd: number): { from: number; to: number } | null {
+  const first = doc.lineAt(lineStart);
+  let depth = blockDelta(lineWords(first.text));
+  if (depth <= 0) return null;
+  for (let ln = first.number + 1; ln <= doc.lines; ln++) {
+    const line = doc.line(ln);
+    for (let k = 0, words = lineWords(line.text); k < words.length; k++) {
+      const w = words[k];
+      if (w === 'end') depth--;
+      else if (FOLD_OPENERS.has(w) && (k === 0 || /^(if|for|while|parfor|switch|try)$/.test(w))) depth++;
+      if (depth <= 0) return { from: lineEnd, to: line.to };
+    }
+  }
+  return null;
+}
+
+export function matlabFold(): Extension {
+  return foldService.of((state, lineStart, lineEnd) => matlabFoldRange(state.doc, lineStart, lineEnd));
 }

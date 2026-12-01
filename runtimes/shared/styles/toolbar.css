@@ -20,7 +20,7 @@
   scrollbar-width: none;
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 6px 6px 0 0;
+  border-radius: 6px;
 }
 
 .mlweb #bar::-webkit-scrollbar {
@@ -42,7 +42,7 @@
   max-width: none;
 }
 
-.mlweb .actions > :is(button, select, .toolbar-menu, #status) {
+.mlweb .actions > :is(button, select, .toolbar-menu, #status, .local-note, .nb-course-nav) {
   flex: 0 0 auto;
 }
 
@@ -73,18 +73,29 @@
 .mlweb .toolbar-menu {
   position: relative;
   flex: 0 0 auto;
+  margin-inline-start: 0;
+}
+
+.mlweb .local-note {
+  margin-inline-start: auto;
+}
+
+.mlweb .local-note[hidden] + .toolbar-menu {
   margin-inline-start: auto;
 }
 
 .mlweb .toolbar-menu > summary {
+  display: grid;
+  place-items: center;
+  width: 32px;
   min-height: 32px;
-  padding: 3px 11px;
+  padding: 0;
   border: 1px solid var(--line);
   border-radius: 4px;
   background: var(--panel);
+  color: var(--ink);
   cursor: pointer;
   list-style: none;
-  white-space: nowrap;
 }
 
 .mlweb .toolbar-menu > summary::-webkit-details-marker {

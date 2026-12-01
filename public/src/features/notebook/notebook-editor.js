@@ -348,7 +348,7 @@ export async function startEditor(edit = null) {
   applyChrome();
   try { await mountEditor(); } catch { showIssues(t("loadFail"), [t("runtimeFail")]); }
   void loadDraftAssets();
-  mountNotebookAgent({ getHandle: () => handle, getNotebook: () => ({ title: state.title.trim() || "Untitled notebook", runtime: state.runtime, language: state.language }) });
+  mountNotebookAgent({ getHandle: () => handle, getBridge: () => bridge, getNotebook: () => ({ title: state.title.trim() || "Untitled notebook", runtime: state.runtime, language: state.language, assets: state.assets }) });
   import("./notebook-files-strip.js").then(({ mountFilesStrip }) => mountFilesStrip({
     before: $("cnbEditor"), lang: "en", bridge,
     getMeta: () => { readMeta(); return { title: state.title.trim() || "notebook", description: state.description, source: state.source, runtime: state.runtime, language: state.language, cells: currentCells(), assets: state.assets }; },

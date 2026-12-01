@@ -61,8 +61,7 @@ export function mountFilesStrip(ctx) {
   // ── feedback card: what was done, and where ──
   const card = document.createElement("div");
   card.className = "nb-files-card"; card.hidden = true; card.setAttribute("role", "status"); card.setAttribute("aria-live", "polite");
-  let folderBtn = null, folderOff = null;
-  const refresh = () => { el.hidden = !(folderBtn || !card.hidden); };
+  const refresh = () => { el.hidden = card.hidden; };
   /** @param {null|{kind?: "info"|"ok"|"err", title?: string, text?: string, links?: {href: string, label: string}[]}} m */
   const show = (m) => {
     card.replaceChildren();
@@ -104,19 +103,28 @@ export function mountFilesStrip(ctx) {
       say(t.synced(r.toDisk, r.toBrowser));
     } finally { syncing = false; }
   }
-  if (folderSyncSupported()) {
-    folderBtn = mk(t.folder, async () => {
-      const fs = await import("../../shared/folder-sync.js");
-      if (await fs.hasSavedRoot()) { await runSync({ request: true }); return; }
-      await fs.pickRoot();
-      folderBtn.textContent = t.syncNow; folderOff.hidden = false; refresh();
-      await runSync({ request: true });
+  let folderConnected = false;
+  let folderBusy = false;
+  const syncFolderMenu = () => {
+    document.querySelectorAll('[data-nb-folder="connect"]').forEach((b) => {
+      b.textContent = folderConnected ? t.syncNow : t.folder;
     });
-    folderOff = mk(t.folderOff, async () => { await (await import("../../shared/folder-sync.js")).clearRoot(); folderBtn.textContent = t.folder; folderOff.hidden = true; say(""); });
-    folderOff.hidden = true;
-    el.append(folderBtn, folderOff);
-    hasSavedRoot().then((has) => { if (has) { folderBtn.textContent = t.syncNow; folderOff.hidden = false; void runSync({ request: false }).catch(() => { }); } });
-    ctx.bridge.subscribe(() => { clearTimeout(timer); timer = setTimeout(() => { if (!folderOff.hidden) void runSync({ request: false }).catch(() => { }); }, 1200); });
+    document.querySelectorAll('[data-nb-folder="disconnect"]').forEach((b) => {
+      b.hidden = !folderConnected;
+    });
+  };
+  if (folderSyncSupported()) {
+    hasSavedRoot().then((has) => {
+      if (has) {
+        folderConnected = true;
+        syncFolderMenu();
+        void runSync({ request: false }).catch(() => { });
+      }
+    });
+    ctx.bridge.subscribe(() => {
+      clearTimeout(timer);
+      timer = setTimeout(() => { if (folderConnected) void runSync({ request: false }).catch(() => { }); }, 1200);
+    });
   }
 
   // ── Google Drive ──
@@ -265,24 +273,62 @@ export function mountFilesStrip(ctx) {
   const inject = () => {
     queued = false;
     const menu = ctx.before.querySelector(".toolbar-menu-items");
-    if (!menu || menu.querySelector("[data-nb-drive]")) return;
-    const frag = document.createDocumentFragment();
-    items.forEach((it, i) => {
-      const b = document.createElement("button");
-      b.type = "button"; b.setAttribute("role", "menuitem"); b.dataset.nbDrive = it.id;
-      if (i === 0) b.dataset.nbDriveFirst = "";
-      if (it.id === "disconnect") b.hidden = !connected; // only offered while connected
-      const img = driveIcon(18);
-      b.append(img, Object.assign(document.createElement("span"), { textContent: it.label }));
-      b.addEventListener("click", async () => {
-        b.closest("details")?.removeAttribute("open");
-        if (busy) return;
-        busy = true;
-        try { await it.run(); } catch (e) { fail(e); } finally { busy = false; }
+    if (!menu) return;
+    if (folderSyncSupported() && !menu.querySelector("[data-nb-folder]")) {
+      const folderFrag = document.createDocumentFragment();
+      const connectBtn = document.createElement("button");
+      connectBtn.type = "button"; connectBtn.setAttribute("role", "menuitem"); connectBtn.dataset.nbFolder = "connect";
+      connectBtn.textContent = folderConnected ? t.syncNow : t.folder;
+      connectBtn.addEventListener("click", async () => {
+        connectBtn.closest("details")?.removeAttribute("open");
+        if (folderBusy) return;
+        folderBusy = true;
+        try {
+          const fs = await import("../../shared/folder-sync.js");
+          if (await fs.hasSavedRoot()) { await runSync({ request: true }); return; }
+          await fs.pickRoot();
+          folderConnected = true;
+          syncFolderMenu();
+          await runSync({ request: true });
+        } catch (e) { fail(e); } finally { folderBusy = false; }
       });
-      frag.append(b);
-    });
-    menu.insertBefore(frag, menu.lastElementChild); // before "Help and shortcuts"
+      const disconnectBtn = document.createElement("button");
+      disconnectBtn.type = "button"; disconnectBtn.setAttribute("role", "menuitem"); disconnectBtn.dataset.nbFolder = "disconnect";
+      disconnectBtn.textContent = t.folderOff;
+      disconnectBtn.hidden = !folderConnected;
+      disconnectBtn.addEventListener("click", async () => {
+        disconnectBtn.closest("details")?.removeAttribute("open");
+        if (folderBusy) return;
+        folderBusy = true;
+        try {
+          await (await import("../../shared/folder-sync.js")).clearRoot();
+          folderConnected = false;
+          syncFolderMenu();
+          say("");
+        } catch (e) { fail(e); } finally { folderBusy = false; }
+      });
+      folderFrag.append(connectBtn, disconnectBtn);
+      menu.insertBefore(folderFrag, menu.lastElementChild);
+    }
+    if (!menu.querySelector("[data-nb-drive]")) {
+      const frag = document.createDocumentFragment();
+      items.forEach((it, i) => {
+        const b = document.createElement("button");
+        b.type = "button"; b.setAttribute("role", "menuitem"); b.dataset.nbDrive = it.id;
+        if (i === 0) b.dataset.nbDriveFirst = "";
+        if (it.id === "disconnect") b.hidden = !connected; // only offered while connected
+        const img = driveIcon(18);
+        b.append(img, Object.assign(document.createElement("span"), { textContent: it.label }));
+        b.addEventListener("click", async () => {
+          b.closest("details")?.removeAttribute("open");
+          if (busy) return;
+          busy = true;
+          try { await it.run(); } catch (e) { fail(e); } finally { busy = false; }
+        });
+        frag.append(b);
+      });
+      menu.insertBefore(frag, menu.lastElementChild); // before "Help and shortcuts"
+    }
   };
   // The runtime rebuilds its toolbar on mount and on state changes, so the items are re-added whenever they disappear.
   new MutationObserver(() => { if (!queued) { queued = true; requestAnimationFrame(inject); } }).observe(ctx.before, { childList: true, subtree: true });

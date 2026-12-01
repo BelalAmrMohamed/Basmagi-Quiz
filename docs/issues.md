@@ -7,11 +7,8 @@ Issues in here have to be studies and tested well, then turned into a plan, befo
 
 ## Patches
 
-### Home Page
-Notebooks don't calculate the number of view (المشاهدات) like lessons, make it do it.
-
 ### Profile Page Admin Accounts
-The profile page (i.e., `/profile` and `/@username) and the sidebar's profile picture and name (and probably the whole platform) have many bugs and issues related to properly syncing admin and developer accounts.
+The profile page (i.e., `/profile` and `/@username`) and the sidebar's profile picture and name (and probably the whole platform) have many bugs and issues related to properly syncing admin and developer accounts. Things like profile picture, profile name, points, uploaded items, etc, aren't syncing properly. Sometimes the same info can display on the page with 2 different values, like the points on the `إجمالي النقاط` and in the `المتصدرين` leaderboard can be different. 
 
 ### AI Agent Chat
 * **Thinking UI:** The way thinking is displayed needs to be improved, it's bad. The AI Agent's Chat might be missing other necessary features in typical AI Chats.
@@ -25,20 +22,20 @@ What does Adding `* text=auto eol=lf` in .gitattributes do?
 
 ### Notebook Page
 
-Missing AI Tools:
-* There are necessary AI Tools that are missing from the Notebook page, like the ability to edit the whole notebook at once. There might be other missing tools, too.
+#### Clear Code Cells
+New Feature `Clear Code Cells`: A feature that clears code cells, so after reading the notebook and understanding it, students can clear all the code cells and start writing the code themselves to test their understanding. The current "Reset to published version" feature can still reset it to the published version.
 
-Code Cells:
-Make the code cells in the notebook page more like actual VS Code cells.
-
-Related files:
-* `runtimes\shared\`
-
-Before coding anything, I want you to ask me the questions you need to make sure you understand what I mean and give me recommendations in case you have better ideas that me.
+Remove the `notebook_export_file`, it does nothing, it's useless.
 
 ### The YouTube Form (I.E., `إضافة فيديو يوتيوب`)
 
-Improve the form.
+Improve the form: 
+* Remove elements from the `لصق رابط` that already appear inside the YouTube iframe itself, like:
+  * Channel Link.
+  * Video Title
+  * Video link (i.e., `فتح على يوتيوب`)
+* The `← رجوع` button is too big, make it smaller and move it up in the `yt-modal__header` or in the `yt-modal__tabs`.
+* The description should be next to the video instead of under it with a button to toggle it (show/hide).
 
 ### Result Pages
 
@@ -92,7 +89,7 @@ Think of a new way to download quizzes and lessons, maybe through canva.
 * The local `المتصدرين` leaderboard (i.e., `#localLeaderboardCard`) will be replaced with a real leaderboard: Shows the top 10 students.
 * Sync is really bad between admins' profile and their localStorage.
 
-## Risks (Sign in)
+## Sign in Risks: After the multi device account support and the accound switcher 
 - **Browser flows untested:** I didn't run OTP or OAuth sign-in, switching, or add-account in a browser, so try those first. The switcher UI and `devices.js` were only syntax-checked.
 - **No per-device Supabase revoke:** Supabase has no API to revoke a single device's session. Revoking one device blocks its admin tokens, but its Supabase refresh token stays alive until that device signs out locally. "Sign out all other devices" does end the others' Supabase sessions.
 - **Active account is browser-wide:** Supabase keeps one session per storage key, so switching in one tab makes the other tabs follow and reload.

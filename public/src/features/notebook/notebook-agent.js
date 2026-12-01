@@ -10,9 +10,9 @@ import "../../components/ai-agent/ai-agent-actions.js";
 import { NOTEBOOK_AGENT_TOOLS, buildNotebookContext, runNotebookTool } from "./notebook-agent-tools.js";
 
 /** Mount the floating agent button. `getHandle` is lazy because the runtime mounts asynchronously. */
-export function mountNotebookAgent({ getHandle, getNotebook, notebook, lang }) {
+export function mountNotebookAgent({ getHandle, getNotebook, getBridge, notebook, lang }) {
   // Page mode passes a fixed notebook; the editor passes a getter because title/runtime/language change while editing.
-  const info = getNotebook || (() => ({ title: notebook.title, runtime: notebook.runtime, language: lang }));
+  const info = getNotebook || (() => ({ title: notebook.title, runtime: notebook.runtime, language: lang, assets: notebook.assets || [] }));
   if (document.querySelector(".notebook-agent-fab") || document.documentElement.classList.contains("embed-mode")) return null;
   const fab = createAIAgentFab({
     pageKey: "notebook",
@@ -27,7 +27,10 @@ export function mountNotebookAgent({ getHandle, getNotebook, notebook, lang }) {
     enableTools: true,
     enableFileUpload: true,
     toolNames: NOTEBOOK_AGENT_TOOLS,
-    onToolCall: (toolCall) => runNotebookTool(toolCall, { handle: getHandle(), runtime: info().runtime }),
+    onToolCall: (toolCall, ctx) => {
+      const nb = info();
+      return runNotebookTool(toolCall, { handle: getHandle(), runtime: nb.runtime, bridge: getBridge?.() || null, assets: nb.assets || [], ctx });
+    },
   });
   fab.classList.add("notebook-agent-fab");
   document.body.appendChild(fab);

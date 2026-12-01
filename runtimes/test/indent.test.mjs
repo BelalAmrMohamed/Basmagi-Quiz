@@ -35,3 +35,13 @@ test('indent guides: blank lines inherit the smaller neighbouring indent', async
   const g = await import('data:text/javascript;base64,' + Buffer.from(out.outputFiles[0].text.replace(/from "(@codemirror\/[^"]+)"/g, (_, m) => `from "${import.meta.resolve(m)}"`)).toString('base64'));
   assert.deepEqual(g.guideLevels(['if x', '    a', '', '        b', 'end'], 4, 4), [0, 1, 1, 2, 0]);
 });
+
+test('matlabFoldRange folds function and nested loop blocks', async () => {
+  const { Text } = await import(import.meta.resolve('@codemirror/state'));
+  const doc = Text.of(['function b = test()', '  for i = 1:3', '    disp(i)', '  end', 'end']);
+  const fnLine = doc.line(1);
+  const forLine = doc.line(2);
+  assert.deepEqual(mod.matlabFoldRange(doc, fnLine.from, fnLine.to), { from: fnLine.to, to: doc.line(5).to });
+  assert.deepEqual(mod.matlabFoldRange(doc, forLine.from, forLine.to), { from: forLine.to, to: doc.line(4).to });
+  assert.equal(mod.matlabFoldRange(doc, doc.line(3).from, doc.line(3).to), null);
+});

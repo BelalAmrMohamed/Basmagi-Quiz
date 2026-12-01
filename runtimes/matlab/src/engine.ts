@@ -16,7 +16,7 @@ import { formatRunStatus } from './run-status';
 import { matlabLanguage } from './language';
 import { matlabLint, type LintMessages } from './lint';
 import { matlabCompletions } from './completions';
-import { matlabIndent } from './indent';
+import { matlabIndent, matlabFold } from './indent';
 import { MATLAB_HELP } from './help';
 
 export const TIME_LIMIT_OPTIONS_MS = [60_000, 120_000, 300_000] as const;
@@ -197,7 +197,7 @@ export function createMatlabEngine(opts: MatlabEngineOptions = {}): Engine {
     exportExt: '.m',
     caps: { workspace: true, files: true, images: true, stdin: false, history: true },
     editor: {
-      extensions: () => [matlabLanguage, matlabIndent()],
+      extensions: () => [matlabLanguage, matlabIndent(), matlabFold()],
       lint: matlabLint(opts.lang === 'ar' ? LINT_AR : LINT_EN),
       completions: matlabCompletions({ workspace: () => vars, codeSources: () => codeSources(), fileNames: () => [...files.keys()] }),
     },

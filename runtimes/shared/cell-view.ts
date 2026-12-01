@@ -11,6 +11,7 @@ import { renderMarkdown, mdDirection } from './markdown';
 import { renderOut } from './outputs';
 import { challengeAuthor, challengeHeader, challengeResult } from './challenge-view';
 import { actualOutput, normalizeOutput } from './challenge';
+import { openCellSearch } from './vscode-search';
 
 export function renderCell(ctx: Ctx, c: UiCell, i: number): HTMLElement {
   const { t, state } = ctx, cells = state.cells;
@@ -59,6 +60,10 @@ export function renderCell(ctx: Ctx, c: UiCell, i: number): HTMLElement {
       menuItem(t('Duplicate cell'), duplicate),
       menuItem(t('Move cell up'), mv(-1)),
       menuItem(t('Move cell down'), mv(1)),
+      ...(c.type === 'code' ? [
+        menuItem(t('Find in cell'), () => { const v = ctx.editors.get(c.id); if (v) openCellSearch(v, false); }),
+        menuItem(t('Find and replace'), () => { const v = ctx.editors.get(c.id); if (v) openCellSearch(v, true); }),
+      ] : []),
       ...(c.outs.length ? [menuItem(t('Clear cell output'), () => { c.outs = []; c.count = null; c.result = undefined; ctx.render(); })] : []),
       ...(c.type === 'code' && ctx.isEdit() ? [menuItem(c.challenge ? t('Remove challenge') : t('Make challenge'), () => {
         if (c.challenge) { delete c.challenge; delete c.starter; c.result = undefined; } else { c.challenge = { expectedOutput: normalizeOutput(actualOutput(c.outs)) }; c.starter = ''; }

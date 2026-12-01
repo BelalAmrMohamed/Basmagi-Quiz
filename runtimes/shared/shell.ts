@@ -15,7 +15,7 @@ import { actualOutput, cleanChallenge, gradeCell, normalizeOutput, type Challeng
 import { createT, type Lang } from './i18n';
 import { h, store, closeDialog } from './dom';
 import { createDialogs } from './dialogs';
-import { createExportDialog } from './export-dialog';
+import { createExportDialog, exportNotebookFormat } from './export-dialog';
 import { createImageTool } from './image-tool';
 import { renderCell } from './cell-view';
 import { renderSide, hasSidePanels } from './side-panel';
@@ -32,6 +32,8 @@ export interface ShellHandle {
   describe(): CellDescription[];
   /** Run the 1-based cell `n` and resolve with what it printed. Null when `n` is not a code cell. */
   runCellAt(n: number): Promise<CellDescription | null>;
+  clearOutputs(n?: number): void;
+  exportFile(format: 'ipynb' | 'json' | 'html' | 'script' | 'zip', includeOutputs?: boolean): string;
   destroy(): void;
 }
 
@@ -61,7 +63,17 @@ function describeCell(c: UiCell, i: number): CellDescription {
 }
 
 /** window.__mlweb: the debugging / test hook other pages rely on. Typed loosely on purpose. */
-type MlwebGlobal = { readonly cells: UiCell[]; runAll(): Promise<void>; runCell(c: UiCell): Promise<void>; files: Map<string, ImageFile>; addFile(f: File): Promise<void> };
+type MlwebGlobal = {
+  readonly cells: UiCell[];
+  runAll(): Promise<void>;
+  runCell(c: UiCell): Promise<void>;
+  files: Map<string, ImageFile>;
+  addFile(f: File): Promise<void>;
+  removeFile(name: string): boolean;
+  renameFile(from: string, to: string): boolean;
+  listSamples(): Promise<string[]>;
+  addSamples(names: string[]): Promise<void>;
+};
 const w = window as unknown as { __mlweb?: MlwebGlobal };
 
 let activeDestroy: (() => void) | null = null;
@@ -147,17 +159,17 @@ export function mountShell(engine: Engine, opts: MountOptions, extraAr: Record<s
   root.setAttribute('dir', lang === 'ar' ? 'rtl' : 'ltr');
   root.setAttribute('lang', lang);
   const sidePanels = hasSidePanels({ engine });
-  const bar = h('header', { id: 'bar' }, h('div', { class: 'brand' }, h('b', { id: 'nbTitle' }, '')), h('div', { class: 'actions', id: 'actions' }));
   const localNote = h('div', { class: 'local-note', id: 'localNote', hidden: edit() }, h('span', { id: 'saveState', role: 'status' }, ''));
+  const bar = h('header', { id: 'bar' }, h('div', { class: 'brand' }, h('b', { id: 'nbTitle' }, '')), h('div', { class: 'actions', id: 'actions' }));
   const layout = h('div', { id: 'layout' }, h('main', { id: 'nb' }), ...(sidePanels ? [h('aside', { id: 'side' })] : []));
-  root.append(bar, localNote, layout);
+  root.append(bar, layout);
 
   const q = <E extends HTMLElement = HTMLElement>(id: string) => root.querySelector<E>('#' + id);
 
   // ---------------- ctx ----------------
   const ctx: Ctx = {
     engine, t, lang, root, opts, state, q, editors, editorStates,
-    isEdit: edit, mkCell, save, render, renderSide: () => renderSide(ctx), renderToolbar: () => renderToolbar(ctx, importInput),
+    isEdit: edit, mkCell, save, render, renderSide: () => renderSide(ctx), renderToolbar: () => renderToolbar(ctx, importInput, localNote),
     notify, confirm: (...a) => dialogs.confirm(...a), prompt: (...a) => dialogs.prompt(...a), answerInput,
     focusEditor: (id) => { focusEditorId = id; render(); },
     focusCard: (id) => { focusCardId = id; render(); },
@@ -216,7 +228,7 @@ export function mountShell(engine: Engine, opts: MountOptions, extraAr: Record<s
     const el = q('saveState');
     if (!el || edit()) return;
     const local = hashCells(state.cells) !== publishedHash;
-    el.textContent = local ? t('Local edits · saved in this browser only') : t('Published version');
+    el.textContent = local ? t('Local edits') : t('Published version');
     el.dataset.state = local ? 'local' : 'published';
   }
   function save() {
@@ -499,10 +511,12 @@ export function mountShell(engine: Engine, opts: MountOptions, extraAr: Record<s
     for (const n of names) await engine.addSample?.(n);
     ctx.renderSide();
   }
-  function removeFile(name: string) {
+  function removeFile(name: string): boolean {
+    if (!engine.files?.has(name)) return false;
     if (engine.removeFile) engine.removeFile(name); else engine.files?.delete(name);
     window.__mlwebFileHook?.del?.(name);
     ctx.renderSide();
+    return true;
   }
   function renameFile(from: string, to: string): boolean {
     const name = to.trim(), files = engine.files;
@@ -710,7 +724,15 @@ export function mountShell(engine: Engine, opts: MountOptions, extraAr: Record<s
 
   // ---------------- handle ----------------
   const globalApi: MlwebGlobal = {
-    get cells() { return state.cells; }, runAll, runCell, get files() { return ctx.files(); }, addFile,
+    get cells() { return state.cells; },
+    runAll,
+    runCell,
+    get files() { return ctx.files(); },
+    addFile,
+    removeFile,
+    renameFile,
+    listSamples: async () => (await engine.samples?.()) ?? [],
+    addSamples,
   };
   w.__mlweb = globalApi;
 
@@ -745,6 +767,14 @@ export function mountShell(engine: Engine, opts: MountOptions, extraAr: Record<s
       if (!c || c.type !== 'code') return null;
       await runCell(c);
       return describeCell(c, n - 1);
+    },
+    clearOutputs(n) {
+      const targets = typeof n === 'number' ? [state.cells[n - 1]].filter(Boolean) : state.cells;
+      for (const c of targets) { c.outs = []; c.count = null; c.result = undefined; }
+      render();
+    },
+    exportFile(format, includeOutputs = true) {
+      return exportNotebookFormat(ctx, format, includeOutputs);
     },
     setCells(next) {
       replaceCells((next || []).map((m) => {

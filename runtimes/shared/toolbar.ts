@@ -7,7 +7,25 @@ import { h } from './dom';
 import { hasSidePanels } from './side-panel';
 import { importFile } from './export-dialog';
 
-export function renderToolbar(ctx: Ctx, importInput: HTMLInputElement) {
+function moreDotsIcon(): SVGSVGElement {
+  const ns = 'http://www.w3.org/2000/svg';
+  const s = document.createElementNS(ns, 'svg');
+  s.setAttribute('viewBox', '0 0 16 16');
+  s.setAttribute('width', '15');
+  s.setAttribute('height', '15');
+  s.setAttribute('fill', 'currentColor');
+  s.setAttribute('aria-hidden', 'true');
+  for (const cx of [3, 8, 13]) {
+    const c = document.createElementNS(ns, 'circle');
+    c.setAttribute('cx', String(cx));
+    c.setAttribute('cy', '8');
+    c.setAttribute('r', '1.4');
+    s.append(c);
+  }
+  return s;
+}
+
+export function renderToolbar(ctx: Ctx, importInput: HTMLInputElement, localNote?: HTMLElement) {
   const { t, state, engine } = ctx;
   const actions = ctx.q('actions');
   if (!actions) return;
@@ -26,7 +44,7 @@ export function renderToolbar(ctx: Ctx, importInput: HTMLInputElement) {
   };
 
   const menu = h('details', { class: 'toolbar-menu' },
-    h('summary', { title: t('Notebook menu'), 'aria-label': t('Notebook menu') }, t('More')),
+    h('summary', { title: t('More'), 'aria-label': t('Notebook menu') }, moreDotsIcon()),
     h('div', { class: 'toolbar-menu-items', role: 'menu' },
       ...(ctx.isEdit() ? [] : [menuItem(t('Reset to published version'), async () => {
         if (state.busy) { ctx.notify(t('Stop execution before resetting the notebook.')); return; }
@@ -51,6 +69,7 @@ export function renderToolbar(ctx: Ctx, importInput: HTMLInputElement) {
     ...(engine.timeLimit ? [timeLimitSelect(ctx, engine.timeLimit)] : []),
     ...((engine as any).toolbarExtra ? [(engine as any).toolbarExtra(ctx)] : []),
     ...(ctx.opts.onInfo ? [h('button', { type: 'button', title: t('Notebook information'), 'aria-label': t('Notebook information'), onclick: () => ctx.opts.onInfo?.() }, t('ⓘ Info'))] : []),
+    ...(localNote ? [localNote] : []),
     menu, importInput);
 }
 

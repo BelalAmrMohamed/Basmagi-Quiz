@@ -264,23 +264,13 @@
 }
 
 .mlweb .local-note {
-  max-width: 1700px;
-  margin: 12px auto 0;
-  padding: 9px clamp(14px, 2.5vw, 36px);
-  color: var(--mute);
-  font-size: 13px;
-  line-height: 1.6;
-}
-
-.mlweb .local-note {
-  max-width: none;
+  flex: 0 0 auto;
   margin: 0;
-  padding: 4px 12px;
-  background: var(--panel-soft);
-  border: 1px solid var(--line);
-  border-top: 0;
-  font-size: 12px;
-  text-align: end;
+  padding: 0 4px;
+  color: var(--mute);
+  font-size: 11.5px;
+  line-height: 1.4;
+  white-space: nowrap;
 }
 
 .mlweb .local-note[hidden] {
