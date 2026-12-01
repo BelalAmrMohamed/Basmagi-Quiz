@@ -83,13 +83,11 @@ test("floating windows, AI agent and YouTube surfaces never read the OS preferen
   assert.deepEqual(owned, []);
 });
 
-test("window stylesheets disable all motion under html[data-motion=\"reduced\"]", () => {
-  for (const [file, sel] of [
-    ["public/src/components/ai-agent/ai-agent-window.css", ".aiw *"],
-    ["public/src/features/home/youtube-video-modal.css", ".ytw *"],
-  ]) {
-    const css = readFileSync(join(ROOT, file), "utf8");
-    assert.ok(css.includes(`html[data-motion="reduced"] ${sel}`), `${file} lacks the data-motion block`);
-    assert.match(css, /transition:\s*none\s*!important/);
-  }
+test("window stylesheets disable all motion under html[data-motion=\"reduced\"] (except AI Agent Window)", () => {
+  const ytCss = readFileSync(join(ROOT, "public/src/features/home/youtube-video-modal.css"), "utf8");
+  assert.ok(ytCss.includes('html[data-motion="reduced"] .ytw *'), "youtube-video-modal.css lacks the data-motion block");
+  assert.match(ytCss, /transition:\s*none\s*!important/);
+
+  const aiCss = readFileSync(join(ROOT, "public/src/components/ai-agent/ai-agent-window.css"), "utf8");
+  assert.ok(!aiCss.includes('html[data-motion="reduced"]'), "ai-agent-window.css must keep animations and transitions in High-Performance Mode");
 });

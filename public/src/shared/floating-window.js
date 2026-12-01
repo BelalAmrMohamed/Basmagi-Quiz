@@ -169,7 +169,7 @@ export function motionDelay(ms) {
  * (the stylesheet defines it on `.is-snapping`). Reduced motion: applies instantly.
  * `onDone` runs once, after the transition (or a safety timeout).
  */
-export function animateTo(win, target, { important = false, duration = 220, onDone } = {}) {
+export function animateTo(win, target, { important = false, duration = 220, respectReducedMotion = true, onDone } = {}) {
   const set = (prop, value) => win.style.setProperty(prop, value, important ? "important" : "");
   const apply = () => {
     set("left", `${target.left}px`);
@@ -178,7 +178,7 @@ export function animateTo(win, target, { important = false, duration = 220, onDo
     if (target.height != null) set("height", `${target.height}px`);
     if (important) { set("right", "auto"); set("bottom", "auto"); }
   };
-  if (prefersReducedMotion()) {
+  if (respectReducedMotion && prefersReducedMotion()) {
     // High-Performance Mode / reduced motion: final position at once, no transition class left behind.
     win.classList.remove("is-snapping");
     apply();

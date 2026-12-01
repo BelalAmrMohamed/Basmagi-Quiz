@@ -11,7 +11,9 @@ const url = (k) => `https://x.supabase.co/storage/v1/object/public/quiz-media/${
 const quizSnap = (title, key) => ({ title, data: { questions: [{ image: url(key) }] } });
 
 function rows() {
-  const t = (id, type, by, scope, snapshot = { name: id }) => ({ id, item_type: type, original_id: `o-${id}`, batch_id: `b-${id}`, deleted_by: by, education_type: scope, snapshot, deleted_at: "2026-11-01T00:00:00Z", expires_at: "2026-12-01T00:00:00Z" });
+  const deletedAt = new Date(Date.now() - 86400e3).toISOString();
+  const expiresAt = new Date(Date.now() + 29 * 86400e3).toISOString();
+  const t = (id, type, by, scope, snapshot = { name: id }) => ({ id, item_type: type, original_id: `o-${id}`, batch_id: `b-${id}`, deleted_by: by, education_type: scope, snapshot, deleted_at: deletedAt, expires_at: expiresAt });
   return [
     t("own-uni-quiz", "quiz", A, "University", quizSnap("Q-own", "images/own.png")),
     t("own-high-folder", "folder", A, "High"),

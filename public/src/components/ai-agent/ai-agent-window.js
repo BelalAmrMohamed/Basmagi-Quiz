@@ -20,7 +20,7 @@
 // =============================================================================
 
 import {
-  cornerFromPoint, animateTo, motionDelay,
+  cornerFromPoint, animateTo,
   registerMinimized, unregisterMinimized, setMinimizedCorner, setMinimizedDragging,
   registerFloating, floatingTopZ, raiseFloating, touchFloatingOpened,
 } from "../../shared/floating-window.js";
@@ -133,7 +133,7 @@ export function openWindowLayer(anchor, opts = {}) {
     inerted.forEach((child) => { if (child.isConnected) child.inert = false; });
     el.classList.remove("is-open");
     el.classList.add("is-closing");
-    setTimeout(() => el.remove(), motionDelay(200));
+    setTimeout(() => el.remove(), 200);
     if (returnFocus?.isConnected) returnFocus.focus({ preventScroll: true });
     opts.onClose?.(reason);
   }
@@ -266,7 +266,7 @@ export function createAgentWindow(cfg) {
       if (!pv) return;
       pv.classList.remove("is-visible");
       state.snapPreview = null;
-      setTimeout(() => pv.remove(), motionDelay(220));
+      setTimeout(() => pv.remove(), 220);
       return;
     }
     const r = aeroRect(zone);
@@ -288,7 +288,7 @@ export function createAgentWindow(cfg) {
     const r = aeroRect(zone);
     if (!state.snapRestore) state.snapRestore = { w: win.offsetWidth, h: win.offsetHeight };
     // Glide to the zone (instant with reduced motion) instead of teleporting.
-    animateTo(win, { left: r.l, top: r.t, width: r.w, height: r.h }, { onDone: () => requestAnimationFrame(measure) });
+    animateTo(win, { left: r.l, top: r.t, width: r.w, height: r.h }, { respectReducedMotion: false, onDone: () => requestAnimationFrame(measure) });
   }
 
   function snapRect(l, t, w, h) {
