@@ -11,20 +11,8 @@ Issues in here have to be studies and tested well, then turned into a plan, befo
 * **Thinking UI:** The way thinking is displayed needs to be improved, it's bad. The AI Agent's Chat might be missing other necessary features in typical AI Chats.
 * **AI Agent Window**: All of the animations and trasitions should work on the HIGH PERFORMANCE MODE.
 
-
 ### Notifications Button (I.E., `#notificationCenterItem`)
 The notification button doesn't appear in the first page load. The first page load takes about a second or two until it recognises a person is an Admin/Developer, which is kind of annoying, but when it does, the notification button doesn't appear until the user reloads the page.
-
-### Markdown Engine (I.E., `markdown.js`)
-It renders sentenses like this MD block wrong:
-```md
-- **90 degrees to the *left*** (counter-clockwise) is:
-```
-
-See how it's rendered: ![screenshot](image.png). You can see it in the third line.
-
-Files: 
-* `public\src\shared\markdown.js` and its related files
 
 ### Question
 What does Adding `* text=auto eol=lf` in .gitattributes do?
