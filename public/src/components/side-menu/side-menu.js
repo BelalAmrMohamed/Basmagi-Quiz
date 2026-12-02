@@ -1137,7 +1137,8 @@ function initProfileDropdown() {
     }
 
     if (nameEl) {
-      nameEl.textContent = localStorage.getItem("username") || "مستخدم";
+      nameEl.textContent =
+        localStorage.getItem("username") || getActiveIdentity()?.displayName || "مستخدم";
     }
 
     if (isAdmin && roleInfo.email) {
@@ -1300,6 +1301,7 @@ import { getFromStorage, setInStorage } from "../../shared/storage-helpers.js";
 import { _prompt, _alert, showNotification } from "../notifications/notifications.js";
 import { getToken as getAdminToken } from "../../shared/adminAuth.js";
 import { hydrateIdentityFromServer, cacheActiveAccountIdentity } from "../../shared/profileSync.js";
+import { getActiveIdentity } from "../../shared/adminAccounts.js";
 import { validateUsername } from "../../shared/user-name-validation.js";
 
 window.changeUsername = async function (message = "أدخل الإسم الجديد") {
@@ -1386,7 +1388,7 @@ window.changeUsername = async function (message = "أدخل الإسم الجد�
 // Redraws the sidebar/bottom-nav name + avatar from localStorage.
 function refreshSidebarIdentity() {
   const nameEl = document.getElementById("userNameDisplay");
-  if (nameEl) nameEl.textContent = localStorage.getItem("username") || "مستخدم";
+  if (nameEl) nameEl.textContent = localStorage.getItem("username") || getActiveIdentity()?.displayName || "مستخدم";
   try { syncNavAvatars(); } catch (_) { }
 }
 

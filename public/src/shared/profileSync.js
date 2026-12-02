@@ -39,9 +39,15 @@ export async function hydrateIdentityFromServer({ force = false } = {}) {
   const token = getToken();
   if (!info?.email || !token) return false;
 
+  // Nothing to fill: every slot already has a local value.
+  const missing = SLOTS.some(([key]) => !localStorage.getItem(key));
+  if (!missing && !force) return false;
+  // Do not hammer the API on every page when the server has nothing either: 20 s per account.
   const flag = `bq_identity_hydrated:${String(info.email).toLowerCase()}`;
   try {
-    if (!force && sessionStorage.getItem(flag)) return false;
+    const last = Number(sessionStorage.getItem(flag) || 0);
+    if (!force && Date.now() - last < 20000) return false;
+    sessionStorage.setItem(flag, String(Date.now()));
   } catch (_) { }
 
   let data;
@@ -61,7 +67,6 @@ export async function hydrateIdentityFromServer({ force = false } = {}) {
         changed = true;
       }
     }
-    sessionStorage.setItem(flag, "1");
   } catch (_) { }
 
   if (changed) {
@@ -70,4 +75,26 @@ export async function hydrateIdentityFromServer({ force = false } = {}) {
   }
   cacheActiveAccountIdentity();
   return changed;
+}
+
+/**
+ * Server-side totals of the signed-in admin (used when this device has no local history),
+ * or null. Cached for the tab so every render shows the same numbers.
+ */
+export async function fetchServerProgress() {
+  const token = getToken();
+  if (!token) return null;
+  try {
+    const res = await fetch("/api/admin-stats", { headers: { Authorization: `Bearer ${token}` } });
+    if (!res.ok) return null;
+    const d = await res.json();
+    return {
+      totalPoints: Number(d.totalPoints) || 0,
+      totalQuizzes: Number(d.totalQuizzes) || 0,
+      totalBadges: Number(d.totalBadges) || 0,
+      currentLevel: Number(d.currentLevel) || 1,
+    };
+  } catch (_) {
+    return null;
+  }
 }

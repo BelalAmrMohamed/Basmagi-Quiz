@@ -124,12 +124,12 @@ const rank = (n) => (isUnread(n) && IMPORTANT.has(n.type) ? 0 : 1);
 
 export const MUTABLE_TYPES = [
   { type: "announcement", label: "إعلانات المطوّرين", hint: "رسائل عامة من فريق المنصة." },
-  { type: "report_new", label: "بلاغات على امتحاناتي", hint: "عندما يبلّغ طالب عن سؤال في امتحانك." },
-  { type: "report_closed", label: "إغلاق البلاغات", hint: "عندما يحلّ مشرف آخر بلاغًا أو يتجاهله." },
+  { type: "report_new", label: "بلاغات على امتحاناتي", hint: "بلاغ عن سؤال في امتحانك" },
+  { type: "report_closed", label: "إغلاق البلاغات", hint: "مشرف آخر تعامل مع بلاغ لك" },
   { type: "milestone", label: "الإنجازات", hint: "عدد مشاهدات كبير على محتواك" },
   { type: "level_up", label: "الارتقاء بالمستوى", hint: "عند وصولك إلى مستوى جديد." },
   { type: "badge", label: "الشارات الجديدة", hint: "عند حصولك على شارة." },
-  { type: "upload", label: "تأكيد رفع المحتوى", hint: "رسالة «تم الرفع بنجاح» بعد كل عملية رفع." },
+  { type: "upload", label: "تأكيد رفع المحتوى", hint: "رسالة «تم الرفع بنجاح» على المحتوى" },
 ];
 
 // ── Icons (24×24 stroke paths) ───────────────────────────────────────────────
