@@ -46,10 +46,16 @@ export function renderToolbar(ctx: Ctx, importInput: HTMLInputElement, localNote
   const menu = h('details', { class: 'toolbar-menu' },
     h('summary', { title: t('More'), 'aria-label': t('Notebook menu') }, moreDotsIcon()),
     h('div', { class: 'toolbar-menu-items', role: 'menu' },
-      ...(ctx.isEdit() ? [] : [menuItem(t('Reset to published version'), async () => {
-        if (state.busy) { ctx.notify(t('Stop execution before resetting the notebook.')); return; }
-        if (await ctx.confirm(t('Reset to the published version?'), t('Your local edits in this browser will be discarded. Export them first if you want to keep a copy.'), t('Reset'))) ctx.resetToPublished();
-      })]),
+      ...(ctx.isEdit() ? [] : [
+        menuItem(t('Reset to published version'), async () => {
+          if (state.busy) { ctx.notify(t('Stop execution before resetting the notebook.')); return; }
+          if (await ctx.confirm(t('Reset to the published version?'), t('Your local edits in this browser will be discarded. Export them first if you want to keep a copy.'), t('Reset'))) ctx.resetToPublished();
+        }),
+        menuItem(t('Clear code cells'), async () => {
+          if (state.busy) { ctx.notify(t('Stop execution before clearing code cells.')); return; }
+          if (await ctx.confirm(t('Clear all code cells?'), t('All code cells and their outputs will be cleared so you can rewrite the code yourself. Text cells stay intact, and you can restore the original code anytime with "Reset to published version".'), t('Clear'))) ctx.clearCodeCells();
+        }),
+      ]),
       menuItem(t('Import…'), () => importInput.click()),
       menuItem(t('Export…'), () => ctx.openExport()),
       menuItem(t('Help and shortcuts'), () => ctx.openHelp())));

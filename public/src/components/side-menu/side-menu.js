@@ -973,6 +973,7 @@ function refreshNavBadges() {
  */
 export function refreshAdminUI() {
   refreshNavBadges();
+  hydrateAdminIdentity();
   const popover = document.getElementById("sideMenuProfileDropdown");
   if (popover && popover.classList.contains("open")) {
     // Dropdown is currently open — re-populate it immediately so an admin
@@ -1296,7 +1297,9 @@ if (document.readyState === "loading") {
 // CHANGE USERNAME
 // ============================================================================
 import { getFromStorage, setInStorage } from "../../shared/storage-helpers.js";
-import { _prompt, showNotification } from "../notifications/notifications.js";
+import { _prompt, _alert, showNotification } from "../notifications/notifications.js";
+import { getToken as getAdminToken } from "../../shared/adminAuth.js";
+import { hydrateIdentityFromServer, cacheActiveAccountIdentity } from "../../shared/profileSync.js";
 import { validateUsername } from "../../shared/user-name-validation.js";
 
 window.changeUsername = async function (message = "أدخل الإسم الجديد") {
@@ -1345,8 +1348,22 @@ window.changeUsername = async function (message = "أدخل الإسم الجد�
         if (settingsNameInput) settingsNameInput.value = trimmedName;
       } else if (window.location.pathname.startsWith("/result")) {
         const resultUserName = document.getElementById("result-page-username");
-        resultUserName.textContent = trimmedName;
+        if (resultUserName) resultUserName.textContent = trimmedName;
       }
+
+      cacheActiveAccountIdentity();
+      // Admins: persist the new name server-side now (previously only /profile did).
+      try {
+        const adminToken = getAdminRoleInfo() ? getAdminToken() : null;
+        if (adminToken) {
+          fetch("/api/admin-stats", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Authorization: `Bearer ${adminToken}` },
+            body: JSON.stringify({ displayName: trimmedName }),
+            keepalive: true,
+          }).catch(() => { });
+        }
+      } catch (_) { }
 
       const sideMemuNameDisplay = document.getElementById("userNameDisplay");
       if (sideMemuNameDisplay) {
@@ -1365,6 +1382,32 @@ window.changeUsername = async function (message = "أدخل الإسم الجد�
     _alert("حدث خطأ أثناء تغيير الاسم. حاول مرة أخرى.");
   }
 };
+
+// Redraws the sidebar/bottom-nav name + avatar from localStorage.
+function refreshSidebarIdentity() {
+  const nameEl = document.getElementById("userNameDisplay");
+  if (nameEl) nameEl.textContent = localStorage.getItem("username") || "مستخدم";
+  try { syncNavAvatars(); } catch (_) { }
+}
+
+// New browser/device: fill the empty local name/avatar from the admin's server row
+// (the profile page used to be the only place that did this).
+function hydrateAdminIdentity() {
+  if (!getAdminRoleInfo()) return;
+  hydrateIdentityFromServer().then((changed) => {
+    if (changed) refreshSidebarIdentity();
+  }).catch(() => { });
+}
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", hydrateAdminIdentity, { once: true });
+} else {
+  hydrateAdminIdentity();
+}
+
+// Another tab changed the name/picture (storage events fire in OTHER tabs only).
+window.addEventListener("storage", (e) => {
+  if (e.key === "username" || e.key === "quiz_user_avatar") refreshSidebarIdentity();
+});
 
 const MOBILE_SIGN_OUT_ICON = `
   <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none"

@@ -22,6 +22,7 @@
 // =============================================================================
 import { publishedPlaylistFields, publishedVideoFields } from "../scripts/lib/youtube-mcp-model.js";
 import { applyCors, requireAdminLive, handleAuthError } from "./_middleware.js";
+import { getDeveloperEmails } from "./_roles.js";
 import { removeAdminAndSessions } from "./_sessions.js";
 import { notifySearchEngines } from "./_seoNotify.js";
 import { toSlug, absUrl, quizUrl, lessonUrl, notebookUrl } from "./_urls.js";
@@ -85,12 +86,7 @@ async function auditAs(supabase, payload, entry, adminId) {
 const supabaseAnon = makeClient("anon");
 const supabaseService = makeClient("service");
 
-function getOwnerEmails() {
-  return (process.env.DEVELOPERS_EMAILS || "")
-    .split(",")
-    .map((e) => e.trim().toLowerCase())
-    .filter(Boolean);
-}
+const getOwnerEmails = getDeveloperEmails;
 
 function normalizeCollegeName(name) {
   return String(name || "").trim().replace(/\s+/g, " ").toLowerCase();
@@ -1247,7 +1243,20 @@ async function handleDeleteTree(req, res, adminPayload, adminId, supabase, itemT
 
   if (quizIds.length) {
     const { error } = await supabase.from("quizzes").delete().in("id", quizIds);
-    if (error) console.error(`[admin:delete-${itemType}] quiz cascade delete failed:`, error.message);
+    if (error) {
+      console.error(`[admin:delete-${itemType}] quiz cascade delete failed:`, error.message);
+    } else {
+      // Trash restore increments uploaded_quizzes, so deleting must decrement
+      // or every delete+restore cycle inflates the counter.
+      for (const q of quizzes) {
+        if (!q.uploaded_by) continue;
+        try {
+          await supabase.rpc("decrement_uploaded_quizzes", { p_admin_id: q.uploaded_by });
+        } catch (rpcErr) {
+          console.error(`[admin:delete-${itemType}] decrement_uploaded_quizzes failed:`, rpcErr.message || rpcErr);
+        }
+      }
+    }
   }
   if (lessonIds.length) {
     const { error } = await supabase.from("lessons").delete().in("id", lessonIds);
@@ -2743,7 +2752,19 @@ async function handleStatsSync(req, res) {
 
   const updates = {};
 
-  if (hasProgressFields) {
+  // Never let an empty device wipe real progress: all-zero totals are ignored
+  // when the stored row already has some.
+  let skipProgress = false;
+  if (hasProgressFields && !Number(totalPoints) && !Number(totalQuizzes) && !Number(totalBadges)) {
+    const { data: cur } = await supabaseService
+      .from("admin_users")
+      .select("total_points, passed_quizzes, total_badges")
+      .ilike("email", payload.email.trim().toLowerCase().replace(/[%_\\]/g, "\\$&"))
+      .maybeSingle();
+    if (cur && (cur.total_points > 0 || cur.passed_quizzes > 0 || cur.total_badges > 0)) skipProgress = true;
+  }
+
+  if (hasProgressFields && !skipProgress) {
     if (
       !isFiniteNonNegative(totalPoints) ||
       !isFiniteNonNegative(totalQuizzes) ||
@@ -2755,10 +2776,12 @@ async function handleStatsSync(req, res) {
     updates.total_points = Math.round(totalPoints);
     updates.passed_quizzes = Math.round(totalQuizzes);
     updates.total_badges = Math.round(totalBadges);
-    updates.current_level = Math.round(currentLevel);
+    // Level is derived server-side from points (same formula as gameEngine.calculateLevel),
+    // so a client can never post a level that disagrees with its points.
+    updates.current_level = Math.max(1, Math.floor(Math.sqrt(updates.total_points / 100)));
   }
 
-  if (activityHeatmap !== undefined) {
+  if (activityHeatmap !== undefined && !(skipProgress)) {
     if (!isPlainObject(activityHeatmap)) {
       return res.status(400).json({ error: "Invalid activityHeatmap payload" });
     }
@@ -2908,6 +2931,9 @@ async function handleStatsSync(req, res) {
     claimedHandle = newHandle;
   }
 
+  if (Object.keys(updates).length === 0 && claimedHandle === undefined && skipProgress) {
+    return res.status(200).json({ synced: false, skipped: true });
+  }
   if (Object.keys(updates).length === 0 && claimedHandle === undefined) {
     return res.status(400).json({ error: "Nothing to sync" });
   }
@@ -3153,12 +3179,16 @@ async function handleStats(req, res) {
     // If no handle provided, try to resolve via JWT Authorization header
     const authHeader = req.headers.authorization;
     if (authHeader && authHeader.startsWith("Bearer ")) {
-      const token = authHeader.split(" ")[1];
       try {
-        const payload = JSON.parse(
-          Buffer.from(token.split(".")[1], "base64").toString("utf8"),
-        );
-        if (payload.email) {
+        // Verified token (signature, expiry, revocation) — previously the JWT
+        // payload was base64-decoded without any verification.
+        let payload = null;
+        try {
+          payload = await requireAdminLive(req);
+        } catch (authErr) {
+          if (handleAuthError(authErr, res)) return;
+        }
+        if (payload?.email) {
           // admin_users.email is stored as entered (e.g. at signup time), while
           // the JWT's email claim may come from a different casing (OAuth
           // providers, Supabase auth, manual entry, etc). A plain `.eq()` is
@@ -3180,7 +3210,8 @@ async function handleStats(req, res) {
           adminUser = data;
         }
       } catch (err) {
-        console.error("Error decoding token for admin stats", err);
+        if (handleAuthError(err, res)) return;
+        console.error("Error verifying token for admin stats", err);
       }
     }
   }

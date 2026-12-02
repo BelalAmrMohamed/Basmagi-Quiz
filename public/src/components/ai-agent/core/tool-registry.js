@@ -56,7 +56,6 @@ export const TOOL_METADATA = {
   notebook_list_samples: { label: "عرض الصور الجاهزة", badge: "Samples", icon: "info" },
   notebook_add_from_samples: { label: "إضافة من الصور الجاهزة", badge: "Samples", icon: "folder" },
   notebook_search_cells: { label: "بحث في الخلايا", badge: "Search", icon: "search" },
-  notebook_export_file: { label: "تصدير الدفتر", badge: "Export", icon: "notebook" },
   reset_quiz_page: { label: "إعادة ضبط", badge: "Reset", icon: "trash" },
   fetch_attached_quiz: { label: "قراءة امتحان مرفق", badge: "Read", icon: "info" },
   fetch_attached_lesson: { label: "قراءة درس مرفق", badge: "Read", icon: "info" },

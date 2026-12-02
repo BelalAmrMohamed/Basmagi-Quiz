@@ -28,6 +28,7 @@ import {
   showNotification,
 } from "../components/notifications/notifications.js";
 import { getAdminRoleInfo, getToken } from "./adminAuth.js";
+import { cacheActiveAccountIdentity } from "./profileSync.js";
 
 // Per-mode behavior + DOM id table. Every function below reads from this
 // instead of hardcoding avatar-specific ids/calls, so the two overlays
@@ -192,6 +193,7 @@ function applyPicture(mode, dataUrl) {
     showNotification(cfg.savedMessage, "", "success");
     closePicker(mode);
     syncPictureToServer(mode, dataUrl);
+    cacheActiveAccountIdentity();
   } else {
     showNotification("تعذّر حفظ الصورة، جرّب صورة أصغر", "", "error");
   }
@@ -514,6 +516,7 @@ function wireModeControls(mode) {
       // Clear the server-side copy too, so a removed picture doesn't keep
       // showing up in visitor view after it's gone from the owner's own UI.
       syncPictureToServer(mode, null);
+      cacheActiveAccountIdentity();
     });
 
   cropConfirmBtn &&

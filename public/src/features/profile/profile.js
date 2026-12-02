@@ -21,6 +21,9 @@ import {
   _prompt,
 } from "../../components/notifications/notifications.js";
 import { getAdminRoleInfo, getToken } from "../../shared/adminAuth.js";
+import { readRegistry } from "../../shared/adminAccounts.js";
+import { cacheActiveAccountIdentity } from "../../shared/profileSync.js";
+import { validateUsername } from "../../shared/user-name-validation.js";
 import { userProfile, MAX_BIO_LENGTH } from "../../shared/userProfile.js";
 import { renderLevelGauge } from "../../shared/levelGauge.js";
 import {
@@ -111,13 +114,31 @@ export function refreshUI(options = {}) {
       if (newName !== null) {
         const trimmed = newName.trim();
         if (trimmed) {
+          const validation = validateUsername(trimmed);
+          if (!validation.valid) {
+            showNotification(validation.message, "", "error");
+            return;
+          }
           localStorage.setItem("username", trimmed);
         } else {
           localStorage.removeItem("username");
+          // Clearing must reach the server too (an omitted field keeps the old name).
+          const tk = getAdminRoleInfo() ? getToken() : null;
+          if (tk) {
+            fetch("/api/admin-stats", {
+              method: "POST",
+              headers: { "Content-Type": "application/json", Authorization: `Bearer ${tk}` },
+              body: JSON.stringify({ displayName: null }),
+              keepalive: true,
+            }).catch(() => { });
+          }
         }
+        cacheActiveAccountIdentity();
         refreshUI({ skipNetworkFetches: true });
         // Let side-menu/avatar Engine know
         window.dispatchEvent(new Event("storage"));
+        // Push the new name to the server right away (admins only).
+        syncProgressToServer();
       }
     };
   }
@@ -292,6 +313,7 @@ async function renderAdminGallery(myToken = refreshToken) {
       const avatar = adminAvatarUrl(entry);
       const quizzes = (entry.totalQuizzes || 0).toLocaleString();
       const lessons = (entry.totalLessons || 0).toLocaleString();
+      const notebooks = Number(entry.totalNotebooks) || 0;
       const handle = (entry.handle || "").replace(/^@/, "");
       const profileHref = handle ? `/@${encodeURIComponent(handle)}` : null;
 
@@ -311,7 +333,7 @@ async function renderAdminGallery(myToken = refreshToken) {
           ${badgeHtml}
         </span>
         <span class="admin-gallery-handle" dir="ltr">@${handle}</span>
-        <span class="admin-gallery-meta">${quizzes} امتحان • ${lessons} درس</span>
+        <span class="admin-gallery-meta">${quizzes} امتحان • ${lessons} درس${notebooks ? ` • ${notebooks.toLocaleString()} دفتر` : ""}</span>
       `;
 
       return profileHref
@@ -457,6 +479,7 @@ async function fetchAndRenderAdminStats(
       // already-rendered display directly here, so the owner doesn't see
       // the "أضف وصفاً..." empty state flash before a real bio loads.
       if (!isVisitorContext) {
+        hydrateLocalFromServer(data);
         window.fetchedAdminBio = data.bio || "";
         if (myToken === refreshToken) renderBioDisplay(window.fetchedAdminBio);
       }
@@ -529,6 +552,43 @@ async function fetchAndRenderAdminStats(
   return null;
 }
 
+// New browser/device: local storage is empty but the admin_users row already
+// holds the real name/avatar/thumbnail/progress. Pull those down (only into
+// EMPTY local slots, never over something the user set here) so the sidebar,
+// the dashboard and the leaderboard match what /@handle shows.
+function hydrateLocalFromServer(data) {
+  let changed = false;
+  try {
+    if (!localStorage.getItem("username") && data.displayName) {
+      localStorage.setItem("username", data.displayName);
+      changed = true;
+    }
+    if (!localStorage.getItem("quiz_user_avatar") && data.avatarUrl) {
+      localStorage.setItem("quiz_user_avatar", data.avatarUrl);
+      changed = true;
+    }
+    if (!localStorage.getItem("quiz_user_thumbnail") && data.thumbnailUrl) {
+      localStorage.setItem("quiz_user_thumbnail", data.thumbnailUrl);
+      changed = true;
+    }
+  } catch (_) { }
+  if (changed) {
+    window.dispatchEvent(new CustomEvent("avatarUpdated"));
+    window.dispatchEvent(new CustomEvent("thumbnailUpdated"));
+    refreshUI({ skipNetworkFetches: true });
+  }
+  // No local history on this device: show the server's totals instead of zeros.
+  const user = gameEngine.getUserData();
+  if (!(user.history && user.history.length) && Number(data.totalPoints) > 0) {
+    const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+    set("totalPoints", Number(data.totalPoints).toLocaleString());
+    set("totalQuizzes", data.totalQuizzes || 0);
+    set("totalBadges", data.totalBadges || 0);
+    set("currentLevel", data.currentLevel || 1);
+    try { renderLevelGauge(gameEngine.calculateLevel(Number(data.totalPoints))); } catch (_) { }
+  }
+}
+
 // Pushes local progress (points/quizzes/badges/level) up to admin_users so
 // the DB row — which visitor view and the leaderboard read from — reflects
 // real activity instead of sitting at its seeded/zero values forever.
@@ -545,16 +605,24 @@ async function syncProgressToServer() {
   const token = getToken();
   if (!token) return;
 
+  // Never push one account's local data into another account's row: the live
+  // local state must belong to the account the token belongs to.
+  try {
+    const owner = readRegistry().stateOwner;
+    const me = String(roleInfo.email || "").trim().toLowerCase();
+    if (owner && me && owner !== me) return;
+  } catch (_) { }
+
   const user = gameEngine.getUserData();
+  // A device with no local history must not overwrite the server's progress
+  // with zeros (new browser / cleared storage): send identity fields only.
+  const hasLocalProgress = !!(user.history && user.history.length);
   // Use the same computed-from-history total that renderStats() uses for
   // the owner's own #totalPoints display (user.totalPoints itself is not
   // reliably kept in sync — see renderStats' computedTotalPoints comment).
   // Syncing the raw field here previously reintroduced the wrong-score bug
   // on visitor view even after #totalPoints itself was fixed locally.
-  const computedTotalPoints = (user.history || []).reduce(
-    (s, h) => s + (h.pointsEarned || 0),
-    0,
-  );
+  const computedTotalPoints = gameEngine.computeTotalPoints(user);
   const levelInfo = gameEngine.calculateLevel(computedTotalPoints);
 
   // Build the same date->count map renderActivityHeatmap derives from
@@ -577,14 +645,18 @@ async function syncProgressToServer() {
         Authorization: `Bearer ${token}`,
       },
       body: JSON.stringify({
-        totalPoints: computedTotalPoints,
-        totalQuizzes: user.history ? user.history.length : 0,
-        totalBadges: user.badges ? user.badges.length : 0,
-        currentLevel: levelInfo.level || 1,
+        ...(hasLocalProgress
+          ? {
+              totalPoints: computedTotalPoints,
+              totalQuizzes: user.history.length,
+              totalBadges: user.badges ? user.badges.length : 0,
+              currentLevel: levelInfo.level || 1,
+              activityHeatmap,
+            }
+          : {}),
         displayName: localStorage.getItem("username") || undefined,
         avatarUrl: localStorage.getItem("quiz_user_avatar") || undefined,
         thumbnailUrl: localStorage.getItem("quiz_user_thumbnail") || undefined,
-        activityHeatmap,
       }),
       // keepalive lets this survive a tab-hide/navigate-away without being
       // cancelled mid-flight, since one of the two call sites is exactly that.
@@ -1253,6 +1325,7 @@ window.deleteHistory = async function (index) {
 
   const user = gameEngine.getUserData();
   user.history.splice(index, 1);
+  user.totalPoints = gameEngine.computeTotalPoints(user);
   gameEngine.saveUserData(user);
 
   // Update UI immediately without reload. Local stats/badges/streaks are
@@ -1546,6 +1619,17 @@ document.addEventListener("DOMContentLoaded", () => {
     window.addEventListener("avatarUpdated", () => {
       const currentName = localStorage.getItem("username") || "مستخدم";
       renderAvatar(gameEngine.getUserData(), currentName);
+      const lb = document.getElementById("localLeaderboard");
+      if (lb && !document.getElementById("localLeaderboardCard")?.hidden) {
+        renderLocalLeaderboard(lb, gameEngine.getUserData(), currentName);
+      }
+    });
+
+    // Another tab changed the name/picture (storage events fire in OTHER tabs only).
+    window.addEventListener("storage", (e) => {
+      if (["username", "quiz_user_avatar", "quiz_user_thumbnail", "quiz_user_profile"].includes(e.key)) {
+        refreshUI({ skipNetworkFetches: true });
+      }
     });
 
     window.addEventListener("thumbnailUpdated", () => {
@@ -1633,10 +1717,7 @@ function renderThumbnail(user) {
 
 function renderStats(user) {
   // Compute totalPoints from history to keep UI consistent with weekly recap
-  const computedTotalPoints = (user.history || []).reduce(
-    (s, h) => s + (h.pointsEarned || 0),
-    0,
-  );
+  const computedTotalPoints = gameEngine.computeTotalPoints(user);
   const levelInfo = gameEngine.calculateLevel(computedTotalPoints);
 
   // Safely update element helper
@@ -1898,7 +1979,7 @@ function renderLocalLeaderboard(leaderboardEl, user, displayName) {
 
   const currentUser = {
     name: `${displayName} (أنت)`,
-    points: user.totalPoints || 0,
+    points: gameEngine.computeTotalPoints(user),
     isUser: true,
   };
 

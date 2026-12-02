@@ -109,40 +109,6 @@ ${sections}
   download(fileBase(ctx) + '.html', new Blob([doc], { type: 'text/html;charset=utf-8' }));
 }
 
-export function exportNotebookFormat(ctx: Ctx, format: 'ipynb' | 'json' | 'html' | 'script' | 'zip', includeOutputs = true): string {
-  const withOutputs = includeOutputs && hasOutputs(ctx);
-  if (format === 'zip') {
-    void window.__mlwebExport?.zip?.();
-    return fileBase(ctx) + '.notebook.zip';
-  }
-  if (format === 'json') {
-    const payload = {
-      title: ctx.opts.notebook.title || 'notebook',
-      runtime: ctx.engine.id,
-      language: ctx.lang,
-      cells: ctx.state.cells.map((c) => ({
-        type: c.type === 'code' ? 'code' : 'markdown',
-        source: c.src,
-        ...(c.type === 'code' && typeof c.stdin === 'string' ? { stdin: c.stdin } : {}),
-        ...(c.type === 'code' && c.challenge ? { challenge: c.challenge } : {}),
-      })),
-    };
-    const name = fileBase(ctx) + '.notebook.json';
-    download(name, new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }));
-    return name;
-  }
-  if (format === 'script') {
-    exportScript(ctx, withOutputs);
-    return fileBase(ctx) + ctx.engine.exportExt;
-  }
-  if (format === 'html') {
-    exportHtml(ctx, withOutputs);
-    return fileBase(ctx) + '.html';
-  }
-  exportIpynb(ctx, withOutputs);
-  return fileBase(ctx) + '.ipynb';
-}
-
 export function createExportDialog(ctx: Ctx) {
   const { t, engine } = ctx;
   const opt = (value: string, label: string, checked = false) =>

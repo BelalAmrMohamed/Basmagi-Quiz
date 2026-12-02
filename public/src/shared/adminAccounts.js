@@ -37,6 +37,7 @@ export const REGISTRY_KEY = "bq_admin_accounts_v1";
 export const STATE_PREFIX = "bq_acct_state:";
 const PROFILE_PREFIX = "bq_acct_profile:"; // cached display name + picture per account
 const DEVICE_KEY = "bq_device_id";
+const ANON_SLOT = "__anon__"; // the signed-out visitor's own local state, parked while an account is live
 
 // Per-user local state, swapped on an account switch. NOT included on purpose:
 // quiz_theme_pref, quiz_animations_pref, quiz_high_performance_pref,
@@ -192,8 +193,16 @@ export function upsertAccount(session, jwtToken) {
 /** Drops an account's tokens (sign-out, no longer an admin, revoked). Its saved local state stays. */
 export function removeAccount(email) {
   const key = norm(email);
-  const reg = readRegistry();
+  let reg = readRegistry();
   if (!reg.accounts[key]) return;
+  // Signing out the account that owns the live local state: park its values so the
+  // signed-out visitor does not keep seeing (or adding to) the admin's name/avatar/points.
+  if (reg.active === key && reg.stateOwner === key) {
+    try {
+      releaseLiveState(key);
+    } catch (_) { }
+    reg = readRegistry();
+  }
   delete reg.accounts[key];
   if (reg.active === key) reg.active = null;
   try {
@@ -244,6 +253,40 @@ function saveSnapshot(email, state) {
   localStorage.setItem(slot, JSON.stringify(slim)); // throws again if it still does not fit
 }
 
+function restoreInto(state) {
+  for (const key of PER_USER_KEYS) {
+    try {
+      localStorage.removeItem(key);
+    } catch (_) { }
+  }
+  for (const [key, value] of Object.entries(state || {})) {
+    if (PER_USER_KEYS.includes(key) && typeof value === "string") {
+      try {
+        localStorage.setItem(key, value);
+      } catch (_) { }
+    }
+  }
+}
+
+/**
+ * Sign-out: saves `email`'s live values under its own slot, then gives the live keys
+ * back to the anonymous visitor (whatever they had before the first sign-in, or empty).
+ * Throws BEFORE clearing anything when the values cannot be saved.
+ */
+export function releaseLiveState(email) {
+  const key = norm(email);
+  const reg = readRegistry();
+  if (reg.stateOwner !== key) return;
+  saveSnapshot(key, captureLiveState());
+  restoreInto(readSnapshot(ANON_SLOT) || {});
+  try {
+    localStorage.removeItem(STATE_PREFIX + ANON_SLOT);
+  } catch (_) { }
+  reg.stateOwner = null;
+  reg.everOwned = true;
+  writeRegistry(reg);
+}
+
 /**
  * Makes `email` the owner of the live per-user keys: saves the previous owner's
  * values, clears the keys, restores this account's saved values (none for an
@@ -281,8 +324,22 @@ export function activateAccount(email) {
   const key = norm(email);
   const reg = readRegistry();
   const changed = reg.active !== key;
-  const swapped = !!(reg.stateOwner && reg.stateOwner !== key);
-  if (swapped) swapLocalState(reg.stateOwner, key);
+  let swapped = !!(reg.stateOwner && reg.stateOwner !== key);
+  if (swapped) {
+    swapLocalState(reg.stateOwner, key);
+  } else if (!reg.stateOwner) {
+    // Nobody owns the live keys (signed out, or never signed in here).
+    const own = readSnapshot(key);
+    if (own || reg.everOwned) {
+      // Returning account gets its own values back; a different new account starts clean.
+      // The visitor's current values are parked, not lost.
+      saveSnapshot(ANON_SLOT, captureLiveState());
+      restoreInto(own || {});
+      swapped = true;
+    }
+    // else: the first account ever on this browser adopts what is already there.
+  }
+  reg.everOwned = true;
   reg.stateOwner = key;
   reg.active = key;
   writeRegistry(reg);

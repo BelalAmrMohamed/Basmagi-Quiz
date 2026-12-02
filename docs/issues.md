@@ -7,9 +7,6 @@ Issues in here have to be studies and tested well, then turned into a plan, befo
 
 ## Patches
 
-### Profile Page Admin Accounts
-The profile page (i.e., `/profile` and `/@username`) and the sidebar's profile picture and name (and probably the whole platform) have many bugs and issues related to properly syncing admin and developer accounts. Things like profile picture, profile name, points, uploaded items, etc, aren't syncing properly. Sometimes the same info can display on the page with 2 different values, like the points on the `إجمالي النقاط` and in the `المتصدرين` leaderboard can be different. 
-
 ### AI Agent Chat
 * **Thinking UI:** The way thinking is displayed needs to be improved, it's bad. The AI Agent's Chat might be missing other necessary features in typical AI Chats.
 
@@ -19,23 +16,6 @@ Before coding anything, I want you to ask me the questions you need to make sure
 What does Adding `* text=auto eol=lf` in .gitattributes do?
 
 ## New Features
-
-### Notebook Page
-
-#### Clear Code Cells
-New Feature `Clear Code Cells`: A feature that clears code cells, so after reading the notebook and understanding it, students can clear all the code cells and start writing the code themselves to test their understanding. The current "Reset to published version" feature can still reset it to the published version.
-
-Remove the `notebook_export_file`, it does nothing, it's useless.
-
-### The YouTube Form (I.E., `إضافة فيديو يوتيوب`)
-
-Improve the form: 
-* Remove elements from the `لصق رابط` that already appear inside the YouTube iframe itself, like:
-  * Channel Link.
-  * Video Title
-  * Video link (i.e., `فتح على يوتيوب`)
-* The `← رجوع` button is too big, make it smaller and move it up in the `yt-modal__header` or in the `yt-modal__tabs`.
-* The description should be next to the video instead of under it with a button to toggle it (show/hide).
 
 ### Result Pages
 

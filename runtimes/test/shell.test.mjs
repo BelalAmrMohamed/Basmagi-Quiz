@@ -301,3 +301,62 @@ test('text cells use the host renderMarkdown when given, and fall back to the bu
   assert.ok(root2.querySelector('.md h1'), 'fallback to the built-in renderer');
   assert.equal(root2.querySelector('.md-host'), null);
 });
+
+test('clear code cells empties code sources and outputs, keeps markdown & challenges, and resetToPublished restores originals', async () => {
+  const dom = env(), w = dom.window, root = w.document.getElementById('root');
+  const notices = [];
+  let confirmResult = false;
+  let confirmCalls = 0;
+  const ch = { expectedOutput: 'out:x=2!', solution: 'x=2' };
+  const h = w.T.mountShell(fakeEngine(), {
+    root,
+    notebook: nb([
+      { type: 'markdown', source: '# Keep me' },
+      { type: 'code', source: 'a=1' },
+      { type: 'code', source: 'x=1', challenge: ch },
+    ]),
+    onNotice: (m) => notices.push(m),
+    onConfirm: () => { confirmCalls += 1; return confirmResult; },
+  });
+  await w.__mlweb.runAll(); await tick(w);
+  assert.equal(root.querySelectorAll('.outs .o').length, 2);
+  assert.ok(root.querySelector('.ch-result.fail'));
+
+  const clearBtn = [...root.querySelectorAll('.toolbar-menu-items button')].find((b) => b.textContent === 'Clear code cells');
+  assert.ok(clearBtn, 'Clear code cells menu item exists');
+
+  // Canceling confirmation leaves cells intact
+  clearBtn.click(); await tick(w);
+  assert.equal(confirmCalls, 1);
+  assert.deepEqual(h.getCells().map((c) => c.source), ['# Keep me', 'a=1', 'x=1']);
+
+  // Confirming clears code cells & outputs while preserving markdown & challenge definitions
+  confirmResult = true;
+  clearBtn.click(); await tick(w);
+  assert.equal(confirmCalls, 2);
+  assert.deepEqual(h.getCells().map((c) => [c.type, c.source]), [['markdown', '# Keep me'], ['code', ''], ['code', '']]);
+  assert.deepEqual(w.__mlweb.cells.map((c) => [c.outs.length, c.count, c.result]), [[0, null, undefined], [0, null, undefined], [0, null, undefined]]);
+  assert.equal(root.querySelectorAll('.outs .o').length, 0);
+  assert.equal(root.querySelector('.ch-result'), null);
+  assert.equal(JSON.stringify(h.getCells()[2].challenge), JSON.stringify(ch), 'challenge definition preserved');
+  assert.equal(root.querySelector('#saveState').dataset.state, 'local');
+
+  // Cleared challenge cell remains gradable
+  w.__mlweb.cells[2].src = 'x=2';
+  await w.__mlweb.runCell(w.__mlweb.cells[2]); await tick(w);
+  assert.ok(root.querySelector('.ch-result.pass'));
+
+  // Busy guard prevents clearing during execution
+  w.__mlweb.cells[1].src = 'hang';
+  const p = w.__mlweb.runCell(w.__mlweb.cells[1]); await tick(w);
+  clearBtn.click(); await tick(w);
+  assert.equal(confirmCalls, 2, 'confirm not called while busy');
+  assert.match(notices.at(-1), /Stop execution/);
+  root.querySelector('#stop').click(); await p; await tick(w);
+
+  // resetToPublished restores the original published code cells
+  h.resetToPublished(); await tick(w);
+  assert.deepEqual(h.getCells().map((c) => c.source), ['# Keep me', 'a=1', 'x=1']);
+  assert.equal(root.querySelector('#saveState').dataset.state, 'published');
+  h.destroy();
+});

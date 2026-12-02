@@ -533,19 +533,6 @@ export const NOTEBOOK_SEARCH_CELLS_TOOL = {
   },
 };
 
-export const NOTEBOOK_EXPORT_FILE_TOOL = {
-  name: "notebook_export_file",
-  description: "Export and download the open notebook in the requested format: 'ipynb' (Jupyter), 'json', 'html' (printable report / PDF via browser print), 'script' (.m or .cpp), or 'zip' (notebook + workspace files).",
-  input_schema: {
-    type: "object",
-    properties: {
-      format: { type: "string", enum: ["ipynb", "json", "html", "script", "zip"], description: "Export format." },
-      includeOutputs: { type: "boolean", description: "Include cell outputs where supported (default true)." },
-    },
-    required: ["format"],
-  },
-};
-
 // ── Authoring & Management Tools (Parity with MCP) ──────────────────────────
 
 export const CREATE_NOTEBOOK_TOOL = {

@@ -15,7 +15,7 @@ import { actualOutput, cleanChallenge, gradeCell, normalizeOutput, type Challeng
 import { createT, type Lang } from './i18n';
 import { h, store, closeDialog } from './dom';
 import { createDialogs } from './dialogs';
-import { createExportDialog, exportNotebookFormat } from './export-dialog';
+import { createExportDialog } from './export-dialog';
 import { createImageTool } from './image-tool';
 import { renderCell } from './cell-view';
 import { renderSide, hasSidePanels } from './side-panel';
@@ -28,12 +28,12 @@ export interface ShellHandle {
   getCells(): HostCell[];
   setCells(cells: Array<{ type?: string; source?: string; stdin?: string; challenge?: Challenge }>): void;
   resetToPublished(): void;
+  clearCodeCells(): void;
   /** Read-only snapshot for assistants: each cell with its latest printed output and challenge status. */
   describe(): CellDescription[];
   /** Run the 1-based cell `n` and resolve with what it printed. Null when `n` is not a code cell. */
   runCellAt(n: number): Promise<CellDescription | null>;
   clearOutputs(n?: number): void;
-  exportFile(format: 'ipynb' | 'json' | 'html' | 'script' | 'zip', includeOutputs?: boolean): string;
   destroy(): void;
 }
 
@@ -173,7 +173,7 @@ export function mountShell(engine: Engine, opts: MountOptions, extraAr: Record<s
     notify, confirm: (...a) => dialogs.confirm(...a), prompt: (...a) => dialogs.prompt(...a), answerInput,
     focusEditor: (id) => { focusEditorId = id; render(); },
     focusCard: (id) => { focusCardId = id; render(); },
-    leaveEditor, jumpToLine, runCell, runFromEditor, runAll, stop, resetWorkspace, resetToPublished, resetChallenge, replaceCells,
+    leaveEditor, jumpToLine, runCell, runFromEditor, runAll, stop, resetWorkspace, resetToPublished, clearCodeCells, resetChallenge, replaceCells,
     openHelp: () => dialogs.help(), openExport: () => exportDialog.open(), openImage: (o) => imageTool?.open(o),
     addFile, removeFile, renameFile, missingSamples, addSamples, files: () => engine.files ?? new Map(), clearHistory,
   };
@@ -492,6 +492,24 @@ export function mountShell(engine: Engine, opts: MountOptions, extraAr: Record<s
     save(); void engine.reset(); render(); ctx.renderSide();
     prepare();
   }
+  function clearCodeCells() {
+    if (cur) return;
+    for (const c of state.cells) {
+      if (c.type !== 'code') continue;
+      c.src = '';
+      c.outs = [];
+      c.count = null;
+      c.result = undefined;
+      c.hintShown = false;
+      c.solutionShown = false;
+      delete c.splitOffer;
+      if (c.challenge?.testStdin === undefined) delete c.stdin;
+      editorStates.delete(c.id);
+      editorScroll.delete(c.id);
+    }
+    state.vars = [];
+    save(); void engine.reset(); render(); ctx.renderSide();
+  }
   function prepare() {
     const p = engine.prepare?.(state.cells.map((c) => c.src));
     if (p) void p.then(() => { if (!destroyed) ctx.renderSide(); }, () => {});
@@ -761,6 +779,7 @@ export function mountShell(engine: Engine, opts: MountOptions, extraAr: Record<s
     destroy,
     getCells: hostCells,
     resetToPublished,
+    clearCodeCells,
     describe: () => state.cells.map(describeCell),
     async runCellAt(n) {
       const c = state.cells[n - 1];
@@ -772,9 +791,6 @@ export function mountShell(engine: Engine, opts: MountOptions, extraAr: Record<s
       const targets = typeof n === 'number' ? [state.cells[n - 1]].filter(Boolean) : state.cells;
       for (const c of targets) { c.outs = []; c.count = null; c.result = undefined; }
       render();
-    },
-    exportFile(format, includeOutputs = true) {
-      return exportNotebookFormat(ctx, format, includeOutputs);
     },
     setCells(next) {
       replaceCells((next || []).map((m) => {

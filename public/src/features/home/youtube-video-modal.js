@@ -13,7 +13,6 @@ import {
   YOUTUBE_LIMITS,
   parseYoutubeInput,
   embedUrl,
-  canonicalWatchUrl,
   formatDurationSeconds,
   isAllowedThumbnailUrl,
   isValidVideoId,
@@ -24,7 +23,7 @@ import { _confirm, showNotification } from "../../components/notifications/notif
 import { currentFolderId } from "./user-content-folders.js";
 import { renderUserContentView } from "./user-content-view.js";
 import { buildLocalYoutubeVideoEntry, findSameLevelVideoDuplicate } from "./local-youtube-video.js";
-import { channelLinkEl, formatPublished, openYoutubeVideoPlayer } from "./youtube-player-window.js";
+import { formatPublished, openYoutubeVideoPlayer } from "./youtube-player-window.js";
 import { findSameLevelPlaylistDuplicate } from "./local-youtube-playlist.js";
 import { removeHistory, sortHistoryNewestFirst, YOUTUBE_HISTORY_KEY } from "./local-youtube-history.js";
 import { findLibraryItem, metaFromDetails, readHistory, readUserItems, saveVideoRefs, saveWholePlaylist, ytApi } from "./youtube-library.js";
@@ -91,10 +90,15 @@ export function openYoutubeVideoModal() {
   const header = el("header", "yt-modal__header");
   const title = el("h2", "yt-modal__title", "إضافة فيديو يوتيوب");
   title.id = "yt-modal-title";
+  const backBtn = el("button", "yt-modal__back", "→ رجوع");
+  backBtn.type = "button";
+  backBtn.hidden = true;
+  const heading = el("div", "yt-modal__heading");
+  heading.append(backBtn, title);
   const closeBtn = el("button", "yt-modal__close", "×");
   closeBtn.type = "button";
   closeBtn.setAttribute("aria-label", "إغلاق");
-  header.append(title, closeBtn);
+  header.append(heading, closeBtn);
 
   const tabs = el("div", "yt-modal__tabs");
   tabs.setAttribute("role", "tablist");
@@ -137,11 +141,22 @@ export function openYoutubeVideoModal() {
   };
 
   const onKey = (e) => {
-    if (e.key === "Escape") { e.preventDefault(); close(); }
+    if (e.key !== "Escape") return;
+    e.preventDefault();
+    if (preview || playlist) goBack(); else close();
   };
   document.addEventListener("keydown", onKey, true);
   closeBtn.addEventListener("click", close);
   overlay.addEventListener("mousedown", (e) => { if (e.target === overlay) close(); });
+
+  function goBack() {
+    viewSeq++;
+    preview = null;
+    playlist = null;
+    setStatus("");
+    render();
+  }
+  backBtn.addEventListener("click", goBack);
 
   const setTab = (next) => {
     clearTimeout(searchTimer);
@@ -167,6 +182,7 @@ export function openYoutubeVideoModal() {
 
   function render() {
     dialog.classList.toggle("yt-modal--wide", Boolean(preview));
+    backBtn.hidden = !(preview || playlist);
     body.replaceChildren();
     if (preview) return renderPreview();
     if (playlist) return renderPlaylist();
@@ -434,11 +450,7 @@ export function openYoutubeVideoModal() {
       ? "لا يمكن تشغيل هذا الفيديو داخل الموقع (مغلق للتضمين)."
       : "";
 
-    const back = el("button", "yt-btn yt-btn--ghost", "← رجوع");
-    back.type = "button";
-    back.addEventListener("click", () => { preview = null; setStatus(""); render(); });
-    body.append(back);
-
+    const layout = el("div", "yt-preview-layout");
     const frame = el("div", "yt-embed");
     const iframe = document.createElement("iframe");
     iframe.src = embedUrl(videoId);
@@ -448,23 +460,22 @@ export function openYoutubeVideoModal() {
     iframe.allow = "accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share";
     iframe.allowFullscreen = true;
     frame.append(iframe);
-    body.append(frame);
+    layout.append(frame);
 
-    const info = el("div", "yt-preview-info");
-    info.append(el("h3", "yt-preview-title", details.title));
-    const channel = channelLinkEl(details.channelId, details.channelTitle);
-    if (channel) info.append(channel);
+    // Title, channel and the YouTube link already live inside the iframe; only the
+    // facts the player doesn't show (duration, publish date) and the description stay.
     const facts = [formatDurationSeconds(details.durationSeconds), formatPublished(details.publishedAt)]
       .filter(Boolean)
       .join(" · ");
-    if (facts) info.append(el("p", "yt-preview-facts", facts));
-    if (details.description) info.append(el("p", "yt-preview-desc yt-preview-desc--full", details.description));
-    const link = el("a", "yt-link", "فتح على يوتيوب");
-    link.href = canonicalWatchUrl(videoId);
-    link.target = "_blank";
-    link.rel = "noopener noreferrer";
-    info.append(link);
-    body.append(info);
+    let side = null;
+    if (facts || details.description) {
+      side = el("aside", "yt-preview-side");
+      side.id = "yt-preview-side";
+      if (facts) side.append(el("p", "yt-preview-facts", facts));
+      if (details.description) side.append(el("p", "yt-preview-desc yt-preview-desc--full", details.description));
+      layout.append(side);
+    }
+    body.append(layout);
 
     if (blocked) setStatus(blocked, "error");
 
@@ -480,6 +491,20 @@ export function openYoutubeVideoModal() {
         setStatus(err.message, "error");
       }
     });
+    if (side) {
+      const toggle = el("button", "yt-btn yt-btn--ghost yt-desc-toggle", "إخفاء الوصف");
+      toggle.type = "button";
+      toggle.setAttribute("aria-controls", side.id);
+      toggle.setAttribute("aria-expanded", "true");
+      toggle.addEventListener("click", () => {
+        const hide = !side.hidden;
+        side.hidden = hide;
+        layout.classList.toggle("is-solo", hide);
+        toggle.textContent = hide ? "إظهار الوصف" : "إخفاء الوصف";
+        toggle.setAttribute("aria-expanded", String(!hide));
+      });
+      actions.append(toggle);
+    }
     actions.append(save);
     body.append(actions);
   }
@@ -518,11 +543,6 @@ export function openYoutubeVideoModal() {
   }
 
   function renderPlaylist() {
-    const back = el("button", "yt-btn yt-btn--ghost", "← رجوع");
-    back.type = "button";
-    back.addEventListener("click", () => { playlist = null; setStatus(""); render(); });
-    body.append(back);
-
     const head = el("div", "yt-playlist-head");
     head.append(el("h3", "yt-preview-title", playlist.info?.title || "قائمة تشغيل"));
     if (playlist.info?.channelTitle) head.append(el("p", "yt-preview-facts", playlist.info.channelTitle));
