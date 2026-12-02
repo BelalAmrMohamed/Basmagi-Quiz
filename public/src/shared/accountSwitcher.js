@@ -28,6 +28,7 @@ import {
   activateAccount,
   invalidateAccountCaches,
   setAccountProfile,
+  releaseLiveState,
 } from "./adminAccounts.js";
 
 export const SWITCH_MESSAGES = {
@@ -203,10 +204,18 @@ export function finishSwitch(isOwner) {
  */
 export async function signOutActiveAccount() {
   const client = await ensureSharedSupabaseClient();
+  const leaving = getActiveEmail();
   await fullSignOut(client);
   for (const account of listAccounts()) {
     const result = await switchAccount(account.email);
     if (result.ok) return { switched: true, isOwner: result.isOwner };
+  }
+  // Nobody left to switch to: park the leaving account's name/avatar/points so the
+  // signed-out visitor does not keep (or add to) them. Signing in again restores them.
+  try {
+    if (leaving) releaseLiveState(leaving);
+  } catch (err) {
+    console.warn("Could not park the signed-out account's local state:", err);
   }
   return { switched: false };
 }

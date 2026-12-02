@@ -39,6 +39,8 @@ let badgeById = new Map(BADGES.map((b) => [b.id, b]));
 let historyList = null;
 let bookmarksList = null;
 let fetchedAdminHandle = null;
+// Admin totals from the server, used only while this device has no local history.
+let serverProgress = null;
 
 // Bumped on every refreshUI() call; async renderers that resolve after a
 // newer refresh has started check this to avoid clobbering fresher DOM
@@ -577,15 +579,18 @@ function hydrateLocalFromServer(data) {
     window.dispatchEvent(new CustomEvent("thumbnailUpdated"));
     refreshUI({ skipNetworkFetches: true });
   }
-  // No local history on this device: show the server's totals instead of zeros.
-  const user = gameEngine.getUserData();
-  if (!(user.history && user.history.length) && Number(data.totalPoints) > 0) {
-    const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
-    set("totalPoints", Number(data.totalPoints).toLocaleString());
-    set("totalQuizzes", data.totalQuizzes || 0);
-    set("totalBadges", data.totalBadges || 0);
-    set("currentLevel", data.currentLevel || 1);
-    try { renderLevelGauge(gameEngine.calculateLevel(Number(data.totalPoints))); } catch (_) { }
+  // No local history on this device: remember the server's totals so EVERY render
+  // (stats tile, gauge, leaderboard row) shows them instead of zeros.
+  serverProgress = {
+    totalPoints: Number(data.totalPoints) || 0,
+    totalQuizzes: Number(data.totalQuizzes) || 0,
+    totalBadges: Number(data.totalBadges) || 0,
+    currentLevel: Number(data.currentLevel) || 1,
+  };
+  const localUser = gameEngine.getUserData();
+  if (!(localUser.history && localUser.history.length) && serverProgress.totalPoints > 0) {
+    renderStats(localUser);
+    renderLocalLeaderboardIfVisible();
   }
 }
 
@@ -1717,7 +1722,11 @@ function renderThumbnail(user) {
 
 function renderStats(user) {
   // Compute totalPoints from history to keep UI consistent with weekly recap
-  const computedTotalPoints = gameEngine.computeTotalPoints(user);
+  const noLocalHistory = !(user.history && user.history.length);
+  const useServer = noLocalHistory && serverProgress && serverProgress.totalPoints > 0;
+  const computedTotalPoints = useServer
+    ? serverProgress.totalPoints
+    : gameEngine.computeTotalPoints(user);
   const levelInfo = gameEngine.calculateLevel(computedTotalPoints);
 
   // Safely update element helper
@@ -1729,8 +1738,8 @@ function renderStats(user) {
   };
   // Core Stats
   updateEl("totalPoints", computedTotalPoints.toLocaleString() || 0);
-  updateEl("totalQuizzes", user.history ? user.history.length : 0);
-  updateEl("totalBadges", user.badges ? user.badges.length : 0);
+  updateEl("totalQuizzes", useServer ? serverProgress.totalQuizzes : user.history ? user.history.length : 0);
+  updateEl("totalBadges", useServer ? serverProgress.totalBadges : user.badges ? user.badges.length : 0);
   updateEl("currentLevel", levelInfo.level | 0);
 
   // Level gauge — radial SVG gauge, replaces the old flat bar. Resets
@@ -1967,6 +1976,12 @@ async function renderLeaderboard(
   }
 }
 
+function renderLocalLeaderboardIfVisible() {
+  const lb = document.getElementById("localLeaderboard");
+  if (!lb || document.getElementById("localLeaderboardCard")?.hidden) return;
+  renderLocalLeaderboard(lb, gameEngine.getUserData(), localStorage.getItem("username") || "مستخدم");
+}
+
 function renderLocalLeaderboard(leaderboardEl, user, displayName) {
   const mockUsers = [
     { name: "عم فوزي الحريف", points: 3000 },
@@ -1979,7 +1994,10 @@ function renderLocalLeaderboard(leaderboardEl, user, displayName) {
 
   const currentUser = {
     name: `${displayName} (أنت)`,
-    points: gameEngine.computeTotalPoints(user),
+    points:
+      !(user.history && user.history.length) && serverProgress && serverProgress.totalPoints > 0
+        ? serverProgress.totalPoints
+        : gameEngine.computeTotalPoints(user),
     isUser: true,
   };
 

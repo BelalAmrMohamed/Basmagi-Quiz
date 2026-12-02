@@ -193,16 +193,11 @@ export function upsertAccount(session, jwtToken) {
 /** Drops an account's tokens (sign-out, no longer an admin, revoked). Its saved local state stays. */
 export function removeAccount(email) {
   const key = norm(email);
-  let reg = readRegistry();
+  const reg = readRegistry();
   if (!reg.accounts[key]) return;
-  // Signing out the account that owns the live local state: park its values so the
-  // signed-out visitor does not keep seeing (or adding to) the admin's name/avatar/points.
-  if (reg.active === key && reg.stateOwner === key) {
-    try {
-      releaseLiveState(key);
-    } catch (_) { }
-    reg = readRegistry();
-  }
+  // NOTE: this only drops tokens. It is called from error/renewal paths too, so it must
+  // never touch the local state (name, avatar, points). Use releaseLiveState() for an
+  // explicit user sign-out.
   delete reg.accounts[key];
   if (reg.active === key) reg.active = null;
   try {
@@ -339,10 +334,18 @@ export function activateAccount(email) {
     }
     // else: the first account ever on this browser adopts what is already there.
   }
+  // Self-heal: this account already owns the live keys but they are empty while its saved
+  // snapshot still has data (state wiped by an earlier bug or a failed switch). Restore it.
+  if (reg.stateOwner === key && !swapped) {
+    const hasLive = !!(localStorage.getItem("username") || localStorage.getItem("quiz_user_profile"));
+    const snap = readSnapshot(key);
+    if (!hasLive && snap && (snap.username || snap.quiz_user_profile)) restoreInto(snap);
+  }
   reg.everOwned = true;
   reg.stateOwner = key;
   reg.active = key;
   writeRegistry(reg);
+  adoptCachedIdentity(key);
   return { changed, swapped };
 }
 
@@ -354,6 +357,26 @@ export async function invalidateAccountCaches() {
   } catch (err) {
     console.warn("Could not clear the cached quiz data:", err);
   }
+}
+
+/** Name + picture cached for the active account (what the switcher shows), or null. */
+export function getActiveIdentity() {
+  const email = readRegistry().active;
+  if (!email) return null;
+  const p = readProfile(email);
+  return p ? { displayName: p.displayName || null, avatarUrl: p.avatarUrl || null } : null;
+}
+
+// Fills EMPTY local name/avatar slots from the cached profile of `email` (what the switcher
+// already shows), so a freshly activated account never shows the default "مستخدم" while the
+// real profile is still loading from the server.
+function adoptCachedIdentity(email) {
+  const p = readProfile(email);
+  if (!p) return;
+  try {
+    if (!localStorage.getItem("username") && p.displayName) localStorage.setItem("username", p.displayName);
+    if (!localStorage.getItem("quiz_user_avatar") && p.avatarUrl) localStorage.setItem("quiz_user_avatar", p.avatarUrl);
+  } catch (_) { }
 }
 
 /** Calls back when ANOTHER tab changes the active account. */

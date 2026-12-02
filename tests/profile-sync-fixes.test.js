@@ -31,12 +31,14 @@ test("sign-out hands the live keys back to the visitor and sign-in restores the 
   A.upsertAccount(sess("a@x.com"), jwtFor("a@x.com"));
   A.activateAccount("a@x.com"); // first account adopts "Visitor"
   localStorage.setItem("username", "Alice");
-  A.removeAccount("a@x.com"); // sign-out
+  A.releaseLiveState("a@x.com"); // explicit sign-out
+  A.removeAccount("a@x.com");
   assert.equal(localStorage.getItem("username"), null, "admin's name is not left for the next visitor");
   localStorage.setItem("username", "Guest");
   A.upsertAccount(sess("a@x.com"), jwtFor("a@x.com"));
   A.activateAccount("a@x.com");
   assert.equal(localStorage.getItem("username"), "Alice", "own state restored");
+  A.releaseLiveState("a@x.com");
   A.removeAccount("a@x.com");
   assert.equal(localStorage.getItem("username"), "Guest", "visitor state restored");
 });
@@ -46,4 +48,33 @@ test("a different new account does not inherit the visitor's data after a sign-o
   A.upsertAccount(sess("z@x.com"), jwtFor("z@x.com"));
   A.activateAccount("z@x.com");
   assert.equal(localStorage.getItem("username"), null);
+});
+
+test("removeAccount (error/renewal paths) never wipes the live local state", () => {
+  localStorage.setItem("username", "Keep");
+  A.upsertAccount(sess("k@x.com"), jwtFor("k@x.com"));
+  A.activateAccount("k@x.com");
+  localStorage.setItem("username", "KeepMe");
+  A.removeAccount("k@x.com");
+  assert.equal(localStorage.getItem("username"), "KeepMe");
+});
+
+test("a wiped live state is restored from the account's snapshot on activation", () => {
+  A.upsertAccount(sess("h@x.com"), jwtFor("h@x.com"));
+  A.activateAccount("h@x.com");
+  localStorage.setItem("username", "Healer");
+  A.upsertAccount(sess("m@x.com"), jwtFor("m@x.com"));
+  A.activateAccount("m@x.com"); // snapshots h, m starts clean
+  A.activateAccount("h@x.com"); // back to h
+  assert.equal(localStorage.getItem("username"), "Healer");
+  localStorage.removeItem("username"); // simulate the wipe
+  A.activateAccount("h@x.com");
+  assert.equal(localStorage.getItem("username"), "Healer", "self-healed from snapshot");
+});
+
+test("a freshly activated account shows its cached switcher name instead of the default", () => {
+  A.upsertAccount(sess("n@x.com"), jwtFor("n@x.com"));
+  A.setAccountProfile("n@x.com", { displayName: "حموكشة", avatarUrl: null });
+  A.activateAccount("n@x.com");
+  assert.equal(localStorage.getItem("username"), "حموكشة");
 });

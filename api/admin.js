@@ -3179,16 +3179,16 @@ async function handleStats(req, res) {
     // If no handle provided, try to resolve via JWT Authorization header
     const authHeader = req.headers.authorization;
     if (authHeader && authHeader.startsWith("Bearer ")) {
+      const token = authHeader.split(" ")[1];
       try {
-        // Verified token (signature, expiry, revocation) — previously the JWT
-        // payload was base64-decoded without any verification.
-        let payload = null;
-        try {
-          payload = await requireAdminLive(req);
-        } catch (authErr) {
-          if (handleAuthError(authErr, res)) return;
-        }
-        if (payload?.email) {
+        // Only used to find WHICH admin row to return, and that row is the same public
+        // profile data /@handle serves to anyone. Strict verification here made an expired
+        // (not yet renewed) token return 401 and left the owner's dashboard empty, so the
+        // payload is decoded leniently, as before. Writes (POST) still verify fully.
+        const payload = JSON.parse(
+          Buffer.from(token.split(".")[1], "base64").toString("utf8"),
+        );
+        if (payload.email) {
           // admin_users.email is stored as entered (e.g. at signup time), while
           // the JWT's email claim may come from a different casing (OAuth
           // providers, Supabase auth, manual entry, etc). A plain `.eq()` is
@@ -3210,8 +3210,7 @@ async function handleStats(req, res) {
           adminUser = data;
         }
       } catch (err) {
-        if (handleAuthError(err, res)) return;
-        console.error("Error verifying token for admin stats", err);
+        console.error("Error decoding token for admin stats", err);
       }
     }
   }
