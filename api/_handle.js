@@ -12,6 +12,8 @@
 // with an existing user's after both requests race past a naive check.
 // =============================================================================
 
+import { RESERVED_HANDLES as RESERVED } from "./_student.js";
+
 const MIN_HANDLE_LENGTH = 3;
 const MAX_HANDLE_LENGTH = 30;
 
@@ -106,6 +108,15 @@ export async function claimHandle(
 
         // Already ours (e.g. re-saving the same handle unchanged) — fine.
         if (existing && existing.id !== adminId) continue;
+
+        // Student profiles share the /@handle namespace; reserved route names are never claimable.
+        if (RESERVED.has(candidate)) continue;
+        const { data: stu } = await supabase
+            .from("student_profiles")
+            .select("id")
+            .ilike("handle", candidate)
+            .maybeSingle();
+        if (stu) continue;
 
         const { data: updated, error: updateErr } = await supabase
             .from("admin_users")

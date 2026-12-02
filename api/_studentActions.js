@@ -1,0 +1,105 @@
+// Handlers for the optional student account, mounted by api/user-profile.js
+// (kept in a helper file so the Vercel function count does not grow).
+import { handleAuthError } from "./_middleware.js";
+import { isRateLimited } from "./_rateLimit.js";
+import { requireStudent, ensureStudent, ownerShape, publicShape, applyStudentUpdate, uploadStudentImage, STUDENT_COLS } from "./_student.js";
+import { recordAttempts, listAttempts } from "./_attempts.js";
+
+const writeLog = new Map();
+const ip = (req) => String(req.headers?.["x-forwarded-for"] || "").split(",")[0].trim() || "unknown";
+const fail = (res, e) => (e?.status ? res.status(e.status).json({ error: e.message }) : handleAuthError(e, res));
+
+export const PUBLIC_ACTIONS = new Set(["student-public", "leaderboard", "student-attempts-public"]);
+export const STUDENT_ACTIONS = new Set([
+    "student-me", "student-update", "student-upload", "student-attempts", "student-delete-attempt", "student-delete-account",
+]);
+
+export async function handleStudentAction(action, req, res, supabase) {
+    try {
+        if (action === "student-public") return await publicProfile(req, res, supabase);
+        if (action === "leaderboard") return await leaderboard(req, res, supabase);
+        if (req.method !== "POST" && action !== "student-me") return res.status(405).json({ error: "Method not allowed" });
+        if (action !== "student-me" && isRateLimited(ip(req), 60, writeLog)) return res.status(429).json({ error: "طلبات كثيرة، حاول لاحقاً" });
+
+        const user = await requireStudent(req, supabase);
+        const row = await ensureStudent(supabase, user);
+        const body = req.body || {};
+
+        if (action === "student-me") {
+            const attempts = await listAttempts(supabase, "student", user.id);
+            return res.status(200).json({ profile: ownerShape(row), attempts });
+        }
+        if (action === "student-update") {
+            const r = await applyStudentUpdate(supabase, row, body);
+            if (r.error) return res.status(r.status).json({ error: r.error, current: r.current });
+            return res.status(200).json({ profile: ownerShape(r.row) });
+        }
+        if (action === "student-upload") {
+            if (!["avatar", "banner"].includes(body.kind)) return res.status(400).json({ error: "نوع الصورة غير صالح" });
+            const r = await uploadStudentImage(supabase, row, body.kind, body.image);
+            if (r.error) return res.status(r.status).json({ error: r.error });
+            return res.status(200).json({ profile: ownerShape(r.row) });
+        }
+        if (action === "student-attempts") {
+            // body.claim = first sign-in: import local history once.
+            if (body.claim && row.claimed_local_at) return res.status(200).json({ profile: ownerShape(row), inserted: 0, alreadyClaimed: true });
+            const r = await recordAttempts(supabase, "student", user.id, body.attempts, body.badgeIds);
+            if (r.error) { console.error("[student-attempts]", r.error); return res.status(500).json({ error: "تعذر حفظ النتائج" }); }
+            if (body.claim) await supabase.from("student_profiles").update({ claimed_local_at: new Date().toISOString() }).eq("id", user.id);
+            const { data: fresh } = await supabase.from("student_profiles").select(STUDENT_COLS).eq("id", user.id).maybeSingle();
+            return res.status(200).json({ profile: ownerShape(fresh), inserted: r.inserted, rejected: r.rejected });
+        }
+        if (action === "student-delete-attempt") {
+            const { data, error } = await supabase.rpc("delete_profile_attempt", { p_owner_type: "student", p_owner_id: user.id, p_attempt_id: String(body.attemptId || "") });
+            if (error) return res.status(500).json({ error: "تعذر الحذف" });
+            const { data: fresh } = await supabase.from("student_profiles").select(STUDENT_COLS).eq("id", user.id).maybeSingle();
+            return res.status(200).json({ deleted: !!data, profile: ownerShape(fresh) });
+        }
+        if (action === "student-delete-account") {
+            if (body.confirm !== row.handle) return res.status(400).json({ error: "تأكيد غير صحيح" });
+            await supabase.from("profile_attempts").delete().eq("owner_type", "student").eq("owner_id", user.id);
+            await supabase.from("student_profiles").delete().eq("id", user.id);
+            return res.status(200).json({ deleted: true });
+        }
+        return res.status(400).json({ error: "Invalid action" });
+    } catch (e) {
+        if (e?.status) return fail(res, e);
+        console.error("[student]", action, e);
+        return res.status(500).json({ error: "خطأ في الخادم" });
+    }
+}
+
+async function publicProfile(req, res, supabase) {
+    const handle = String(req.query?.handle || "").toLowerCase().replace(/^@/, "");
+    if (!/^[a-z0-9_-]{3,30}$/.test(handle)) return res.status(400).json({ error: "معرّف غير صالح" });
+    const { data } = await supabase.from("student_profiles").select(STUDENT_COLS).ilike("handle", handle).maybeSingle();
+    if (!data || data.is_hidden || data.is_private) return res.status(404).json({ error: "الملف غير موجود" });
+    const attempts = (await listAttempts(supabase, "student", data.id, 30)).map(({ id, ...a }) => a);
+    res.setHeader("Cache-Control", "public, s-maxage=60, stale-while-revalidate=300");
+    return res.status(200).json({ profile: publicShape(data), attempts });
+}
+
+async function leaderboard(req, res, supabase) {
+    const { data, error } = await supabase.from("student_profiles")
+        .select("id, handle, display_name, avatar_url, total_points, current_level")
+        .eq("is_private", false).eq("is_hidden", false).gt("total_points", 0)
+        .order("total_points", { ascending: false }).order("created_at", { ascending: true }).limit(10);
+    if (error) return res.status(500).json({ error: "خطأ في الخادم" });
+    let me = null;
+    if ((req.headers?.authorization || "").startsWith("Bearer ")) {
+        try {
+            const user = await requireStudent(req, supabase);
+            const { data: mine } = await supabase.from("student_profiles").select("total_points, is_private, is_hidden").eq("id", user.id).maybeSingle();
+            if (mine && !mine.is_private && !mine.is_hidden) {
+                const { count } = await supabase.from("student_profiles").select("id", { count: "exact", head: true })
+                    .eq("is_private", false).eq("is_hidden", false).gt("total_points", mine.total_points);
+                me = { rank: (count || 0) + 1, totalPoints: mine.total_points };
+            }
+        } catch { /* anonymous view */ }
+    }
+    res.setHeader("Cache-Control", me ? "private, no-store" : "public, s-maxage=60, stale-while-revalidate=300");
+    return res.status(200).json({
+        entries: (data || []).map((r, i) => ({ rank: i + 1, handle: r.handle, displayName: r.display_name || r.handle, avatarUrl: r.avatar_url, totalPoints: r.total_points, level: r.current_level })),
+        me,
+    });
+}

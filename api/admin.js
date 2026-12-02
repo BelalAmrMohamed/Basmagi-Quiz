@@ -29,6 +29,8 @@ import { toSlug, absUrl, quizUrl, lessonUrl, notebookUrl } from "./_urls.js";
 import { makeClient, envGuard } from "./_supabase.js";
 import { resolveFolderPath } from "./_folderPath.js";
 import { slugifyHandle, validateHandleFormat, claimHandle } from "./_handle.js";
+import { recordAttempts, listAttempts } from "./_attempts.js";
+import { storeImage, removeObject } from "./_media.js";
 import {
   resolveAdminId,
   withFreshScopes,
@@ -2725,6 +2727,13 @@ async function handleStatsSync(req, res) {
     return res.status(401).json({ error: "غير مصرح" });
   }
 
+  // Server-owned profile operations (attempt history, image upload) — see
+  // supabase/migrations/20261203090000_profiles_attempts_media.sql.
+  const opAction = req.body && req.body.action;
+  if (opAction === "attempts" || opAction === "upload-image" || opAction === "delete-attempt" || opAction === "attempts-list") {
+    return handleAdminProfileOps(req, res, payload, opAction);
+  }
+
   const {
     totalPoints,
     totalQuizzes,
@@ -2754,8 +2763,10 @@ async function handleStatsSync(req, res) {
 
   // Never let an empty device wipe real progress: all-zero totals are ignored
   // when the stored row already has some.
-  let skipProgress = false;
-  if (hasProgressFields && !Number(totalPoints) && !Number(totalQuizzes) && !Number(totalBadges)) {
+  // Points/level/badges/heatmap are now written only by record_profile_attempts (server-side
+  // history), so client-sent totals are ignored: two devices can no longer overwrite each other.
+  let skipProgress = hasProgressFields || activityHeatmap !== undefined;
+  if (false && hasProgressFields && !Number(totalPoints) && !Number(totalQuizzes) && !Number(totalBadges)) {
     const { data: cur } = await supabaseService
       .from("admin_users")
       .select("total_points, passed_quizzes, total_badges")
@@ -2811,7 +2822,13 @@ async function handleStatsSync(req, res) {
     ) {
       return res.status(400).json({ error: "Invalid avatar payload" });
     }
-    updates.avatar_url = avatarUrl;
+    // Images live in Storage now; a base64 data URL is never persisted.
+    if (typeof avatarUrl === "string" && avatarUrl.startsWith("data:")) {
+      // ignored on purpose — client uploads via action=upload-image
+    } else {
+      updates.avatar_url = avatarUrl;
+      if (avatarUrl === null) updates.avatar_object = null;
+    }
   }
 
   if (thumbnailUrl !== undefined) {
@@ -2826,7 +2843,12 @@ async function handleStatsSync(req, res) {
     ) {
       return res.status(400).json({ error: "Invalid thumbnail payload" });
     }
-    updates.thumbnail_url = thumbnailUrl;
+    if (typeof thumbnailUrl === "string" && thumbnailUrl.startsWith("data:")) {
+      // ignored on purpose — client uploads via action=upload-image
+    } else {
+      updates.thumbnail_url = thumbnailUrl;
+      if (thumbnailUrl === null) updates.thumbnail_object = null;
+    }
   }
 
   if (displayName !== undefined) {
@@ -3453,6 +3475,44 @@ function isStatsGet(req) {
 }
 
 // Exported so tests can drive the handlers with an injected Supabase client (the default export builds its own).
+// Attempt history + image upload for the signed-in admin/developer.
+async function handleAdminProfileOps(req, res, payload, action) {
+  try {
+    const email = String(payload.email || "").trim().toLowerCase();
+    const { data: row } = await supabaseService.from("admin_users")
+      .select("id, avatar_object, thumbnail_object, profile_updated_at").ilike("email", email.replace(/[%_\\]/g, "\\$&")).maybeSingle();
+    if (!row) return res.status(404).json({ error: "الحساب غير موجود" });
+    const body = req.body || {};
+    if (action === "attempts-list") {
+      return res.status(200).json({ attempts: await listAttempts(supabaseService, "admin", row.id) });
+    }
+    if (action === "attempts") {
+      const r = await recordAttempts(supabaseService, "admin", row.id, body.attempts, body.badgeIds);
+      if (r.error) { console.error("[admin attempts]", r.error); return res.status(500).json({ error: "تعذر حفظ النتائج" }); }
+      return res.status(200).json({ inserted: r.inserted, rejected: r.rejected, totals: r.totals });
+    }
+    if (action === "delete-attempt") {
+      const { data, error } = await supabaseService.rpc("delete_profile_attempt", { p_owner_type: "admin", p_owner_id: row.id, p_attempt_id: String(body.attemptId || "") });
+      if (error) return res.status(500).json({ error: "تعذر الحذف" });
+      return res.status(200).json({ deleted: !!data });
+    }
+    // upload-image: kind avatar|thumbnail(banner) — compressed by the client, validated here.
+    const kind = body.kind === "avatar" ? "avatar" : body.kind === "banner" || body.kind === "thumbnail" ? "banner" : null;
+    if (!kind) return res.status(400).json({ error: "نوع الصورة غير صالح" });
+    const up = await storeImage(supabaseService, "admin", row.id, kind, body.image);
+    if (up.error) return res.status(400).json({ error: up.error });
+    const [urlCol, objCol] = kind === "avatar" ? ["avatar_url", "avatar_object"] : ["thumbnail_url", "thumbnail_object"];
+    const { error } = await supabaseService.from("admin_users")
+      .update({ [urlCol]: up.url, [objCol]: up.path, profile_updated_at: new Date().toISOString() }).eq("id", row.id);
+    if (error) return res.status(500).json({ error: "تعذر حفظ الصورة" });
+    if (row[objCol] && row[objCol] !== up.path) await removeObject(supabaseService, row[objCol]);
+    return res.status(200).json({ url: up.url, kind });
+  } catch (e) {
+    console.error("[admin profile ops]", e);
+    return res.status(500).json({ error: "خطأ في الخادم" });
+  }
+}
+
 export { handleControlGet, handleControlPost, handleTrashList, handleTrashRestore, handleTrashEmpty, handleScopeStats, handleMoveItem, handleMoveItems, handleRenameItem, handleUpdateItemMetadata, handleRefreshYoutubeMetadata };
 
 export default async function handler(req, res) {
