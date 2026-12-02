@@ -29,6 +29,10 @@ const DEFAULT_PROFILE = {
 const MAX_BIO_LENGTH = 280;
 export { MAX_BIO_LENGTH };
 
+// gameEngine.js stores points/history/badges in the SAME localStorage key.
+// Only these keys belong to this module; everything else is left untouched.
+const PROFILE_KEYS = Object.keys(DEFAULT_PROFILE);
+
 export class UserProfileManager {
   constructor() {
     this.profile = this.loadProfile();
@@ -77,7 +81,15 @@ export class UserProfileManager {
    */
   saveProfile() {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.profile));
+      // Read-modify-write against what is stored NOW, so game data written by
+      // gameEngine since this singleton loaded is never rolled back.
+      let stored = {};
+      try {
+        stored = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}") || {};
+      } catch (_) { stored = {}; }
+      const own = {};
+      PROFILE_KEYS.forEach((k) => { own[k] = this.profile[k]; });
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...stored, ...own }));
 
       // BACKWARD COMPATIBILITY: Always sync username to standalone key
       localStorage.setItem("username", this.profile.username);

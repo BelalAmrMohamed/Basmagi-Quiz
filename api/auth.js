@@ -25,6 +25,7 @@ import { applyCors, requireAdminLive, handleAuthError } from "./_middleware.js";
 import { openSession, sanitizeDeviceId, listSessions, revokeSession, revokeOtherSessions } from "./_sessions.js";
 import { recordAudit } from "./_audit.js";
 import { makeClient, envGuard } from "./_supabase.js";
+import { getDeveloperEmails } from "./_roles.js";
 import { slugifyHandle, claimHandle } from "./_handle.js";
 import { pushNotification } from "./_notifications.js";
 
@@ -203,10 +204,7 @@ export default async function handler(req, res) {
   const userEmail = user.email.toLowerCase();
 
   // Check if the user is an owner (env-configured emails).
-  const ownerEmails = (process.env.DEVELOPERS_EMAILS || "")
-    .split(",")
-    .map((e) => e.trim().toLowerCase())
-    .filter((e) => e);
+  const ownerEmails = getDeveloperEmails();
 
   let isAuthorized = ownerEmails.includes(userEmail);
 

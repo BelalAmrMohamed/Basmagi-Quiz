@@ -25,6 +25,7 @@ import fsp from "fs/promises";
 import path from "path";
 import { createHash } from "crypto";
 import { makeClient } from "./_supabase.js";
+import { getDeveloperEmails } from "./_roles.js";
 
 const supabase = makeClient("anon");
 
@@ -35,10 +36,7 @@ const supabase = makeClient("anon");
 const supabaseService = process.env.SUPABASE_SERVICE_KEY
   ? makeClient("service")
   : null;
-const DEVELOPERS_EMAILS = (process.env.DEVELOPERS_EMAILS || "")
-  .split(",")
-  .map((e) => e.trim().toLowerCase())
-  .filter(Boolean);
+const DEVELOPERS_EMAILS = getDeveloperEmails();
 
 const TEMPLATE_PATH = path.join(process.cwd(), "public", "profile.html");
 const SITE_ORIGIN = "https://basmagi-quiz.vercel.app";
@@ -342,7 +340,7 @@ export default async function handler(req, res) {
   res.setHeader("Content-Type", "text/html; charset=utf-8");
   res.setHeader(
     "Cache-Control",
-    "public, s-maxage=3600, stale-while-revalidate=86400",
+    "public, s-maxage=60, stale-while-revalidate=300",
   );
   return res.status(200).send(html);
 }

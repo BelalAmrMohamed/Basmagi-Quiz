@@ -1,0 +1,453 @@
+--- a/api/_roles.js
++++ b/api/_roles.js
+@@ -0,0 +1,12 @@
++// Single source of truth for "is this email a developer/owner" (DEVELOPERS_EMAILS).
++// Used by admin.js, auth.js and render-profile.js so the parsing never drifts.
++export function getDeveloperEmails() {
++  return (process.env.DEVELOPERS_EMAILS || "")
++    .split(",")
++    .map((e) => e.trim().toLowerCase())
++    .filter(Boolean);
++}
++
++export function isDeveloperEmail(email) {
++  return !!email && getDeveloperEmails().includes(String(email).trim().toLowerCase());
++}
+--- a/api/admin.js
++++ b/api/admin.js
+@@ -22,6 +22,7 @@
+ // =============================================================================
+ import { publishedPlaylistFields, publishedVideoFields } from "../scripts/lib/youtube-mcp-model.js";
+ import { applyCors, requireAdminLive, handleAuthError } from "./_middleware.js";
++import { getDeveloperEmails } from "./_roles.js";
+ import { removeAdminAndSessions } from "./_sessions.js";
+ import { notifySearchEngines } from "./_seoNotify.js";
+ import { toSlug, absUrl, quizUrl, lessonUrl, notebookUrl } from "./_urls.js";
+@@ -85,12 +86,7 @@
+ const supabaseAnon = makeClient("anon");
+ const supabaseService = makeClient("service");
+ 
+-function getOwnerEmails() {
+-  return (process.env.DEVELOPERS_EMAILS || "")
+-    .split(",")
+-    .map((e) => e.trim().toLowerCase())
+-    .filter(Boolean);
+-}
++const getOwnerEmails = getDeveloperEmails;
+ 
+ function normalizeCollegeName(name) {
+   return String(name || "").trim().replace(/\s+/g, " ").toLowerCase();
+@@ -2780,7 +2776,9 @@
+     updates.total_points = Math.round(totalPoints);
+     updates.passed_quizzes = Math.round(totalQuizzes);
+     updates.total_badges = Math.round(totalBadges);
+-    updates.current_level = Math.round(currentLevel);
++    // Level is derived server-side from points (same formula as gameEngine.calculateLevel),
++    // so a client can never post a level that disagrees with its points.
++    updates.current_level = Math.max(1, Math.floor(Math.sqrt(updates.total_points / 100)));
+   }
+ 
+   if (activityHeatmap !== undefined && !(skipProgress)) {
+--- a/api/auth.js
++++ b/api/auth.js
+@@ -25,6 +25,7 @@
+ import { openSession, sanitizeDeviceId, listSessions, revokeSession, revokeOtherSessions } from "./_sessions.js";
+ import { recordAudit } from "./_audit.js";
+ import { makeClient, envGuard } from "./_supabase.js";
++import { getDeveloperEmails } from "./_roles.js";
+ import { slugifyHandle, claimHandle } from "./_handle.js";
+ import { pushNotification } from "./_notifications.js";
+ 
+@@ -203,10 +204,7 @@
+   const userEmail = user.email.toLowerCase();
+ 
+   // Check if the user is an owner (env-configured emails).
+-  const ownerEmails = (process.env.DEVELOPERS_EMAILS || "")
+-    .split(",")
+-    .map((e) => e.trim().toLowerCase())
+-    .filter((e) => e);
++  const ownerEmails = getDeveloperEmails();
+ 
+   let isAuthorized = ownerEmails.includes(userEmail);
+ 
+--- a/api/render-profile.js
++++ b/api/render-profile.js
+@@ -25,6 +25,7 @@
+ import path from "path";
+ import { createHash } from "crypto";
+ import { makeClient } from "./_supabase.js";
++import { getDeveloperEmails } from "./_roles.js";
+ 
+ const supabase = makeClient("anon");
+ 
+@@ -35,10 +36,7 @@
+ const supabaseService = process.env.SUPABASE_SERVICE_KEY
+   ? makeClient("service")
+   : null;
+-const DEVELOPERS_EMAILS = (process.env.DEVELOPERS_EMAILS || "")
+-  .split(",")
+-  .map((e) => e.trim().toLowerCase())
+-  .filter(Boolean);
++const DEVELOPERS_EMAILS = getDeveloperEmails();
+ 
+ const TEMPLATE_PATH = path.join(process.cwd(), "public", "profile.html");
+ const SITE_ORIGIN = "https://basmagi-quiz.vercel.app";
+@@ -342,7 +340,7 @@
+   res.setHeader("Content-Type", "text/html; charset=utf-8");
+   res.setHeader(
+     "Cache-Control",
+-    "public, s-maxage=3600, stale-while-revalidate=86400",
++    "public, s-maxage=60, stale-while-revalidate=300",
+   );
+   return res.status(200).send(html);
+ }
+--- a/public/src/components/side-menu/side-menu.js
++++ b/public/src/components/side-menu/side-menu.js
+@@ -973,6 +973,7 @@
+  */
+ export function refreshAdminUI() {
+   refreshNavBadges();
++  hydrateAdminIdentity();
+   const popover = document.getElementById("sideMenuProfileDropdown");
+   if (popover && popover.classList.contains("open")) {
+     // Dropdown is currently open — re-populate it immediately so an admin
+@@ -1298,6 +1299,7 @@
+ import { getFromStorage, setInStorage } from "../../shared/storage-helpers.js";
+ import { _prompt, _alert, showNotification } from "../notifications/notifications.js";
+ import { getToken as getAdminToken } from "../../shared/adminAuth.js";
++import { hydrateIdentityFromServer, cacheActiveAccountIdentity } from "../../shared/profileSync.js";
+ import { validateUsername } from "../../shared/user-name-validation.js";
+ 
+ window.changeUsername = async function (message = "أدخل الإسم الجديد") {
+@@ -1349,6 +1351,7 @@
+         if (resultUserName) resultUserName.textContent = trimmedName;
+       }
+ 
++      cacheActiveAccountIdentity();
+       // Admins: persist the new name server-side now (previously only /profile did).
+       try {
+         const adminToken = getAdminRoleInfo() ? getAdminToken() : null;
+@@ -1380,6 +1383,32 @@
+   }
+ };
+ 
++// Redraws the sidebar/bottom-nav name + avatar from localStorage.
++function refreshSidebarIdentity() {
++  const nameEl = document.getElementById("userNameDisplay");
++  if (nameEl) nameEl.textContent = localStorage.getItem("username") || "مستخدم";
++  try { syncNavAvatars(); } catch (_) { }
++}
++
++// New browser/device: fill the empty local name/avatar from the admin's server row
++// (the profile page used to be the only place that did this).
++function hydrateAdminIdentity() {
++  if (!getAdminRoleInfo()) return;
++  hydrateIdentityFromServer().then((changed) => {
++    if (changed) refreshSidebarIdentity();
++  }).catch(() => { });
++}
++if (document.readyState === "loading") {
++  document.addEventListener("DOMContentLoaded", hydrateAdminIdentity, { once: true });
++} else {
++  hydrateAdminIdentity();
++}
++
++// Another tab changed the name/picture (storage events fire in OTHER tabs only).
++window.addEventListener("storage", (e) => {
++  if (e.key === "username" || e.key === "quiz_user_avatar") refreshSidebarIdentity();
++});
++
+ const MOBILE_SIGN_OUT_ICON = `
+   <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none"
+       stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+--- a/public/src/features/profile/profile.js
++++ b/public/src/features/profile/profile.js
+@@ -22,6 +22,7 @@
+ } from "../../components/notifications/notifications.js";
+ import { getAdminRoleInfo, getToken } from "../../shared/adminAuth.js";
+ import { readRegistry } from "../../shared/adminAccounts.js";
++import { cacheActiveAccountIdentity } from "../../shared/profileSync.js";
+ import { validateUsername } from "../../shared/user-name-validation.js";
+ import { userProfile, MAX_BIO_LENGTH } from "../../shared/userProfile.js";
+ import { renderLevelGauge } from "../../shared/levelGauge.js";
+@@ -121,7 +122,18 @@
+           localStorage.setItem("username", trimmed);
+         } else {
+           localStorage.removeItem("username");
++          // Clearing must reach the server too (an omitted field keeps the old name).
++          const tk = getAdminRoleInfo() ? getToken() : null;
++          if (tk) {
++            fetch("/api/admin-stats", {
++              method: "POST",
++              headers: { "Content-Type": "application/json", Authorization: `Bearer ${tk}` },
++              body: JSON.stringify({ displayName: null }),
++              keepalive: true,
++            }).catch(() => { });
++          }
+         }
++        cacheActiveAccountIdentity();
+         refreshUI({ skipNetworkFetches: true });
+         // Let side-menu/avatar Engine know
+         window.dispatchEvent(new Event("storage"));
+@@ -1613,6 +1625,13 @@
+       }
+     });
+ 
++    // Another tab changed the name/picture (storage events fire in OTHER tabs only).
++    window.addEventListener("storage", (e) => {
++      if (["username", "quiz_user_avatar", "quiz_user_thumbnail", "quiz_user_profile"].includes(e.key)) {
++        refreshUI({ skipNetworkFetches: true });
++      }
++    });
++
+     window.addEventListener("thumbnailUpdated", () => {
+       renderThumbnail(gameEngine.getUserData());
+     });
+--- a/public/src/shared/adminAccounts.js
++++ b/public/src/shared/adminAccounts.js
+@@ -37,6 +37,7 @@
+ export const STATE_PREFIX = "bq_acct_state:";
+ const PROFILE_PREFIX = "bq_acct_profile:"; // cached display name + picture per account
+ const DEVICE_KEY = "bq_device_id";
++const ANON_SLOT = "__anon__"; // the signed-out visitor's own local state, parked while an account is live
+ 
+ // Per-user local state, swapped on an account switch. NOT included on purpose:
+ // quiz_theme_pref, quiz_animations_pref, quiz_high_performance_pref,
+@@ -192,8 +193,16 @@
+ /** Drops an account's tokens (sign-out, no longer an admin, revoked). Its saved local state stays. */
+ export function removeAccount(email) {
+   const key = norm(email);
+-  const reg = readRegistry();
++  let reg = readRegistry();
+   if (!reg.accounts[key]) return;
++  // Signing out the account that owns the live local state: park its values so the
++  // signed-out visitor does not keep seeing (or adding to) the admin's name/avatar/points.
++  if (reg.active === key && reg.stateOwner === key) {
++    try {
++      releaseLiveState(key);
++    } catch (_) { }
++    reg = readRegistry();
++  }
+   delete reg.accounts[key];
+   if (reg.active === key) reg.active = null;
+   try {
+@@ -244,6 +253,40 @@
+   localStorage.setItem(slot, JSON.stringify(slim)); // throws again if it still does not fit
+ }
+ 
++function restoreInto(state) {
++  for (const key of PER_USER_KEYS) {
++    try {
++      localStorage.removeItem(key);
++    } catch (_) { }
++  }
++  for (const [key, value] of Object.entries(state || {})) {
++    if (PER_USER_KEYS.includes(key) && typeof value === "string") {
++      try {
++        localStorage.setItem(key, value);
++      } catch (_) { }
++    }
++  }
++}
++
++/**
++ * Sign-out: saves `email`'s live values under its own slot, then gives the live keys
++ * back to the anonymous visitor (whatever they had before the first sign-in, or empty).
++ * Throws BEFORE clearing anything when the values cannot be saved.
++ */
++export function releaseLiveState(email) {
++  const key = norm(email);
++  const reg = readRegistry();
++  if (reg.stateOwner !== key) return;
++  saveSnapshot(key, captureLiveState());
++  restoreInto(readSnapshot(ANON_SLOT) || {});
++  try {
++    localStorage.removeItem(STATE_PREFIX + ANON_SLOT);
++  } catch (_) { }
++  reg.stateOwner = null;
++  reg.everOwned = true;
++  writeRegistry(reg);
++}
++
+ /**
+  * Makes `email` the owner of the live per-user keys: saves the previous owner's
+  * values, clears the keys, restores this account's saved values (none for an
+@@ -281,8 +324,22 @@
+   const key = norm(email);
+   const reg = readRegistry();
+   const changed = reg.active !== key;
+-  const swapped = !!(reg.stateOwner && reg.stateOwner !== key);
+-  if (swapped) swapLocalState(reg.stateOwner, key);
++  let swapped = !!(reg.stateOwner && reg.stateOwner !== key);
++  if (swapped) {
++    swapLocalState(reg.stateOwner, key);
++  } else if (!reg.stateOwner) {
++    // Nobody owns the live keys (signed out, or never signed in here).
++    const own = readSnapshot(key);
++    if (own || reg.everOwned) {
++      // Returning account gets its own values back; a different new account starts clean.
++      // The visitor's current values are parked, not lost.
++      saveSnapshot(ANON_SLOT, captureLiveState());
++      restoreInto(own || {});
++      swapped = true;
++    }
++    // else: the first account ever on this browser adopts what is already there.
++  }
++  reg.everOwned = true;
+   reg.stateOwner = key;
+   reg.active = key;
+   writeRegistry(reg);
+--- a/public/src/shared/avatarPicker.js
++++ b/public/src/shared/avatarPicker.js
+@@ -28,6 +28,7 @@
+   showNotification,
+ } from "../components/notifications/notifications.js";
+ import { getAdminRoleInfo, getToken } from "./adminAuth.js";
++import { cacheActiveAccountIdentity } from "./profileSync.js";
+ 
+ // Per-mode behavior + DOM id table. Every function below reads from this
+ // instead of hardcoding avatar-specific ids/calls, so the two overlays
+@@ -192,6 +193,7 @@
+     showNotification(cfg.savedMessage, "", "success");
+     closePicker(mode);
+     syncPictureToServer(mode, dataUrl);
++    cacheActiveAccountIdentity();
+   } else {
+     showNotification("تعذّر حفظ الصورة، جرّب صورة أصغر", "", "error");
+   }
+@@ -514,6 +516,7 @@
+       // Clear the server-side copy too, so a removed picture doesn't keep
+       // showing up in visitor view after it's gone from the owner's own UI.
+       syncPictureToServer(mode, null);
++      cacheActiveAccountIdentity();
+     });
+ 
+   cropConfirmBtn &&
+--- a/public/src/shared/profileSync.js
++++ b/public/src/shared/profileSync.js
+@@ -0,0 +1,73 @@
++// =============================================================================
++// public/src/shared/profileSync.js
++// Keeps an admin/developer's identity (name, avatar, thumbnail) consistent
++// between localStorage (what the sidebar and /profile render) and the
++// admin_users row (what /@handle, the gallery and the account switcher render).
++//
++//   - hydrateIdentityFromServer(): pulls the server copy into EMPTY local slots
++//     (new browser, cleared storage). It never overwrites a value set here.
++//   - cacheActiveAccountIdentity(): mirrors the live local identity into the
++//     account-switcher cache so the switcher never disagrees with the sidebar.
++// =============================================================================
++
++import { getAdminRoleInfo, getToken } from "./adminAuth.js";
++import { setAccountProfile } from "./adminAccounts.js";
++
++const SLOTS = [
++  ["username", "displayName"],
++  ["quiz_user_avatar", "avatarUrl"],
++  ["quiz_user_thumbnail", "thumbnailUrl"],
++];
++
++export function cacheActiveAccountIdentity() {
++  try {
++    const info = getAdminRoleInfo();
++    if (!info?.email) return;
++    setAccountProfile(info.email, {
++      displayName: localStorage.getItem("username") || null,
++      avatarUrl: localStorage.getItem("quiz_user_avatar") || null,
++    });
++  } catch (_) { }
++}
++
++/**
++ * @param {{ force?: boolean }} [options] force: ignore the once-per-tab-session guard
++ * @returns {Promise<boolean>} true when a local value was filled in (callers redraw)
++ */
++export async function hydrateIdentityFromServer({ force = false } = {}) {
++  const info = getAdminRoleInfo();
++  const token = getToken();
++  if (!info?.email || !token) return false;
++
++  const flag = `bq_identity_hydrated:${String(info.email).toLowerCase()}`;
++  try {
++    if (!force && sessionStorage.getItem(flag)) return false;
++  } catch (_) { }
++
++  let data;
++  try {
++    const res = await fetch("/api/admin-stats", { headers: { Authorization: `Bearer ${token}` } });
++    if (!res.ok) return false;
++    data = await res.json();
++  } catch (_) {
++    return false;
++  }
++
++  let changed = false;
++  try {
++    for (const [key, field] of SLOTS) {
++      if (!localStorage.getItem(key) && data?.[field]) {
++        localStorage.setItem(key, data[field]);
++        changed = true;
++      }
++    }
++    sessionStorage.setItem(flag, "1");
++  } catch (_) { }
++
++  if (changed) {
++    window.dispatchEvent(new CustomEvent("avatarUpdated"));
++    window.dispatchEvent(new CustomEvent("thumbnailUpdated"));
++  }
++  cacheActiveAccountIdentity();
++  return changed;
++}
+--- a/tests/profile-sync-fixes.test.js
++++ b/tests/profile-sync-fixes.test.js
+@@ -0,0 +1,49 @@
++import test from "node:test";
++import assert from "node:assert/strict";
++
++const mem = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; };
++globalThis.localStorage = mem();
++globalThis.sessionStorage = mem();
++
++const A = await import("../public/src/shared/adminAccounts.js");
++const { UserProfileManager } = await import("../public/src/shared/userProfile.js");
++const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
++const jwtFor = (email) => `${b64({ alg: "HS256" })}.${b64({ role: "admin", email })}.sig`;
++const sess = (email) => ({ access_token: "at-" + email, refresh_token: "rt-" + email, user: { email } });
++
++test("userProfile.saveProfile never rolls back game data written after it loaded", () => {
++  localStorage.setItem("quiz_user_profile", JSON.stringify({ totalPoints: 10, history: [{ pointsEarned: 10 }] }));
++  const mgr = new UserProfileManager();
++  // gameEngine writes more progress after the singleton loaded
++  localStorage.setItem("quiz_user_profile", JSON.stringify({ totalPoints: 50, history: [{ pointsEarned: 10 }, { pointsEarned: 40 }] }));
++  mgr.setBio("hello");
++  const stored = JSON.parse(localStorage.getItem("quiz_user_profile"));
++  assert.equal(stored.totalPoints, 50);
++  assert.equal(stored.history.length, 2);
++  assert.equal(stored.bio, "hello");
++  mgr.reset();
++  assert.equal(JSON.parse(localStorage.getItem("quiz_user_profile")).history.length, 2, "reset keeps progress");
++});
++
++test("sign-out hands the live keys back to the visitor and sign-in restores the account", () => {
++  localStorage.removeItem("username");
++  localStorage.setItem("username", "Visitor");
++  A.upsertAccount(sess("a@x.com"), jwtFor("a@x.com"));
++  A.activateAccount("a@x.com"); // first account adopts "Visitor"
++  localStorage.setItem("username", "Alice");
++  A.removeAccount("a@x.com"); // sign-out
++  assert.equal(localStorage.getItem("username"), null, "admin's name is not left for the next visitor");
++  localStorage.setItem("username", "Guest");
++  A.upsertAccount(sess("a@x.com"), jwtFor("a@x.com"));
++  A.activateAccount("a@x.com");
++  assert.equal(localStorage.getItem("username"), "Alice", "own state restored");
++  A.removeAccount("a@x.com");
++  assert.equal(localStorage.getItem("username"), "Guest", "visitor state restored");
++});
++
++test("a different new account does not inherit the visitor's data after a sign-out", () => {
++  localStorage.setItem("username", "Guest2");
++  A.upsertAccount(sess("z@x.com"), jwtFor("z@x.com"));
++  A.activateAccount("z@x.com");
++  assert.equal(localStorage.getItem("username"), null);
++});

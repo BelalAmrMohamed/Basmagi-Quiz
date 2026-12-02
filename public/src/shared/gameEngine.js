@@ -256,6 +256,17 @@ export const gameEngine = {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
   },
 
+  // Canonical lifetime points: the sum of every attempt's pointsEarned. The raw
+  // `totalPoints` field drifts (deleting history never lowered it), so every
+  // screen (stats tile, leaderboard, result page, server sync) uses this.
+  computeTotalPoints(user) {
+    if (!user) return 0;
+    if (Array.isArray(user.history) && user.history.length) {
+      return user.history.reduce((s, h) => s + (Number(h.pointsEarned) || 0), 0);
+    }
+    return Number(user.totalPoints) || 0;
+  },
+
   // 3. Calculate Level and XP
   calculateLevel(points) {
     const level = Math.floor(Math.sqrt(points / LEVEL_CONFIG.pointsPerLevel));
@@ -341,6 +352,8 @@ export const gameEngine = {
     const bookmarkCount = Object.keys(user.bookmarks || {}).length;
     // -----------------------------------------------------------------------------------
 
+    // Re-derive before adding so level-ups/badge thresholds match the profile page.
+    user.totalPoints = this.computeTotalPoints(user);
     const oldLevel = this.calculateLevel(user.totalPoints).level;
 
     // --- Update Streak ---
