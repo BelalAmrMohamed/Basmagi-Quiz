@@ -46,6 +46,7 @@ import jwt from "jsonwebtoken";
 import { makeClient, envGuard } from "./_supabase.js";
 import { applyCors, requireUserProfile, handleAuthError } from "./_middleware.js";
 import { computeLevel } from "./user-profile/_levelMath.js";
+import { handleStudentAction, PUBLIC_ACTIONS, STUDENT_ACTIONS } from "./_studentActions.js";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TOKEN_TTL = "2h";
@@ -187,12 +188,16 @@ async function handleSyncProgress(req, res, supabase) {
 export default async function handler(req, res) {
     applyCors(req, res);
     if (req.method === "OPTIONS") return res.status(200).end();
-    if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
-
     const action = req.query?.action;
+    const isStudentAction = PUBLIC_ACTIONS.has(action) || STUDENT_ACTIONS.has(action);
+    if (req.method === "GET" && !(PUBLIC_ACTIONS.has(action) || action === "student-me")) return res.status(405).json({ error: "Method not allowed" });
+    if (req.method !== "POST" && req.method !== "GET") return res.status(405).json({ error: "Method not allowed" });
 
     if (envGuard(res)) return;
     const supabase = makeClient("service");
+
+    if (isStudentAction) return handleStudentAction(action, req, res, supabase);
+    if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
 
     if (action === "identify") return handleIdentify(req, res, supabase);
     if (action === "sync-progress") return handleSyncProgress(req, res, supabase);

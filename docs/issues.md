@@ -63,11 +63,14 @@ Think of a new way to download quizzes and lessons, maybe through canva.
 
 ## Suggestions
 
-### Public profile for all users
+### Public profile for all users (Suggestion)
 * Public profile for all users, so all users get a public `/@userName` instead of a localOnly `/profile`.
 * That profile would be public for everyone.
 * The local `المتصدرين` leaderboard (i.e., `#localLeaderboardCard`) will be replaced with a real leaderboard: Shows the top 10 students.
-* Sync is really bad between admins' profile and their localStorage.
+* That would replace all the localStorage data storing and make everything on the server.
+* We must plan carefully how to save space as much as possible before we do this. 
+
+Why I didn't do this earier.
 
 ## Sign in Risks: After the multi device account support and the accound switcher 
 - **Browser flows untested:** I didn't run OTP or OAuth sign-in, switching, or add-account in a browser, so try those first. The switcher UI and `devices.js` were only syntax-checked.
@@ -78,3 +81,12 @@ Think of a new way to download quizzes and lessons, maybe through canva.
 - **New redirect:** a developer who opens `/admin` is now sent to `/control`.
 
 ### Concentrate on gamefied experience and reward scheduele
+
+### Feature ideas
+
+- **Follow an admin or course** so students get notified of new uploads. We already have subscriptions and a notification center.
+- **Achievements timeline** on the profile (level-ups, new badges, with dates). We already create level and badge notifications (for admins/developers), so the data exists.
+- **Streak and weekly goal** with a gentle reminder. This fits the "gamified experience and reward schedule" note in `docs/issues.md`.
+- **Profile privacy options** for admins: hide points, hide heatmap.
+- **Export or import my progress** as a file. It's cheap insurance for users without accounts, since their progress is only in one browser's localStorage today.
+- **"Verified creator" stats** for admins: views per lesson, completion rate, most reported questions. Much of this data is already collected.

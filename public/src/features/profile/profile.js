@@ -9,10 +9,8 @@ import {
   renderActivityHeatmap,
   renderCategoryMastery,
   renderNextBadges,
-  renderFlaggedQuestions,
   renderUploadedContent,
   activityLabelFor,
-  dateKey,
 } from "./profileWidgets.js";
 
 import {
@@ -21,16 +19,18 @@ import {
   _prompt,
 } from "../../components/notifications/notifications.js";
 import { getAdminRoleInfo, getToken } from "../../shared/adminAuth.js";
-import { readRegistry } from "../../shared/adminAccounts.js";
 import { cacheActiveAccountIdentity } from "../../shared/profileSync.js";
 import { validateUsername } from "../../shared/user-name-validation.js";
-import { userProfile, MAX_BIO_LENGTH } from "../../shared/userProfile.js";
+import { MAX_BIO_LENGTH } from "../../shared/userProfile.js";
 import { renderLevelGauge } from "../../shared/levelGauge.js";
+import { profileStore, peekStudentHandle } from "../../shared/profileStore.js";
+import { hasStudentHint, getStudentSession, studentRequest } from "../../shared/studentAuth.js";
+import { mountSignInPrompt } from "../../shared/signInPrompt.js";
+import { openSignInDialog } from "../../components/log-in/sign-in.js";
+import { escapeHtml } from "../home/escape-html.js";
+import { renderStudentLeaderboard, safeImageUrl } from "./studentLeaderboard.js";
 import {
-  generateBotAvatarDataUrl,
-  loreForBot,
   adminAvatarUrl,
-  attachHoverCard,
 } from "./leaderboardIdentity.js";
 
 let examList = [];
@@ -39,8 +39,6 @@ let badgeById = new Map(BADGES.map((b) => [b.id, b]));
 let historyList = null;
 let bookmarksList = null;
 let fetchedAdminHandle = null;
-// Admin totals from the server, used only while this device has no local history.
-let serverProgress = null;
 
 // Bumped on every refreshUI() call; async renderers that resolve after a
 // newer refresh has started check this to avoid clobbering fresher DOM
@@ -58,10 +56,10 @@ export function refreshUI(options = {}) {
   const myToken = ++refreshToken;
   const user = gameEngine.getUserData();
 
-  // Read once and thread through, instead of every render function
-  // independently calling localStorage.getItem("username").
-  const hasCustomName = !!localStorage.getItem("username");
-  const currentName = localStorage.getItem("username") || "مستخدم";
+  // Everything about "who am I" comes from the profile store (local, student or admin).
+  const prof = profileStore.getProfile();
+  const hasCustomName = !!prof.displayName;
+  const currentName = prof.displayName || "مستخدم";
 
   renderStats(user);
   renderAvatar(user, currentName);
@@ -71,38 +69,19 @@ export function refreshUI(options = {}) {
   renderBadges(user);
   if (!skipNetworkFetches) {
     renderLeaderboard(user, currentName, myToken);
-    // Top Admins gallery ("أفضل المشرفين") — a public showcase of every top
-    // admin, not something specific to the viewer. It belongs here, alongside
-    // the leaderboard, rather than inside the roleInfo-gated block further
-    // down: that block only runs for signed-in admin/dev accounts on their
-    // own dashboard, so a regular (or signed-out) user hitting /profile never
-    // reached this call and the section stayed permanently hidden for them.
-    // renderAdminGallery has no auth dependency — it hits the public
-    // /api/admin-stats?leaderboard=true endpoint and hides its own section
-    // if the response is empty or the fetch fails — so it's safe to run
-    // unconditionally for every viewer here.
+    // Top Admins gallery: a public showcase, no auth needed (see renderAdminGallery).
     renderAdminGallery(myToken);
   }
-  renderActivityHeatmap(user);
+  renderActivityHeatmap(heatmapSource(user));
   renderCategoryMastery(user, examList);
   renderNextBadges(user);
-  renderFlaggedQuestions(user, examList);
 
-  // Uploaded Quizzes History + role-flavored activity heading are both
-  // admin/dev-only and both depend on getAdminRoleInfo() resolving below —
-  // see the "Handle Admin/Developer Badges" block further down, which is
-  // where both actually run for the owner's own dashboard.
-
-  // Update username display
   const nameDisplay = document.getElementById("userNameDisplay");
   if (nameDisplay) {
     nameDisplay.textContent = currentName;
-    // Update page title
     document.title = currentName;
   }
 
-  // Update header greeting with the user's name, falling back to the
-  // generic title when no username has been set yet
   const headerTitle = document.getElementById("userNameHeader");
   if (headerTitle) {
     const greeting = hasCustomName ? currentName : "لوحة تحكم المستخدم";
@@ -113,51 +92,29 @@ export function refreshUI(options = {}) {
     headerTitle.title = "انقر لتغيير اسمك";
     headerTitle.onclick = async () => {
       const newName = await _prompt("أدخل اسمك الجديد:", currentName);
-      if (newName !== null) {
-        const trimmed = newName.trim();
-        if (trimmed) {
-          const validation = validateUsername(trimmed);
-          if (!validation.valid) {
-            showNotification(validation.message, "", "error");
-            return;
-          }
-          localStorage.setItem("username", trimmed);
-        } else {
-          localStorage.removeItem("username");
-          // Clearing must reach the server too (an omitted field keeps the old name).
-          const tk = getAdminRoleInfo() ? getToken() : null;
-          if (tk) {
-            fetch("/api/admin-stats", {
-              method: "POST",
-              headers: { "Content-Type": "application/json", Authorization: `Bearer ${tk}` },
-              body: JSON.stringify({ displayName: null }),
-              keepalive: true,
-            }).catch(() => { });
-          }
+      if (newName === null) return;
+      const trimmed = newName.trim();
+      if (trimmed) {
+        const validation = validateUsername(trimmed);
+        if (!validation.valid) {
+          showNotification(validation.message, "", "error");
+          return;
         }
-        cacheActiveAccountIdentity();
-        refreshUI({ skipNetworkFetches: true });
-        // Let side-menu/avatar Engine know
-        window.dispatchEvent(new Event("storage"));
-        // Push the new name to the server right away (admins only).
-        syncProgressToServer();
       }
+      // Optimistic: the UI changes now; signed in, the store syncs it and reports the status.
+      profileStore.update({ displayName: trimmed });
+      cacheActiveAccountIdentity();
+      refreshUI({ skipNetworkFetches: true });
+      window.dispatchEvent(new Event("storage"));
     };
   }
 
-  // Display Admin Handle
   const roleInfo = getAdminRoleInfo();
-  // editedAdminHandle wins over the JWT's own `handle` claim once the
-  // owner edits their handle this session (see editAdminHandle()) — the
-  // JWT itself isn't reissued on edit (would need a re-login round trip),
-  // so without this override the page would keep showing the pre-edit
-  // handle from the token until the 4h JWT naturally expires.
-  const currentHandle =
-    window.editedAdminHandle || roleInfo?.handle || window.fetchedAdminHandle;
+  const isStudent = profileStore.isStudent();
+  const currentHandle = prof.handle || roleInfo?.handle || fetchedAdminHandle;
   const adminHandleWrap = document.getElementById("adminHandleDisplayWrap");
   if (adminHandleWrap && currentHandle) {
-    document.getElementById("adminHandleDisplay").textContent =
-      "@" + currentHandle;
+    document.getElementById("adminHandleDisplay").textContent = "@" + currentHandle;
     adminHandleWrap.style.display = "inline-flex";
 
     const copyBtn = document.getElementById("inlineCopyLinkBtn");
@@ -178,58 +135,46 @@ export function refreshUI(options = {}) {
       };
     }
 
-    // Editing is admin/dev-only (own dashboard, never on visitor view —
-    // setupVisitorView() below wires this same wrapper differently and
-    // never calls this block). roleInfo is only truthy on the owner's own
-    // dashboard, so gate the affordance on it rather than on currentHandle
-    // alone.
+    // Handle editing: admins/developers and signed-in students (own dashboard only).
     const editBtn = document.getElementById("editHandleBtn");
-    if (editBtn && roleInfo) {
+    if (editBtn && (roleInfo || isStudent)) {
       editBtn.style.display = "inline-flex";
-      editBtn.onclick = () => editAdminHandle(currentHandle);
+      editBtn.onclick = () => editHandle(currentHandle);
     }
   }
 
-  // Profile description ("bio"). Admin/dev accounts get the server-backed
-  // editor (persisted on admin_users.bio, visible on /@handle visitor
-  // view); regular users have no server account at all here, so they get
-  // a purely localStorage-backed bio via userProfile (see
-  // setupBioEditor()'s isAdmin branch below) — visible only on their own
-  // dashboard, never shareable, since there's no public profile URL for
-  // an anonymous device-tracked user to view it on.
-  setupBioEditor(!!roleInfo);
+  setupBioEditor();
+  setupPrivacyToggle(isStudent, prof.isPrivate);
 
-  // Handle Admin/Developer Badges for Owner View
   if (roleInfo) {
     applyRoleBadges(roleInfo.role, roleInfo.isOwner);
     setActivityLabel(roleInfo);
-    // Uploaded Quizzes History — admin/dev only, own dashboard. Runs
-    // regardless of skipNetworkFetches: unlike the leaderboard/admin-stats
-    // sync below, a local-only refresh (e.g. after deleting a history
-    // entry) shouldn't touch this network call, but it also never ran yet
-    // on the very first load in that branch — so gate it the same way
-    // fetchAndRenderAdminStats is gated, on skipNetworkFetches.
     if (!skipNetworkFetches) {
       renderUploadedContent();
-    }
-    if (!skipNetworkFetches) {
-      // isVisitorContext=false: this is the owner's own dashboard, so the
-      // response is a sync confirmation only — it never overwrites the
-      // localStorage-driven totalPoints/totalQuizzes/totalBadges/currentLevel.
       fetchAndRenderAdminStats(undefined, myToken, false).then((result) => {
-        if (result) {
-          setupSocialLinks(true, result.socialLinks || {});
-        }
+        if (result) setupSocialLinks(true, profileStore.getProfile().socialLinks || result.socialLinks || {});
       });
     } else {
-      // Even on a local-only refresh (skipNetworkFetches), show the social
-      // links strip in owner mode (icons will be populated once a full refresh
-      // runs; for now just show the connect button).
-      setupSocialLinks(true, currentSocialLinks);
+      setupSocialLinks(true, profileStore.getProfile().socialLinks || currentSocialLinks);
     }
   } else {
     setActivityLabel(null);
+    // Students own their social links too; signed-out users have no public profile to put them on.
+    if (isStudent) setupSocialLinks(true, prof.socialLinks || {});
   }
+  renderSyncStatus(prof);
+}
+
+/** Activity data for the heatmap: the server's full-year map when signed in, the local history otherwise. */
+function heatmapSource(user) {
+  const map = profileStore.getHeatmap();
+  if (!map) return user;
+  const history = [];
+  Object.keys(map).forEach((date) => {
+    for (let i = 0; i < (Number(map[date]) || 0); i += 1) history.push({ date });
+  });
+  (user.history || []).filter((h) => h.pending).forEach((h) => history.push({ date: h.date }));
+  return { ...user, history };
 }
 
 // Sets the activity-card heading text based on role: "نشاط المشرف" for
@@ -311,13 +256,13 @@ async function renderAdminGallery(myToken = refreshToken) {
 
   galleryEl.innerHTML = admins
     .map((entry) => {
-      const displayName = entry.displayName || entry.handle;
-      const avatar = adminAvatarUrl(entry);
+      const displayName = escapeHtml(entry.displayName || entry.handle);
+      const avatar = escapeHtml(adminAvatarUrl(entry));
       const quizzes = (entry.totalQuizzes || 0).toLocaleString();
       const lessons = (entry.totalLessons || 0).toLocaleString();
       const notebooks = Number(entry.totalNotebooks) || 0;
-      const handle = (entry.handle || "").replace(/^@/, "");
-      const profileHref = handle ? `/@${encodeURIComponent(handle)}` : null;
+      const handle = escapeHtml((entry.handle || "").replace(/^@/, ""));
+      const profileHref = handle ? `/@${encodeURIComponent((entry.handle || "").replace(/^@/, ""))}` : null;
 
       let badgeHtml = "";
       if (entry.isOwner) {
@@ -446,7 +391,7 @@ window.closeRoleInfoModal = closeRoleInfoModal;
 // currentLevel get written to the DOM from this response.
 //   - Own dashboard: NO. Those four are localStorage-only, always — the
 //     local copy (gameEngine) is the source of truth for what the owner
-//     sees. The DB row is synced FROM local (see syncProgressToServer),
+//     sees. The DB row is synced FROM local (see profileStore.js),
 //     never the other way, so this response should never write over them.
 //   - Visitor view: YES. An anonymous visitor can't read someone else's
 //     localStorage, so this DB-mirrored response is the only source of
@@ -480,11 +425,7 @@ async function fetchAndRenderAdminStats(
       // time (same pattern fetchedAdminHandle uses above) AND patch the
       // already-rendered display directly here, so the owner doesn't see
       // the "أضف وصفاً..." empty state flash before a real bio loads.
-      if (!isVisitorContext) {
-        hydrateLocalFromServer(data);
-        window.fetchedAdminBio = data.bio || "";
-        if (myToken === refreshToken) renderBioDisplay(window.fetchedAdminBio);
-      }
+      // Own dashboard: identity (name, bio, pictures, totals) is the profile store's job, not this call's.
 
       document.getElementById("adminUploadedQuizzes").textContent =
         data.uploadedQuizzes || 0;
@@ -554,174 +495,34 @@ async function fetchAndRenderAdminStats(
   return null;
 }
 
-// New browser/device: local storage is empty but the admin_users row already
-// holds the real name/avatar/thumbnail/progress. Pull those down (only into
-// EMPTY local slots, never over something the user set here) so the sidebar,
-// the dashboard and the leaderboard match what /@handle shows.
-function hydrateLocalFromServer(data) {
-  let changed = false;
-  try {
-    if (!localStorage.getItem("username") && data.displayName) {
-      localStorage.setItem("username", data.displayName);
-      changed = true;
-    }
-    if (!localStorage.getItem("quiz_user_avatar") && data.avatarUrl) {
-      localStorage.setItem("quiz_user_avatar", data.avatarUrl);
-      changed = true;
-    }
-    if (!localStorage.getItem("quiz_user_thumbnail") && data.thumbnailUrl) {
-      localStorage.setItem("quiz_user_thumbnail", data.thumbnailUrl);
-      changed = true;
-    }
-  } catch (_) { }
-  if (changed) {
-    window.dispatchEvent(new CustomEvent("avatarUpdated"));
-    window.dispatchEvent(new CustomEvent("thumbnailUpdated"));
-    refreshUI({ skipNetworkFetches: true });
-  }
-  // No local history on this device: remember the server's totals so EVERY render
-  // (stats tile, gauge, leaderboard row) shows them instead of zeros.
-  serverProgress = {
-    totalPoints: Number(data.totalPoints) || 0,
-    totalQuizzes: Number(data.totalQuizzes) || 0,
-    totalBadges: Number(data.totalBadges) || 0,
-    currentLevel: Number(data.currentLevel) || 1,
-  };
-  const localUser = gameEngine.getUserData();
-  if (!(localUser.history && localUser.history.length) && serverProgress.totalPoints > 0) {
-    renderStats(localUser);
-    renderLocalLeaderboardIfVisible();
-  }
-}
-
-// Pushes local progress (points/quizzes/badges/level) up to admin_users so
-// the DB row — which visitor view and the leaderboard read from — reflects
-// real activity instead of sitting at its seeded/zero values forever.
-// Fire-and-forget: local is always the source of truth for the owner's own
-// UI, so a failed sync here is not user-visible and not worth surfacing.
-// Guarded to admin/dev accounts only (getAdminRoleInfo() / getToken()) —
-// regular/anonymous users have no admin_users row to sync to.
-let progressSyncInFlight = false;
-async function syncProgressToServer() {
-  if (progressSyncInFlight) return;
-
-  const roleInfo = getAdminRoleInfo();
-  if (!roleInfo) return;
-  const token = getToken();
-  if (!token) return;
-
-  // Never push one account's local data into another account's row: the live
-  // local state must belong to the account the token belongs to.
-  try {
-    const owner = readRegistry().stateOwner;
-    const me = String(roleInfo.email || "").trim().toLowerCase();
-    if (owner && me && owner !== me) return;
-  } catch (_) { }
-
-  const user = gameEngine.getUserData();
-  // A device with no local history must not overwrite the server's progress
-  // with zeros (new browser / cleared storage): send identity fields only.
-  const hasLocalProgress = !!(user.history && user.history.length);
-  // Use the same computed-from-history total that renderStats() uses for
-  // the owner's own #totalPoints display (user.totalPoints itself is not
-  // reliably kept in sync — see renderStats' computedTotalPoints comment).
-  // Syncing the raw field here previously reintroduced the wrong-score bug
-  // on visitor view even after #totalPoints itself was fixed locally.
-  const computedTotalPoints = gameEngine.computeTotalPoints(user);
-  const levelInfo = gameEngine.calculateLevel(computedTotalPoints);
-
-  // Build the same date->count map renderActivityHeatmap derives from
-  // user.history, so the DB mirror (and therefore visitor view) has real
-  // activity data instead of staying at its seeded/empty default forever.
-  const activityHeatmap = {};
-  (user.history || []).forEach((h) => {
-    const d = new Date(h.date);
-    if (isNaN(d)) return;
-    const key = dateKey(d);
-    activityHeatmap[key] = (activityHeatmap[key] || 0) + 1;
-  });
-
-  progressSyncInFlight = true;
-  try {
-    await fetch("/api/admin-stats", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({
-        ...(hasLocalProgress
-          ? {
-              totalPoints: computedTotalPoints,
-              totalQuizzes: user.history.length,
-              totalBadges: user.badges ? user.badges.length : 0,
-              currentLevel: levelInfo.level || 1,
-              activityHeatmap,
-            }
-          : {}),
-        displayName: localStorage.getItem("username") || undefined,
-        avatarUrl: localStorage.getItem("quiz_user_avatar") || undefined,
-        thumbnailUrl: localStorage.getItem("quiz_user_thumbnail") || undefined,
-      }),
-      // keepalive lets this survive a tab-hide/navigate-away without being
-      // cancelled mid-flight, since one of the two call sites is exactly that.
-      keepalive: true,
-    });
-  } catch (err) {
-    console.error("Failed to sync progress to server", err);
-  } finally {
-    progressSyncInFlight = false;
-  }
-}
-
-// Prompts the owner for a new handle, validates it client-side (mirrors
-// api/_handle.js's rules so obviously-invalid input never round-trips to
-// the server), then submits it. On success, overrides what's shown for
-// the rest of this session (see currentHandle's comment above) — the JWT
-// itself still carries the old handle until the next login.
-async function editAdminHandle(currentHandle) {
+// Prompts for a new handle (admins and students), validates it client-side (same rules as
+// api/_handle.js) and sends it through the profile store. The server still enforces
+// uniqueness and the 30-day cooldown; a rejection comes back as the sync status message.
+async function editHandle(currentHandle) {
   const input = await _prompt("أدخل معرّفك الجديد (بدون @):", currentHandle || "");
-  if (input === null) return; // cancelled
+  if (input === null) return;
 
   const trimmed = input.trim().replace(/^@+/, "");
   if (!trimmed || trimmed === currentHandle) return;
 
-  const cleanHandle = trimmed
-    .toLowerCase()
-    .replace(/[^a-z0-9_-]/g, "")
-    .slice(0, 30);
-
+  const cleanHandle = trimmed.toLowerCase().replace(/[^a-z0-9_-]/g, "").slice(0, 30);
   if (cleanHandle.length < 3) {
     showNotification("المعرّف قصير جداً (الحد الأدنى 3 أحرف)", "", "error");
     return;
   }
 
-  const token = getToken();
-  if (!token) return;
-
-  try {
-    const res = await fetch("/api/admin-stats", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ handle: cleanHandle }),
-    });
-    const data = await res.json().catch(() => ({}));
-
-    if (!res.ok) {
-      showNotification(data.error || "تعذّر حفظ المعرّف", "", "error");
-      return;
-    }
-
-    window.editedAdminHandle = data.handle || cleanHandle;
-    showNotification("تم تحديث المعرّف بنجاح", "", "success");
-    refreshUI({ skipNetworkFetches: true });
-  } catch (err) {
-    console.error("Failed to update handle", err);
-    showNotification("تعذّر الاتصال بالخادم", "", "error");
+  const result = await profileStore.update({ handle: cleanHandle });
+  if (result && result.ok === false && !result.conflict) {
+    showNotification(profileStore.getProfile().sync.message || "تعذّر حفظ المعرّف", "", "error");
+    return;
   }
+  showNotification("تم تحديث المعرّف بنجاح", "", "success");
+  // The owner's page lives at /@handle: follow the new handle.
+  if (profileStore.isStudent() && /^\/@/.test(window.location.pathname)) {
+    window.location.replace("/@" + cleanHandle);
+    return;
+  }
+  refreshUI({ skipNetworkFetches: true });
 }
 
 // Renders the current bio (or empty state) into the read-only display and
@@ -736,7 +537,7 @@ async function editAdminHandle(currentHandle) {
 //     api/user-profile.js — device_id there only tracks quiz progress,
 //     never identity fields), so this is purely a localStorage round trip
 //     through userProfile.getBio()/setBio(), own-dashboard only.
-function setupBioEditor(isAdmin) {
+function setupBioEditor() {
   const wrapEl = document.getElementById("profileBioWrap");
   const editBtn = document.getElementById("editBioBtn");
   const formEl = document.getElementById("profileBioForm");
@@ -746,24 +547,10 @@ function setupBioEditor(isAdmin) {
   const counterEl = document.getElementById("profileBioCounter");
   if (!wrapEl || !editBtn || !formEl || !textareaEl) return;
 
-  // Read fresh at call time rather than captured once in a closure —
-  // setupBioEditor() runs synchronously in refreshUI(), before the async
-  // admin-stats fetch resolves, so a captured `const currentBio` here
-  // would freeze at "" for admins and never reflect a bio saved on a
-  // previous load. window.fetchedAdminBio is updated in place as soon as
-  // that fetch resolves (see fetchAndRenderAdminStats), so calling this
-  // again later — e.g. when the edit button is actually clicked — always
-  // returns the latest known value.
-  function getCurrentBio() {
-    return isAdmin ? window.fetchedAdminBio || "" : userProfile.getBio();
-  }
+  // The store is the single source: local bio (signed out) or the server's bio (signed in).
+  const getCurrentBio = () => profileStore.getProfile().bio || "";
 
   renderBioDisplay(getCurrentBio());
-  // Own dashboard (admin or regular user) always shows the bio row, with
-  // its empty-state prompt when unset — unlike visitor view (admin/dev
-  // only; regular users have no shareable profile URL), which only
-  // reveals it once a real bio value comes back from the server. See
-  // setupVisitorView().
   wrapEl.style.display = "flex";
 
   editBtn.onclick = () => {
@@ -788,56 +575,54 @@ function setupBioEditor(isAdmin) {
   saveBtn.onclick = async () => {
     const newBio = textareaEl.value.trim();
     if (newBio.length > MAX_BIO_LENGTH) {
-      showNotification(
-        `الوصف طويل جداً (الحد الأقصى ${MAX_BIO_LENGTH} حرف)`,
-        "",
-        "error",
-      );
+      showNotification(`الوصف طويل جداً (الحد الأقصى ${MAX_BIO_LENGTH} حرف)`, "", "error");
       return;
     }
-
-    if (!isAdmin) {
-      // Local-only save — no network round trip, no auth required.
-      userProfile.setBio(newBio);
-      renderBioDisplay(newBio);
-      formEl.style.display = "none";
-      wrapEl.style.display = "flex";
-      showNotification("تم تحديث الوصف بنجاح", "", "success");
-      return;
-    }
-
-    const token = getToken();
-    if (!token) return;
-
-    saveBtn.disabled = true;
-    try {
-      const res = await fetch("/api/admin-stats", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ bio: newBio || null }),
-      });
-      const data = await res.json().catch(() => ({}));
-
-      if (!res.ok) {
-        showNotification(data.error || "تعذّر حفظ الوصف", "", "error");
-        return;
-      }
-
-      window.fetchedAdminBio = newBio;
-      renderBioDisplay(newBio);
-      formEl.style.display = "none";
-      wrapEl.style.display = "flex";
-      showNotification("تم تحديث الوصف بنجاح", "", "success");
-    } catch (err) {
-      console.error("Failed to update bio", err);
-      showNotification("تعذّر الاتصال بالخادم", "", "error");
-    } finally {
-      saveBtn.disabled = false;
-    }
+    // Optimistic: shown at once; signed in, the sync chip reports saved / syncing / failed.
+    profileStore.update({ bio: newBio });
+    renderBioDisplay(newBio);
+    formEl.style.display = "none";
+    wrapEl.style.display = "flex";
   };
+}
+
+// Privacy switch (signed-in students only): a private profile is hidden from /@handle and the leaderboard.
+function setupPrivacyToggle(visible, isPrivate) {
+  const wrap = document.getElementById("privateToggleWrap");
+  const input = document.getElementById("privateToggle");
+  if (!wrap || !input) return;
+  wrap.style.display = visible ? "" : "none";
+  input.checked = !!isPrivate;
+  input.onchange = () => profileStore.update({ isPrivate: input.checked });
+}
+
+// Saved / syncing / failed chip + the "edited on another device" choice.
+function renderSyncStatus(prof) {
+  const chip = document.getElementById("profileSyncStatus");
+  const text = document.getElementById("profileSyncText");
+  const retry = document.getElementById("profileSyncRetry");
+  const overlay = document.getElementById("profileConflictOverlay");
+  if (!chip || !text) return;
+  const { status, message, retryable, pendingAttempts } = prof.sync || { status: "saved" };
+  const show = prof.signedIn && (status !== "saved" || pendingAttempts > 0);
+  chip.hidden = !show;
+  chip.dataset.state = status;
+  if (status === "syncing") text.textContent = "جارٍ الحفظ...";
+  else if (status === "failed") text.textContent = message || "لم يتم الحفظ";
+  else if (status === "conflict") text.textContent = message || "تم تعديل الملف من جهاز آخر";
+  else if (pendingAttempts > 0) text.textContent = `${pendingAttempts} نتيجة بانتظار الحفظ على الخادم`;
+  else text.textContent = "";
+  if (retry) retry.hidden = !(status === "failed" && retryable);
+  if (overlay) overlay.style.display = status === "conflict" && prof.conflict ? "flex" : "none";
+}
+
+function wireSyncControls() {
+  const retry = document.getElementById("profileSyncRetry");
+  if (retry) retry.onclick = () => { profileStore.retry(); profileStore.flush({ force: true }); };
+  const mine = document.getElementById("conflictKeepMine");
+  const theirs = document.getElementById("conflictUseTheirs");
+  if (mine) mine.onclick = () => profileStore.resolveConflict("mine");
+  if (theirs) theirs.onclick = () => { profileStore.resolveConflict("theirs"); refreshUI({ skipNetworkFetches: true }); };
 }
 
 function renderBioDisplay(bio) {
@@ -1013,16 +798,8 @@ async function saveSocialLinks() {
   });
 
   try {
-    const token = getToken();
-    const res = await fetch("/api/admin-stats", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-      body: JSON.stringify({ socialLinks: newLinks }),
-    });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const result = await profileStore.update({ socialLinks: newLinks });
+    if (result && result.ok === false && !result.conflict) throw new Error(profileStore.getProfile().sync.message || "save failed");
     currentSocialLinks = newLinks;
     renderSocialLinkIcons(currentSocialLinks);
     const hasLinks = Object.values(currentSocialLinks).some(Boolean);
@@ -1150,13 +927,26 @@ async function setupVisitorView(handle) {
   // awaited: it manages its own section visibility/loading state. Runs
   // unconditionally (no skipNetworkFetches gate, unlike the owner-dashboard
   // call in refreshUI()) since visitor view has no local-only refresh path.
-  renderUploadedContent(handle);
+  // render-profile marks student profiles with <meta name="profile:kind">. Students have no
+  // uploaded content or admin counters: they read the public student endpoint instead.
+  const kindMeta = document.querySelector('meta[name="profile:kind"]');
+  const isStudentProfile = !!kindMeta && kindMeta.content.startsWith("student");
+  if (kindMeta && kindMeta.content === "student-unavailable") {
+    showProfileNotFound();
+    return;
+  }
+  if (!isStudentProfile) renderUploadedContent(handle);
 
-  const visitedRole = await fetchAndRenderAdminStats(
-    handle,
-    refreshToken,
-    true,
-  );
+  const visitedRole = isStudentProfile
+    ? await fetchStudentPublic(handle)
+    : await fetchAndRenderAdminStats(handle, refreshToken, true);
+  if (isStudentProfile && (!visitedRole || visitedRole.notFound)) {
+    // Hidden, private, deleted or unknown: the same 404 for all of them (no hint which one it is).
+    if (visitedRole && visitedRole.notFound) showProfileNotFound();
+    return;
+  }
+  const statsGrid = document.getElementById("adminStatsGrid");
+  if (isStudentProfile && statsGrid) statsGrid.style.display = "none";
 
   // Activity heatmap title: same role-flavored label as the owner's own
   // dashboard (setActivityLabel/activityLabelFor), just fed the visited
@@ -1308,6 +1098,61 @@ async function setupVisitorView(handle) {
   }
 }
 
+/**
+ * Public student profile (GET student-public). Returns the same shape the admin visitor view uses,
+ * { notFound: true } for hidden / private / unknown profiles, or null on a network error.
+ * `bust` (the owner previewing their own public page) skips every cache, including the CDN copy
+ * (s-maxage=60), by changing the URL.
+ */
+async function fetchStudentPublic(handle, { bust } = {}) {
+  const query = `&handle=${encodeURIComponent(handle)}${bust ? `&v=${encodeURIComponent(bust)}` : ""}`;
+  const res = await studentRequest("student-public", { query });
+  if (res.status === 404) return { notFound: true };
+  if (!res.ok || !res.data?.profile) return null;
+  const p = res.data.profile;
+  const set = (id, v) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = typeof v === "number" ? v.toLocaleString() : v;
+  };
+  set("totalPoints", p.totalPoints);
+  set("totalQuizzes", p.totalQuizzes);
+  set("totalBadges", p.totalBadges);
+  set("currentLevel", p.currentLevel);
+  return {
+    role: null,
+    isOwner: false,
+    avatarUrl: safeImageUrl(p.avatarUrl) || null,
+    thumbnailUrl: safeImageUrl(p.bannerUrl) || null,
+    displayName: p.displayName,
+    bio: p.bio || null,
+    socialLinks: p.socialLinks || {},
+    totalPoints: p.totalPoints,
+    totalQuizzes: p.totalQuizzes,
+    totalBadges: p.totalBadges,
+    currentLevel: p.currentLevel,
+    activityHeatmap: p.activityHeatmap || {},
+  };
+}
+
+function showProfileNotFound() {
+  document.title = "الملف غير موجود";
+  const layout = document.querySelector(".profile-layout");
+  if (layout) layout.style.display = "none";
+  const grid = document.getElementById("adminStatsGrid");
+  if (grid) grid.style.display = "none";
+  const identity = document.querySelector(".identity-text");
+  if (identity) identity.style.display = "none";
+  if (!document.getElementById("profileNotFound")) {
+    const box = document.createElement("div");
+    box.id = "profileNotFound";
+    box.className = "empty-state";
+    box.innerHTML = '<h2>404</h2><h3>هذا الملف غير موجود أو غير متاح</h3><p><a href="/">العودة للرئيسية</a></p>';
+    (document.querySelector(".container") || document.body).appendChild(box);
+  }
+  hideProfileSkeleton();
+  clearDataLoading();
+}
+
 function renderVisitorAvatar(avatarUrl, handle) {
   const img = document.getElementById("avatarImage");
   if (!img) return;
@@ -1324,36 +1169,30 @@ function renderVisitorAvatar(avatarUrl, handle) {
   img.alt = `الصورة الشخصية لـ ${handle}`;
 }
 
-// Delete history entry
-window.deleteHistory = async function (index) {
+// Delete history entry (local list, queue and server, through the store)
+async function deleteHistory(index) {
   if (!(await _confirm("هل أنت متأكد من حذف هذا الامتحان؟ "))) return;
-
-  const user = gameEngine.getUserData();
-  user.history.splice(index, 1);
-  user.totalPoints = gameEngine.computeTotalPoints(user);
-  gameEngine.saveUserData(user);
-
-  // Update UI immediately without reload. Local stats/badges/streaks are
-  // recalculated (deleting an entry can change them), but the leaderboard
-  // rank and admin stats come from the server and don't change from a
-  // purely local delete, so we skip re-fetching them.
+  const entry = (gameEngine.getUserData().history || [])[index];
+  if (!entry) return;
+  await profileStore.deleteAttempt(entry);
   refreshUI({ skipNetworkFetches: true });
-};
+}
 
 // Remove bookmark
-window.removeBookmark = async function (key) {
+async function removeBookmark(key) {
   if (!(await _confirm("إزالة من المفضلة؟"))) return;
-
-  const user = gameEngine.getUserData();
-  if (user.bookmarks && user.bookmarks[key]) {
-    delete user.bookmarks[key];
-    gameEngine.saveUserData(user);
+  const keys = Object.keys(gameEngine.getUserData().bookmarks || {}).filter((k) => k !== key);
+  if (profileStore.isSignedIn()) {
+    profileStore.update({ bookmarks: keys });
+  } else {
+    const user = gameEngine.getUserData();
+    if (user.bookmarks && user.bookmarks[key]) {
+      delete user.bookmarks[key];
+      gameEngine.saveUserData(user);
+    }
   }
-
-  // Update UI immediately without reload; see note above re: skipping
-  // the network-bound leaderboard/admin-stats fetches here.
   refreshUI({ skipNetworkFetches: true });
-};
+}
 
 // Single delegated listener for dynamically-rendered list-item buttons
 // (delete-history / remove-bookmark). Set up once here rather than via
@@ -1365,9 +1204,9 @@ document.addEventListener("click", (event) => {
   if (!target) return;
 
   if (target.dataset.action === "delete-history") {
-    window.deleteHistory(Number(target.dataset.index));
+    deleteHistory(Number(target.dataset.index));
   } else if (target.dataset.action === "remove-bookmark") {
-    window.removeBookmark(target.dataset.key);
+    removeBookmark(target.dataset.key);
   }
 });
 
@@ -1525,7 +1364,6 @@ function hydrateManifest({ isVisitorView = false } = {}) {
       // the infinite lists.
       const user = gameEngine.getUserData();
       renderCategoryMastery(user, examList);
-      renderFlaggedQuestions(user, examList);
       renderHistory(user);
       return manifest;
     })
@@ -1554,8 +1392,9 @@ document.addEventListener("DOMContentLoaded", () => {
   // buttons are wired here, plus the Escape key).
   wireSocialLinksModal();
 
-  // Add overlay backdrop click handler for all contact overlays
+  // The conflict dialog is a choice, not a dismissible overlay.
   document.querySelectorAll(".contact-overlay").forEach((overlay) => {
+    if (overlay.id === "profileConflictOverlay") return;
     overlay.addEventListener("click", (e) => {
       if (e.target === overlay) overlay.style.display = "none";
     });
@@ -1563,96 +1402,89 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // Guard: Only run profile initialisation if we're on the profile page
   if (!document.getElementById("totalPoints")) {
-    // Still clear the skeleton — another page reusing this bundle should
-    // never inherit a stuck loading state.
     hideProfileSkeleton();
     return;
   }
 
   const adminHandleMeta = document.querySelector('meta[name="admin:handle"]');
-  const isVisitorView = !!adminHandleMeta;
+  const visitedHandle = adminHandleMeta ? adminHandleMeta.content : null;
 
-  // Kick the manifest off IMMEDIATELY, before any rendering, but do not
-  // await it — this is the single change that takes first paint from
-  // "whenever Supabase answers" to "next frame".
+  // A signed-in student's dashboard lives at /@handle: /profile redirects there. The cache gives the
+  // handle without any network; profileStore.init() below corrects it if it is stale.
+  const cachedHandle = hasStudentHint() ? peekStudentHandle() : null;
+  if (!visitedHandle && cachedHandle) {
+    window.location.replace("/@" + cachedHandle);
+    return;
+  }
+  // /@handle of the signed-in student themselves is the OWNER view (their own data from the store,
+  // never the CDN-cached public copy), everybody else gets the visitor view.
+  const ownsThisPage = !!(visitedHandle && cachedHandle && cachedHandle.toLowerCase() === visitedHandle.toLowerCase());
+  const isVisitorView = !!visitedHandle && !ownsThisPage;
+
   const manifestPromise = hydrateManifest({ isVisitorView });
 
   if (isVisitorView) {
-    const visitedHandle = adminHandleMeta.content;
     const currentToken = ++refreshToken;
-
-    // setupVisitorView() is async (it awaits admin-stats internally) but
-    // everything it does BEFORE that await is synchronous DOM work — the
-    // rail hiding, avatar/thumbnail from meta tags, the name. Not awaiting
-    // it here lets the leaderboard fetch start in the same tick instead of
-    // queueing behind the stats call.
     const visitorReady = setupVisitorView(visitedHandle);
-    // Stats + heatmap are in (or failed) once setupVisitorView settles — drop
-    // the data shimmer either way so it can never get stuck.
     visitorReady.finally(clearDataLoading);
-
-    // Real leaderboard, with the visited profile's row highlighted instead
-    // of the viewer's own (the viewer has no meaningful position here, and
-    // may not even be an admin) — see renderLeaderboard's visitedHandle param.
-    const leaderboardReady = renderLeaderboard(
-      {},
-      "User",
-      currentToken,
-      visitedHandle,
-    );
-
-    // The identity band is fully populated from the server-injected meta
-    // tags by this point, so the skeleton has nothing left to hide.
+    const leaderboardReady = renderLeaderboard({}, "User", currentToken, visitedHandle);
     hideProfileSkeleton();
-
-    // Kept only so an unhandled rejection in either can't surface as a
-    // console error the user can't act on; both already handle their own
-    // failures internally.
     Promise.allSettled([visitorReady, leaderboardReady, manifestPromise]);
   } else {
-    // refreshUI() is synchronous apart from the network calls it fires and
-    // forgets, and reads entirely from localStorage — so this paints the
-    // real dashboard on the very next frame.
-    refreshUI();
+    // First paint straight from the store's cache / local data; the server confirms right after.
+    refreshUI({ skipNetworkFetches: true });
     hideProfileSkeleton();
+    clearDataLoading();
+    wireSyncControls();
 
-    // Avatar picker pulls in the cropper/featured-avatar machinery and is
-    // only needed once the user actually clicks edit. Deferring it off the
-    // critical path keeps it out of the first-paint budget.
-    whenIdle(() => initAvatarPicker());
-
-    window.addEventListener("avatarUpdated", () => {
-      const currentName = localStorage.getItem("username") || "مستخدم";
-      renderAvatar(gameEngine.getUserData(), currentName);
-      const lb = document.getElementById("localLeaderboard");
-      if (lb && !document.getElementById("localLeaderboardCard")?.hidden) {
-        renderLocalLeaderboard(lb, gameEngine.getUserData(), currentName);
+    let lastSignature = "";
+    const signatureOf = (p) => JSON.stringify([
+      p.mode, p.displayName, p.bio, p.handle, p.avatarUrl, p.bannerUrl, p.isPrivate, p.socialLinks,
+      profileStore.getTotals().totalPoints, profileStore.getHistory().length, p.hydrated,
+    ]);
+    profileStore.subscribe((p) => {
+      renderSyncStatus(p);
+      const sig = signatureOf(p);
+      if (sig !== lastSignature) {
+        lastSignature = sig;
+        refreshUI({ skipNetworkFetches: true });
       }
     });
 
-    // Another tab changed the name/picture (storage events fire in OTHER tabs only).
+    profileStore.init().then((p) => {
+      if (p.mode === "student" && p.handle && (!visitedHandle || p.handle.toLowerCase() !== visitedHandle.toLowerCase())) {
+        window.location.replace("/@" + p.handle);
+        return;
+      }
+      lastSignature = signatureOf(p);
+      refreshUI();
+      if (p.mode === "local") {
+        // Optional, dismissible: nobody is ever forced to sign in.
+        mountSignInPrompt(document.querySelector(".profile-main") || document.querySelector(".main-content"), "profile", {
+          onSignIn: () => openSignInDialog(),
+        });
+      }
+    });
+
+    whenIdle(() => initAvatarPicker());
+
+    window.addEventListener("avatarUpdated", () => {
+      renderAvatar(gameEngine.getUserData(), profileStore.getProfile().displayName || "مستخدم");
+    });
+    window.addEventListener("thumbnailUpdated", () => {
+      renderThumbnail(gameEngine.getUserData());
+    });
+
+    // Another tab changed the local name/picture (storage events fire in OTHER tabs only).
     window.addEventListener("storage", (e) => {
       if (["username", "quiz_user_avatar", "quiz_user_thumbnail", "quiz_user_profile"].includes(e.key)) {
         refreshUI({ skipNetworkFetches: true });
       }
     });
 
-    window.addEventListener("thumbnailUpdated", () => {
-      renderThumbnail(gameEngine.getUserData());
-    });
-
-    // Push local progress to the DB on load, and again whenever the tab is
-    // hidden/backgrounded (covers navigating away, switching tabs, closing
-    // the tab on most browsers) — see syncProgressToServer for why this
-    // never feeds back into what's rendered on this page.
-    //
-    // Now idle-deferred: it's a pure write with no effect on anything
-    // rendered here, so letting it contend with first paint bought nothing.
-    whenIdle(() => syncProgressToServer(), 3000);
+    // Unsent attempts leave when the tab is hidden (the store also retries on "online").
     document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "hidden") {
-        syncProgressToServer();
-      }
+      if (document.visibilityState === "hidden") profileStore.flush();
     });
   }
 
@@ -1663,8 +1495,11 @@ function renderAvatar(user, currentName) {
   const img = document.getElementById("avatarImage");
   if (!img) return;
 
-  const stored = avatarEngine.getAvatar();
-  const name = currentName || localStorage.getItem("username") || "مستخدم";
+  // Signed in: the uploaded picture's URL (or an in-memory preview while it uploads).
+  // Signed out: whatever this browser stored. Never a base64 value from the server.
+  const p = profileStore.getProfile();
+  const stored = p.signedIn ? safeImageUrl(p.avatarUrl) || (/^blob:/.test(p.avatarUrl || "") ? p.avatarUrl : "") : p.avatarUrl;
+  const name = currentName || p.displayName || "مستخدم";
 
   if (stored) {
     img.src = stored;
@@ -1694,7 +1529,8 @@ function renderThumbnail(user) {
   const el = document.getElementById("identityThumbnail");
   if (!el) return;
 
-  const stored = avatarEngine.getThumbnail();
+  const p = profileStore.getProfile();
+  const stored = p.signedIn ? safeImageUrl(p.bannerUrl) || (/^blob:/.test(p.bannerUrl || "") ? p.bannerUrl : "") : p.bannerUrl;
   if (stored) {
     el.style.backgroundImage = backgroundImageFor(stored);
     el.classList.add("has-thumbnail");
@@ -1707,7 +1543,7 @@ function renderThumbnail(user) {
     // from — reusing it here made the banner and the avatar backdrop the
     // same two colors for every user.
     try {
-      const name = localStorage.getItem("username") || "?";
+      const name = p.displayName || "?";
       const grad = avatarEngine.thumbnailGradientForName(name);
       el.style.backgroundImage = `linear-gradient(135deg, ${grad[0]}, ${grad[1]})`;
       el.classList.remove("has-thumbnail");
@@ -1721,12 +1557,10 @@ function renderThumbnail(user) {
 }
 
 function renderStats(user) {
-  // Compute totalPoints from history to keep UI consistent with weekly recap
-  const noLocalHistory = !(user.history && user.history.length);
-  const useServer = noLocalHistory && serverProgress && serverProgress.totalPoints > 0;
-  const computedTotalPoints = useServer
-    ? serverProgress.totalPoints
-    : gameEngine.computeTotalPoints(user);
+  // One number for the tile, the level gauge and the leaderboard row: the store's total
+  // (server total + attempts not yet sent when signed in, history sum when signed out).
+  const totals = profileStore.getTotals();
+  const computedTotalPoints = totals.totalPoints;
   const levelInfo = gameEngine.calculateLevel(computedTotalPoints);
 
   // Safely update element helper
@@ -1738,8 +1572,8 @@ function renderStats(user) {
   };
   // Core Stats
   updateEl("totalPoints", computedTotalPoints.toLocaleString() || 0);
-  updateEl("totalQuizzes", useServer ? serverProgress.totalQuizzes : user.history ? user.history.length : 0);
-  updateEl("totalBadges", useServer ? serverProgress.totalBadges : user.badges ? user.badges.length : 0);
+  updateEl("totalQuizzes", totals.totalQuizzes);
+  updateEl("totalBadges", totals.totalBadges);
   updateEl("currentLevel", levelInfo.level | 0);
 
   // Level gauge — radial SVG gauge, replaces the old flat bar. Resets
@@ -1846,8 +1680,8 @@ function renderWeeklyRecap(user) {
 
 function historyItemHtml(attempt, index) {
   const exam = examById.get(attempt.examId);
-  const title = exam ? exam.title : "امتحان محذوف";
-  const date = new Date(attempt.date).toLocaleDateString();
+  const title = escapeHtml(exam ? exam.title : attempt.title || "امتحان محذوف");
+  const date = escapeHtml(new Date(attempt.date).toLocaleDateString());
   const percentage =
     attempt.percentage || Math.round((attempt.score / attempt.total) * 100);
 
@@ -1855,12 +1689,12 @@ function historyItemHtml(attempt, index) {
       <div class="history-item">
         <div class="history-info">
           <h4>${title}</h4>
-          <small>${date} • ${attempt.mode || "امتحان"}</small>
+          <small>${date} • ${escapeHtml(attempt.mode || "امتحان")}${attempt.pending ? " • بانتظار الحفظ" : ""}</small>
         </div>
         <div class="history-actions">
           <div class="history-score ${percentage >= 60 ? "pass" : "fail"
     }">${percentage}%</div>
-          ${exam ? `<a href="/quiz/${attempt.examId}" class="nav-btn primary" style="padding:8px 14px;font-size:0.8rem;text-decoration:none;">اذهب إلى الامتحان</a>` : ""}
+          ${exam ? `<a href="/quiz/${encodeURIComponent(attempt.examId)}" class="nav-btn primary" style="padding:8px 14px;font-size:0.8rem;text-decoration:none;">اذهب إلى الامتحان</a>` : ""}
           <button class="delete-btn" data-action="delete-history" data-index="${index}" aria-label="حذف هذا الامتحان من السجل"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-trash-icon lucide-trash" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button>
         </div>
       </div>`;
@@ -1885,15 +1719,17 @@ function renderHistory(user) {
 function bookmarkItemHtml(key) {
   const [examId, qIdx] = key.split("_");
   const exam = examById.get(examId);
+  const safeKey = escapeHtml(key);
+  const qNum = (parseInt(qIdx, 10) || 0) + 1;
   return `
           <div class="history-item">
             <div class="history-info">
-              <h4>${exam ? exam.title : examId}</h4>
-              <small>السؤال رقم ${parseInt(qIdx) + 1}</small>
+              <h4>${escapeHtml(exam ? exam.title : examId)}</h4>
+              <small>السؤال رقم ${qNum}</small>
             </div>
             <div class="history-actions">
-              <a href="/quiz/${examId}?startAt=${qIdx}" class="nav-btn primary" style="padding:8px 14px;font-size:0.8rem;text-decoration:none;">اذهب إلى السؤال</a>
-              <button class="unstar-btn" data-action="remove-bookmark" data-key="${key}" aria-label="إزالة هذا السؤال من المفضلة"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-star-off-icon lucide-star-off" aria-hidden="true"><path d="m10.344 4.688 1.181-2.393a.53.53 0 0 1 .95 0l2.31 4.679a2.12 2.12 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.237 3.152"/><path d="m17.945 17.945.43 2.505a.53.53 0 0 1-.771.56l-4.618-2.428a2.12 2.12 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.12 2.12 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a8 8 0 0 0 .4-.099"/><path d="m2 2 20 20"/></svg></button>
+              <a href="/quiz/${encodeURIComponent(examId)}?startAt=${encodeURIComponent(qIdx)}" class="nav-btn primary" style="padding:8px 14px;font-size:0.8rem;text-decoration:none;">اذهب إلى السؤال</a>
+              <button class="unstar-btn" data-action="remove-bookmark" data-key="${safeKey}" aria-label="إزالة هذا السؤال من المفضلة"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-star-off-icon lucide-star-off" aria-hidden="true"><path d="m10.344 4.688 1.181-2.393a.53.53 0 0 1 .95 0l2.31 4.679a2.12 2.12 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.237 3.152"/><path d="m17.945 17.945.43 2.505a.53.53 0 0 1-.771.56l-4.618-2.428a2.12 2.12 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.12 2.12 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a8 8 0 0 0 .4-.099"/><path d="m2 2 20 20"/></svg></button>
             </div>
           </div>`;
 }
@@ -1939,114 +1775,34 @@ function renderBadges(user) {
         const descLen = (b.desc || "").length;
         const sizeClass =
           descLen > 28 ? "desc-long" : descLen > 18 ? "desc-medium" : "desc-short";
-        return `<div class="dash-badge" tabindex="0" role="button" title="${b.desc}" aria-label="${b.title}: ${b.desc}">
-          <div class="badge-icon" aria-hidden="true">${b.icon}</div>
-          <div class="badge-title">${b.title}</div>
-          <div class="badge-desc-overlay ${sizeClass}" aria-hidden="true">${b.desc}</div>
+        return `<div class="dash-badge" tabindex="0" role="button" title="${escapeHtml(b.desc)}" aria-label="${escapeHtml(b.title)}: ${escapeHtml(b.desc)}">
+          <div class="badge-icon" aria-hidden="true">${escapeHtml(b.icon)}</div>
+          <div class="badge-title">${escapeHtml(b.title)}</div>
+          <div class="badge-desc-overlay ${sizeClass}" aria-hidden="true">${escapeHtml(b.desc)}</div>
         </div>`;
       })
       .join("") || "اكسب الشارات بإكمال الامتحانات!";
 }
 
-// .profile-rail's local leaderboard hides on a visited /@handle profile
-// (the viewer has no meaningful position on someone else's page, and may
-// not even be an admin) — see the visitedHandle param, still passed in
-// from the visitor-view call site below. The admin leaderboard this
-// function used to also populate has been removed entirely in favor of
-// the Top Admins gallery (renderAdminGallery) at the bottom of
-// .profile-main.
-async function renderLeaderboard(
-  user,
-  currentName,
-  myToken = refreshToken,
-  visitedHandle = null,
-) {
-  const localCard = document.getElementById("localLeaderboardCard");
-  const localEl = document.getElementById("localLeaderboard");
-  if (!localEl) return;
-
-  const displayName =
-    currentName || localStorage.getItem("username") || "مستخدم";
+// The leaderboard card: top 10 signed-in students + my rank, or a "sign in to join" call to action.
+// Hidden on a visited /@handle profile (the viewer has no position on someone else's page).
+async function renderLeaderboard(user, currentName, myToken = refreshToken, visitedHandle = null) {
+  const card = document.getElementById("leaderboardCard");
+  const el = document.getElementById("leaderboardList");
+  if (!el) return;
   const isVisitor = !!visitedHandle;
+  if (card) card.hidden = isVisitor;
+  if (isVisitor) return;
 
-  if (localCard) localCard.hidden = isVisitor;
-
-  if (!isVisitor) {
-    renderLocalLeaderboard(localEl, user, displayName);
-  }
-}
-
-function renderLocalLeaderboardIfVisible() {
-  const lb = document.getElementById("localLeaderboard");
-  if (!lb || document.getElementById("localLeaderboardCard")?.hidden) return;
-  renderLocalLeaderboard(lb, gameEngine.getUserData(), localStorage.getItem("username") || "مستخدم");
-}
-
-function renderLocalLeaderboard(leaderboardEl, user, displayName) {
-  const mockUsers = [
-    { name: "عم فوزي الحريف", points: 3000 },
-    { name: "سيد سِكّة", points: 2000 },
-    { name: "زيزو حركات", points: 1500 },
-    { name: "علي علكّه", points: 1000 },
-    { name: "شيكو الغلبان", points: 500 },
-    { name: "زيزي على الهادي", points: 100 },
-  ];
-
-  const currentUser = {
-    name: `${displayName} (أنت)`,
-    points:
-      !(user.history && user.history.length) && serverProgress && serverProgress.totalPoints > 0
-        ? serverProgress.totalPoints
-        : gameEngine.computeTotalPoints(user),
-    isUser: true,
-  };
-
-  const all = [...mockUsers, currentUser].sort((a, b) => b.points - a.points);
-  const rankedList = all.map((u, i) => ({ ...u, rank: i + 1 }));
-
-  leaderboardEl.innerHTML = rankedList
-    .map((entry) => {
-      if (entry.isUser) {
-        return `
-    <div class="lb-row lb-row-avatar highlight" role="listitem" aria-label="الترتيب ${entry.rank}: ${entry.name}، ${entry.points.toLocaleString()} نقطة">
-      <span class="lb-rank" aria-hidden="true">${entry.rank}</span>
-      <span class="lb-avatar-hover">
-        <img class="lb-avatar" src="${document.getElementById("avatarImage")?.src || ""}" alt="" loading="lazy" width="32" height="32">
-      </span>
-      <span class="lb-name">${entry.name}</span>
-      <strong class="lb-metric">${entry.points.toLocaleString()} نقطة</strong>
-    </div>`;
-      }
-
-      const avatar = generateBotAvatarDataUrl(entry.name);
-      return `
-    <div class="lb-row lb-row-avatar" role="listitem" aria-label="الترتيب ${entry.rank}: ${entry.name}، ${entry.points.toLocaleString()} نقطة">
-      <span class="lb-rank" aria-hidden="true">${entry.rank}</span>
-      <span class="lb-avatar-hover">
-        <img class="lb-avatar" src="${avatar}" alt="" loading="lazy" width="32" height="32">
-      </span>
-      <span class="lb-name">${entry.name}</span>
-      <strong class="lb-metric">${entry.points.toLocaleString()} نقطة</strong>
-    </div>`;
-    })
-    .join("");
-
-  leaderboardEl.querySelectorAll(".lb-row").forEach((row, i) => {
-    const entry = rankedList[i];
-    if (entry.isUser) return;
-    const avatarHover = row.querySelector(".lb-avatar-hover");
-    if (avatarHover) {
-      attachHoverCard(
-        avatarHover,
-        `
-        <span class="lb-hover-name">${entry.name}</span>
-        <span class="lb-hover-lore">${loreForBot(entry.name)}</span>
-      `,
-        "lb-hover-card-lore",
-      );
-    }
+  const prof = profileStore.getProfile();
+  const session = prof.mode === "student" ? await getStudentSession() : null;
+  if (myToken !== refreshToken) return;
+  await renderStudentLeaderboard(el, {
+    token: session?.accessToken || null,
+    myHandle: prof.mode === "student" ? prof.handle : null,
+    myPoints: profileStore.getTotals().totalPoints, // the same number as the points tile
+    signedIn: prof.signedIn,
+    onSignIn: () => openSignInDialog(),
   });
 }
 
-// Expose for other modules (quiz result flow) to trigger immediate sync
-window.syncProgressToServer = syncProgressToServer;

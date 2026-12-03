@@ -192,7 +192,10 @@ export default async function handler(req, res) {
   }
 
   if (!timedOut && (error || !adminData)) {
-    // Admin genuinely not found (as opposed to "we couldn't check in time").
+    // Not an admin: it may be a student profile (optional student accounts).
+    const student = await withTimeout(lookupStudent(normalizedHandle), DB_LOOKUP_TIMEOUT_MS);
+    if (student) return sendStudentPage(res, html, student, cleanHandle);
+    // Genuinely unknown handle (as opposed to "we couldn't check in time").
     return res.redirect(302, "/profile");
   }
 
@@ -342,6 +345,67 @@ export default async function handler(req, res) {
     "Cache-Control",
     "public, s-maxage=60, stale-while-revalidate=300",
   );
+  return res.status(200).send(html);
+}
+
+// ── Student profiles ────────────────────────────────────────────────────────
+// Service-role read: student_profiles is not readable with the anon key. Resolves to the row,
+// or null when the handle is not a student's either.
+function lookupStudent(normalizedHandle) {
+  if (!supabaseService) return Promise.resolve(null);
+  return supabaseService
+    .from("student_profiles")
+    .select("handle, display_name, bio, avatar_url, banner_url, total_points, current_level, is_private, is_hidden")
+    .ilike("handle", normalizedHandle)
+    .maybeSingle()
+    .then(({ data }) => data || null)
+    .catch(() => null);
+}
+
+const httpsOnly = (u) => (typeof u === "string" && /^https:\/\//i.test(u) ? u : "");
+
+// Public student: meta tags for the client + share card. Private / hidden: a real 404 with the bare
+// shell and no personal data, so the owner (recognised client-side) can still use the page while
+// everybody else sees "not found", exactly like an unknown profile.
+export function sendStudentPage(res, html, student, cleanHandle) {
+  res.setHeader("Content-Type", "text/html; charset=utf-8");
+  if (student.is_private || student.is_hidden) {
+    html = html.replace(
+      "</head>",
+      `  <meta name="admin:handle" content="${escapeHtml(cleanHandle)}">\n  <meta name="profile:kind" content="student-unavailable">\n</head>`,
+    );
+    res.setHeader("Cache-Control", "no-store");
+    return res.status(404).send(html);
+  }
+
+  const label = student.display_name || student.handle;
+  const level = Math.max(0, Math.floor(Number(student.current_level) || 0));
+  const points = Math.max(0, Math.floor(Number(student.total_points) || 0));
+  const bio = String(student.bio || "").replace(/\s+/g, " ").trim();
+  const facts = `طالب على منصة امتحانات بصمجي · المستوى ${level} · ${points.toLocaleString("en-US")} نقطة`;
+  const room = 200 - facts.length - 3;
+  const description = bio && room >= 20 ? `${facts} — ${bio.length > room ? `${bio.slice(0, room - 1).trimEnd()}…` : bio}` : facts;
+  const avatar = httpsOnly(student.avatar_url);
+  const banner = httpsOnly(student.banner_url);
+  const canonicalUrl = `${SITE_ORIGIN}/@${encodeURIComponent(cleanHandle)}`;
+  const ogImageUrl = banner || avatar || `${SITE_ORIGIN}/assets/images/thumbnails/profile-thumbnail.png?v=3`;
+
+  const head =
+    `  <meta name="admin:handle" content="${escapeHtml(cleanHandle)}">\n` +
+    `  <meta name="profile:kind" content="student">\n` +
+    (student.display_name ? `  <meta name="admin:display-name" content="${escapeHtml(student.display_name)}">\n` : "") +
+    (avatar ? `  <meta name="admin:avatar" content="${escapeHtml(avatar)}">\n` : "") +
+    (banner ? `  <meta name="admin:thumbnail" content="${escapeHtml(banner)}">\n` : "") +
+    buildAssetPreconnect(avatar || banner);
+  html = html.replace("</head>", `${head}</head>`);
+  html = applyHeadRewrites(html, {
+    title: label,
+    description,
+    canonicalUrl,
+    ogImageUrl,
+    ogImageAlt: `${label} (@${student.handle}) على منصة امتحانات بصمجي`,
+  });
+  res.setHeader("Cache-Control", "public, s-maxage=60, stale-while-revalidate=300");
   return res.status(200).send(html);
 }
 

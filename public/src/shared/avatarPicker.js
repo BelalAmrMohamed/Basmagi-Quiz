@@ -27,8 +27,9 @@ import {
   _prompt,
   showNotification,
 } from "../components/notifications/notifications.js";
-import { getAdminRoleInfo, getToken } from "./adminAuth.js";
+import { getAdminRoleInfo } from "./adminAuth.js";
 import { cacheActiveAccountIdentity } from "./profileSync.js";
+import { profileStore } from "./profileStore.js";
 
 // Per-mode behavior + DOM id table. Every function below reads from this
 // instead of hardcoding avatar-specific ids/calls, so the two overlays
@@ -185,46 +186,31 @@ async function appendGravatarPreset(grid, email) {
   }
 }
 
-function applyPicture(mode, dataUrl) {
+// Signed in (student or admin): the picture is compressed, UPLOADED to storage, and only the
+// returned URL is kept (profileStore.setPicture). Signed out: it stays in this browser, as before.
+// `source` is { image, rect } straight from the cropper, so the upload is cut from the original
+// pixels instead of an already-shrunk copy.
+async function applyPicture(mode, dataUrl, source) {
   const cfg = MODES[mode];
+  if (profileStore.isSignedIn()) {
+    const kind = mode === "thumbnail" ? "banner" : "avatar";
+    const src = source || (String(dataUrl).startsWith("data:") ? { dataUrl } : { preset: dataUrl });
+    closePicker(mode);
+    showNotification("جارٍ رفع الصورة...", "", "info");
+    const r = await profileStore.setPicture(kind, src);
+    if (r.ok) showNotification(cfg.savedMessage, "", "success");
+    else showNotification(r.error || "تعذّر رفع الصورة", "", "error");
+    cacheActiveAccountIdentity();
+    return;
+  }
   const ok = cfg.save(dataUrl);
   if (ok) {
     window.dispatchEvent(new CustomEvent(cfg.updatedEvent));
     showNotification(cfg.savedMessage, "", "success");
     closePicker(mode);
-    syncPictureToServer(mode, dataUrl);
     cacheActiveAccountIdentity();
   } else {
     showNotification("تعذّر حفظ الصورة، جرّب صورة أصغر", "", "error");
-  }
-}
-
-// Persists the avatar/thumbnail to the matching admin_users column for
-// admin/dev accounts so it shows up in visitor view (public profile).
-// Regular/anonymous users have no DB row — getAdminRoleInfo() returning
-// null is the guard for that. Best-effort/fire-and-forget: the local copy
-// (avatarEngine, already saved above) is what the owner's own UI always
-// shows, so a failed sync here shouldn't interrupt or roll back what the
-// user just did.
-async function syncPictureToServer(mode, dataUrl) {
-  const cfg = MODES[mode];
-  const roleInfo = getAdminRoleInfo();
-  if (!roleInfo) return;
-
-  const token = getToken();
-  if (!token) return;
-
-  try {
-    await fetch("/api/admin-stats", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ [cfg.syncField]: dataUrl }),
-    });
-  } catch (err) {
-    console.error("Failed to sync picture to server", err);
   }
 }
 
@@ -296,9 +282,11 @@ function confirmCrop(mode) {
 
   try {
     const rect = s.cropper.getCropRect();
-    const dataUrl = cfg.cropAndCompress(s.sourceImg, rect);
+    const signedIn = profileStore.isSignedIn();
+    const dataUrl = signedIn ? null : cfg.cropAndCompress(s.sourceImg, rect);
+    const source = signedIn ? { image: s.sourceImg, rect } : null;
     exitCropStep(mode);
-    applyPicture(mode, dataUrl);
+    applyPicture(mode, dataUrl, source);
   } catch (err) {
     showNotification(err.message || "تعذّر قص الصورة", "", "error");
   }
@@ -509,13 +497,10 @@ function wireModeControls(mode) {
   removeBtn &&
     removeBtn.addEventListener("click", () => {
       const cfg2 = MODES[mode];
-      cfg2.remove();
-      window.dispatchEvent(new CustomEvent(cfg2.updatedEvent));
+      // Signed in: removed on the server too (so visitors stop seeing it); signed out: local only.
+      profileStore.removePicture(mode === "thumbnail" ? "banner" : "avatar");
       showNotification(cfg2.removedMessage, "", "success");
       closePicker(mode);
-      // Clear the server-side copy too, so a removed picture doesn't keep
-      // showing up in visitor view after it's gone from the owner's own UI.
-      syncPictureToServer(mode, null);
       cacheActiveAccountIdentity();
     });
 
