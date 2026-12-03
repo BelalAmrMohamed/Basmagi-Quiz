@@ -21,6 +21,7 @@
 import { signInWithSupabase, getAdminRoleInfo } from "../../shared/adminAuth.js";
 import { prepareToAddAccount, restoreActiveAccountSession } from "../../shared/accountSwitcher.js";
 import { ensureSharedSupabaseClient } from "../../shared/supabaseClientRegistry.js";
+import { beginStudentSession } from "../../shared/studentAuth.js";
 
 // ── Module state ──────────────────────────────────────────────────────────────
 
@@ -239,6 +240,26 @@ async function _handleNonAdminRejection(errorMsg, rejectedEmail) {
   _showRejectionStep(rejectedEmail || "");
 }
 
+// A valid Supabase user who is not an admin becomes a student (optional account). Only if
+// that cannot work (an admin is already signed in here, or the server refuses) do we fall back
+// to the old rejection, which also signs the Supabase session out so nothing loops.
+async function _continueAsStudent(session, email) {
+  let result;
+  try {
+    result = await beginStudentSession({ ...session, accessToken: session.access_token });
+  } catch (_) {
+    result = { ok: false, reason: "server" };
+  }
+  if (result.ok) {
+    _onSignedIn();
+    return;
+  }
+  if (result.reason === "network" || result.reason === "server") {
+    _showError("تعذّر إكمال تسجيل الدخول الآن. تحقق من الاتصال وحاول مرة أخرى.");
+  }
+  await _handleNonAdminRejection("هذا الحساب لا يمكن استخدامه هنا.", email);
+}
+
 // ── Email → OTP / Magic Link flow ────────────────────────────────────────────
 
 let _currentEmailForOtp = "";
@@ -324,11 +345,8 @@ function _initOtpSubmit() {
       // Try to get an admin JWT from our backend
       const ok = await signInWithSupabase(data.session.access_token, data.session);
       if (!ok) {
-        // Non-admin: destroy the Supabase session before showing error
-        await _handleNonAdminRejection(
-          "هذا البريد الإلكتروني ليس لديه صلاحيات المشرف.",
-          _currentEmailForOtp
-        );
+        // Not an admin: sign in as a STUDENT instead of rejecting.
+        await _continueAsStudent(data.session, _currentEmailForOtp);
         return;
       }
       _onSignedIn();
@@ -492,8 +510,7 @@ async function _handleOAuthResult(data, provider) {
       // Bug 1 fix: buttons re-enabled only NOW, after the check resolves
       _setSSOLoading(false, provider);
       if (!ok) {
-        const ssoEmail = session?.user?.email || "";
-        await _handleNonAdminRejection("هذا الحساب ليس لديه صلاحيات المشرف.", ssoEmail);
+        await _continueAsStudent(session, session?.user?.email || "");
         return;
       }
       _onSignedIn();

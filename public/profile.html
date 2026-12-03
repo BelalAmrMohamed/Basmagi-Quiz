@@ -1263,6 +1263,14 @@
                              profile.js). The edit form (textarea + save/
                              cancel) is swapped in by setupBioEditor() and
                              is never shown to visitors. -->
+                        <div id="profileSyncStatus" class="profile-sync-status" role="status" aria-live="polite" hidden>
+                            <span id="profileSyncText"></span>
+                            <button type="button" id="profileSyncRetry" class="profile-sync-retry" hidden>إعادة المحاولة</button>
+                        </div>
+                        <label id="privateToggleWrap" class="profile-private-toggle" style="display:none;">
+                            <input type="checkbox" id="privateToggle">
+                            <span>ملف خاص (لا يظهر للآخرين ولا في المتصدرين)</span>
+                        </label>
                         <div id="profileBioWrap" class="profile-bio-wrap" style="display:none;">
                             <p id="profileBioDisplay" class="profile-bio-display"></p>
                             <button id="editBioBtn" class="inline-copy-link-btn profile-bio-edit-btn" type="button"
@@ -1498,16 +1506,6 @@
                     <div id="bookmarksListContainer" class="history-list"></div>
                 </section>
 
-                <section class="content-section">
-                    <h2><svg class="section-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <path class="icon-line" d="M5 3v18" />
-                            <path class="icon-line" d="M5 4h13l-3 4 3 4H5" />
-                        </svg> أسئلة للمراجعة</h2>
-                    <div id="flaggedList" class="history-list">
-                    </div>
-                </section>
-
                 <!-- Top Admins gallery — horizontal scrollable strip of all
                      top admins (not just the current one), shown on both a
                      visited /@handle profile and the admin/dev owner's own
@@ -1570,7 +1568,7 @@
                     </div>
                 </div>
 
-                <div class="sidebar-card" id="localLeaderboardCard">
+                <div class="sidebar-card" id="leaderboardCard">
                     <h3><svg class="section-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <path class="icon-line" d="M8 21h8" />
@@ -1579,7 +1577,7 @@
                             <path class="icon-line" d="M17 5h2a2 2 0 0 1 2 2 4 4 0 0 1-4 4" />
                             <path class="icon-line" d="M7 5H5a2 2 0 0 0-2 2 4 4 0 0 0 4 4" />
                         </svg> المتصدرين</h3>
-                    <div id="localLeaderboard" class="leaderboard-list" role="list"></div>
+                    <div id="leaderboardList" class="leaderboard-list" role="list"></div>
                 </div>
 
                 <div class="sidebar-card">
@@ -1982,6 +1980,18 @@
          but the parser no longer stalls on a cross-origin fetch, and this
          download now overlaps the module graph above instead of serializing
          with it. -->
+    <div id="profileConflictOverlay" class="contact-overlay" style="display:none;" role="dialog" aria-modal="true"
+        aria-labelledby="profileConflictTitle">
+        <div class="contact-card" style="max-width:420px;">
+            <h3 id="profileConflictTitle">تم تعديل ملفك من جهاز آخر</h3>
+            <p>هناك نسخة أحدث من ملفك الشخصي محفوظة على الخادم. ماذا تريد أن تفعل بتعديلاتك على هذا الجهاز؟</p>
+            <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:14px;">
+                <button type="button" class="nav-btn primary" id="conflictKeepMine">الاحتفاظ بتعديلاتي</button>
+                <button type="button" class="nav-btn" id="conflictUseTheirs">استخدام النسخة الأخرى</button>
+            </div>
+        </div>
+    </div>
+
     <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <!-- Admin session sync: reconciles local admin JWT with any live
          Supabase session on load, refreshing the nav badge / profile

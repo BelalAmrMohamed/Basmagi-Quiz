@@ -3475,3 +3475,23 @@ html[data-motion="reduced"] {
 }
 
 
+
+/* ── Optional sign-in prompt + sync status chip + leaderboard CTA (profile store, phase 2) ── */
+.signin-prompt {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  margin: 0 0 16px; padding: 12px 16px; border-radius: 14px;
+  border: 1px solid var(--border-color, rgba(128, 128, 128, 0.3));
+  background: var(--card-bg, rgba(128, 128, 128, 0.08));
+}
+.signin-prompt-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 220px; }
+.signin-prompt-actions { display: flex; gap: 8px; }
+.profile-sync-status { display: inline-flex; align-items: center; gap: 8px; font-size: 0.85rem; padding: 4px 10px; border-radius: 999px; background: rgba(128, 128, 128, 0.12); }
+.profile-sync-status[data-state="syncing"] { opacity: 0.8; }
+.profile-sync-status[data-state="failed"], .profile-sync-status[data-state="conflict"] { background: rgba(220, 60, 60, 0.14); }
+.profile-sync-retry { border: 0; background: none; color: inherit; text-decoration: underline; cursor: pointer; font: inherit; }
+.profile-private-toggle { display: inline-flex; align-items: center; gap: 8px; font-size: 0.85rem; cursor: pointer; margin: 6px 0; }
+.lb-cta, .lb-note, .lb-me { margin-top: 10px; font-size: 0.9rem; }
+.lb-cta { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.lb-me { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; background: rgba(128, 128, 128, 0.1); }
+.lb-row { text-decoration: none; color: inherit; }
+.lb-avatar-initial { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%; background: rgba(128, 128, 128, 0.25); font-weight: 700; }

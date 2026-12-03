@@ -5,6 +5,11 @@
 // ============================================================================
 
 import { mountSignInDialog, openSignInDialog } from "../log-in/sign-in.js";
+import { profileStore } from "../../shared/profileStore.js";
+import { hasStudentHint } from "../../shared/studentAuth.js";
+
+// A signed-in STUDENT (optional account): no admin JWT, recognised by the owner key profileStore writes.
+const isStudentSession = () => hasStudentHint() && !getAdminRoleInfo();
 import { initMenuIconDrawing } from "./menu-icon-draw.js";
 // Admin notification center: un-hides the bell item in the sidebar and wires up the panel.
 import { initNotificationCenter } from "../notification-center/notification-center.js";
@@ -1155,8 +1160,9 @@ function initProfileDropdown() {
     const adminRow = popover.querySelector("#sideMenuDropdownAdmin");
     if (adminRow) adminRow.style.display = roleInfo && !roleInfo.isOwner ? "flex" : "none";
 
-    if (signOutRow) signOutRow.style.display = isAdmin ? "flex" : "none";
-    if (currentSignInRow) currentSignInRow.style.display = isAdmin ? "none" : "flex";
+    const isStudent = isStudentSession();
+    if (signOutRow) signOutRow.style.display = isAdmin || isStudent ? "flex" : "none";
+    if (currentSignInRow) currentSignInRow.style.display = isAdmin || isStudent ? "none" : "flex";
 
     renderAccountSwitcher(accountsEl, {
       variant: "dropdown",
@@ -1270,7 +1276,8 @@ function initProfileDropdown() {
       // This browser and this account only. If another account is stored here, switch to it.
       let next = { switched: false };
       try {
-        next = await signOutActiveAccount();
+        if (isStudentSession()) await profileStore.signOutStudent();
+        else next = await signOutActiveAccount();
       } finally {
         if (next.switched) finishSwitch(next.isOwner);
         else window.location.reload();
@@ -1300,7 +1307,7 @@ if (document.readyState === "loading") {
 import { getFromStorage, setInStorage } from "../../shared/storage-helpers.js";
 import { _prompt, _alert, showNotification } from "../notifications/notifications.js";
 import { getToken as getAdminToken } from "../../shared/adminAuth.js";
-import { hydrateIdentityFromServer, cacheActiveAccountIdentity } from "../../shared/profileSync.js";
+import { cacheActiveAccountIdentity } from "../../shared/profileSync.js";
 import { getActiveIdentity } from "../../shared/adminAccounts.js";
 import { validateUsername } from "../../shared/user-name-validation.js";
 
@@ -1331,7 +1338,9 @@ window.changeUsername = async function (message = "أدخل الإسم الجد�
     }
 
     const trimmedName = newName.trim();
-    if (setInStorage("username", trimmedName)) {
+    // profileStore writes localStorage (local mode) or applies the edit optimistically and syncs it.
+    profileStore.update({ displayName: trimmedName });
+    if (trimmedName) {
       // For the main page's welcome message
       if (
         window.location.pathname.startsWith("/index") ||
@@ -1354,19 +1363,6 @@ window.changeUsername = async function (message = "أدخل الإسم الجد�
       }
 
       cacheActiveAccountIdentity();
-      // Admins: persist the new name server-side now (previously only /profile did).
-      try {
-        const adminToken = getAdminRoleInfo() ? getAdminToken() : null;
-        if (adminToken) {
-          fetch("/api/admin-stats", {
-            method: "POST",
-            headers: { "Content-Type": "application/json", Authorization: `Bearer ${adminToken}` },
-            body: JSON.stringify({ displayName: trimmedName }),
-            keepalive: true,
-          }).catch(() => { });
-        }
-      } catch (_) { }
-
       const sideMemuNameDisplay = document.getElementById("userNameDisplay");
       if (sideMemuNameDisplay) {
         const currentName = localStorage.getItem("username") || "مستخدم";
@@ -1395,10 +1391,9 @@ function refreshSidebarIdentity() {
 // New browser/device: fill the empty local name/avatar from the admin's server row
 // (the profile page used to be the only place that did this).
 function hydrateAdminIdentity() {
-  if (!getAdminRoleInfo()) return;
-  hydrateIdentityFromServer().then((changed) => {
-    if (changed) refreshSidebarIdentity();
-  }).catch(() => { });
+  // One store for everybody: cache first, then the server (students and admins), local otherwise.
+  profileStore.init().then(refreshSidebarIdentity).catch(() => { });
+  profileStore.subscribe(() => refreshSidebarIdentity());
 }
 if (document.readyState === "loading") {
   document.addEventListener("DOMContentLoaded", hydrateAdminIdentity, { once: true });
@@ -1453,8 +1448,8 @@ function syncMobileControlLink() {
 /** Syncs the mobile sheet's auth button icon, label, and state class with the active admin session. */
 function syncMobileAuthButton(btn) {
   if (!btn) return;
-  const isSignedIn = Boolean(getAdminRoleInfo());
-  const labelText = isSignedIn ? "تسجيل الخروج" : "دخول المشرفين";
+  const isSignedIn = Boolean(getAdminRoleInfo()) || isStudentSession();
+  const labelText = isSignedIn ? "تسجيل الخروج" : "تسجيل الدخول";
   btn.classList.toggle("is-sign-out", isSignedIn);
   btn.classList.toggle("is-sign-in", !isSignedIn);
   btn.setAttribute("aria-label", labelText);
@@ -1571,13 +1566,14 @@ function injectMobileAdminAndReportsMenuItems() {
         window.__closeMobileSidebar();
       }
       const roleInfo = getAdminRoleInfo();
-      if (!roleInfo) {
+      if (!roleInfo && !isStudentSession()) {
         openSignInDialog();
       } else {
         mobileAdminBtn.disabled = true;
         let next = { switched: false };
         try {
-          next = await signOutActiveAccount();
+          if (isStudentSession()) await profileStore.signOutStudent();
+          else next = await signOutActiveAccount();
         } catch (e) {
           console.error("Sign out error:", e);
         } finally {

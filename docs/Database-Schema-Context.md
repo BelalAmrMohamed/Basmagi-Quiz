@@ -57,6 +57,8 @@ If there are migrations that exist after that one, it means this document is out
 | `uploaded_lessons` | `int4` |  |
 | `social_links` | `jsonb` |  Nullable |
 | `uploaded_notebooks` | `int4` |  |
+| `notification_muted` | `_text` |  |
+| `notification_quiet` | `_text` |  |
 
 ## Table `reports`
 
@@ -453,6 +455,10 @@ Ledger of every media object uploaded through the storage guard (running total =
 | `course_id` | `uuid` |  Nullable |
 | `folder_id` | `uuid` |  Nullable |
 | `channel_thumbnail_url` | `text` |  Nullable |
+| `unavailable_at` | `timestamptz` |  Nullable |
+| `refreshed_at` | `timestamptz` |  Nullable |
+| `title_edited` | `bool` |  |
+| `description_edited` | `bool` |  |
 
 ## Table `admin_requests`
 
@@ -469,6 +475,69 @@ Ledger of every media object uploaded through the storage guard (running total =
 | `status` | `text` |  |
 | `reviewed_by` | `text` |  Nullable |
 | `reviewed_at` | `timestamptz` |  Nullable |
+| `created_at` | `timestamptz` |  |
+
+## Table `admin_notifications`
+
+### Columns
+
+| Name | Type | Constraints |
+|------|------|-------------|
+| `id` | `uuid` | Primary |
+| `recipient_admin_id` | `uuid` |  |
+| `type` | `text` |  |
+| `title` | `text` |  |
+| `body` | `text` |  Nullable |
+| `href` | `text` |  Nullable |
+| `meta` | `jsonb` |  |
+| `count` | `int4` |  |
+| `group_key` | `text` |  Nullable |
+| `dedupe_key` | `text` |  Nullable |
+| `read_at` | `timestamptz` |  Nullable |
+| `created_at` | `timestamptz` |  |
+| `updated_at` | `timestamptz` |  |
+
+## Table `admin_sessions`
+
+### Columns
+
+| Name | Type | Constraints |
+|------|------|-------------|
+| `jti` | `uuid` | Primary |
+| `admin_email` | `text` |  |
+| `admin_id` | `uuid` |  Nullable |
+| `device_id` | `text` |  |
+| `device_label` | `text` |  |
+| `created_at` | `timestamptz` |  |
+| `last_seen_at` | `timestamptz` |  |
+| `revoked_at` | `timestamptz` |  Nullable |
+
+## Table `admin_audit_log`
+
+### Columns
+
+| Name | Type | Constraints |
+|------|------|-------------|
+| `id` | `uuid` | Primary |
+| `actor_email` | `text` |  |
+| `actor_admin_id` | `uuid` |  Nullable |
+| `action` | `text` |  |
+| `target` | `text` |  Nullable |
+| `meta` | `jsonb` |  |
+| `created_at` | `timestamptz` |  |
+
+## Table `admin_announcements`
+
+### Columns
+
+| Name | Type | Constraints |
+|------|------|-------------|
+| `id` | `uuid` | Primary |
+| `sender_email` | `text` |  |
+| `sender_admin_id` | `uuid` |  Nullable |
+| `scopes` | `_text` |  |
+| `title` | `text` |  |
+| `recipients` | `int4` |  |
 | `created_at` | `timestamptz` |  |
 
 ## RLS Policies

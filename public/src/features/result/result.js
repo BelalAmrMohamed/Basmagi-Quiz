@@ -5,6 +5,9 @@ console.log("result.js loaded successfully");
 
 import { getManifest } from "../../shared/quizManifest.js";
 import { gameEngine } from "../../shared/gameEngine.js";
+import { profileStore } from "../../shared/profileStore.js";
+import { mountSignInPrompt } from "../../shared/signInPrompt.js";
+import { openSignInDialog } from "../../components/log-in/sign-in.js";
 import { renderLevelGauge } from "../../shared/levelGauge.js";
 import { loadFullQuizData } from "../home/quiz-data-loader.js";
 
@@ -127,12 +130,27 @@ document.addEventListener("DOMContentLoaded", async () => {
   const scoreHeader = document.getElementById("scoreHeader");
   const container = document.getElementById("reviewContainer");
   const openDownloadModalBtn = document.getElementById("openDownloadModalBtn");
-  const totalPoints = gameEngine.getUserData().totalPoints;
-  renderLevelGauge(gameEngine.calculateLevel(totalPoints));
-  const resultTotalPoints = document.getElementById("resultTotalPoints");
-  if (resultTotalPoints) {
-    resultTotalPoints.textContent = `إجمالي نقاطك: ${totalPoints.toLocaleString()}`;
-  }
+  // Same number as the profile tile and the leaderboard: the store's total (server total + attempts
+  // not yet sent when signed in). Painted at once from local data, corrected when the store loads.
+  const paintTotals = () => {
+    const totalPoints = profileStore.getTotals().totalPoints;
+    renderLevelGauge(gameEngine.calculateLevel(totalPoints));
+    const resultTotalPoints = document.getElementById("resultTotalPoints");
+    if (resultTotalPoints) {
+      resultTotalPoints.textContent = `إجمالي نقاطك: ${totalPoints.toLocaleString()}`;
+    }
+  };
+  paintTotals();
+  profileStore.init().then((p) => {
+    paintTotals();
+    profileStore.flush(); // the attempt that was just stored goes to the server now
+    if (p.mode === "local") {
+      // Optional and dismissible: sign in to keep this progress on every device.
+      mountSignInPrompt(document.getElementById("scoreHeader")?.parentElement || document.body, "result", {
+        onSignIn: () => openSignInDialog(),
+      });
+    }
+  }).catch(() => { });
 
   const els = {
     breadcrumb: document.getElementById("quizBreadcrumb"),

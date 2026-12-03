@@ -1,5 +1,6 @@
 // public/src/shared/gameEngine.js - Enhanced with Levels, Streaks, and More Badges
 import { showNotification } from "../components/notifications/notifications.js";
+import { enqueueAttempt, flushAttempts, newAttemptId, currentOwnerKey } from "./attemptQueue.js";
 
 const STORAGE_KEY = "quiz_user_profile";
 
@@ -261,6 +262,12 @@ export const gameEngine = {
   // screen (stats tile, leaderboard, result page, server sync) uses this.
   computeTotalPoints(user) {
     if (!user) return 0;
+    // Signed in: the server's total (kept in user.server by profileStore) plus attempts
+    // that are still waiting to be sent.
+    if (user.server && Number.isFinite(Number(user.server.totalPoints))) {
+      const pending = (user.history || []).reduce((s, h) => (h && h.pending ? s + (Number(h.pointsEarned) || 0) : s), 0);
+      return Number(user.server.totalPoints) + pending;
+    }
     if (Array.isArray(user.history) && user.history.length) {
       return user.history.reduce((s, h) => s + (Number(h.pointsEarned) || 0), 0);
     }
@@ -538,8 +545,11 @@ export const gameEngine = {
     user.badges = [...user.badges, ...newBadges];
 
     // Add to history
+    const owner = currentOwnerKey();
     const historyEntry = {
+      id: newAttemptId(), // stable id: the server ignores a retried attempt it already has
       examId,
+      title: result.examTitle || null,
       date: new Date().toISOString(),
       score,
       total,
@@ -548,6 +558,8 @@ export const gameEngine = {
       timeElapsed,
       mode: mode || "exam",
     };
+    // Signed in: this attempt is "pending" until the server confirms it.
+    if (owner) historyEntry.pending = true;
     user.history.unshift(historyEntry);
 
     // Update category progress
@@ -561,6 +573,10 @@ export const gameEngine = {
     }
 
     this.saveUserData(user);
+    if (owner) {
+      enqueueAttempt(historyEntry, owner);
+      flushAttempts(); // no-op unless profileStore installed a sender on this page
+    }
 
     const newLevel = this.calculateLevel(user.totalPoints).level;
     const leveledUp = newLevel > oldLevel;
@@ -581,28 +597,6 @@ export const gameEngine = {
     };
   },
 
-  // 6. Get Leaderboard
-  getLeaderboard() {
-    const user = this.getUserData();
-    const mockUsers = [
-      { name: "QuizMaster", points: 5000, rank: 1 },
-      { name: "Alex", points: 4200, rank: 2 },
-      { name: "Sarah", points: 3800, rank: 3 },
-      { name: "Jamie", points: 2500, rank: 4 },
-      { name: "Taylor", points: 1800, rank: 5 },
-    ];
-
-    const currentUser = {
-      name: "You",
-      points: user.totalPoints,
-      rank: 0,
-      isUser: true,
-    };
-
-    const all = [...mockUsers, currentUser].sort((a, b) => b.points - a.points);
-    return all.map((u, i) => ({ ...u, rank: i + 1 }));
-  },
-
   // 7. Bookmark Management
   toggleBookmark(examId, questionIdx) {
     const user = this.getUserData();
@@ -614,6 +608,8 @@ export const gameEngine = {
       if (!user.bookmarks) user.bookmarks = {};
       user.bookmarks[key] = { note: "", timestamp: Date.now() };
     }
+    // Signed in: this change is newer than the server's copy; profileStore sends it on the next load.
+    if (currentOwnerKey()) user.bookmarksDirty = true;
     this.saveUserData(user);
     if (!this.isBookmarked(examId, questionIdx))
       showNotification(`تم مسح سؤال ${questionIdx + 1} من الحساب`);

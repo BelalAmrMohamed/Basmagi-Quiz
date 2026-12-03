@@ -316,6 +316,7 @@ export function swapLocalState(fromEmail, toEmail) {
  *   account's local state was saved away (callers then drop stale caches)
  */
 export function activateAccount(email) {
+  dropStudentLiveState();
   const key = norm(email);
   const reg = readRegistry();
   const changed = reg.active !== key;
@@ -347,6 +348,19 @@ export function activateAccount(email) {
   writeRegistry(reg);
   adoptCachedIdentity(key);
   return { changed, swapped };
+}
+
+// A signed-in student's cached profile (server data, see profileStore.js) is not the next admin's
+// to adopt as "what was already on this browser". Unsent attempts stay in the attempt queue,
+// tagged with their owner, and go out when that student signs in again.
+function dropStudentLiveState() {
+  try {
+    const owner = localStorage.getItem("bq_profile_owner");
+    if (!owner || !owner.startsWith("student:")) return;
+    for (const key of PER_USER_KEYS) localStorage.removeItem(key);
+    localStorage.removeItem("bq_profile_cache_v1");
+    localStorage.removeItem("bq_profile_owner");
+  } catch (_) { }
 }
 
 /** Drops caches that belong to the previous account (offline quiz cache in IndexedDB). */

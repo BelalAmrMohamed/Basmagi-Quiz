@@ -1965,3 +1965,13 @@ html[data-motion="reduced"] {
 .complete-blank.is-wrong + .complete-expected { display: inline-block; }
 .complete-score { display: none; margin: 10px 0; text-align: center; font-weight: 700; }
 .complete-score.show { display: block; }
+
+/* ── Optional sign-in prompt + sync status chip + leaderboard CTA (profile store, phase 2) ── */
+.signin-prompt {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  margin: 0 0 16px; padding: 12px 16px; border-radius: 14px;
+  border: 1px solid var(--border-color, rgba(128, 128, 128, 0.3));
+  background: var(--card-bg, rgba(128, 128, 128, 0.08));
+}
+.signin-prompt-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 220px; }
+.signin-prompt-actions { display: flex; gap: 8px; }

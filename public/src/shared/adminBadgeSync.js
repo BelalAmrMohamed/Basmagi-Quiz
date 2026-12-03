@@ -42,7 +42,7 @@ import {
 } from "./adminAuth.js";
 import { ensureSharedSupabaseClient } from "./supabaseClientRegistry.js";
 import { removeAccount } from "./adminAccounts.js";
-import { _alert } from "../components/notifications/notifications.js";
+import { beginStudentSession, hasStudentHint } from "./studentAuth.js";
 
 /**
  * Reconciles local admin auth state with the live Supabase session, without
@@ -96,6 +96,10 @@ export async function syncAdminSession({ onRecovered, onSignedOut } = {}) {
     return null;
   }
 
+  // A signed-in student already has its session handled by profileStore: asking /api/auth on every
+  // page load would just answer 403 again.
+  if (hasStudentHint() && !isAdminAuthenticated()) return null;
+
   const client = await ensureSharedSupabaseClient();
   if (!client) return null;
 
@@ -128,16 +132,24 @@ export async function syncAdminSession({ onRecovered, onSignedOut } = {}) {
         // but is NOT an admin. Without explicitly destroying the Supabase
         // session here, this function would be called again on the next
         // page load, get 403 again, and loop forever.
-        _alert("أنت لست من مشرفين المنصة. تم رفض الوصول.");
-        removeAccount(session.user?.email);
-        await fullSignOut(client);
-        // Belt-and-suspenders: also clear any Supabase localStorage keys.
-        try {
-          Object.keys(localStorage)
-            .filter((k) => k.startsWith("sb-") && k.endsWith("-auth-token"))
-            .forEach((k) => localStorage.removeItem(k));
-        } catch (_) { }
-        if (typeof onSignedOut === "function") onSignedOut();
+        // Not an admin: this is a STUDENT. Keep the session and run it as a student session
+        // (optional accounts, see studentAuth.js). Only when that fails for good do we sign out,
+        // which is what prevents the 403 -> reload -> 403 loop described above.
+        const student = await beginStudentSession({ ...session, accessToken: session.access_token });
+        if (student.ok) {
+          if (typeof onRecovered === "function") onRecovered();
+        } else if (student.reason === "network" || student.reason === "server") {
+          // Temporary: keep the Supabase session, try again on the next page load.
+        } else {
+          removeAccount(session.user?.email);
+          await fullSignOut(client);
+          try {
+            Object.keys(localStorage)
+              .filter((k) => k.startsWith("sb-") && k.endsWith("-auth-token"))
+              .forEach((k) => localStorage.removeItem(k));
+          } catch (_) { }
+          if (typeof onSignedOut === "function") onSignedOut();
+        }
       } else if (status === "revoked") {
         // This device was signed out from the "الأجهزة المتصلة" list: finish the
         // job here (this browser only) instead of silently signing back in.
