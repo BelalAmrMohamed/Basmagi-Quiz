@@ -3289,7 +3289,7 @@ async function handleStats(req, res) {
     const [quizList, lessonList, notebookList, quizActivity, lessonActivity, notebookActivity] =
       await Promise.all([
         supabase
-          .from("quizzes")
+          .from("quiz_public")
           .select(
             "id, title, category, subject, created_at, meta_id:data->meta->>id",
           )
@@ -3489,6 +3489,7 @@ function isStatsGet(req) {
     q.leaderboard === "true" ||
     q.uploads === "true" ||
     q.platformStats === "true" ||
+    q.me === "true" || // the signed-in admin's own dashboard (resolved from the JWT)
     typeof q.handle !== "undefined" ||
     typeof q.id !== "undefined"
   );
