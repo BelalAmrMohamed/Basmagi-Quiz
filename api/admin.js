@@ -65,6 +65,7 @@ import crypto from "crypto";
 import { handleAnalyticsTrack, handleAnalyticsLive } from "./_analytics.js";
 import { STORAGE_ACTIONS, handleStorageAction, handleCronPurge } from "./_storageGuard.js";
 import { NOTIFICATION_ACTIONS, handleNotificationAction, pushNotification, notifyUpload } from "./_notifications.js";
+import { handleFollowAction } from "./_follows.js";
 
 const MAX_BIO_LENGTH = 280;
 
@@ -2730,7 +2731,7 @@ async function handleStatsSync(req, res) {
   // Server-owned profile operations (attempt history, image upload) — see
   // supabase/migrations/20261203090000_profiles_attempts_media.sql.
   const opAction = req.body && req.body.action;
-  if (opAction === "attempts" || opAction === "upload-image" || opAction === "delete-attempt" || opAction === "attempts-list") {
+  if (opAction === "attempts" || opAction === "upload-image" || opAction === "delete-attempt" || opAction === "attempts-list" || ADMIN_FOLLOW_ACTIONS[opAction]) {
     return handleAdminProfileOps(req, res, payload, opAction);
   }
 
@@ -3497,6 +3498,9 @@ function isStatsGet(req) {
 
 // Exported so tests can drive the handlers with an injected Supabase client (the default export builds its own).
 // Attempt history + image upload for the signed-in admin/developer.
+// Admins/developers follow admins and courses like students do (their notifications land in the admin inbox).
+const ADMIN_FOLLOW_ACTIONS = { "follows-list": "student-follows", "follows-follow": "student-follow", "follows-unfollow": "student-unfollow" };
+
 async function handleAdminProfileOps(req, res, payload, action) {
   try {
     const email = String(payload.email || "").trim().toLowerCase();
@@ -3504,6 +3508,9 @@ async function handleAdminProfileOps(req, res, payload, action) {
       .select("id, avatar_object, thumbnail_object, profile_updated_at").ilike("email", email.replace(/[%_\\]/g, "\\$&")).maybeSingle();
     if (!row) return res.status(404).json({ error: "الحساب غير موجود" });
     const body = req.body || {};
+    if (ADMIN_FOLLOW_ACTIONS[action]) {
+      return await handleFollowAction(ADMIN_FOLLOW_ACTIONS[action], body, res, supabaseService, row.id);
+    }
     if (action === "attempts-list") {
       return res.status(200).json({ attempts: await listAttempts(supabaseService, "admin", row.id) });
     }

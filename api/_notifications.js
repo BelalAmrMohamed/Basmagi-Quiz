@@ -58,7 +58,7 @@ export const IMPORTANT_TYPES = ["welcome", "announcement", "report_new", "storag
  * absent for the same reason: it is a security signal. Keep in sync with the list in
  * public/src/components/notification-center/notification-center.js.
  */
-export const MUTABLE_TYPES = ["announcement", "report_new", "report_closed", "milestone", "level_up", "badge", "upload"];
+export const MUTABLE_TYPES = ["announcement", "report_new", "report_closed", "milestone", "level_up", "badge", "upload", "follow_upload"];
 
 /** Internal links only: "/reports" is fine, "//evil.com" and "https://..." are not. */
 export function safeHref(href) {

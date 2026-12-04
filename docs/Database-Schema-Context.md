@@ -1,6 +1,6 @@
 # What is this file?
 
-This file is for context only. It's copied from the Supabase dashboard directly after running this migration: `20261204090000_follows_weekly_goal.sql`.
+This file is for context only. It's copied from the Supabase dashboard directly after running this migration: `20261204120000_follows_admins_and_mutes.sql`.
 
 If there are migrations that exist after that one, it means this document is outdated so it shouldn't be used for Database Context.
 
@@ -574,6 +574,8 @@ Ledger of every media object uploaded through the storage guard (running total =
 | `profile_updated_at` | `timestamptz` |  |
 | `created_at` | `timestamptz` |  |
 | `weekly_goal` | `int2` |  |
+| `notification_muted` | `_text` |  |
+| `notification_quiet` | `_text` |  |
 
 ## Table `profile_attempts`
 

@@ -84,7 +84,6 @@ Why I didn't do this earier.
 
 ### Feature ideas
 
-<!-- - **Follow an admin or course** so students get notified of new uploads. We already have subscriptions and a notification center. -->
 - **Achievements timeline** on the profile (level-ups, new badges, with dates). We already create level and badge notifications (for admins/developers), so the data exists.
 - **Profile privacy options** for admins: hide points, hide heatmap.
 - **"Verified creator" stats** for admins: views per lesson, completion rate, most reported questions. Much of this data is already collected.

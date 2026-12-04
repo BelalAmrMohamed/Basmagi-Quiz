@@ -14,7 +14,20 @@
 export const FOLLOW_ACTIONS = new Set([
     "student-follows", "student-follow", "student-unfollow",
     "student-notifications", "student-notifications-count", "student-notifications-read", "student-notifications-delete",
+    "student-notifications-prefs-get", "student-notifications-prefs-set",
 ]);
+
+/** Types a student may mute / silence. Keep in sync with MUTABLE_TYPES in the notification-center. */
+export const STUDENT_MUTABLE_TYPES = ["follow_upload"];
+
+async function getStudentPrefs(supabase, userId) {
+    try {
+        const { data } = await supabase.from("student_profiles").select("notification_muted, notification_quiet").eq("id", userId).maybeSingle();
+        const ok = (a) => (Array.isArray(a) ? a.filter((t) => STUDENT_MUTABLE_TYPES.includes(t)) : []);
+        const muted = ok(data?.notification_muted);
+        return { muted, quiet: ok(data?.notification_quiet).filter((t) => !muted.includes(t)) };
+    } catch (_) { return { muted: [], quiet: [] }; }
+}
 
 export const MAX_FOLLOWS = 100;
 const MAX_BATCH = 50;
@@ -58,8 +71,13 @@ async function listFollows(supabase, userId) {
 }
 
 async function unreadCount(supabase, userId) {
-    const { count, error } = await supabase.from("student_notifications")
+    // Silenced ("quiet") types stay in the list but never count on the badge.
+    const prefs = await getStudentPrefs(supabase, userId);
+    const silent = [...prefs.muted, ...prefs.quiet];
+    let q = supabase.from("student_notifications")
         .select("id", { count: "exact", head: true }).eq("recipient_id", userId).is("read_at", null);
+    if (silent.length) q = q.not("type", "in", `(${silent.join(",")})`);
+    const { count, error } = await q;
     if (error) throw error;
     return count || 0;
 }
@@ -106,6 +124,20 @@ export async function handleFollowAction(action, body, res, supabase, userId) {
                 if (error) throw error;
             }
             return res.status(200).json({ follows: await listFollows(supabase, userId) });
+        }
+
+        if (action === "student-notifications-prefs-get") {
+            const prefs = await getStudentPrefs(supabase, userId);
+            return res.status(200).json({ ...prefs, unread: await unreadCount(supabase, userId) });
+        }
+        if (action === "student-notifications-prefs-set") {
+            if (!Array.isArray(body?.muted)) return res.status(400).json({ error: "قائمة الأنواع غير صالحة." });
+            const pick = (a) => [...new Set((Array.isArray(a) ? a : []).filter((t) => STUDENT_MUTABLE_TYPES.includes(t)))];
+            const muted = pick(body.muted);
+            const quiet = pick(body.quiet).filter((t) => !muted.includes(t));
+            const { error } = await supabase.from("student_profiles").update({ notification_muted: muted, notification_quiet: quiet }).eq("id", userId);
+            if (error) throw error;
+            return res.status(200).json({ muted, quiet, unread: await unreadCount(supabase, userId) });
         }
 
         if (action === "student-notifications-count") return res.status(200).json({ unread: await unreadCount(supabase, userId) });

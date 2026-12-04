@@ -1073,7 +1073,7 @@ export function createProfileStore(overrides = {}) {
       return getProfile();
     }
     const ok = mode === "student" ? await hydrateStudent() : await hydrateAdmin();
-    if (ok && mode === "student") installCourseFollowSync();
+    if (ok) installCourseFollowSync(); // students AND admins: "subscribe to a course" = follow it
     if (ok) {
       if (pendingPatch) runWrite(sendPending); // edits that were not confirmed before the last reload
       else setSync("saved");
