@@ -4,6 +4,7 @@ import { handleAuthError } from "./_middleware.js";
 import { isRateLimited } from "./_rateLimit.js";
 import { requireStudent, ensureStudent, ownerShape, publicShape, applyStudentUpdate, uploadStudentImage, STUDENT_COLS } from "./_student.js";
 import { recordAttempts, listAttempts } from "./_attempts.js";
+import { FOLLOW_ACTIONS, handleFollowAction } from "./_follows.js";
 
 const writeLog = new Map();
 const ip = (req) => String(req.headers?.["x-forwarded-for"] || "").split(",")[0].trim() || "unknown";
@@ -12,6 +13,7 @@ const fail = (res, e) => (e?.status ? res.status(e.status).json({ error: e.messa
 export const PUBLIC_ACTIONS = new Set(["student-public", "leaderboard", "student-attempts-public"]);
 export const STUDENT_ACTIONS = new Set([
     "student-me", "student-update", "student-upload", "student-attempts", "student-delete-attempt", "student-delete-account",
+    ...FOLLOW_ACTIONS,
 ]);
 
 export async function handleStudentAction(action, req, res, supabase) {
@@ -24,6 +26,8 @@ export async function handleStudentAction(action, req, res, supabase) {
         const user = await requireStudent(req, supabase);
         const row = await ensureStudent(supabase, user);
         const body = req.body || {};
+
+        if (FOLLOW_ACTIONS.has(action)) return await handleFollowAction(action, body, res, supabase, user.id);
 
         if (action === "student-me") {
             const attempts = await listAttempts(supabase, "student", user.id);

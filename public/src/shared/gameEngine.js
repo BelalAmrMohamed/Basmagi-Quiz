@@ -2,6 +2,16 @@
 import { showNotification } from "../components/notifications/notifications.js";
 import { enqueueAttempt, flushAttempts, newAttemptId, currentOwnerKey } from "./attemptQueue.js";
 
+let storageWarned = false;
+function warnStorageFull() {
+  if (storageWarned) return;
+  storageWarned = true;
+  try {
+    window.dispatchEvent(new CustomEvent("bq:storage-full"));
+    showNotification("تحذير", "مساحة التخزين على هذا الجهاز ممتلئة. قد لا تُحفظ بعض البيانات محلياً.", "");
+  } catch (_) { /* no DOM */ }
+}
+
 const STORAGE_KEY = "quiz_user_profile";
 
 // Initial State
@@ -253,8 +263,25 @@ export const gameEngine = {
   },
 
   // 2. Save User Data
+  // Never throws: a full localStorage must not abort processResult before the attempt reaches the
+  // queue. Signed in, the server has the history, so old entries are trimmed (pending ones stay)
+  // and the write retried; signed out, nothing is trimmed (local history IS the points) and the
+  // student is warned instead. Returns whether the data was stored.
   saveUserData(data) {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+      return true;
+    } catch (_) {
+      if (currentOwnerKey() && Array.isArray(data.history)) {
+        const keep = data.history.filter((h, i) => (h && h.pending) || i < 50);
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...data, history: keep }));
+          return true;
+        } catch (__) { /* still full */ }
+      }
+      warnStorageFull();
+      return false;
+    }
   },
 
   // Canonical lifetime points: the sum of every attempt's pointsEarned. The raw

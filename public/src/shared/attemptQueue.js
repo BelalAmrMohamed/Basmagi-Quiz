@@ -115,6 +115,7 @@ export function createAttemptQueue({
   let timer = null;
   const listeners = new Set();
   let lastError = null;
+  let persistFailed = false;
 
   function load() {
     try {
@@ -130,7 +131,12 @@ export function createAttemptQueue({
   function persist() {
     try {
       storage.setItem(QUEUE_KEY, JSON.stringify({ v: 1, items }));
-    } catch (_) { /* quota: the in-memory copy still retries this session */ }
+      persistFailed = false;
+    } catch (_) {
+      // Storage full / blocked: the in-memory queue still sends this session. status() says so, so
+      // the UI can warn that closing the tab now could lose what is waiting.
+      persistFailed = true;
+    }
   }
 
   function emit() {
@@ -152,6 +158,7 @@ export function createAttemptQueue({
       pendingPoints: m.reduce((s, i) => s + (Number(i.attempt.pointsEarned) || 0), 0),
       flushing: !!inflight,
       lastError,
+      persistFailed,
       nextRetryAt: m.length ? Math.min(...m.map((i) => i.nextAt || 0)) : null,
     };
   }
@@ -259,6 +266,8 @@ export function createAttemptQueue({
     setSender(fn) { sender = typeof fn === "function" ? fn : null; schedule(); },
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     getPending: () => mine().map((i) => ({ ...i.attempt })),
+    /** Unsent attempts of one specific account (used to keep a cache whose session has expired). */
+    pendingCountFor: (owner) => items.filter((i) => i.owner === owner).length,
     pendingIds: () => new Set(mine().map((i) => i.id)),
     /** Drops one not-yet-sent attempt (the student deleted it before it was counted). */
     removeById(id) { remove([id]); emit(); },

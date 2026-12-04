@@ -29,6 +29,15 @@ const DEFAULT_PROFILE = {
 const MAX_BIO_LENGTH = 280;
 export { MAX_BIO_LENGTH };
 
+// Lets other modules (follows.js) react to a course being added/removed without importing this file.
+function notifySubscription(courseId, subscribed) {
+  try {
+    if (typeof window !== "undefined" && typeof CustomEvent === "function") {
+      window.dispatchEvent(new CustomEvent("bq:course-subscription", { detail: { courseId, subscribed } }));
+    }
+  } catch (_) { /* no DOM */ }
+}
+
 // gameEngine.js stores points/history/badges in the SAME localStorage key.
 // Only these keys belong to this module; everything else is left untouched.
 const PROFILE_KEYS = Object.keys(DEFAULT_PROFILE);
@@ -36,6 +45,10 @@ const PROFILE_KEYS = Object.keys(DEFAULT_PROFILE);
 export class UserProfileManager {
   constructor() {
     this.profile = this.loadProfile();
+    // Fields THIS instance changed. Anything else is left exactly as stored: profileStore
+    // (signed in) may have replaced the name/bio since this singleton was created, and writing
+    // the stale in-memory copy back would undo it.
+    this._dirty = new Set();
   }
 
   /**
@@ -88,11 +101,20 @@ export class UserProfileManager {
         stored = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}") || {};
       } catch (_) { stored = {}; }
       const own = {};
-      PROFILE_KEYS.forEach((k) => { own[k] = this.profile[k]; });
+      PROFILE_KEYS.forEach((k) => {
+        if ((k === "bio" || k === "username") && !this._dirty.has(k) && k in stored) return; // keep what is stored
+        own[k] = this.profile[k];
+      });
       localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...stored, ...own }));
 
-      // BACKWARD COMPATIBILITY: Always sync username to standalone key
-      localStorage.setItem("username", this.profile.username);
+      // BACKWARD COMPATIBILITY: sync username to the standalone key, but only when it was changed
+      // here (or never set): never overwrite a name that profileStore wrote.
+      if (this._dirty.has("username") || !localStorage.getItem("username")) {
+        localStorage.setItem("username", this.profile.username);
+      } else {
+        this.profile.username = localStorage.getItem("username");
+      }
+      this._dirty.clear();
     } catch (error) {
       console.error("Error saving user profile:", error);
     }
@@ -111,6 +133,7 @@ export class UserProfileManager {
   setUsername(username) {
     if (!username || !username.trim()) return false;
     this.profile.username = username.trim();
+    this._dirty.add("username");
     this.saveProfile();
     return true;
   }
@@ -136,6 +159,7 @@ export class UserProfileManager {
   setBio(bio) {
     const trimmed = (bio || "").trim().slice(0, MAX_BIO_LENGTH);
     this.profile.bio = trimmed;
+    this._dirty.add("bio");
     this.saveProfile();
     return true;
   }
@@ -218,6 +242,7 @@ export class UserProfileManager {
     if (!this.isSubscribed(courseId)) {
       this.profile.subscribedCourseIds.push(courseId);
       this.saveProfile();
+      notifySubscription(courseId, true);
       return true;
     }
     return false;
@@ -231,6 +256,7 @@ export class UserProfileManager {
     if (index > -1) {
       this.profile.subscribedCourseIds.splice(index, 1);
       this.saveProfile();
+      notifySubscription(courseId, false);
       return true;
     }
     return false;

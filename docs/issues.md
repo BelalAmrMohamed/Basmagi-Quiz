@@ -84,9 +84,9 @@ Why I didn't do this earier.
 
 ### Feature ideas
 
-- **Follow an admin or course** so students get notified of new uploads. We already have subscriptions and a notification center.
+<!-- - **Follow an admin or course** so students get notified of new uploads. We already have subscriptions and a notification center. -->
 - **Achievements timeline** on the profile (level-ups, new badges, with dates). We already create level and badge notifications (for admins/developers), so the data exists.
-- **Streak and weekly goal** with a gentle reminder. This fits the "gamified experience and reward schedule" note in `docs/issues.md`.
+<!-- - **Streak and weekly goal** with a gentle reminder. This fits the "gamified experience and reward schedule" note in `docs/issues.md`. -->
 - **Profile privacy options** for admins: hide points, hide heatmap.
-- **Export or import my progress** as a file. It's cheap insurance for users without accounts, since their progress is only in one browser's localStorage today.
+<!-- - **Export or import my progress** as a file. It's cheap insurance for users without accounts, since their progress is only in one browser's localStorage today. -->
 - **"Verified creator" stats** for admins: views per lesson, completion rate, most reported questions. Much of this data is already collected.

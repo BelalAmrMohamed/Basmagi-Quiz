@@ -11,7 +11,7 @@ export const RESERVED_HANDLES = new Set([
 const HANDLE_COOLDOWN_MS = 30 * 86400000;
 const SOCIAL_KEYS = ["facebook", "instagram", "twitter", "x", "github", "linkedin", "youtube", "telegram", "whatsapp", "website", "tiktok"];
 
-const OWNER_COLS = "id, handle, display_name, bio, avatar_url, banner_url, social_links, bookmarks, is_private, is_hidden, total_points, total_quizzes, total_badges, badge_ids, current_level, activity_heatmap, claimed_local_at, handle_changed_at, profile_updated_at, created_at";
+const OWNER_COLS = "id, handle, display_name, bio, avatar_url, banner_url, social_links, bookmarks, is_private, is_hidden, total_points, total_quizzes, total_badges, badge_ids, current_level, activity_heatmap, weekly_goal, claimed_local_at, handle_changed_at, profile_updated_at, created_at";
 
 export async function requireStudent(req, supabase) {
     const h = req.headers?.authorization || "";
@@ -75,6 +75,7 @@ export function publicShape(r, full = false) {
         avatarUrl: r.avatar_url || null, bannerUrl: r.banner_url || null, socialLinks: r.social_links || {},
         totalPoints: r.total_points, totalQuizzes: r.total_quizzes, totalBadges: r.total_badges,
         badgeIds: r.badge_ids || [], currentLevel: r.current_level, activityHeatmap: r.activity_heatmap || {},
+        weeklyGoal: Number.isInteger(r.weekly_goal) ? r.weekly_goal : 5,
         ...(full ? {} : {}),
     };
 }
@@ -109,6 +110,11 @@ export async function applyStudentUpdate(supabase, row, body, now = Date.now()) 
     }
     if ("socialLinks" in body) patch.social_links = cleanSocial(body.socialLinks);
     if ("isPrivate" in body) patch.is_private = !!body.isPrivate;
+    if ("weeklyGoal" in body) {
+        const g = Number(body.weeklyGoal);
+        if (!Number.isInteger(g) || g < 1 || g > 50) return { status: 400, error: "الهدف الأسبوعي يجب أن يكون بين 1 و 50" };
+        patch.weekly_goal = g;
+    }
     if ("bookmarks" in body && Array.isArray(body.bookmarks)) {
         patch.bookmarks = body.bookmarks.slice(0, 200).map((b) => String(b).slice(0, 200));
     }
@@ -141,7 +147,7 @@ export async function applyStudentUpdate(supabase, row, body, now = Date.now()) 
 
 export async function uploadStudentImage(supabase, row, kind, payload) {
     const up = await storeImage(supabase, "student", row.id, kind, payload);
-    if (up.error) return { status: 400, error: up.error };
+    if (up.error) return { status: up.status || 400, error: up.error };
     const [urlCol, objCol] = kind === "avatar" ? ["avatar_url", "avatar_object"] : ["banner_url", "banner_object"];
     const old = row[objCol];
     const { data, error } = await supabase.from("student_profiles")

@@ -29,6 +29,10 @@ import { mountSignInPrompt } from "../../shared/signInPrompt.js";
 import { openSignInDialog } from "../../components/log-in/sign-in.js";
 import { escapeHtml } from "../home/escape-html.js";
 import { renderStudentLeaderboard, safeImageUrl } from "./studentLeaderboard.js";
+import { mergeHeatmap, heatmapFromHistory, progressSummary, isValidGoal, MIN_WEEKLY_GOAL, MAX_WEEKLY_GOAL } from "../../shared/streak.js";
+import { parseProgressFile, downloadJson, exportFileName } from "../../shared/progressExport.js";
+import { streakGoalHtml } from "./streakGoalCard.js";
+import { follows, FOLLOWS_EVENT } from "../../shared/follows.js";
 import {
   adminAvatarUrl,
 } from "./leaderboardIdentity.js";
@@ -145,6 +149,8 @@ export function refreshUI(options = {}) {
 
   setupBioEditor();
   setupPrivacyToggle(isStudent, prof.isPrivate);
+  renderStreakGoalCard();
+  setupBackupCard();
 
   if (roleInfo) {
     applyRoleBadges(roleInfo.role, roleInfo.isOwner);
@@ -165,15 +171,16 @@ export function refreshUI(options = {}) {
   renderSyncStatus(prof);
 }
 
-/** Activity data for the heatmap: the server's full-year map when signed in, the local history otherwise. */
+/** Activity data for the heatmap: the SAME day map the streak and weekly goal use (UTC day keys). */
 function heatmapSource(user) {
   const map = profileStore.getHeatmap();
-  if (!map) return user;
+  const merged = map ? mergeHeatmap(map, (user.history || []).filter((h) => h.pending)) : heatmapFromHistory(user.history);
   const history = [];
-  Object.keys(map).forEach((date) => {
-    for (let i = 0; i < (Number(map[date]) || 0); i += 1) history.push({ date });
+  Object.keys(merged).forEach((date) => {
+    // Local noon of that day stays on the same calendar day in every time zone, whereas a bare
+    // "YYYY-MM-DD" (UTC midnight) would slip a day back west of UTC.
+    for (let i = 0; i < (Number(merged[date]) || 0); i += 1) history.push({ date: `${date}T12:00:00` });
   });
-  (user.history || []).filter((h) => h.pending).forEach((h) => history.push({ date: h.date }));
   return { ...user, history };
 }
 
@@ -444,27 +451,25 @@ async function fetchAndRenderAdminStats(
           document.getElementById("totalPoints") &&
           typeof data.totalPoints !== "undefined"
         ) {
-          document.getElementById("totalPoints").textContent = data.totalPoints;
+          document.getElementById("totalPoints").textContent = Number(data.totalPoints).toLocaleString(); // same format as the owner tile
         }
         if (
           document.getElementById("totalQuizzes") &&
           typeof data.totalQuizzes !== "undefined"
         ) {
-          document.getElementById("totalQuizzes").textContent =
-            data.totalQuizzes;
+          document.getElementById("totalQuizzes").textContent = Number(data.totalQuizzes).toLocaleString();
         }
         if (
           document.getElementById("totalBadges") &&
           typeof data.totalBadges !== "undefined"
         ) {
-          document.getElementById("totalBadges").textContent = data.totalBadges;
+          document.getElementById("totalBadges").textContent = Number(data.totalBadges).toLocaleString();
         }
         if (
           document.getElementById("currentLevel") &&
           typeof data.currentLevel !== "undefined"
         ) {
-          document.getElementById("currentLevel").textContent =
-            data.currentLevel;
+          document.getElementById("currentLevel").textContent = Number(data.currentLevel).toLocaleString();
         }
       }
 
@@ -489,6 +494,7 @@ async function fetchAndRenderAdminStats(
         currentLevel:
           typeof data.currentLevel !== "undefined" ? data.currentLevel : 1,
         activityHeatmap: data.activityHeatmap || {},
+        weeklyGoal: data.weeklyGoal,
       };
     }
   } catch (e) { }
@@ -586,6 +592,122 @@ function setupBioEditor() {
   };
 }
 
+// "+ متابعة" on a public admin/developer profile. Students follow (and get bell notifications for new
+// uploads); signed-out visitors are sent to sign in; admins have their own inbox and see no button.
+function setupFollowButton(handle, isStudentProfile) {
+  const btn = document.getElementById("followBtn");
+  if (!btn || isStudentProfile || getAdminRoleInfo()) return;
+  const paint = () => {
+    const on = follows.isFollowing("admin", handle);
+    btn.textContent = on ? "✓ تتابع هذا الحساب" : "+ متابعة";
+    btn.setAttribute("aria-pressed", String(on));
+  };
+  btn.style.display = "inline-flex";
+  paint();
+  window.addEventListener(FOLLOWS_EVENT, paint);
+  if (follows.isStudent()) follows.load().then(paint).catch(() => { });
+  btn.onclick = async () => {
+    if (!follows.isStudent()) {
+      showNotification("سجّل الدخول لتتابع هذا الحساب وتصلك إشعارات برفعاته الجديدة", "", "info");
+      openSignInDialog();
+      return;
+    }
+    const wasOn = follows.isFollowing("admin", handle);
+    btn.disabled = true;
+    const r = wasOn ? await follows.unfollow("admin", handle) : await follows.follow("admin", handle);
+    btn.disabled = false;
+    paint();
+    if (r.ok) showNotification(wasOn ? "تم إلغاء المتابعة" : "تمت المتابعة، ستصلك إشعارات بالجديد", "", "success");
+    else if (r.needsSignIn) openSignInDialog();
+    else showNotification(r.error || "تعذّر تنفيذ العملية", "", "error");
+  };
+}
+
+// Owner dashboard: streak + weekly goal from the store (server heatmap when signed in, local history otherwise).
+function renderStreakGoalCard() {
+  const el = document.getElementById("streakGoalCard");
+  if (!el) return;
+  el.hidden = false;
+  el.innerHTML = streakGoalHtml(profileStore.getProgress(), { editable: true });
+  const btn = document.getElementById("editWeeklyGoalBtn");
+  if (btn) {
+    btn.onclick = async () => {
+      const current = profileStore.getProfile().weeklyGoal;
+      const input = await _prompt(`كم امتحاناً تريد حله كل أسبوع؟ (${MIN_WEEKLY_GOAL} - ${MAX_WEEKLY_GOAL})`, String(current));
+      if (input === null) return;
+      const goal = Number(String(input).trim());
+      if (!isValidGoal(goal)) {
+        showNotification(`اكتب رقماً صحيحاً بين ${MIN_WEEKLY_GOAL} و ${MAX_WEEKLY_GOAL}`, "", "error");
+        return;
+      }
+      await profileStore.update({ weeklyGoal: goal });
+      renderStreakGoalCard();
+    };
+  }
+}
+
+// Public /@handle: the same card, read only, from the heatmap the server returned for that profile.
+function renderVisitorStreak(role) {
+  const el = document.getElementById("streakGoalCard");
+  if (!el) return;
+  if (!role || !role.activityHeatmap) {
+    el.hidden = true;
+    return;
+  }
+  el.hidden = false;
+  el.innerHTML = streakGoalHtml(progressSummary(role.activityHeatmap, role.weeklyGoal), { editable: false });
+}
+
+// Export / import of progress (works signed out and signed in).
+function setupBackupCard() {
+  const exportBtn = document.getElementById("exportProgressBtn");
+  const importBtn = document.getElementById("importProgressBtn");
+  const input = document.getElementById("importProgressInput");
+  const status = document.getElementById("backupStatus");
+  if (!exportBtn || !importBtn || !input) return;
+  const say = (msg, bad = false) => {
+    if (!status) return;
+    status.textContent = msg;
+    status.dataset.state = bad ? "error" : "ok";
+  };
+
+  exportBtn.onclick = async () => {
+    exportBtn.disabled = true;
+    try {
+      const data = await profileStore.exportProgress();
+      downloadJson(data, exportFileName());
+      say(`تم تنزيل ${data.attempts.length} نتيجة و${data.bookmarks.length} من المفضلة`);
+    } catch (_) {
+      say("تعذّر تجهيز الملف، حاول مرة أخرى", true);
+    } finally {
+      exportBtn.disabled = false;
+    }
+  };
+
+  importBtn.onclick = () => input.click();
+  input.onchange = async () => {
+    const file = input.files && input.files[0];
+    input.value = "";
+    if (!file) return;
+    if (file.size > 1.6 * 1024 * 1024) { say("الملف كبير جداً (الحد الأقصى 1.5 ميجابايت)", true); return; }
+    const parsed = parseProgressFile(await file.text());
+    if (!parsed.ok) { say(parsed.error, true); return; }
+    const { stats } = parsed;
+    const msg = `سيتم استيراد ${stats.kept} نتيجة (تخطي ${stats.skipped}). النتائج المكررة تُتجاهل، ويطبّق الخادم حدوده على النقاط. متابعة؟`;
+    if (!(await _confirm(msg))) return;
+    importBtn.disabled = true;
+    try {
+      const r = await profileStore.importProgress(parsed.data);
+      say(`تم: ${r.attempts} نتيجة جديدة، ${r.duplicates} مكررة، ${r.bookmarks} من المفضلة`);
+      refreshUI({ skipNetworkFetches: true });
+    } catch (_) {
+      say("تعذّر الاستيراد، حاول مرة أخرى", true);
+    } finally {
+      importBtn.disabled = false;
+    }
+  };
+}
+
 // Privacy switch (signed-in students only): a private profile is hidden from /@handle and the leaderboard.
 function setupPrivacyToggle(visible, isPrivate) {
   const wrap = document.getElementById("privateToggleWrap");
@@ -603,11 +725,17 @@ function renderSyncStatus(prof) {
   const retry = document.getElementById("profileSyncRetry");
   const overlay = document.getElementById("profileConflictOverlay");
   if (!chip || !text) return;
-  const { status, message, retryable, pendingAttempts } = prof.sync || { status: "saved" };
-  const show = prof.signedIn && (status !== "saved" || pendingAttempts > 0);
+  const { status, message, retryable, pendingAttempts, needsSignIn, storageFull } = prof.sync || { status: "saved" };
+  const show = (prof.signedIn && (status !== "saved" || pendingAttempts > 0)) || storageFull;
   chip.hidden = !show;
-  chip.dataset.state = status;
-  if (status === "syncing") text.textContent = "جارٍ الحفظ...";
+  chip.dataset.state = storageFull && status === "saved" ? "failed" : status;
+  const signInBtn = document.getElementById("profileSyncSignIn");
+  if (signInBtn) {
+    signInBtn.hidden = !needsSignIn;
+    signInBtn.onclick = () => openSignInDialog();
+  }
+  if (storageFull && status === "saved" && !(pendingAttempts > 0)) text.textContent = "مساحة التخزين على هذا الجهاز ممتلئة، قد لا تُحفظ بعض البيانات محلياً";
+  else if (status === "syncing") text.textContent = "جارٍ الحفظ...";
   else if (status === "failed") text.textContent = message || "لم يتم الحفظ";
   else if (status === "conflict") text.textContent = message || "تم تعديل الملف من جهاز آخر";
   else if (pendingAttempts > 0) text.textContent = `${pendingAttempts} نتيجة بانتظار الحفظ على الخادم`;
@@ -947,6 +1075,8 @@ async function setupVisitorView(handle) {
   }
   const statsGrid = document.getElementById("adminStatsGrid");
   if (isStudentProfile && statsGrid) statsGrid.style.display = "none";
+  renderVisitorStreak(visitedRole);
+  setupFollowButton(handle, isStudentProfile);
 
   // Activity heatmap title: same role-flavored label as the owner's own
   // dashboard (setActivityLabel/activityLabelFor), just fed the visited
@@ -1131,6 +1261,7 @@ async function fetchStudentPublic(handle, { bust } = {}) {
     totalBadges: p.totalBadges,
     currentLevel: p.currentLevel,
     activityHeatmap: p.activityHeatmap || {},
+    weeklyGoal: p.weeklyGoal,
   };
 }
 

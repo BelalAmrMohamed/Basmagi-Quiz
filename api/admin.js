@@ -2177,7 +2177,7 @@ async function handleCreateLesson(req, res, adminPayload, adminId, supabase) {
   }
 
   notifySearchEngines({ add: [lessonUrl(data.slug || data.id)], reason: "create-lesson" });
-  await notifyUpload(supabase, adminId, "lesson", { title: insertRow.title, href: `/lesson/${data.slug || data.id}` });
+  await notifyUpload(supabase, adminId, "lesson", { title: insertRow.title, href: `/lesson/${data.slug || data.id}`, courseKey: courseId });
 
   return res.status(200).json({ success: true, id: data.id, passwordProtected: Boolean(insertRow.password_hash) });
 }
@@ -2509,7 +2509,7 @@ async function handleCreateNotebook(req, res, adminPayload, adminId, supabase) {
   }
 
   notifySearchEngines({ add: [notebookUrl(data.slug || data.id)], reason: "create-notebook" });
-  await notifyUpload(supabase, adminId, "notebook", { title: insertRow.title, href: `/notebook/${data.slug || data.id}` });
+  await notifyUpload(supabase, adminId, "notebook", { title: insertRow.title, href: `/notebook/${data.slug || data.id}`, courseKey: courseId });
   return res.status(200).json({ success: true, id: data.id });
 }
 
@@ -2746,6 +2746,7 @@ async function handleStatsSync(req, res) {
     bio,
     handle,
     socialLinks,
+    weeklyGoal,
   } = req.body || {};
 
   const hasProgressFields =
@@ -2873,6 +2874,16 @@ async function handleStatsSync(req, res) {
       });
     }
     updates.bio = cleanBio || null;
+  }
+
+  // Weekly goal (quizzes per week). Only touches the column when it is sent, so a deploy that
+  // runs before migration 20261204090000 keeps every other profile edit working.
+  if (weeklyGoal !== undefined) {
+    const goal = Number(weeklyGoal);
+    if (!Number.isInteger(goal) || goal < 1 || goal > 50) {
+      return res.status(400).json({ error: "الهدف الأسبوعي يجب أن يكون بين 1 و 50" });
+    }
+    updates.weekly_goal = goal;
   }
 
   // Social links (LinkedIn, GitHub, Telegram, WhatsApp) — editable any time
@@ -3401,6 +3412,14 @@ async function handleStats(req, res) {
     .select("id", { count: "exact", head: true })
     .eq("resolved_by_admin_id", adminUser.id);
 
+  // Best effort and separate from the main select: a deploy that runs before the weekly_goal
+  // migration must not take the whole profile endpoint down.
+  let weeklyGoal = 5;
+  try {
+    const { data: g, error: gErr } = await supabase.from("admin_users").select("weekly_goal").eq("id", adminUser.id).maybeSingle();
+    if (!gErr && g && Number.isInteger(g.weekly_goal)) weeklyGoal = g.weekly_goal;
+  } catch (_) { /* keep the default */ }
+
   return res.status(200).json({
     handle: adminUser.handle,
     // NOTE: email intentionally omitted from this response — this endpoint
@@ -3425,6 +3444,7 @@ async function handleStats(req, res) {
         ? adminUser.uploaded_notebooks || 0
         : 0,
     socialLinks: adminUser.social_links || {},
+    weeklyGoal,
     reportsCount: reportsCount,
     resolvedReports: resolvedCount || 0,
     totalPoints: adminUser.total_points || 0,
@@ -3500,7 +3520,7 @@ async function handleAdminProfileOps(req, res, payload, action) {
     const kind = body.kind === "avatar" ? "avatar" : body.kind === "banner" || body.kind === "thumbnail" ? "banner" : null;
     if (!kind) return res.status(400).json({ error: "نوع الصورة غير صالح" });
     const up = await storeImage(supabaseService, "admin", row.id, kind, body.image);
-    if (up.error) return res.status(400).json({ error: up.error });
+    if (up.error) return res.status(up.status || 400).json({ error: up.error });
     const [urlCol, objCol] = kind === "avatar" ? ["avatar_url", "avatar_object"] : ["thumbnail_url", "thumbnail_object"];
     const { error } = await supabaseService.from("admin_users")
       .update({ [urlCol]: up.url, [objCol]: up.path, profile_updated_at: new Date().toISOString() }).eq("id", row.id);
