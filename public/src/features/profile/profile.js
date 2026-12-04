@@ -1936,6 +1936,7 @@ async function renderLeaderboard(user, currentName, myToken = refreshToken, visi
   await renderStudentLeaderboard(el, {
     token: session?.accessToken || null,
     myHandle: prof.signedIn ? prof.handle : null,
+    isAdmin: prof.mode === "admin",
     myPoints: profileStore.getTotals().totalPoints, // the same number as the points tile
     signedIn: prof.signedIn,
     onSignIn: () => openSignInDialog(),

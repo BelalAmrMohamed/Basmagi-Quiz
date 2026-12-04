@@ -3529,3 +3529,17 @@ html[data-motion="reduced"] {
 .follow-btn { align-self: flex-start; margin: 6px 0; }
 
 .lb-dev-tag { display: inline-block; margin-inline-start: 6px; padding: 1px 7px; border-radius: 999px; font-size: 0.68rem; font-weight: 700; background: rgba(124, 92, 255, 0.18); color: #a99bff; vertical-align: middle; }
+
+.sg-edit, .follow-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 9px 16px; border-radius: 10px; font: inherit; font-size: 0.9rem; font-weight: 600; line-height: 1.2;
+  color: inherit; background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.14);
+  cursor: pointer; transition: background 0.15s, border-color 0.15s, transform 0.1s;
+}
+.sg-edit:hover, .follow-btn:hover { background: rgba(255, 255, 255, 0.09); border-color: var(--primary, #4f7cff); }
+.sg-edit:active, .follow-btn:active { transform: translateY(1px); }
+.sg-edit:focus-visible, .follow-btn:focus-visible { outline: 2px solid var(--primary, #4f7cff); outline-offset: 2px; }
+.follow-btn { background: var(--primary, #4f7cff); border-color: transparent; color: #fff; }
+.follow-btn:hover { background: var(--primary, #4f7cff); filter: brightness(1.1); }
+.follow-btn[aria-pressed="true"] { background: rgba(255, 255, 255, 0.06); border-color: rgba(255, 255, 255, 0.2); color: inherit; }
+.follow-btn:disabled { opacity: 0.6; cursor: progress; }
