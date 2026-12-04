@@ -524,7 +524,7 @@ async function editHandle(currentHandle) {
   }
   showNotification("تم تحديث المعرّف بنجاح", "", "success");
   // The owner's page lives at /@handle: follow the new handle.
-  if (profileStore.isStudent() && /^\/@/.test(window.location.pathname)) {
+  if (profileStore.getProfile().signedIn && /^\/@/.test(window.location.pathname)) {
     window.location.replace("/@" + cleanHandle);
     return;
   }
@@ -1542,7 +1542,9 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // A signed-in student's dashboard lives at /@handle: /profile redirects there. The cache gives the
   // handle without any network; profileStore.init() below corrects it if it is stale.
-  const cachedHandle = hasStudentHint() ? peekStudentHandle() : null;
+  // Admins/developers are redirected the same way (their handle is in the JWT).
+  const adminHandle = getToken() ? String(getAdminRoleInfo()?.handle || "") || null : null;
+  const cachedHandle = adminHandle || (hasStudentHint() ? peekStudentHandle() : null);
   if (!visitedHandle && cachedHandle) {
     window.location.replace("/@" + cachedHandle);
     return;
@@ -1583,7 +1585,7 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
     profileStore.init().then((p) => {
-      if (p.mode === "student" && p.handle && (!visitedHandle || p.handle.toLowerCase() !== visitedHandle.toLowerCase())) {
+      if ((p.mode === "student" || p.mode === "admin") && p.handle && (!visitedHandle || p.handle.toLowerCase() !== visitedHandle.toLowerCase())) {
         window.location.replace("/@" + p.handle);
         return;
       }
@@ -1930,7 +1932,7 @@ async function renderLeaderboard(user, currentName, myToken = refreshToken, visi
   if (myToken !== refreshToken) return;
   await renderStudentLeaderboard(el, {
     token: session?.accessToken || null,
-    myHandle: prof.mode === "student" ? prof.handle : null,
+    myHandle: prof.signedIn ? prof.handle : null,
     myPoints: profileStore.getTotals().totalPoints, // the same number as the points tile
     signedIn: prof.signedIn,
     onSignIn: () => openSignInDialog(),

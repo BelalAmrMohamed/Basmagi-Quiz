@@ -304,11 +304,11 @@ export function createProfileStore(overrides = {}) {
     return s?.accessToken || null;
   }
 
-  async function adminCall(body, method = "POST") {
+  async function adminCall(body, method = "POST", query = "") {
     const admin = await deps.getAdmin();
     if (!admin) return { ok: false, status: 401, data: null };
     try {
-      const res = await deps.adminFetch("/api/admin-stats", {
+      const res = await deps.adminFetch(`/api/admin-stats${query}`, {
         method,
         headers: { Authorization: `Bearer ${admin.token}`, ...(method === "POST" ? { "Content-Type": "application/json" } : {}) },
         body: method === "POST" ? JSON.stringify(body) : undefined,
@@ -453,7 +453,7 @@ export function createProfileStore(overrides = {}) {
   }
 
   async function hydrateAdmin() {
-    const [stats, list] = await Promise.all([adminCall(undefined, "GET"), adminCall({ action: "attempts-list" })]);
+    const [stats, list] = await Promise.all([adminCall(undefined, "GET", "?me=true"), adminCall({ action: "attempts-list" })]);
     if (!stats.ok) { setSync("failed", "تعذّر الاتصال بالخادم", true); return false; }
     applyIdentity(identityFromAdmin(stats.data));
     applyTotals(stats.data);

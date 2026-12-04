@@ -1,6 +1,6 @@
 # What is this file?
 
-This file is for context only. It's copied from the Supabase dashboard directly after running this migration: `20261123120000_admin_requests.sql`.
+This file is for context only. It's copied from the Supabase dashboard directly after running this migration: `20261204090000_follows_weekly_goal.sql`.
 
 If there are migrations that exist after that one, it means this document is outdated so it shouldn't be used for Database Context.
 
@@ -59,6 +59,11 @@ If there are migrations that exist after that one, it means this document is out
 | `uploaded_notebooks` | `int4` |  |
 | `notification_muted` | `_text` |  |
 | `notification_quiet` | `_text` |  |
+| `profile_updated_at` | `timestamptz` |  |
+| `badge_ids` | `_text` |  |
+| `avatar_object` | `text` |  Nullable |
+| `thumbnail_object` | `text` |  Nullable |
+| `weekly_goal` | `int2` |  |
 
 ## Table `reports`
 
@@ -540,32 +545,88 @@ Ledger of every media object uploaded through the storage guard (running total =
 | `recipients` | `int4` |  |
 | `created_at` | `timestamptz` |  |
 
+## Table `student_profiles`
+
+### Columns
+
+| Name | Type | Constraints |
+|------|------|-------------|
+| `id` | `uuid` | Primary |
+| `handle` | `text` |  |
+| `display_name` | `text` |  Nullable |
+| `bio` | `text` |  Nullable |
+| `avatar_url` | `text` |  Nullable |
+| `avatar_object` | `text` |  Nullable |
+| `banner_url` | `text` |  Nullable |
+| `banner_object` | `text` |  Nullable |
+| `social_links` | `jsonb` |  |
+| `bookmarks` | `jsonb` |  |
+| `is_private` | `bool` |  |
+| `is_hidden` | `bool` |  |
+| `total_points` | `int4` |  |
+| `total_quizzes` | `int4` |  |
+| `total_badges` | `int4` |  |
+| `badge_ids` | `_text` |  |
+| `current_level` | `int4` |  |
+| `activity_heatmap` | `jsonb` |  |
+| `claimed_local_at` | `timestamptz` |  Nullable |
+| `handle_changed_at` | `timestamptz` |  Nullable |
+| `profile_updated_at` | `timestamptz` |  |
+| `created_at` | `timestamptz` |  |
+| `weekly_goal` | `int2` |  |
+
+## Table `profile_attempts`
+
+### Columns
+
+| Name | Type | Constraints |
+|------|------|-------------|
+| `id` | `int8` | Primary Identity |
+| `owner_type` | `text` |  |
+| `owner_id` | `uuid` |  |
+| `attempt_id` | `text` |  |
+| `exam_id` | `text` |  |
+| `title` | `text` |  Nullable |
+| `score` | `int4` |  |
+| `total` | `int4` |  |
+| `percentage` | `int4` |  |
+| `points_earned` | `int4` |  |
+| `time_elapsed` | `int4` |  Nullable |
+| `mode` | `text` |  Nullable |
+| `taken_at` | `timestamptz` |  |
+| `created_at` | `timestamptz` |  |
+
+## Table `student_follows`
+
+### Columns
+
+| Name | Type | Constraints |
+|------|------|-------------|
+| `follower_id` | `uuid` | Primary |
+| `target_type` | `text` | Primary |
+| `target_key` | `text` | Primary |
+| `created_at` | `timestamptz` |  |
+
+## Table `student_notifications`
+
+### Columns
+
+| Name | Type | Constraints |
+|------|------|-------------|
+| `id` | `uuid` | Primary |
+| `recipient_id` | `uuid` |  |
+| `type` | `text` |  |
+| `title` | `text` |  |
+| `body` | `text` |  Nullable |
+| `href` | `text` |  Nullable |
+| `meta` | `jsonb` |  |
+| `group_key` | `text` |  Nullable |
+| `count` | `int4` |  |
+| `read_at` | `timestamptz` |  Nullable |
+| `created_at` | `timestamptz` |  |
+| `updated_at` | `timestamptz` |  |
+
 ## RLS Policies
-
-### `admin_users`
-
-| Policy | Command | Roles | Action | USING | WITH CHECK |
-|--------|---------|-------|--------|-------|------------|
-| `Deny all for public on admin_users` | ALL | public | PERMISSIVE | `false` | — |
-| `Public can read admin profile fields` | SELECT | anon, authenticated | PERMISSIVE | `true` | — |
-
-### `lesson_comments`
-
-| Policy | Command | Roles | Action | USING | WITH CHECK |
-|--------|---------|-------|--------|-------|------------|
-| `public_read_lesson_comments` | SELECT | public | PERMISSIVE | `(deleted_at IS NULL)` | — |
-
-### `trash_items`
-
-| Policy | Command | Roles | Action | USING | WITH CHECK |
-|--------|---------|-------|--------|-------|------------|
-| `Deny all for public on trash_items` | ALL | public | PERMISSIVE | `false` | — |
-
-### `admin_settings`
-
-| Policy | Command | Roles | Action | USING | WITH CHECK |
-|--------|---------|-------|--------|-------|------------|
-| `Deny all for public on admin_settings` | ALL | public | PERMISSIVE | `false` | — |
 
 ### `quizzes`
 
@@ -573,11 +634,12 @@ Ledger of every media object uploaded through the storage guard (running total =
 |--------|---------|-------|--------|-------|------------|
 | `public_read` | SELECT | public | PERMISSIVE | `true` | — |
 
-### `lessons`
+### `admin_users`
 
 | Policy | Command | Roles | Action | USING | WITH CHECK |
 |--------|---------|-------|--------|-------|------------|
-| `public_read_metadata` | SELECT | public | PERMISSIVE | `true` | — |
+| `Deny all for public on admin_users` | ALL | public | PERMISSIVE | `false` | — |
+| `Public can read admin profile fields` | SELECT | anon, authenticated | PERMISSIVE | `true` | — |
 
 ### `courses`
 
@@ -591,17 +653,41 @@ Ledger of every media object uploaded through the storage guard (running total =
 |--------|---------|-------|--------|-------|------------|
 | `Public can read folders` | SELECT | anon, authenticated | PERMISSIVE | `true` | — |
 
-### `notebooks`
-
-| Policy | Command | Roles | Action | USING | WITH CHECK |
-|--------|---------|-------|--------|-------|------------|
-| `public_read` | SELECT | public | PERMISSIVE | `true` | — |
-
 ### `colleges`
 
 | Policy | Command | Roles | Action | USING | WITH CHECK |
 |--------|---------|-------|--------|-------|------------|
 | `Public can read active colleges` | SELECT | anon, authenticated | PERMISSIVE | `(is_active = true)` | — |
+
+### `trash_items`
+
+| Policy | Command | Roles | Action | USING | WITH CHECK |
+|--------|---------|-------|--------|-------|------------|
+| `Deny all for public on trash_items` | ALL | public | PERMISSIVE | `false` | — |
+
+### `admin_settings`
+
+| Policy | Command | Roles | Action | USING | WITH CHECK |
+|--------|---------|-------|--------|-------|------------|
+| `Deny all for public on admin_settings` | ALL | public | PERMISSIVE | `false` | — |
+
+### `lessons`
+
+| Policy | Command | Roles | Action | USING | WITH CHECK |
+|--------|---------|-------|--------|-------|------------|
+| `public_read_metadata` | SELECT | public | PERMISSIVE | `true` | — |
+
+### `lesson_comments`
+
+| Policy | Command | Roles | Action | USING | WITH CHECK |
+|--------|---------|-------|--------|-------|------------|
+| `public_read_lesson_comments` | SELECT | public | PERMISSIVE | `(deleted_at IS NULL)` | — |
+
+### `notebooks`
+
+| Policy | Command | Roles | Action | USING | WITH CHECK |
+|--------|---------|-------|--------|-------|------------|
+| `public_read` | SELECT | public | PERMISSIVE | `true` | — |
 
 ### `youtube_public`
 

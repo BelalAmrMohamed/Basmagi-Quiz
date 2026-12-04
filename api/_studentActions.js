@@ -84,26 +84,58 @@ async function publicProfile(req, res, supabase) {
 }
 
 async function leaderboard(req, res, supabase) {
-    const { data, error } = await supabase.from("student_profiles")
-        .select("id, handle, display_name, avatar_url, total_points, current_level")
-        .eq("is_private", false).eq("is_hidden", false).gt("total_points", 0)
-        .order("total_points", { ascending: false }).order("created_at", { ascending: true }).limit(10);
-    if (error) return res.status(500).json({ error: "خطأ في الخادم" });
+    // Students + admins/developers compete in ONE ranking (admins are students too; their points
+    // come from the quizzes they solve). Each source is capped at 10: the merged top 10 can never need more.
+    const [stu, adm] = await Promise.all([
+        supabase.from("student_profiles")
+            .select("id, handle, display_name, avatar_url, total_points, current_level, created_at")
+            .eq("is_private", false).eq("is_hidden", false).gt("total_points", 0)
+            .order("total_points", { ascending: false }).order("created_at", { ascending: true }).limit(10),
+        supabase.from("admin_users")
+            .select("id, handle, display_name, avatar_url, total_points, current_level")
+            .not("handle", "is", null).neq("handle", "").gt("total_points", 0)
+            .order("total_points", { ascending: false }).limit(10),
+    ]);
+    if (stu.error) return res.status(500).json({ error: "خطأ في الخادم" });
+    const rows = [
+        ...(stu.data || []).map((r) => ({ ...r, isAdmin: false })),
+        ...(adm.error ? [] : (adm.data || []).map((r) => ({ ...r, isAdmin: true, created_at: "" }))),
+    ].sort((a, b) => (b.total_points || 0) - (a.total_points || 0) || String(a.created_at).localeCompare(String(b.created_at)))
+        .slice(0, 10);
+
+    const countAbove = async (pts) => {
+        const [s, a] = await Promise.all([
+            supabase.from("student_profiles").select("id", { count: "exact", head: true })
+                .eq("is_private", false).eq("is_hidden", false).gt("total_points", pts),
+            supabase.from("admin_users").select("id", { count: "exact", head: true })
+                .not("handle", "is", null).neq("handle", "").gt("total_points", pts),
+        ]);
+        return (s.count || 0) + (a.count || 0);
+    };
+
     let me = null;
     if ((req.headers?.authorization || "").startsWith("Bearer ")) {
         try {
-            const user = await requireStudent(req, supabase);
-            const { data: mine } = await supabase.from("student_profiles").select("total_points, is_private, is_hidden").eq("id", user.id).maybeSingle();
-            if (mine && !mine.is_private && !mine.is_hidden) {
-                const { count } = await supabase.from("student_profiles").select("id", { count: "exact", head: true })
-                    .eq("is_private", false).eq("is_hidden", false).gt("total_points", mine.total_points);
-                me = { rank: (count || 0) + 1, totalPoints: mine.total_points };
+            const token = req.headers.authorization.slice(7);
+            const { data: auth } = await supabase.auth.getUser(token);
+            const email = String(auth?.user?.email || "").toLowerCase();
+            const { data: adminRow } = email
+                ? await supabase.from("admin_users").select("total_points, handle").eq("email", email).maybeSingle()
+                : { data: null };
+            if (adminRow && adminRow.handle) {
+                me = { rank: (await countAbove(adminRow.total_points || 0)) + 1, totalPoints: adminRow.total_points || 0 };
+            } else {
+                const user = await requireStudent(req, supabase);
+                const { data: mine } = await supabase.from("student_profiles").select("total_points, is_private, is_hidden").eq("id", user.id).maybeSingle();
+                if (mine && !mine.is_private && !mine.is_hidden) {
+                    me = { rank: (await countAbove(mine.total_points)) + 1, totalPoints: mine.total_points };
+                }
             }
         } catch { /* anonymous view */ }
     }
     res.setHeader("Cache-Control", me ? "private, no-store" : "public, s-maxage=60, stale-while-revalidate=300");
     return res.status(200).json({
-        entries: (data || []).map((r, i) => ({ rank: i + 1, handle: r.handle, displayName: r.display_name || r.handle, avatarUrl: r.avatar_url, totalPoints: r.total_points, level: r.current_level })),
+        entries: rows.map((r, i) => ({ rank: i + 1, handle: r.handle, displayName: r.display_name || r.handle, avatarUrl: r.avatar_url, totalPoints: r.total_points, level: r.current_level, isAdmin: r.isAdmin })),
         me,
     });
 }

@@ -46,7 +46,7 @@ export function leaderboardHtml(data, { myHandle = null, myPoints = null, signed
     <a class="lb-row lb-row-avatar${isMe ? " highlight" : ""}" role="listitem" href="/@${encodeURIComponent(e.handle)}" aria-label="الترتيب ${e.rank}: ${name}، ${Number(points).toLocaleString()} نقطة">
       <span class="lb-rank" aria-hidden="true">${e.rank}</span>
       <span class="lb-avatar-hover">${avatar}</span>
-      <span class="lb-name">${name}${isMe ? " (أنت)" : ""}</span>
+      <span class="lb-name">${name}${e.isAdmin ? ' <span class="lb-dev-tag">مطوّر</span>' : ""}${isMe ? " (أنت)" : ""}</span>
       <strong class="lb-metric">${Number(points).toLocaleString()} نقطة</strong>
     </a>`;
   });
