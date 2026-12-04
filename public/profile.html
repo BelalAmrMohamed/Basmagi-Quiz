@@ -1264,6 +1264,10 @@
                              cancel) is swapped in by setupBioEditor() and
                              is never shown to visitors. -->
                         <button type="button" id="followBtn" class="nav-btn follow-btn" style="display:none;" aria-pressed="false">+ متابعة</button>
+                        <div id="followStats" class="follow-stats" hidden>
+                            <button type="button" class="follow-stat" data-follow-tab="followers"><strong id="followersCount">0</strong> متابِع</button>
+                            <button type="button" class="follow-stat" data-follow-tab="following"><strong id="followingCount">0</strong> يتابع</button>
+                        </div>
                         <div id="profileSyncStatus" class="profile-sync-status" role="status" aria-live="polite" hidden>
                             <span id="profileSyncText"></span>
                             <button type="button" id="profileSyncRetry" class="profile-sync-retry" hidden>إعادة المحاولة</button>
@@ -1532,7 +1536,7 @@
                     </h2>
                     <div class="admin-gallery-wrap">
                         <button type="button" class="admin-gallery-arrow admin-gallery-arrow-start"
-                            id="adminGalleryPrev" aria-label="التالي">
+                            id="adminGalleryPrev" aria-label="السابق">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
                                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                 <polyline points="15 18 9 12 15 6" />
@@ -1540,7 +1544,7 @@
                         </button>
                         <div class="admin-gallery" id="adminGallery" role="list"></div>
                         <button type="button" class="admin-gallery-arrow admin-gallery-arrow-end" id="adminGalleryNext"
-                            aria-label="السابق">
+                            aria-label="التالي">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
                                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                 <polyline points="9 18 15 12 9 6" />

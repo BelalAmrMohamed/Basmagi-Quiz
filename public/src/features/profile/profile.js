@@ -75,6 +75,8 @@ export function refreshUI(options = {}) {
     renderLeaderboard(user, currentName, myToken);
     // Top Admins gallery: a public showcase, no auth needed (see renderAdminGallery).
     renderAdminGallery(myToken);
+    const me = profileStore.getProfile();
+    renderFollowStats(me.signedIn ? me.handle : null, true);
   }
   renderActivityHeatmap(heatmapSource(user));
   renderCategoryMastery(user, examList);
@@ -261,6 +263,15 @@ async function renderAdminGallery(myToken = refreshToken) {
     return;
   }
 
+  // The profile being looked at (visited /@handle, or my own page) is marked in the strip.
+  const m = /^\/@([^/?#]+)/.exec(window.location.pathname);
+  let currentGalleryHandle = "";
+  try { currentGalleryHandle = m ? decodeURIComponent(m[1]).toLowerCase() : ""; } catch (_) { /* keep empty */ }
+  if (!currentGalleryHandle) {
+    const own = profileStore.getProfile();
+    if (own.signedIn && own.handle) currentGalleryHandle = String(own.handle).toLowerCase();
+  }
+
   galleryEl.innerHTML = admins
     .map((entry) => {
       const displayName = escapeHtml(entry.displayName || entry.handle);
@@ -290,9 +301,11 @@ async function renderAdminGallery(myToken = refreshToken) {
         <span class="admin-gallery-meta">${quizzes} امتحان • ${lessons} درس${notebooks ? ` • ${notebooks.toLocaleString()} دفتر` : ""}</span>
       `;
 
+      const isCurrent = !!handle && handle.toLowerCase() === currentGalleryHandle;
+      const cls = isCurrent ? "admin-gallery-item is-active" : "admin-gallery-item";
       return profileHref
-        ? `<a class="admin-gallery-item" role="listitem" href="${profileHref}" aria-label="عرض الملف الشخصي لـ ${displayName}">${cardInner}</a>`
-        : `<div class="admin-gallery-item" role="listitem">${cardInner}</div>`;
+        ? `<a class="${cls}" role="listitem" href="${profileHref}" ${isCurrent ? 'aria-current="page"' : ""} aria-label="عرض الملف الشخصي لـ ${displayName}">${cardInner}</a>`
+        : `<div class="${cls}" role="listitem">${cardInner}</div>`;
     })
     .join("");
 
@@ -326,6 +339,11 @@ async function renderAdminGallery(myToken = refreshToken) {
     // on resize since the overflow state depends on viewport width, not
     // just item count.
     window.addEventListener("resize", updateAdminGalleryArrowVisibility);
+    galleryEl.addEventListener("scroll", updateAdminGalleryArrowVisibility, { passive: true });
+  }
+  const activeCard = galleryEl.querySelector(".admin-gallery-item.is-active");
+  if (activeCard) {
+    try { galleryEl.scrollTo({ left: activeCard.offsetLeft - (galleryEl.clientWidth - activeCard.offsetWidth) / 2 - galleryEl.offsetLeft, behavior: "auto" }); } catch (_) { /* ignore */ }
   }
 
   updateAdminGalleryArrowVisibility();
@@ -346,7 +364,7 @@ function updateAdminGalleryArrowVisibility() {
   const nextBtn = document.getElementById("adminGalleryNext");
   if (!galleryEl || !prevBtn || !nextBtn) return;
 
-  const isOverflowing = galleryEl.scrollWidth > galleryEl.clientWidth;
+  const isOverflowing = galleryEl.scrollWidth > galleryEl.clientWidth + 1;
   [prevBtn, nextBtn].forEach((btn) => {
     if (isOverflowing) {
       btn.style.removeProperty("display");
@@ -354,6 +372,10 @@ function updateAdminGalleryArrowVisibility() {
       btn.style.display = "none";
     }
   });
+  // Dim the arrow at the end of the strip it can no longer scroll towards (works for RTL scrollLeft too).
+  const pos = Math.abs(galleryEl.scrollLeft);
+  prevBtn.disabled = pos < 2;
+  nextBtn.disabled = pos + galleryEl.clientWidth >= galleryEl.scrollWidth - 2;
 }
 
 // Role info modal — replaces the old generic showNotification() toast on
@@ -414,8 +436,9 @@ async function fetchAndRenderAdminStats(
     const headers = {};
     if (token) headers["Authorization"] = `Bearer ${token}`;
 
+    // No handle = the signed-in admin's own dashboard (resolved from the JWT).
     let url = "/api/admin-stats";
-    if (handle) url += `?handle=${encodeURIComponent(handle)}`;
+    url += handle ? `?handle=${encodeURIComponent(handle)}` : "?me=true";
 
     const res = await fetch(url, { headers });
     const data = await res.json();
@@ -650,6 +673,57 @@ function renderStreakGoalCard() {
 }
 
 // Public /@handle: the same card, read only, from the heatmap the server returned for that profile.
+// ── Followers / following: the NUMBERS are public, the LISTS are only for the account itself ──
+async function renderFollowStats(handle, isOwner) {
+  const box = document.getElementById("followStats");
+  if (!box) return;
+  const h = String(handle || "").replace(/^@/, "");
+  if (!h) { box.hidden = true; return; }
+  const counts = await follows.counts(h);
+  if (!counts) { box.hidden = true; return; }
+  const set = (id, n) => { const el = document.getElementById(id); if (el) el.textContent = Number(n || 0).toLocaleString("en-US"); };
+  set("followersCount", counts.followers);
+  set("followingCount", counts.following);
+  box.hidden = false;
+  box.classList.toggle("is-owner", !!isOwner);
+  box.querySelectorAll(".follow-stat").forEach((btn) => {
+    btn.disabled = !isOwner;
+    btn.onclick = isOwner ? () => openFollowPeople(btn.dataset.followTab) : null;
+  });
+}
+
+function openFollowPeople(initialTab) {
+  let dlg = document.getElementById("followPeopleDialog");
+  if (!dlg) {
+    dlg = document.createElement("dialog");
+    dlg.id = "followPeopleDialog";
+    dlg.className = "follow-people-dialog";
+    dlg.setAttribute("dir", "rtl");
+    dlg.innerHTML = `<div class="fp-card"><div class="fp-head"><div class="fp-tabs" role="tablist"><button type="button" role="tab" data-tab="followers">المتابِعون</button><button type="button" role="tab" data-tab="following">يتابع</button></div><button type="button" class="fp-close" aria-label="إغلاق">×</button></div><ul class="fp-list" aria-live="polite"></ul></div>`;
+    document.body.appendChild(dlg);
+    dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
+    dlg.querySelector(".fp-close").onclick = () => dlg.close();
+  }
+  const list = dlg.querySelector(".fp-list");
+  const load = async (tab) => {
+    dlg.querySelectorAll(".fp-tabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === tab)));
+    list.innerHTML = `<li class="fp-empty">جارٍ التحميل…</li>`;
+    const r = await follows.people(tab);
+    if (!r.ok) { list.innerHTML = `<li class="fp-empty">${escapeHtml(r.error || "تعذّر التحميل")}</li>`; return; }
+    const people = r.people || [];
+    if (!people.length) { list.innerHTML = `<li class="fp-empty">${tab === "followers" ? "لا يوجد متابِعون بعد" : "لا تتابع أحداً بعد"}</li>`; return; }
+    list.innerHTML = people.map((p) => {
+      const img = safeImageUrl(p.avatarUrl);
+      const av = img ? `<img src="${escapeHtml(img)}" alt="" width="40" height="40" loading="lazy">` : `<span class="fp-initial">${escapeHtml(String(p.displayName || "?").trim().charAt(0).toUpperCase())}</span>`;
+      const body = `${av}<span class="fp-name">${escapeHtml(p.displayName || "")}</span>${p.handle ? `<span class="fp-handle" dir="ltr">@${escapeHtml(p.handle)}</span>` : ""}`;
+      return p.handle ? `<li><a class="fp-row" href="/@${encodeURIComponent(p.handle)}">${body}</a></li>` : `<li><span class="fp-row">${body}</span></li>`;
+    }).join("");
+  };
+  dlg.querySelectorAll(".fp-tabs button").forEach((b) => { b.onclick = () => load(b.dataset.tab); });
+  if (!dlg.open) dlg.showModal();
+  load(initialTab === "followers" ? "followers" : "following");
+}
+
 function renderVisitorStreak(role) {
   const el = document.getElementById("streakGoalCard");
   if (!el) return;
@@ -1080,6 +1154,7 @@ async function setupVisitorView(handle) {
   if (isStudentProfile && statsGrid) statsGrid.style.display = "none";
   renderVisitorStreak(visitedRole);
   setupFollowButton(handle, isStudentProfile);
+  renderFollowStats(handle, false);
 
   // Activity heatmap title: same role-flavored label as the owner's own
   // dashboard (setActivityLabel/activityLabelFor), just fed the visited

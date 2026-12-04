@@ -15,6 +15,7 @@ export const FOLLOW_ACTIONS = new Set([
     "student-follows", "student-follow", "student-unfollow",
     "student-notifications", "student-notifications-count", "student-notifications-read", "student-notifications-delete",
     "student-notifications-prefs-get", "student-notifications-prefs-set",
+    "student-follow-people",
 ]);
 
 /** Types a student may mute / silence. Keep in sync with MUTABLE_TYPES in the notification-center. */
@@ -62,6 +63,61 @@ function targetsOf(body) {
     });
 }
 
+/** PUBLIC numbers only: how many follow this handle / how many people this account follows. */
+export async function followCountsFor(supabase, handle) {
+    const h = String(handle || "").trim().toLowerCase();
+    if (!HANDLE_RE.test(h)) return null;
+    const { data: adm } = await supabase.from("admin_users").select("id").ilike("handle", h).maybeSingle();
+    let id = adm?.id || null;
+    if (!id) {
+        const { data: stu } = await supabase.from("student_profiles").select("id, is_private, is_hidden").ilike("handle", h).maybeSingle();
+        if (!stu || stu.is_private || stu.is_hidden) return { followers: 0, following: 0 };
+        id = stu.id;
+    }
+    const [a, b] = await Promise.all([
+        supabase.from("student_follows").select("follower_id", { count: "exact", head: true }).eq("target_type", "admin").eq("target_key", h),
+        supabase.from("student_follows").select("target_key", { count: "exact", head: true }).eq("follower_id", id).eq("target_type", "admin"),
+    ]);
+    return { followers: a.count || 0, following: b.count || 0 };
+}
+
+/** PRIVATE: who follows me / whom I follow (only ever called for the signed-in account itself). */
+async function listPeople(supabase, userId, tab) {
+    const { data: adm } = await supabase.from("admin_users").select("handle").eq("id", userId).maybeSingle();
+    let myHandle = adm?.handle || null;
+    if (!myHandle) {
+        const { data: stu } = await supabase.from("student_profiles").select("handle").eq("id", userId).maybeSingle();
+        myHandle = stu?.handle || null;
+    }
+    let admins = [], students = [];
+    if (tab === "followers") {
+        if (!myHandle) return [];
+        const { data } = await supabase.from("student_follows").select("follower_id, created_at")
+            .eq("target_type", "admin").eq("target_key", String(myHandle).toLowerCase()).order("created_at", { ascending: false }).limit(200);
+        const ids = (data || []).map((r) => r.follower_id);
+        if (!ids.length) return [];
+        const [a, s] = await Promise.all([
+            supabase.from("admin_users").select("handle, display_name, avatar_url, thumbnail_url").in("id", ids),
+            supabase.from("student_profiles").select("handle, display_name, avatar_url, is_private, is_hidden").in("id", ids),
+        ]);
+        admins = a.data || []; students = s.data || [];
+    } else {
+        const { data } = await supabase.from("student_follows").select("target_key")
+            .eq("follower_id", userId).eq("target_type", "admin").order("created_at", { ascending: false }).limit(200);
+        const keys = (data || []).map((r) => r.target_key);
+        if (!keys.length) return [];
+        const { data: a } = await supabase.from("admin_users").select("handle, display_name, avatar_url, thumbnail_url").in("handle", keys);
+        admins = a || [];
+    }
+    const out = admins.map((r) => ({ handle: r.handle, displayName: r.display_name || r.handle, avatarUrl: r.avatar_url || r.thumbnail_url || null, role: "admin" }));
+    for (const r of students) {
+        // A private/hidden student stays anonymous even to the account they follow.
+        if (r.is_private || r.is_hidden || !r.handle) out.push({ handle: null, displayName: "مستخدم", avatarUrl: null, role: "student" });
+        else out.push({ handle: r.handle, displayName: r.display_name || r.handle, avatarUrl: r.avatar_url || null, role: "student" });
+    }
+    return out;
+}
+
 async function listFollows(supabase, userId) {
     const { data, error } = await supabase.from("student_follows")
         .select("target_type, target_key, created_at").eq("follower_id", userId)
@@ -84,6 +140,10 @@ async function unreadCount(supabase, userId) {
 
 export async function handleFollowAction(action, body, res, supabase, userId) {
     try {
+        if (action === "student-follow-people") {
+            const tab = body?.tab === "followers" ? "followers" : "following";
+            return res.status(200).json({ tab, people: await listPeople(supabase, userId, tab) });
+        }
         if (action === "student-follows") return res.status(200).json({ follows: await listFollows(supabase, userId) });
 
         if (action === "student-follow") {

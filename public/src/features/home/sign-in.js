@@ -254,6 +254,18 @@ async function _continueAsStudent(session, email) {
     _onSignedIn();
     return;
   }
+  if (result.reason === "admin-active") {
+    // Not a rejection: the account is a normal student, but an admin session already lives in this
+    // browser, so it cannot become a student session here. Drop the new Supabase session quietly,
+    // keep the admin signed in, and say what to do (instead of the misleading "not an admin" screen).
+    if (_supabaseClient) { try { await _supabaseClient.auth.signOut({ scope: "local" }); } catch (_) { } }
+    try {
+      Object.keys(localStorage).filter((k) => k.startsWith("sb-") && k.endsWith("-auth-token")).forEach((k) => localStorage.removeItem(k));
+    } catch (_) { }
+    await restoreActiveAccountSession();
+    _showError("أنت مسجّل الدخول بحساب مشرف على هذا المتصفح. سجّل الخروج منه أولاً، أو افتح نافذة تصفّح خاصة، ثم سجّل الدخول بحساب الطالب.");
+    return;
+  }
   if (result.reason === "network" || result.reason === "server") {
     _showError("تعذّر إكمال تسجيل الدخول الآن. تحقق من الاتصال وحاول مرة أخرى.");
   }

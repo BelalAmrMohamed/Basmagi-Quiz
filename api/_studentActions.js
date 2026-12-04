@@ -4,13 +4,13 @@ import { handleAuthError } from "./_middleware.js";
 import { isRateLimited } from "./_rateLimit.js";
 import { requireStudent, ensureStudent, ownerShape, publicShape, applyStudentUpdate, uploadStudentImage, STUDENT_COLS } from "./_student.js";
 import { recordAttempts, listAttempts } from "./_attempts.js";
-import { FOLLOW_ACTIONS, handleFollowAction } from "./_follows.js";
+import { FOLLOW_ACTIONS, handleFollowAction, followCountsFor } from "./_follows.js";
 
 const writeLog = new Map();
 const ip = (req) => String(req.headers?.["x-forwarded-for"] || "").split(",")[0].trim() || "unknown";
 const fail = (res, e) => (e?.status ? res.status(e.status).json({ error: e.message }) : handleAuthError(e, res));
 
-export const PUBLIC_ACTIONS = new Set(["student-public", "leaderboard", "student-attempts-public"]);
+export const PUBLIC_ACTIONS = new Set(["student-public", "leaderboard", "student-attempts-public", "follow-counts"]);
 export const STUDENT_ACTIONS = new Set([
     "student-me", "student-update", "student-upload", "student-attempts", "student-delete-attempt", "student-delete-account",
     ...FOLLOW_ACTIONS,
@@ -20,6 +20,12 @@ export async function handleStudentAction(action, req, res, supabase) {
     try {
         if (action === "student-public") return await publicProfile(req, res, supabase);
         if (action === "leaderboard") return await leaderboard(req, res, supabase);
+        if (action === "follow-counts") {
+            const counts = await followCountsFor(supabase, req.query?.handle);
+            if (!counts) return res.status(400).json({ error: "اسم مستخدم غير صالح" });
+            res.setHeader("Cache-Control", "public, s-maxage=30, stale-while-revalidate=120");
+            return res.status(200).json(counts);
+        }
         if (req.method !== "POST" && action !== "student-me") return res.status(405).json({ error: "Method not allowed" });
         if (action !== "student-me" && isRateLimited(ip(req), 60, writeLog)) return res.status(429).json({ error: "طلبات كثيرة، حاول لاحقاً" });
 
