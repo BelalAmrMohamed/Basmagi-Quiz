@@ -1,0 +1,117 @@
+// =============================================================================
+// public/src/shared/follows.js
+// A student follows an admin/developer (by handle) or a course (by id) and gets a notification in
+// the bell when new content is uploaded (server side: api/_follows.js).
+//
+// Only signed-in STUDENTS can follow: that is where the inbox lives. For everyone else the follow
+// button answers { needsSignIn: true } and the caller opens the sign-in dialog.
+// =============================================================================
+
+import { studentRequest, getStudentSession, getOwnerKey } from "./studentAuth.js";
+
+export const FOLLOWS_CACHE_KEY = "bq_follows_v1";
+export const FOLLOWS_EVENT = "bq:follows-changed";
+export const MAX_FOLLOWS = 100;
+
+const MESSAGES = {
+  network: "تعذّر الاتصال، تحقق من الإنترنت وحاول مرة أخرى",
+  generic: "تعذّر تنفيذ العملية، حاول مرة أخرى",
+};
+
+export function createFollowService({
+  request = studentRequest,
+  getToken = async () => (await getStudentSession())?.accessToken || null,
+  storage = globalThis.localStorage,
+  getOwner = getOwnerKey,
+  emit = () => {
+    if (typeof window !== "undefined" && typeof CustomEvent === "function") window.dispatchEvent(new CustomEvent(FOLLOWS_EVENT));
+  },
+} = {}) {
+  let list = null;
+
+  const isStudent = () => String(getOwner() || "").startsWith("student:");
+  const keyOf = (type, key) => `${type}:${String(key).toLowerCase() === String(key) || type === "admin" ? String(key).toLowerCase() : String(key)}`;
+
+  function readCache() {
+    try {
+      const c = JSON.parse(storage.getItem(FOLLOWS_CACHE_KEY) || "null");
+      return c && c.owner === getOwner() && Array.isArray(c.list) ? c.list : null;
+    } catch (_) { return null; }
+  }
+  function remember(next) {
+    list = next;
+    try { storage.setItem(FOLLOWS_CACHE_KEY, JSON.stringify({ owner: getOwner(), list })); } catch (_) { /* quota: memory copy still works */ }
+    emit();
+  }
+  function current() {
+    if (!isStudent()) return [];
+    if (!list) list = readCache() || [];
+    return list;
+  }
+
+  async function call(action, body) {
+    const token = await getToken();
+    if (!token) return { ok: false, needsSignIn: true, error: "انتهت الجلسة، سجّل الدخول مرة أخرى" };
+    const res = await request(action, { method: "POST", body: body || {}, token });
+    if (res.ok) return { ok: true, follows: res.data?.follows || [] };
+    if (res.networkError || res.status === 0) return { ok: false, error: MESSAGES.network, retryable: true };
+    if (res.status === 401) return { ok: false, needsSignIn: true, error: "انتهت الجلسة، سجّل الدخول مرة أخرى" };
+    return { ok: false, error: res.data?.error || MESSAGES.generic };
+  }
+
+  return {
+    isStudent,
+    /** Synchronous: from memory / the cache, so a button can paint before the network answers. */
+    isFollowing: (type, key) => current().some((f) => keyOf(f.targetType, f.targetKey) === keyOf(type, key)),
+    getAll: () => [...current()],
+    async load() {
+      if (!isStudent()) return { ok: false, needsSignIn: true };
+      const r = await call("student-follows");
+      if (r.ok) remember(r.follows);
+      return r;
+    },
+    async follow(type, key) {
+      if (!isStudent()) return { ok: false, needsSignIn: true };
+      const before = current();
+      remember([{ targetType: type, targetKey: String(key), createdAt: new Date().toISOString() }, ...before.filter((f) => keyOf(f.targetType, f.targetKey) !== keyOf(type, key))]);
+      const r = await call("student-follow", { targetType: type, targetKey: key });
+      if (r.ok) remember(r.follows); else remember(before);
+      return r;
+    },
+    async unfollow(type, key) {
+      if (!isStudent()) return { ok: false, needsSignIn: true };
+      const before = current();
+      remember(before.filter((f) => keyOf(f.targetType, f.targetKey) !== keyOf(type, key)));
+      const r = await call("student-unfollow", { targetType: type, targetKey: key });
+      if (r.ok) remember(r.follows); else remember(before);
+      return r;
+    },
+    /** Courses the student subscribed to locally become follows (batch, only the missing ones). */
+    async followCourses(courseIds) {
+      if (!isStudent()) return { ok: false, needsSignIn: true };
+      const missing = [...new Set(courseIds || [])].filter((id) => id && !this.isFollowing("course", id)).slice(0, 50);
+      if (!missing.length) return { ok: true, follows: current() };
+      const r = await call("student-follow", { targets: missing.map((id) => ({ targetType: "course", targetKey: String(id) })) });
+      if (r.ok) remember(r.follows);
+      return r;
+    },
+    clear() { list = null; try { storage.removeItem(FOLLOWS_CACHE_KEY); } catch (_) { /* ignore */ } },
+  };
+}
+
+export const follows = createFollowService();
+
+let courseSyncInstalled = false;
+/** Keeps "subscribe to a course" (local, userProfile) and "follow a course" (server) in step. Idempotent. */
+export function installCourseFollowSync() {
+  if (courseSyncInstalled || typeof window === "undefined") return;
+  courseSyncInstalled = true;
+  window.addEventListener("bq:course-subscription", (e) => {
+    const { courseId, subscribed } = e.detail || {};
+    if (!courseId || !follows.isStudent()) return;
+    (subscribed ? follows.follow("course", courseId) : follows.unfollow("course", courseId)).catch(() => { });
+  });
+  import("./userProfile.js")
+    .then((m) => follows.followCourses(m.userProfile.getSubscribedCourseIds()))
+    .catch(() => { });
+}

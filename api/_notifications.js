@@ -28,6 +28,7 @@
 // =============================================================================
 
 import { recordAudit } from "./_audit.js";
+import { notifyFollowers } from "./_follows.js";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PAGE_DEFAULT = 20;
@@ -96,7 +97,9 @@ export async function pushNotification(supabase, recipientAdminId, n) {
  * so a 40-file folder upload shows "40 quizzes uploaded", not 40 rows.
  * @param {"quiz"|"lesson"|"notebook"|"youtube"} kind
  */
-export async function notifyUpload(supabase, adminId, kind, { title, href } = {}) {
+export async function notifyUpload(supabase, adminId, kind, { title, href, courseKey } = {}) {
+  // Students who follow this admin (or the course) hear about it too; never blocks the upload.
+  await notifyFollowers(supabase, adminId, { kind, title, href, courseKey });
   return pushNotification(supabase, adminId, {
     type: "upload",
     title: title || kind,

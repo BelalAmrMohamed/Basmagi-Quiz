@@ -48,6 +48,26 @@ export function imageInfo(buf) {
     return null;
 }
 
+/**
+ * Maps a Supabase Storage error to an Arabic message a student can act on, plus an HTTP status.
+ * A missing bucket is a deployment problem (the migration was not applied), not the student's
+ * fault, so it is 503 with its own wording instead of the generic "upload failed".
+ */
+export function uploadFailure(error) {
+    const msg = String(error?.message || "");
+    const code = String(error?.statusCode ?? error?.status ?? "");
+    if (/bucket.*not.*found|no such bucket/i.test(msg) || (code === "404" && /bucket/i.test(msg))) {
+        return { status: 503, error: "خدمة رفع الصور غير مفعّلة حالياً. أبلغ المشرف وحاول لاحقاً." };
+    }
+    if (code === "413" || /payload too large|exceeded the maximum/i.test(msg)) {
+        return { status: 413, error: "الصورة كبيرة جداً" };
+    }
+    if (/row-level security|unauthorized|not authorized|jwt/i.test(msg) || code === "401" || code === "403") {
+        return { status: 503, error: "خدمة رفع الصور غير مهيأة بشكل صحيح. أبلغ المشرف." };
+    }
+    return { status: 502, error: "تعذر رفع الصورة، حاول مرة أخرى بعد قليل" };
+}
+
 /** Decodes + validates a base64 / data-URL payload. Returns {buf, info} or {error}. */
 export function decodeImage(payload, kind) {
     const lim = LIMITS[kind];
@@ -85,7 +105,7 @@ export async function storeImage(supabase, ownerType, ownerId, kind, payload) {
         .upload(path, dec.buf, { contentType: dec.info.mime, upsert: true, cacheControl: "31536000" });
     if (error) {
         console.error("[_media] upload failed:", error.message);
-        return { error: "تعذر رفع الصورة" };
+        return uploadFailure(error);
     }
     return { path, url: publicUrl(path) };
 }

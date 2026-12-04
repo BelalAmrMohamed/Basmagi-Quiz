@@ -1263,9 +1263,11 @@
                              profile.js). The edit form (textarea + save/
                              cancel) is swapped in by setupBioEditor() and
                              is never shown to visitors. -->
+                        <button type="button" id="followBtn" class="nav-btn follow-btn" style="display:none;" aria-pressed="false">+ متابعة</button>
                         <div id="profileSyncStatus" class="profile-sync-status" role="status" aria-live="polite" hidden>
                             <span id="profileSyncText"></span>
                             <button type="button" id="profileSyncRetry" class="profile-sync-retry" hidden>إعادة المحاولة</button>
+                            <button type="button" id="profileSyncSignIn" class="profile-sync-retry" hidden>تسجيل الدخول</button>
                         </div>
                         <label id="privateToggleWrap" class="profile-private-toggle" style="display:none;">
                             <input type="checkbox" id="privateToggle">
@@ -1447,6 +1449,8 @@
         <div class="profile-layout">
             <div class="profile-main">
 
+                <div class="sidebar-card streak-goal-card" id="streakGoalCard" aria-live="polite"></div>
+
                 <div class="widget-row">
                     <!-- Activity Heatmap -->
                     <div class="sidebar-card heatmap-widget-card">
@@ -1578,6 +1582,17 @@
                             <path class="icon-line" d="M7 5H5a2 2 0 0 0-2 2 4 4 0 0 0 4 4" />
                         </svg> المتصدرين</h3>
                     <div id="leaderboardList" class="leaderboard-list" role="list"></div>
+                </div>
+
+                <div class="sidebar-card" id="progressBackupCard">
+                    <h3>نسخة احتياطية من تقدمك</h3>
+                    <p class="backup-note">نزّل ملفاً بنتائجك ومفضلتك وهدفك الأسبوعي (بدون صور)، أو استورد ملفاً سبق أن نزّلته.</p>
+                    <div class="backup-actions">
+                        <button type="button" class="nav-btn" id="exportProgressBtn">تصدير تقدمي</button>
+                        <button type="button" class="nav-btn" id="importProgressBtn">استيراد ملف</button>
+                        <input type="file" id="importProgressInput" accept="application/json,.json" hidden>
+                    </div>
+                    <small id="backupStatus" class="backup-status" role="status" aria-live="polite"></small>
                 </div>
 
                 <div class="sidebar-card">

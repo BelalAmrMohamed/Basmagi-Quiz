@@ -26,6 +26,9 @@
 import { attemptQueue, legacyAttemptId, toAttemptPayload, OWNER_KEY } from "./attemptQueue.js";
 import { MEDIA_LIMITS, compressImage, dataUrlToBlob, loadImageFromBlob } from "./imageCompress.js";
 import { studentRequest, getStudentSession, hasStoredSupabaseSession, hasStudentHint } from "./studentAuth.js";
+import { DEFAULT_WEEKLY_GOAL, isValidGoal, heatmapFromHistory, mergeHeatmap, progressSummary } from "./streak.js";
+import { buildExport } from "./progressExport.js";
+import { FOLLOWS_CACHE_KEY, installCourseFollowSync } from "./follows.js";
 
 export const CACHE_KEY = "bq_profile_cache_v1";
 const GAME_KEY = "quiz_user_profile";
@@ -41,7 +44,7 @@ export const levelFor = (points) => Math.floor(Math.sqrt(Math.max(0, Number(poin
 
 const isDataUrl = (v) => typeof v === "string" && v.startsWith("data:");
 const clone = (o) => JSON.parse(JSON.stringify(o));
-const EDITABLE = ["displayName", "bio", "socialLinks", "isPrivate", "bookmarks", "handle"];
+const EDITABLE = ["displayName", "bio", "socialLinks", "isPrivate", "bookmarks", "handle", "weeklyGoal"];
 
 const emptyIdentity = () => ({
   handle: null,
@@ -51,6 +54,7 @@ const emptyIdentity = () => ({
   bannerUrl: null,
   socialLinks: {},
   isPrivate: false,
+  weeklyGoal: DEFAULT_WEEKLY_GOAL,
   updatedAt: null,
 });
 
@@ -109,7 +113,7 @@ export function createProfileStore(overrides = {}) {
         window.dispatchEvent(new CustomEvent(name));
       }
     },
-    perUserKeys: [NAME_KEY, GAME_KEY, AVATAR_KEY, BANNER_KEY, LEGACY_IMAGE_KEY],
+    perUserKeys: [NAME_KEY, GAME_KEY, AVATAR_KEY, BANNER_KEY, LEGACY_IMAGE_KEY, FOLLOWS_CACHE_KEY],
     ...overrides,
   };
   const { storage } = deps;
@@ -120,12 +124,16 @@ export function createProfileStore(overrides = {}) {
   let identity = emptyIdentity();
   let serverIdentity = null; // last identity the server confirmed (revert target)
   let server = null; // { totalPoints, totalQuizzes, totalBadges, currentLevel, badgeIds, heatmap }
-  let sync = { status: "saved", message: null, retryable: false };
+  let sync = { status: "saved", message: null, retryable: false, needsSignIn: false };
+  let storageFull = false;
   let conflict = null; // { mine, theirs }
   let pendingPatch = null; // edits not confirmed by the server yet
   let pendingBase = null; // updatedAt those edits were made against
   let previews = { avatar: null, banner: null }; // in-memory object URLs while an upload runs, never persisted
   let hydrated = false;
+  // Ids the server has just confirmed but the queue has not removed yet (the gap is a few
+  // microtasks). Without this, that window counts them twice: server total + still-queued.
+  const settled = new Set();
   let initPromise = null;
   let writeChain = Promise.resolve();
   let wired = false;
@@ -133,7 +141,17 @@ export function createProfileStore(overrides = {}) {
 
   // ── storage helpers ───────────────────────────────────────────────────────
   const getItem = (k) => { try { return storage.getItem(k); } catch (_) { return null; } };
-  const setItem = (k, v) => { try { storage.setItem(k, v); return true; } catch (_) { return false; } };
+  const setItem = (k, v) => {
+    try {
+      storage.setItem(k, v);
+      return true;
+    } catch (_) {
+      // Quota exceeded or storage blocked. Nothing throws out of the store; the flag lets the UI
+      // say so, and signed-in data is safe on the server anyway.
+      storageFull = true;
+      return false;
+    }
+  };
   const removeItem = (k) => { try { storage.removeItem(k); } catch (_) { /* ignore */ } };
 
   function readGame() {
@@ -142,7 +160,11 @@ export function createProfileStore(overrides = {}) {
   function patchGame(fn) {
     const g = readGame();
     fn(g);
-    setItem(GAME_KEY, JSON.stringify(g));
+    if (!setItem(GAME_KEY, JSON.stringify(g)) && mode !== "local" && Array.isArray(g.history)) {
+      // Signed in: the server keeps the history, so shrink the local mirror (pending entries stay).
+      g.history = g.history.filter((h, i) => h.pending || i < 50);
+      setItem(GAME_KEY, JSON.stringify(g));
+    }
     return g;
   }
 
@@ -172,13 +194,22 @@ export function createProfileStore(overrides = {}) {
     if (key) setItem(OWNER_KEY, key); else removeItem(OWNER_KEY);
   }
 
+  /** Attempts waiting for the server: the queue's items minus the ones just confirmed. */
+  function pendingView() {
+    const list = deps.queue.getPending();
+    const ids = new Set(list.map((p) => p.id));
+    for (const id of settled) if (!ids.has(id)) settled.delete(id);
+    const live = list.filter((p) => !settled.has(p.id));
+    return { count: live.length, points: live.reduce((s, p) => s + (Number(p.pointsEarned) || 0), 0) };
+  }
+
   // ── notifications ─────────────────────────────────────────────────────────
   function notify() {
     const snap = getProfile();
     listeners.forEach((fn) => { try { fn(snap); } catch (_) { /* a bad listener must not break the store */ } });
   }
-  function setSync(status, message = null, retryable = false) {
-    sync = { status, message, retryable };
+  function setSync(status, message = null, retryable = false, needsSignIn = false) {
+    sync = { status, message, retryable, needsSignIn };
     notify();
   }
 
@@ -191,6 +222,7 @@ export function createProfileStore(overrides = {}) {
       bio: typeof g.bio === "string" ? g.bio : "",
       avatarUrl: getItem(AVATAR_KEY) || null,
       bannerUrl: getItem(BANNER_KEY) || null,
+      weeklyGoal: isValidGoal(g.weeklyGoal) ? g.weeklyGoal : DEFAULT_WEEKLY_GOAL,
     };
   }
 
@@ -203,7 +235,11 @@ export function createProfileStore(overrides = {}) {
       ...id,
       avatarUrl: previews.avatar || id.avatarUrl,
       bannerUrl: previews.banner || id.bannerUrl,
-      sync: { ...sync, pendingAttempts: mode === "local" ? 0 : deps.queue.status().pending },
+      sync: {
+        ...sync,
+        pendingAttempts: mode === "local" ? 0 : pendingView().count,
+        storageFull: storageFull || deps.queue.status().persistFailed,
+      },
       conflict,
       hydrated,
     };
@@ -223,14 +259,14 @@ export function createProfileStore(overrides = {}) {
         source: "local",
       };
     }
-    const q = deps.queue.status();
-    const points = server.totalPoints + q.pendingPoints;
+    const q = pendingView();
+    const points = server.totalPoints + q.points;
     return {
       totalPoints: points,
-      totalQuizzes: server.totalQuizzes + q.pending,
+      totalQuizzes: server.totalQuizzes + q.count,
       totalBadges: Math.max(server.totalBadges, Array.isArray(g.badges) ? g.badges.length : 0),
       currentLevel: levelFor(points),
-      pendingPoints: q.pendingPoints,
+      pendingPoints: q.points,
       source: "server",
     };
   }
@@ -255,6 +291,10 @@ export function createProfileStore(overrides = {}) {
       if (session) return { mode: "student", key: `student:${session.user.id}`, session };
       // Stored but unreadable right now (offline, slow): keep working from the cache.
       if (deps.hasStoredSession()) return { mode: "student", key: getItem(OWNER_KEY), session: null };
+      // The session itself is gone (expired / revoked) but attempts are still waiting to be sent:
+      // keep this account's cache and queue, and ask for a new sign-in instead of dropping them.
+      const owner = getItem(OWNER_KEY);
+      if (owner && deps.queue.pendingCountFor(owner) > 0) return { mode: "student", key: owner, session: null, expired: true };
     }
     return { mode: "local", key: null };
   }
@@ -301,6 +341,7 @@ export function createProfileStore(overrides = {}) {
       bannerUrl: p.bannerUrl || null,
       socialLinks: p.socialLinks || {},
       isPrivate: !!p.isPrivate,
+      weeklyGoal: isValidGoal(p.weeklyGoal) ? p.weeklyGoal : DEFAULT_WEEKLY_GOAL,
       updatedAt: p.profileUpdatedAt || null,
     };
   }
@@ -314,6 +355,7 @@ export function createProfileStore(overrides = {}) {
       bannerUrl: d.thumbnailUrl || null,
       socialLinks: d.socialLinks || {},
       isPrivate: false,
+      weeklyGoal: isValidGoal(d.weeklyGoal) ? d.weeklyGoal : DEFAULT_WEEKLY_GOAL,
       updatedAt: null,
     };
   }
@@ -330,7 +372,7 @@ export function createProfileStore(overrides = {}) {
     };
     patchGame((g) => {
       g.server = { totalPoints: server.totalPoints, totalQuizzes: server.totalQuizzes, totalBadges: server.totalBadges };
-      g.totalPoints = server.totalPoints + deps.queue.status().pendingPoints;
+      g.totalPoints = server.totalPoints + pendingView().points;
     });
   }
 
@@ -388,7 +430,7 @@ export function createProfileStore(overrides = {}) {
   async function hydrateStudent() {
     const me = await call("student-me");
     if (!me.ok) {
-      if (me.status === 401) setSync("failed", "انتهت الجلسة، سجّل الدخول مرة أخرى", false);
+      if (me.status === 401) setSync("failed", EXPIRED_MSG, false, true);
       else setSync("failed", "تعذّر الاتصال بالخادم", true);
       return false;
     }
@@ -443,23 +485,36 @@ export function createProfileStore(overrides = {}) {
       }
     } else if (mode === "admin") {
       res = await adminCall({ action: "attempts", attempts, badgeIds });
-      if (res.ok && res.data?.totals) applyTotals({ ...res.data.totals, activityHeatmap: server?.heatmap });
+      // The admin endpoint returns totals only (no heatmap): add the days just sent so the streak is not one attempt behind.
+      if (res.ok && res.data?.totals) applyTotals({ ...res.data.totals, activityHeatmap: mergeHeatmap(server?.heatmap, attempts) });
     } else {
       return { ok: false, status: 401 };
     }
     if (res.ok) {
+      attempts.forEach((a) => settled.add(a.id));
       markSynced(attempts.map((a) => a.id));
+      // The totals above were written while these attempts still counted as pending: rewrite the mirror.
+      patchGame((g) => { if (server) g.totalPoints = server.totalPoints + pendingView().points; });
       writeCache();
       notify();
     }
     return res;
   }
 
+  const EXPIRED_MSG = "انتهت الجلسة، سجّل الدخول مرة أخرى لإكمال حفظ نتائجك";
+
   async function flush(options) {
     const r = await deps.queue.flush(options);
-    if (r.sent && mode !== "local") {
-      // The server recomputed streak-independent totals + heatmap; pick them up.
-      notify();
+    if (mode !== "local") {
+      if (r.status === "auth") {
+        // Expired / unusable session: NOTHING is dropped (the queue keeps every attempt, tagged
+        // with this account); the student is asked to sign in again.
+        setSync("failed", EXPIRED_MSG, false, true);
+      } else if ((r.sent || !deps.queue.status().pending) && sync.needsSignIn) {
+        setSync("saved");
+      } else if (r.sent) {
+        notify();
+      }
     }
     return r;
   }
@@ -481,8 +536,12 @@ export function createProfileStore(overrides = {}) {
     const clean = {};
     for (const k of EDITABLE) if (k in (patch || {})) clean[k] = patch[k];
     if (!Object.keys(clean).length) return Promise.resolve({ ok: true });
+    if ("weeklyGoal" in clean && !isValidGoal(clean.weeklyGoal)) {
+      return Promise.resolve({ ok: false, error: "الهدف الأسبوعي يجب أن يكون بين 1 و 50" });
+    }
 
     if (mode === "local") {
+      if ("weeklyGoal" in clean) patchGame((g) => { g.weeklyGoal = clean.weeklyGoal; });
       if ("displayName" in clean) {
         const n = String(clean.displayName || "").trim();
         if (n) setItem(NAME_KEY, n); else removeItem(NAME_KEY);
@@ -521,6 +580,7 @@ export function createProfileStore(overrides = {}) {
       if ("bio" in patch) body.bio = patch.bio || null;
       if ("socialLinks" in patch) body.socialLinks = patch.socialLinks;
       if ("handle" in patch) body.handle = patch.handle;
+      if ("weeklyGoal" in patch) body.weeklyGoal = patch.weeklyGoal;
       res = await adminCall(body);
     }
 
@@ -615,14 +675,23 @@ export function createProfileStore(overrides = {}) {
     return deps.compress(source.image, kind, { rect: source.rect });
   }
 
+  /** A readable Arabic reason for a failed upload: offline, too big, throttled, expired, or the server's own text. */
+  function uploadError(res) {
+    if (res.networkError || res.status === 0) return "تعذّر الاتصال بالإنترنت أثناء رفع الصورة، حاول مرة أخرى";
+    if (res.status === 401) return EXPIRED_MSG;
+    if (res.status === 413) return "الصورة كبيرة جداً";
+    if (res.status === 429) return "محاولات كثيرة، انتظر قليلاً ثم حاول مرة أخرى";
+    return res.data?.error || "تعذّر رفع الصورة، حاول مرة أخرى";
+  }
+
   async function uploadCompressed(kind, packed) {
     if (mode === "student") {
       const res = await call("student-upload", { kind, image: packed.base64 });
-      if (!res.ok) return { ok: false, error: res.data?.error || "تعذّر رفع الصورة", status: res.status };
+      if (!res.ok) return { ok: false, error: uploadError(res), status: res.status };
       return { ok: true, student: res.data.profile };
     }
     const res = await adminCall({ action: "upload-image", kind: kind === "banner" ? "thumbnail" : "avatar", image: packed.base64 });
-    if (!res.ok) return { ok: false, error: res.data?.error || "تعذّر رفع الصورة", status: res.status };
+    if (!res.ok) return { ok: false, error: uploadError(res), status: res.status };
     return { ok: true, url: res.data.url };
   }
 
@@ -657,7 +726,7 @@ export function createProfileStore(overrides = {}) {
       if (previews[kind] && typeof URL !== "undefined" && URL.revokeObjectURL) URL.revokeObjectURL(previews[kind]);
       previews[kind] = null;
       if (!up.ok) {
-        setSync("failed", up.error, up.status === 0 || up.status >= 500);
+        setSync("failed", up.error, up.status === 0 || up.status >= 500, up.status === 401);
         return { ok: false, error: up.error };
       }
       if (up.student) {
@@ -773,6 +842,94 @@ export function createProfileStore(overrides = {}) {
     else await refresh();
     notify();
     return { ok: true };
+  }
+
+  // ── streak, weekly goal, backup ───────────────────────────────────────────
+  /** Heatmap of this account: the server's full-year map plus attempts the server has not counted yet. */
+  function currentHeatmap() {
+    if (mode === "local" || !server) return heatmapFromHistory(getHistory());
+    return mergeHeatmap(server.heatmap || {}, getHistory().filter((h) => h.pending));
+  }
+
+  /** { streak: {current, longest, activeToday, atRisk}, week: {done, goal, pct, remaining, reached, daysLeft} } */
+  function getProgress(now = new Date()) {
+    return progressSummary(currentHeatmap(), getProfile().weeklyGoal, now);
+  }
+
+  const toLocalEntry = (a) => ({
+    id: a.id, examId: a.examId, title: a.title || null, date: a.date, score: a.score, total: a.total,
+    percentage: a.total ? Math.round((a.score / a.total) * 100) : 0,
+    pointsEarned: a.pointsEarned, timeElapsed: a.timeElapsed, mode: a.mode || "exam",
+  });
+
+  /** The JSON file's content: profile fields (no pictures), attempts, bookmarks, badges. */
+  async function exportProgress() {
+    if (mode !== "local") { try { await refresh(); } catch (_) { /* export what is cached */ } }
+    const g = readGame();
+    return buildExport({
+      profile: getProfile(),
+      attempts: getHistory(),
+      bookmarks: Object.keys(g.bookmarks || {}),
+      badges: Array.isArray(g.badges) ? g.badges : [],
+      now: new Date(deps.now()),
+    });
+  }
+
+  /**
+   * Applies CLEAN data from parseProgressFile(). Attempts go through the same path as a quiz result:
+   * signed in, they are queued and the server applies its limits and ignores ids it already has;
+   * signed out, they are added to the local history (de-duplicated by id).
+   * Profile fields only fill what is empty (the weekly goal is the exception: it is always applied).
+   */
+  async function importProgress(data) {
+    const summary = { attempts: 0, duplicates: 0, bookmarks: 0, badges: 0, profileFields: [] };
+    const known = new Set(getHistory().map((h) => (h.id && /^[A-Za-z0-9_-]{8,64}$/.test(h.id) ? h.id : legacyAttemptId(h))));
+    const fresh = (data.attempts || []).filter((a) => !known.has(a.id));
+    summary.duplicates = (data.attempts || []).length - fresh.length;
+    summary.attempts = fresh.length;
+
+    if (fresh.length) {
+      patchGame((g) => {
+        const added = fresh.map((a) => ({ ...toLocalEntry(a), ...(mode === "local" ? {} : { pending: true }) }));
+        const all = [...added, ...(Array.isArray(g.history) ? g.history : [])].sort((x, y) => Date.parse(y.date) - Date.parse(x.date));
+        g.history = mode === "local" ? all.slice(0, 1000) : all.filter((h, i) => h.pending || i < MAX_HISTORY);
+        if (mode === "local") g.totalPoints = g.history.reduce((s, h) => s + (Number(h.pointsEarned) || 0), 0);
+      });
+      if (mode !== "local") {
+        fresh.forEach((a) => deps.queue.enqueue(a, ownerKey));
+        flush();
+      }
+    }
+
+    const g = readGame();
+    const have = new Set(Object.keys(g.bookmarks || {}));
+    const newMarks = (data.bookmarks || []).filter((b) => !have.has(b));
+    if (newMarks.length) {
+      const union = [...have, ...newMarks].slice(0, MAX_BOOKMARKS);
+      if (mode === "local") applyBookmarks(union);
+      else update({ bookmarks: union });
+      summary.bookmarks = newMarks.length;
+    }
+
+    if (mode === "local" && (data.badges || []).length) {
+      const before = new Set(g.badges || []);
+      const add = data.badges.filter((b) => !before.has(b));
+      if (add.length) { patchGame((x) => { x.badges = [...before, ...add]; }); summary.badges = add.length; }
+    }
+
+    const p = data.profile || {};
+    const cur = getProfile();
+    const patch = {};
+    if (p.displayName && !cur.displayName) patch.displayName = p.displayName;
+    if (p.bio && !cur.bio) patch.bio = p.bio;
+    if (p.weeklyGoal && p.weeklyGoal !== cur.weeklyGoal) patch.weeklyGoal = p.weeklyGoal;
+    if (p.socialLinks && mode !== "local" && !Object.keys(cur.socialLinks || {}).length) patch.socialLinks = p.socialLinks;
+    if (Object.keys(patch).length) {
+      await update(patch);
+      summary.profileFields = Object.keys(patch);
+    }
+    notify();
+    return summary;
   }
 
   // ── sign in / out ─────────────────────────────────────────────────────────
@@ -909,7 +1066,14 @@ export function createProfileStore(overrides = {}) {
     notify(); // first paint from the cache, before any network
 
     deps.queue.setSender(sendAttempts);
+    if (resolved.expired) {
+      hydrated = true;
+      setSync("failed", EXPIRED_MSG, false, true);
+      wire();
+      return getProfile();
+    }
     const ok = mode === "student" ? await hydrateStudent() : await hydrateAdmin();
+    if (ok && mode === "student") installCourseFollowSync();
     if (ok) {
       if (pendingPatch) runWrite(sendPending); // edits that were not confirmed before the last reload
       else setSync("saved");
@@ -931,7 +1095,7 @@ export function createProfileStore(overrides = {}) {
       const g = readGame();
       const res = await adminCall({ action: "attempts", attempts: history.map(toAttemptPayload), badgeIds: g.badges || [] });
       if (!res.ok) return;
-      if (res.data?.totals) applyTotals({ ...res.data.totals, activityHeatmap: server?.heatmap });
+      if (res.data?.totals) applyTotals({ ...res.data.totals, activityHeatmap: mergeHeatmap(server?.heatmap, history) });
     }
     setItem(flagKey, "1");
   }
@@ -967,6 +1131,7 @@ export function createProfileStore(overrides = {}) {
   return {
     init, refresh, getProfile, getTotals, getHistory, getHeatmap, subscribe,
     update, retry, resolveConflict, setPicture, removePicture, migrateLegacyMedia,
+    getProgress, exportProgress, importProgress,
     deleteAttempt, flush, signInStudent, signOutStudent,
     isSignedIn: () => mode !== "local",
     isStudent: () => mode === "student",

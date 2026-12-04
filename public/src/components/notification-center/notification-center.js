@@ -18,6 +18,7 @@
 // =============================================================================
 
 import { getToken, getAdminRoleInfo } from "../../shared/adminAuth.js";
+import { hasStudentHint, getOwnerKey, getStudentSession, studentRequest } from "../../shared/studentAuth.js";
 import { showNotification } from "../notifications/notifications.js";
 
 const POLL_MS = 60_000;
@@ -49,6 +50,18 @@ export function describe(n) {
         title: count > 1 ? `تم رفع ${fmt(count)} ${noun} بنجاح` : `تم رفع ${noun} بنجاح`,
         body: count > 1 ? (m.itemTitle ? `آخرها: ${m.itemTitle}` : "") : (m.itemTitle || n.title),
         href: count > 1 ? "/profile" : n.href,
+      };
+    }
+
+    case "follow_upload": {
+      // A student's inbox: something new from an admin/developer or a course they follow.
+      const noun = KIND_NOUN[m.kind] || "عنصر";
+      return {
+        ...base,
+        tone: "success",
+        title: n.title,
+        body: count > 1 ? `رفع ${fmt(count)} ${noun}، آخرها: ${m.itemTitle || ""}` : `رفع ${noun} جديد: ${m.itemTitle || n.body || ""}`,
+        href: n.href || (m.handle ? `/@${m.handle}` : null),
       };
     }
 
@@ -185,7 +198,35 @@ function timeAgo(iso) {
 
 // ── API ──────────────────────────────────────────────────────────────────────
 
+// Student inbox: same panel, other endpoints (api/_follows.js). Admin-only actions do not exist there.
+const STUDENT_ACTION = {
+  "notifications-list": "student-notifications",
+  "notifications-count": "student-notifications-count",
+  "notifications-read": "student-notifications-read",
+  "notifications-read-all": "student-notifications-read",
+  "notifications-delete": "student-notifications-delete",
+};
+
+async function callStudent(body) {
+  if ((getOwnerKey() || null) !== ownerId) {
+    items = [];
+    unread = 0;
+    renderBadge();
+    throw new Error("account-changed");
+  }
+  const action = STUDENT_ACTION[body.action];
+  if (!action) throw new Error("unsupported");
+  const session = await getStudentSession();
+  if (!session) throw new Error("no-session");
+  const { action: _a, ...rest } = body;
+  const payload = body.action === "notifications-read-all" ? { all: true } : rest;
+  const res = await studentRequest(action, { method: "POST", body: payload, token: session.accessToken });
+  if (!res.ok) throw new Error(res.data?.error || `HTTP ${res.status}`);
+  return res.data;
+}
+
 async function call(body) {
+  if (studentMode) return callStudent(body);
   const token = getToken();
   if (!token) throw new Error("no-session");
   // The token follows the ACTIVE account (it is read fresh on every call). If the account
@@ -210,6 +251,7 @@ async function call(body) {
 // ── State ────────────────────────────────────────────────────────────────────
 
 let started = false;
+let studentMode = false; // true: the signed-in user is a student (no admin row)
 let listenersBound = false;
 let ownerId = null; // admin_users.id whose inbox is on screen
 let retried = false;
@@ -770,7 +812,7 @@ function maybeToastWelcome() {
 // ── Polling ──────────────────────────────────────────────────────────────────
 
 async function pollCount() {
-  if (!started || document.visibilityState !== "visible" || !getToken()) return;
+  if (!started || document.visibilityState !== "visible" || !(studentMode ? hasStudentHint() : getToken())) return;
   try {
     const { unread: n } = await call({ action: "notifications-count" });
     failures = 0;
@@ -834,7 +876,14 @@ function onDocClick(e) {
 }
 
 function open() {
-  if (!panel) buildPanel();
+  if (!panel) {
+    buildPanel();
+    // No notification preferences and no "important" tab for students.
+    if (studentMode) {
+      if (gearBtn) gearBtn.hidden = true;
+      if (tabsEl) tabsEl.hidden = true;
+    }
+  }
   isOpen = true;
   if (view !== "list") setView("list");
   panel.hidden = false;
@@ -883,9 +932,10 @@ export function initNotificationCenter() {
     return;
   }
 
-  // `id` is admin_users.id: students (and an owner with no admin row) have no inbox.
+  // Admins: `id` is admin_users.id. Students: the account key written at student sign-in.
   const info = getAdminRoleInfo();
-  if (!info || !info.id) {
+  const studentKey = !(info && info.id) && hasStudentHint() ? getOwnerKey() : null;
+  if ((!info || !info.id) && !studentKey) {
     if (started) {
       close();
       trigger.hidden = true;
@@ -896,12 +946,14 @@ export function initNotificationCenter() {
       clearTimeout(pollTimer);
       pollTimer = null;
       started = false;
+      studentMode = false;
       ownerId = null;
     }
     return;
   }
 
-  if (started && ownerId === info.id) {
+  const nextOwner = studentKey || info.id;
+  if (started && ownerId === nextOwner) {
     trigger.hidden = false;
     return;
   }
@@ -916,7 +968,8 @@ export function initNotificationCenter() {
   }
 
   started = true;
-  ownerId = info.id;
+  studentMode = !!studentKey;
+  ownerId = nextOwner;
   trigger.hidden = false;
 
   if (!listenersBound) {

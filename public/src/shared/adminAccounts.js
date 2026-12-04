@@ -138,11 +138,12 @@ function readProfile(email) {
 // Only https images, base64 data images and same-origin picker presets ("/assets/...", the
 // shape avatarEngine stores for Featured Pictures) are ever used as <img src>. Keep in sync
 // with switcherAvatarUrl() in api/auth.js.
-const SAFE_IMAGE = /^(https:\/\/|data:image\/(png|jpe?g|webp|gif|svg\+xml);base64,|\/assets\/[A-Za-z0-9_\-./]+$)/i;
+// https URLs (Storage) and bundled /assets paths only: the registry never holds a base64 picture.
+const SAFE_IMAGE = /^(https:\/\/|\/assets\/[A-Za-z0-9_\-./]+$)/i;
 
 /** Caches the name and picture shown in the switcher (not a security boundary: display only). */
 export function setAccountProfile(email, { displayName = null, avatarUrl = null } = {}) {
-  const safe = typeof avatarUrl === "string" && avatarUrl.length <= 150000 && SAFE_IMAGE.test(avatarUrl) && !avatarUrl.includes("..") ? avatarUrl : null;
+  const safe = typeof avatarUrl === "string" && avatarUrl.length <= 2000 && SAFE_IMAGE.test(avatarUrl) && !avatarUrl.includes("..") ? avatarUrl : null;
   try {
     localStorage.setItem(PROFILE_PREFIX + norm(email), JSON.stringify({ displayName, avatarUrl: safe, at: Date.now() }));
   } catch (_) { }
@@ -359,6 +360,7 @@ function dropStudentLiveState() {
     if (!owner || !owner.startsWith("student:")) return;
     for (const key of PER_USER_KEYS) localStorage.removeItem(key);
     localStorage.removeItem("bq_profile_cache_v1");
+    localStorage.removeItem("bq_follows_v1");
     localStorage.removeItem("bq_profile_owner");
   } catch (_) { }
 }
@@ -389,7 +391,7 @@ function adoptCachedIdentity(email) {
   if (!p) return;
   try {
     if (!localStorage.getItem("username") && p.displayName) localStorage.setItem("username", p.displayName);
-    if (!localStorage.getItem("quiz_user_avatar") && p.avatarUrl) localStorage.setItem("quiz_user_avatar", p.avatarUrl);
+    if (!localStorage.getItem("quiz_user_avatar") && p.avatarUrl && !String(p.avatarUrl).startsWith("data:")) localStorage.setItem("quiz_user_avatar", p.avatarUrl);
   } catch (_) { }
 }
 

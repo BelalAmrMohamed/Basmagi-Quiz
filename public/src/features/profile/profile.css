@@ -3495,3 +3495,24 @@ html[data-motion="reduced"] {
 .lb-me { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; background: rgba(128, 128, 128, 0.1); }
 .lb-row { text-decoration: none; color: inherit; }
 .lb-avatar-initial { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%; background: rgba(128, 128, 128, 0.25); font-weight: 700; }
+
+/* ── Streak + weekly goal, backup card, follow button (phase 3) ── */
+.streak-goal-card { margin-bottom: 16px; }
+.sg-grid { display: grid; grid-template-columns: minmax(130px, auto) 1fr; gap: 18px; align-items: center; }
+.sg-streak { display: grid; grid-template-columns: auto auto; justify-content: start; align-items: baseline; column-gap: 8px; }
+.sg-flame { font-size: 1.5rem; grid-row: span 2; }
+.sg-num { font-size: 2rem; line-height: 1; }
+.sg-unit, .sg-sub, .sg-hint { font-size: 0.85rem; opacity: 0.8; }
+.sg-sub { grid-column: 2; }
+.sg-week { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.sg-week-head { display: flex; justify-content: space-between; gap: 8px; }
+.sg-bar { height: 10px; border-radius: 999px; background: rgba(128, 128, 128, 0.2); overflow: hidden; }
+.sg-bar-fill { display: block; height: 100%; border-radius: inherit; background: var(--primary, #4f7cff); transition: width 0.4s ease; }
+.sg-bar-fill.is-done { background: var(--success, #2fb36d); }
+.sg-edit { align-self: flex-start; margin-top: 4px; }
+@media (max-width: 520px) { .sg-grid { grid-template-columns: 1fr; } }
+.backup-note { font-size: 0.85rem; opacity: 0.85; margin: 0 0 10px; }
+.backup-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.backup-status { display: block; margin-top: 8px; min-height: 1.2em; }
+.backup-status[data-state="error"] { color: var(--danger, #d64545); }
+.follow-btn { align-self: flex-start; margin: 6px 0; }

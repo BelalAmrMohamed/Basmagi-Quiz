@@ -58,7 +58,8 @@ test("the client cache accepts the same shapes the server sends", () => {
   const shown = (url) => { Accounts.setAccountProfile("p@x.com", { displayName: "P", avatarUrl: url }); return Accounts.listAccounts().find((a) => a.email === "p@x.com").avatarUrl; };
   assert.equal(shown("/assets/profile-featured/pictures/3.jpg"), "/assets/profile-featured/pictures/3.jpg");
   assert.equal(shown("https://cdn.example.com/a.png"), "https://cdn.example.com/a.png");
-  assert.equal(shown("data:image/png;base64,AAAA"), "data:image/png;base64,AAAA");
+  // Phase 3 hardening: pictures live in Storage, so the registry never caches a base64 copy.
+  assert.equal(shown("data:image/png;base64,AAAA"), null);
   assert.equal(shown("/assets/../x.png"), null);
   assert.equal(shown("//evil.com/x.png"), null);
   assert.equal(shown("javascript:alert(1)"), null);
