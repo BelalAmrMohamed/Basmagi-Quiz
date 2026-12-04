@@ -23,6 +23,8 @@ export function createFollowService({
   getToken = async () => (await getStudentSession())?.accessToken || null,
   storage = globalThis.localStorage,
   getOwner = getOwnerKey,
+  getAdminToken = async () => { try { return (await import("./adminAuth.js")).getToken() || null; } catch (_) { return null; } },
+  fetchImpl = (...a) => globalThis.fetch(...a),
   emit = () => {
     if (typeof window !== "undefined" && typeof CustomEvent === "function") window.dispatchEvent(new CustomEvent(FOLLOWS_EVENT));
   },
@@ -85,6 +87,7 @@ export function createFollowService({
 
   return {
     isStudent,
+    canFollow,
     /** Synchronous: from memory / the cache, so a button can paint before the network answers. */
     isFollowing: (type, key) => current().some((f) => keyOf(f.targetType, f.targetKey) === keyOf(type, key)),
     getAll: () => [...current()],

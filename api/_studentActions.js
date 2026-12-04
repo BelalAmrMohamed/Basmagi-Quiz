@@ -114,7 +114,14 @@ async function leaderboard(req, res, supabase) {
     };
 
     let me = null;
-    if ((req.headers?.authorization || "").startsWith("Bearer ")) {
+    // An admin's own rank: their session token is not a Supabase one, so the client names the handle.
+    // Points and rank are public data (the same numbers the rows above show).
+    const meHandle = String(req.query?.me || "").trim().toLowerCase();
+    if (/^[a-z0-9_-]{3,30}$/.test(meHandle)) {
+        const { data: a } = await supabase.from("admin_users").select("total_points, handle").ilike("handle", meHandle).maybeSingle();
+        if (a?.handle) me = { rank: (await countAbove(a.total_points || 0)) + 1, totalPoints: a.total_points || 0 };
+    }
+    if (!me && (req.headers?.authorization || "").startsWith("Bearer ")) {
         try {
             const token = req.headers.authorization.slice(7);
             const { data: auth } = await supabase.auth.getUser(token);
@@ -133,9 +140,9 @@ async function leaderboard(req, res, supabase) {
             }
         } catch { /* anonymous view */ }
     }
-    res.setHeader("Cache-Control", me ? "private, no-store" : "public, s-maxage=60, stale-while-revalidate=300");
+    res.setHeader("Cache-Control", me && (req.headers?.authorization || "") ? "private, no-store" : "public, s-maxage=60, stale-while-revalidate=300");
     return res.status(200).json({
-        entries: rows.map((r, i) => ({ rank: i + 1, handle: r.handle, displayName: r.display_name || r.handle, avatarUrl: r.avatar_url, totalPoints: r.total_points, level: r.current_level, isAdmin: r.isAdmin })),
+        entries: rows.map((r, i) => ({ rank: i + 1, handle: r.handle, displayName: r.display_name || r.handle, avatarUrl: typeof r.avatar_url === "string" && r.avatar_url.startsWith("data:") && r.avatar_url.length > 60000 ? null : r.avatar_url, totalPoints: r.total_points, level: r.current_level, isAdmin: r.isAdmin })),
         me,
     });
 }

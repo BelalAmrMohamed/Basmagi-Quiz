@@ -5,7 +5,7 @@
 // ============================================================================
 
 import { mountSignInDialog, openSignInDialog } from "../log-in/sign-in.js";
-import { profileStore } from "../../shared/profileStore.js";
+import { profileStore, peekStudentHandle } from "../../shared/profileStore.js";
 import { hasStudentHint } from "../../shared/studentAuth.js";
 
 // A signed-in STUDENT (optional account): no admin JWT, recognised by the owner key profileStore writes.
@@ -1589,4 +1589,20 @@ if (document.readyState === "loading") {
   document.addEventListener("DOMContentLoaded", injectMobileAdminAndReportsMenuItems, { once: true });
 } else {
   injectMobileAdminAndReportsMenuItems();
+}
+
+// The profile links (sidebar dropdown, bottom bar) point straight at /@handle when it is known, so nobody
+// is bounced through /profile. Signed-out visitors keep /profile (their local dashboard).
+function retargetProfileLinks() {
+  try {
+    const adminHandle = getAdminToken() ? String(getAdminRoleInfo()?.handle || "") : "";
+    const handle = adminHandle || (hasStudentHint() ? String(peekStudentHandle() || "") : "");
+    const target = /^[A-Za-z0-9_-]{3,30}$/.test(handle) ? `/@${handle}` : "profile";
+    document.querySelectorAll('a[href="profile"], a[href="/profile"], a[href^="/@"].side-menu-profile-dropdown-item, a.bottom-nav-item-profile').forEach((a) => a.setAttribute("href", target));
+  } catch (_) { /* links stay as they are */ }
+}
+if (typeof document !== "undefined") {
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", retargetProfileLinks);
+  else retargetProfileLinks();
+  profileStore.subscribe(retargetProfileLinks);
 }
