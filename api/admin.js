@@ -3499,7 +3499,7 @@ function isStatsGet(req) {
 // Exported so tests can drive the handlers with an injected Supabase client (the default export builds its own).
 // Attempt history + image upload for the signed-in admin/developer.
 // Admins/developers follow admins and courses like students do (their notifications land in the admin inbox).
-const ADMIN_FOLLOW_ACTIONS = { "follows-list": "student-follows", "follows-follow": "student-follow", "follows-unfollow": "student-unfollow" };
+const ADMIN_FOLLOW_ACTIONS = { "follows-list": "student-follows", "follows-follow": "student-follow", "follows-unfollow": "student-unfollow", "follows-people": "student-follow-people" };
 
 async function handleAdminProfileOps(req, res, payload, action) {
   try {

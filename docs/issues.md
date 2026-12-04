@@ -63,15 +63,6 @@ Think of a new way to download quizzes and lessons, maybe through canva.
 
 ## Suggestions
 
-### Public profile for all users (Suggestion)
-* Public profile for all users, so all users get a public `/@userName` instead of a localOnly `/profile`.
-* That profile would be public for everyone.
-* The local `المتصدرين` leaderboard (i.e., `#localLeaderboardCard`) will be replaced with a real leaderboard: Shows the top 10 students.
-* That would replace all the localStorage data storing and make everything on the server.
-* We must plan carefully how to save space as much as possible before we do this. 
-
-Why I didn't do this earier.
-
 ## Sign in Risks: After the multi device account support and the accound switcher 
 - **Browser flows untested:** I didn't run OTP or OAuth sign-in, switching, or add-account in a browser, so try those first. The switcher UI and `devices.js` were only syntax-checked.
 - **No per-device Supabase revoke:** Supabase has no API to revoke a single device's session. Revoking one device blocks its admin tokens, but its Supabase refresh token stays alive until that device signs out locally. "Sign out all other devices" does end the others' Supabase sessions.

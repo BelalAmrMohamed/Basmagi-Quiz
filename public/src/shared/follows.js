@@ -35,7 +35,7 @@ export function createFollowService({
   // Admins/developers are students too: they follow and get notified through the admin API + inbox.
   const isAdmin = () => String(getOwner() || "").startsWith("admin:");
   const canFollow = () => isStudent() || isAdmin();
-  const ADMIN_ACTION = { "student-follows": "follows-list", "student-follow": "follows-follow", "student-unfollow": "follows-unfollow" };
+  const ADMIN_ACTION = { "student-follows": "follows-list", "student-follow": "follows-follow", "student-unfollow": "follows-unfollow", "student-follow-people": "follows-people" };
   const keyOf = (type, key) => `${type}:${String(key).toLowerCase() === String(key) || type === "admin" ? String(key).toLowerCase() : String(key)}`;
 
   function readCache() {
@@ -69,7 +69,7 @@ export function createFollowService({
       try { data = await r.json(); } catch (_) { /* empty */ }
       res = { ok: r.ok, status: r.status, data };
     } catch (_) { return { ok: false, error: MESSAGES.network, retryable: true }; }
-    if (res.ok) return { ok: true, follows: res.data?.follows || [] };
+    if (res.ok) return { ok: true, follows: res.data?.follows || [], people: res.data?.people };
     if (res.status === 401) return { ok: false, needsSignIn: true, error: "انتهت الجلسة، سجّل الدخول مرة أخرى" };
     return { ok: false, error: res.data?.error || MESSAGES.generic };
   }
@@ -79,7 +79,7 @@ export function createFollowService({
     const token = await getToken();
     if (!token) return { ok: false, needsSignIn: true, error: "انتهت الجلسة، سجّل الدخول مرة أخرى" };
     const res = await request(action, { method: "POST", body: body || {}, token });
-    if (res.ok) return { ok: true, follows: res.data?.follows || [] };
+    if (res.ok) return { ok: true, follows: res.data?.follows || [], people: res.data?.people };
     if (res.networkError || res.status === 0) return { ok: false, error: MESSAGES.network, retryable: true };
     if (res.status === 401) return { ok: false, needsSignIn: true, error: "انتهت الجلسة، سجّل الدخول مرة أخرى" };
     return { ok: false, error: res.data?.error || MESSAGES.generic };
@@ -91,6 +91,18 @@ export function createFollowService({
     /** Synchronous: from memory / the cache, so a button can paint before the network answers. */
     isFollowing: (type, key) => current().some((f) => keyOf(f.targetType, f.targetKey) === keyOf(type, key)),
     getAll: () => [...current()],
+    /** Public numbers for any profile: { followers, following } or null. */
+    async counts(handle) {
+      try {
+        const r = await fetchImpl(`/api/user-profile?action=follow-counts&handle=${encodeURIComponent(String(handle || "").replace(/^@/, ""))}`);
+        return r.ok ? await r.json() : null;
+      } catch (_) { return null; }
+    },
+    /** PRIVATE lists of the signed-in account itself. tab: "followers" | "following". */
+    async people(tab) {
+      if (!canFollow()) return { ok: false, needsSignIn: true };
+      return call("student-follow-people", { tab });
+    },
     async load() {
       if (!canFollow()) return { ok: false, needsSignIn: true };
       const r = await call("student-follows");
@@ -138,7 +150,11 @@ export function installCourseFollowSync() {
     if (!courseId || !follows.canFollow()) return;
     (subscribed ? follows.follow("course", courseId) : follows.unfollow("course", courseId)).catch(() => { });
   });
-  import("./userProfile.js")
+  const reconcile = () => import("./userProfile.js")
     .then((m) => follows.followCourses(m.userProfile.getSubscribedCourseIds()))
     .catch(() => { });
+  reconcile();
+  // Safety net: a subscription made while the session/owner was not ready yet is pushed on the next focus.
+  let lastReconcile = Date.now();
+  window.addEventListener("focus", () => { if (Date.now() - lastReconcile > 30000) { lastReconcile = Date.now(); reconcile(); } });
 }
