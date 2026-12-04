@@ -143,6 +143,7 @@ export const MUTABLE_TYPES = [
   { type: "level_up", label: "الارتقاء بالمستوى", hint: "عند وصولك إلى مستوى جديد." },
   { type: "badge", label: "الشارات الجديدة", hint: "عند حصولك على شارة." },
   { type: "upload", label: "تأكيد رفع المحتوى", hint: "رسالة «تم الرفع بنجاح» على المحتوى" },
+  { type: "follow_upload", label: "جديد ما تتابعه", hint: "رفع جديد في المواد أو لدى المطوّرين الذين تتابعهم" },
 ];
 
 // ── Icons (24×24 stroke paths) ───────────────────────────────────────────────
@@ -205,6 +206,8 @@ const STUDENT_ACTION = {
   "notifications-read": "student-notifications-read",
   "notifications-read-all": "student-notifications-read",
   "notifications-delete": "student-notifications-delete",
+  "notifications-prefs-get": "student-notifications-prefs-get",
+  "notifications-prefs-set": "student-notifications-prefs-set",
 };
 
 async function callStudent(body) {

@@ -593,10 +593,13 @@ function setupBioEditor() {
 }
 
 // "+ متابعة" on a public admin/developer profile. Students follow (and get bell notifications for new
-// uploads); signed-out visitors are sent to sign in; admins have their own inbox and see no button.
+// uploads); signed-out visitors are sent to sign in; admins can follow too (their bell is the admin inbox).
 function setupFollowButton(handle, isStudentProfile) {
   const btn = document.getElementById("followBtn");
-  if (!btn || isStudentProfile || getAdminRoleInfo()) return;
+  if (!btn || isStudentProfile) return;
+  // Not on my own page (nobody follows themselves).
+  const mine = String(getAdminRoleInfo()?.handle || "").toLowerCase();
+  if (mine && mine === String(handle || "").toLowerCase()) return;
   const paint = () => {
     const on = follows.isFollowing("admin", handle);
     btn.textContent = on ? "✓ تتابع هذا الحساب" : "+ متابعة";
@@ -605,9 +608,9 @@ function setupFollowButton(handle, isStudentProfile) {
   btn.style.display = "inline-flex";
   paint();
   window.addEventListener(FOLLOWS_EVENT, paint);
-  if (follows.isStudent()) follows.load().then(paint).catch(() => { });
+  if (follows.canFollow()) follows.load().then(paint).catch(() => { });
   btn.onclick = async () => {
-    if (!follows.isStudent()) {
+    if (!follows.canFollow()) {
       showNotification("سجّل الدخول لتتابع هذا الحساب وتصلك إشعارات برفعاته الجديدة", "", "info");
       openSignInDialog();
       return;

@@ -30,6 +30,10 @@ export function createFollowService({
   let list = null;
 
   const isStudent = () => String(getOwner() || "").startsWith("student:");
+  // Admins/developers are students too: they follow and get notified through the admin API + inbox.
+  const isAdmin = () => String(getOwner() || "").startsWith("admin:");
+  const canFollow = () => isStudent() || isAdmin();
+  const ADMIN_ACTION = { "student-follows": "follows-list", "student-follow": "follows-follow", "student-unfollow": "follows-unfollow" };
   const keyOf = (type, key) => `${type}:${String(key).toLowerCase() === String(key) || type === "admin" ? String(key).toLowerCase() : String(key)}`;
 
   function readCache() {
@@ -44,12 +48,32 @@ export function createFollowService({
     emit();
   }
   function current() {
-    if (!isStudent()) return [];
+    if (!canFollow()) return [];
     if (!list) list = readCache() || [];
     return list;
   }
 
+  async function callAdmin(action, body) {
+    const token = await getAdminToken();
+    if (!token) return { ok: false, needsSignIn: true, error: "انتهت الجلسة، سجّل الدخول مرة أخرى" };
+    let res;
+    try {
+      const r = await fetchImpl("/api/admin-stats", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ action: ADMIN_ACTION[action], ...(body || {}) }),
+      });
+      let data = null;
+      try { data = await r.json(); } catch (_) { /* empty */ }
+      res = { ok: r.ok, status: r.status, data };
+    } catch (_) { return { ok: false, error: MESSAGES.network, retryable: true }; }
+    if (res.ok) return { ok: true, follows: res.data?.follows || [] };
+    if (res.status === 401) return { ok: false, needsSignIn: true, error: "انتهت الجلسة، سجّل الدخول مرة أخرى" };
+    return { ok: false, error: res.data?.error || MESSAGES.generic };
+  }
+
   async function call(action, body) {
+    if (isAdmin()) return callAdmin(action, body);
     const token = await getToken();
     if (!token) return { ok: false, needsSignIn: true, error: "انتهت الجلسة، سجّل الدخول مرة أخرى" };
     const res = await request(action, { method: "POST", body: body || {}, token });
@@ -65,13 +89,13 @@ export function createFollowService({
     isFollowing: (type, key) => current().some((f) => keyOf(f.targetType, f.targetKey) === keyOf(type, key)),
     getAll: () => [...current()],
     async load() {
-      if (!isStudent()) return { ok: false, needsSignIn: true };
+      if (!canFollow()) return { ok: false, needsSignIn: true };
       const r = await call("student-follows");
       if (r.ok) remember(r.follows);
       return r;
     },
     async follow(type, key) {
-      if (!isStudent()) return { ok: false, needsSignIn: true };
+      if (!canFollow()) return { ok: false, needsSignIn: true };
       const before = current();
       remember([{ targetType: type, targetKey: String(key), createdAt: new Date().toISOString() }, ...before.filter((f) => keyOf(f.targetType, f.targetKey) !== keyOf(type, key))]);
       const r = await call("student-follow", { targetType: type, targetKey: key });
@@ -79,7 +103,7 @@ export function createFollowService({
       return r;
     },
     async unfollow(type, key) {
-      if (!isStudent()) return { ok: false, needsSignIn: true };
+      if (!canFollow()) return { ok: false, needsSignIn: true };
       const before = current();
       remember(before.filter((f) => keyOf(f.targetType, f.targetKey) !== keyOf(type, key)));
       const r = await call("student-unfollow", { targetType: type, targetKey: key });
@@ -88,7 +112,7 @@ export function createFollowService({
     },
     /** Courses the student subscribed to locally become follows (batch, only the missing ones). */
     async followCourses(courseIds) {
-      if (!isStudent()) return { ok: false, needsSignIn: true };
+      if (!canFollow()) return { ok: false, needsSignIn: true };
       const missing = [...new Set(courseIds || [])].filter((id) => id && !this.isFollowing("course", id)).slice(0, 50);
       if (!missing.length) return { ok: true, follows: current() };
       const r = await call("student-follow", { targets: missing.map((id) => ({ targetType: "course", targetKey: String(id) })) });
@@ -108,7 +132,7 @@ export function installCourseFollowSync() {
   courseSyncInstalled = true;
   window.addEventListener("bq:course-subscription", (e) => {
     const { courseId, subscribed } = e.detail || {};
-    if (!courseId || !follows.isStudent()) return;
+    if (!courseId || !follows.canFollow()) return;
     (subscribed ? follows.follow("course", courseId) : follows.unfollow("course", courseId)).catch(() => { });
   });
   import("./userProfile.js")
