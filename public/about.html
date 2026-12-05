@@ -7,12 +7,14 @@
     <script>
         (function () {
             try {
-                const theme = localStorage.getItem("quiz_theme_pref") || "light";
-                const animations = localStorage.getItem("quiz_animations_pref") === "enabled";
-                const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-                document.documentElement.setAttribute("data-theme", theme);
-                document.documentElement.setAttribute("data-animations", animations && !reduced ? "enabled" : "disabled");
-                document.documentElement.setAttribute("data-motion", reduced ? "reduced" : "normal");
+                const savedTheme = localStorage.getItem("quiz_theme_pref") || "light";
+                const savedAnimations = localStorage.getItem("quiz_animations_pref") === "enabled";
+                const savedHighPerformance = localStorage.getItem("quiz_high_performance_pref") === "enabled";
+                const root = document.documentElement;
+                root.setAttribute("data-theme", savedTheme);
+                root.setAttribute("data-animations", savedAnimations && !savedHighPerformance ? "enabled" : "disabled");
+                root.setAttribute("data-motion", savedHighPerformance ? "reduced" : "normal");
+                root.classList.add("ab-js");
             } catch (_) { }
         })();
     </script>
@@ -23,112 +25,185 @@
     <meta property="og:title" content="عن المنصة | منصة امتحانات بصمجي" />
     <meta property="og:description" content="منصة عربية تجعل إنشاء الامتحانات ومراجعتها وحلها أكثر وضوحاً." />
     <meta property="og:url" content="https://basmagi-quiz.vercel.app/about" />
-    <link rel="canonical" href="https://basmagi-quiz.vercel.app/about" />
+        <link rel="canonical" href="https://basmagi-quiz.vercel.app/about" />
     <link rel="icon" href="/favicon.png" type="image/png" />
     <title>عن المنصة | منصة امتحانات بصمجي</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-        href="https://fonts.googleapis.com/css2?family=Noto+Naskh+Arabic:wght@400;500;600;700&family=IBM+Plex+Sans+Arabic:wght@300;400;500;600&display=swap"
+        href="https://fonts.googleapis.com/css2?family=Noto+Naskh+Arabic:wght@400;500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@300;400;500;600;700&display=swap"
         rel="stylesheet" />
     <link rel="stylesheet" href="/dist/pages/about.css">
 </head>
 
-<body class="about-page">
-    <div class="top-bar" role="presentation" aria-hidden="true"></div>
+<body class="ab" data-own-motion>
+    <!-- Chapter rail: where you are in the journey (desktop). Filled by about-journey.js -->
+    <nav class="ab-rail" aria-label="فصول الصفحة">
+        <span class="ab-rail-fill" aria-hidden="true"></span>
+        <ol>
+            <li><a href="#prologue"><span>البداية</span></a></li>
+            <li><a href="#ch-problem"><span>من المشكلة إلى المكان</span></a></li>
+            <li><a href="#ch-values"><span>ما لا نساوم عليه</span></a></li>
+            <li><a href="#ch-flow"><span>كيف تتحرك الفكرة</span></a></li>
+            <li><a href="#ch-tour"><span>داخل المنصة</span></a></li>
+            <li><a href="#ch-numbers"><span>بالأرقام</span></a></li>
+            <li><a href="#ch-build"><span>كيف بُنيت</span></a></li>
+            <li><a href="#open-source"><span>مفتوحة المصدر</span></a></li>
+            <li><a href="#ch-telegram"><span>تيليجرام</span></a></li>
+            <li><a href="#creator"><span>الشخص خلف بصمجي</span></a></li>
+        </ol>
+    </nav>
 
-    <main>
-        <div class="page-wrapper">
-            <header class="header" role="banner">
-                <div class="logo-lockup">
-                    <img src="/favicon.png" alt="شعار منصة بصمجي" class="logo-mark" width="48" height="48" />
-                    <div class="brand-name">منصة امتحانات بصمجي</div>
+    <main class="ab-main">
+        <!-- 0 · Prologue -->
+        <header class="ab-hero" id="prologue" data-fx="leave" role="banner">
+            <div class="ab-print" aria-hidden="true"><svg viewBox="0 0 600 600" aria-hidden="true" focusable="false"><path pathLength="1" style="--k:0" d="M272.1 323.8A34.0 41.5 0 1 1 311.6 339.0"/><path pathLength="1" style="--k:1" d="M247.0 331.6A59.0 72.0 0 1 1 334.7 358.2"/><path pathLength="1" style="--k:2" d="M219.7 330.0A84.0 102.5 0 1 1 366.2 363.1"/><path pathLength="1" style="--k:3" d="M192.1 318.5A109.0 133.0 0 1 1 401.1 349.8"/><path pathLength="1" style="--k:4" d="M166.0 297.1A134.0 163.5 0 1 1 290.7 463.1"/><path pathLength="1" style="--k:5" d="M143.4 266.3A159.0 194.0 0 1 1 333.1 489.7"/><path pathLength="1" style="--k:6" d="M126.0 226.9A184.0 224.5 0 1 1 386.4 498.2"/><path pathLength="1" style="--k:7" d="M115.5 180.3A209.0 255.0 0 1 1 445.2 483.4"/><path pathLength="1" style="--k:8" d="M113.1 128.2A234.0 285.5 0 1 1 190.1 552.1"/><path pathLength="1" style="--k:9" d="M120.1 72.7A259.0 316.0 0 1 1 246.2 609.1"/></svg></div>
+            <div class="ab-wrap">
+                <div class="ab-hero-copy">
+                    <div class="ab-brand">
+                        <img src="/favicon.png" alt="شعار منصة بصمجي" width="44" height="44" />
+                        <span>منصة امتحانات بصمجي</span>
+                    </div>
+                    <span class="ab-kicker">قصة المنصة</span>
+                    <h1>المعرفة لا تحتاج إلى ضجيج كي <em>تثبت نفسها.</em></h1>
+                    <p class="ab-lead">بصمجي مساحة عربية للتعلّم بالمحاولة: امتحان واضح، إجابة صادقة، ومراجعة تعرف منها
+                        أين تقف والخطوة التالية التي تستحق وقتك.</p>
+                    <span class="ab-scroll-cue" aria-hidden="true"><i></i>تابع الرحلة</span>
                 </div>
-                <div class="hero-kicker">قصة المنصة</div>
-                <h1>المعرفة لا تحتاج إلى ضجيج كي تثبت نفسها.</h1>
-                <p class="hero-lede">بصمجي مساحة عربية للتعلّم بالمحاولة: امتحان واضح، إجابة صادقة، ومراجعة تعرف منها
-                    أين تقف والخطوة التالية التي تستحق وقتك.</p>
-            </header>
+            </div>
+        </header>
 
-            <section class="hero-grid" aria-label="فكرة المنصة">
-                <div>
-                    <p class="origin-copy-lede">صُنعت بصمجي من ملاحظة بسيطة: كثير من أدوات الامتحان تهتم بتشغيل الأسئلة،
-                        لكنها تترك تجربة التعلّم نفسها مبعثرة.</p>
-                    <p class="hero-lede">لذلك تجمع المنصة بين إنشاء الامتحانات، تنظيمها في مسارات، حلها، ثم العودة إلى
-                        النتيجة كخريطة للمراجعة لا كرقم نهائي فقط.</p>
-                </div>
-                <div class="hero-note"><strong>الامتحان نقطة بداية</strong><span>كل إجابة تمنح المتعلم إشارة صغيرة. قيمة
-                        المنصة في جمع هذه الإشارات وتحويلها إلى فهم يمكن البناء عليه.</span></div>
-            </section>
-
-            <section class="about-section" aria-labelledby="origin-heading">
-                <div class="about-section-heading">
+        <!-- 1 · From a problem to a place -->
+        <section class="ab-chapter" id="ch-problem" aria-labelledby="origin-heading" data-fx="read" data-words>
+            <div class="ab-wrap">
+                <div class="ab-head">
+                    <span class="ab-num" aria-hidden="true">01</span>
                     <h2 id="origin-heading">من المشكلة إلى المكان</h2>
-                    <p>بدأت الفكرة من الحاجة إلى تجربة عملية وهادئة، تخدم من يتعلم ومن يبني محتوى تعليمياً في الوقت
+                    <p class="ab-lead">بدأت الفكرة من الحاجة إلى تجربة عملية وهادئة، تخدم من يتعلم ومن يبني محتوى تعليمياً في الوقت
                         نفسه.</p>
                 </div>
-                <div class="origin-copy">
-                    <p>المنصة ليست بنك أسئلة مغلقاً، ولا واجهة تستعرض الأرقام. هي طاولة عمل مشتركة: شخص يكتب امتحاناً
+                <div class="ab-problem">
+                    <div>
+                        <p class="ab-focus">صُنعت بصمجي من ملاحظة بسيطة: كثير من أدوات الامتحان تهتم بتشغيل الأسئلة،
+                            لكنها تترك تجربة التعلّم نفسها مبعثرة.</p>
+                        <p class="ab-focus">لذلك تجمع المنصة بين إنشاء الامتحانات، تنظيمها في مسارات، حلها، ثم العودة إلى
+                            النتيجة كخريطة للمراجعة لا كرقم نهائي فقط.</p>
+                    </div>
+                    <div class="ab-desk" aria-hidden="true">
+                        <div class="ab-sheet" style="--dx:-1.6rem;--dy:1.4rem;--r:-9deg"><b>امتحان</b><i></i><i></i><i></i></div>
+                        <div class="ab-sheet" style="--dx:.4rem;--dy:2.6rem;--r:6deg"><b>درس</b><i></i><i></i><i></i></div>
+                        <div class="ab-sheet" style="--dx:1.8rem;--dy:.8rem;--r:-5deg"><b>دفتر</b><i></i><i></i><i></i></div>
+                        <div class="ab-sheet" style="--dx:-.8rem;--dy:-1.4rem;--r:8deg"><b>مسار</b><i></i><i></i><i></i></div>
+                        <div class="ab-sheet is-hot" style="--dx:1rem;--dy:-2.2rem;--r:-7deg"><b>نتيجة</b><i></i><i></i><i></i></div>
+                        <div class="ab-sheet" style="--dx:2rem;--dy:-.6rem;--r:10deg"><b>مراجعة</b><i></i><i></i><i></i></div>
+                    </div>
+                </div>
+                <div class="ab-wrap" style="width:100%;margin-top:clamp(2rem,5vw,3.5rem);display:grid;gap:1rem;max-width:46rem;margin-inline:0">
+                    <p class="ab-lead">المنصة ليست بنك أسئلة مغلقاً، ولا واجهة تستعرض الأرقام. هي طاولة عمل مشتركة: شخص يكتب امتحاناً
                         بعناية، وشخص آخر يستخدمه ليتأكد من فهمه.</p>
-                    <p>لهذا تُبنى بصمجي حول دورة كاملة. يُنشئ المستخدم امتحاناً يدوياً أو يستعين بقوالب مساعدة، ثم يمكن
+                    <p class="ab-lead">لهذا تُبنى بصمجي حول دورة كاملة. يُنشئ المستخدم امتحاناً يدوياً أو يستعين بقوالب مساعدة، ثم يمكن
                         تنظيم الامتحان ضمن مقررات ومسارات تعليمية. بعد الحل تظهر النتيجة بصورتها المفيدة: ما أُتقن، وما
                         يحتاج إلى عودة، وكيف تبدو المحاولة التالية.</p>
+                    <p class="ab-lead"><strong>الامتحان نقطة بداية.</strong> كل إجابة تمنح المتعلم إشارة صغيرة. قيمة
+                        المنصة في جمع هذه الإشارات وتحويلها إلى فهم يمكن البناء عليه.</p>
                 </div>
-            </section>
+            </div>
+        </section>
 
-            <section class="about-section" aria-labelledby="values-heading">
-                <div class="about-section-heading">
+        <!-- 2 · Three things we do not compromise on (cards stack with native sticky) -->
+        <section class="ab-chapter" id="ch-values" aria-labelledby="values-heading">
+            <div class="ab-wrap">
+                <div class="ab-head">
+                    <span class="ab-num" aria-hidden="true">02</span>
                     <h2 id="values-heading">ثلاثة أشياء لا نساوم عليها</h2>
-                    <p>هذه ليست شعارات تسويقية؛ إنها امتحانات صغيرة نراجع بها كل قرار في المنتج.</p>
+                    <p class="ab-lead">هذه ليست شعارات تسويقية؛ إنها امتحانات صغيرة نراجع بها كل قرار في المنتج.</p>
                 </div>
-                <div class="principles">
-                    <article class="principle"><span class="principle-mark" aria-hidden="true"></span>
+                <div class="ab-stack">
+                    <article class="ab-pledge" style="--i:0"><div class="ab-pledge-art"><svg viewBox="0 0 120 120" aria-hidden="true"><rect class="fl" x="16" y="12" width="68" height="88" rx="8"/><path class="st" d="M30 34h40M30 50h40M30 66h24"/><circle class="st" cx="80" cy="82" r="18" fill="none"/><path class="st" d="M93 95l16 16"/></svg></div><div><span class="ab-pledge-n">01 / 03</span>
                         <h3>الوضوح قبل الزينة</h3>
-                        <p>المتعلم يجب أن يعرف ماذا يفعل، ولماذا يرى هذه النتيجة، وما الذي يمكنه فعله بعدها.</p>
+                        <p>المتعلم يجب أن يعرف ماذا يفعل، ولماذا يرى هذه النتيجة، وما الذي يمكنه فعله بعدها.</p></div>
                     </article>
-                    <article class="principle"><span class="principle-mark" aria-hidden="true"></span>
+                    <article class="ab-pledge" style="--i:1"><div class="ab-pledge-art"><svg viewBox="0 0 120 120" aria-hidden="true"><path class="fl" d="M12 30h32l8 10h56v62H12z"/><rect class="st" x="48" y="66" width="36" height="28" rx="6" fill="none"/><path class="st" d="M55 66V56a11 11 0 0122 0v10"/></svg></div><div><span class="ab-pledge-n">02 / 03</span>
                         <h3>المحتوى ملك أصحابه</h3>
-                        <p>أدوات إنشاء الامتحان موجودة لتمنح الكاتب تحكماً حقيقياً في أسئلته وطريقة عرضها.</p>
+                        <p>أدوات إنشاء الامتحان موجودة لتمنح الكاتب تحكماً حقيقياً في أسئلته وطريقة عرضها.</p></div>
                     </article>
-                    <article class="principle"><span class="principle-mark" aria-hidden="true"></span>
+                    <article class="ab-pledge" style="--i:2"><div class="ab-pledge-art"><svg viewBox="0 0 120 120" aria-hidden="true"><path class="fl" d="M10 104h28V76h28V48h28V20h12"/><path class="st" d="M10 104h100"/><path class="st" d="M90 20V6l22 8-22 8" /></svg></div><div><span class="ab-pledge-n">03 / 03</span>
                         <h3>المحاولة جزء من التعلم</h3>
-                        <p>الخطأ ليس نهاية الشاشة. هو معلومة تساعد على اختيار المراجعة التالية بذكاء.</p>
+                        <p>الخطأ ليس نهاية الشاشة. هو معلومة تساعد على اختيار المراجعة التالية بذكاء.</p></div>
                     </article>
                 </div>
-            </section>
+            </div>
+        </section>
 
-            <section class="about-section" aria-labelledby="journey-heading">
-                <div class="about-section-heading">
-                    <h2 id="journey-heading">كيف تتحرك الفكرة؟</h2>
-                    <p>من أول سؤال إلى مراجعة أهدأ، صُممت التجربة لتبقى مفهومة في كل مرحلة.</p>
+        <!-- 3 · How an idea moves (pinned; scroll drives the path) -->
+        <section class="ab-chapter ab-flow" id="ch-flow" aria-labelledby="journey-heading" data-fx="pin" data-steps="4">
+            <div class="ab-flow-stage">
+                <div class="ab-wrap">
+                    <div class="ab-head">
+                        <span class="ab-num" aria-hidden="true">03</span>
+                        <h2 id="journey-heading">كيف تتحرك الفكرة؟</h2>
+                        <p class="ab-lead">من أول سؤال إلى مراجعة أهدأ، صُممت التجربة لتبقى مفهومة في كل مرحلة.</p>
+                    </div>
+                    <div class="ab-track">
+                        <article class="ab-step is-on" data-step="0"><svg viewBox="0 0 48 48" aria-hidden="true"><path class="st" d="M10 38l2-9L32 9l7 7-20 20z"/><path class="st" d="M28 13l7 7M10 38l9-2"/></svg><b>01</b>
+                            <h3>أنشئ</h3>
+                            <p>اكتب امتحانك بالطريقة التي تناسبك، يدوياً أو بمساعدة القوالب.</p>
+                        </article>
+                        <article class="ab-step" data-step="1"><svg viewBox="0 0 48 48" aria-hidden="true"><path class="st" d="M6 14h12l4 4h20v20H6z"/><path class="st" d="M6 22h36"/></svg><b>02</b>
+                            <h3>نظّم</h3>
+                            <p>ضع المحتوى في مسار تعليمي يمكن الرجوع إليه ومشاركته بوضوح.</p>
+                        </article>
+                        <article class="ab-step" data-step="2"><svg viewBox="0 0 48 48" aria-hidden="true"><circle class="st" cx="24" cy="26" r="15"/><path class="st" d="M24 26V16M24 26l7 4M20 6h8"/></svg><b>03</b>
+                            <h3>اختبر</h3>
+                            <p>حل في بيئة تركّز على السؤال، وتدعم أنماطاً متعددة من المحتوى.</p>
+                        </article>
+                        <article class="ab-step" data-step="3"><svg viewBox="0 0 48 48" aria-hidden="true"><path class="st" d="M6 42h36M12 42V26M22 42V14M32 42V22M42 42V32"/></svg><b>04</b>
+                            <h3>راجع</h3>
+                            <p>اقرأ النتيجة كإشارة للعمل القادم، لا كحكم على قدرتك.</p>
+                        </article>
+                    </div>
                 </div>
-                <div class="flow">
-                    <article class="flow-step"><b>01</b>
-                        <h3>أنشئ</h3>
-                        <p>اكتب امتحانك بالطريقة التي تناسبك، يدوياً أو بمساعدة القوالب.</p>
-                    </article>
-                    <article class="flow-step"><b>02</b>
-                        <h3>نظّم</h3>
-                        <p>ضع المحتوى في مسار تعليمي يمكن الرجوع إليه ومشاركته بوضوح.</p>
-                    </article>
-                    <article class="flow-step"><b>03</b>
-                        <h3>اختبر</h3>
-                        <p>حل في بيئة تركّز على السؤال، وتدعم أنماطاً متعددة من المحتوى.</p>
-                    </article>
-                    <article class="flow-step"><b>04</b>
-                        <h3>راجع</h3>
-                        <p>اقرأ النتيجة كإشارة للعمل القادم، لا كحكم على قدرتك.</p>
-                    </article>
-                </div>
-            </section>
+            </div>
+        </section>
 
-            <section class="about-section" aria-labelledby="stats-heading">
-                <div class="about-section-heading">
+        <!-- 4 · Inside the platform (pinned device; the screen follows the captions) -->
+        <section class="ab-chapter ab-tour" id="ch-tour" aria-labelledby="tour-heading" data-fx="pin" data-steps="4" data-tour>
+            <div class="ab-tour-stage">
+                <div class="ab-wrap">
+                    <div class="ab-head">
+                        <span class="ab-num" aria-hidden="true">04</span>
+                        <h2 id="tour-heading">من الداخل</h2>
+                        <p class="ab-lead">أربع شاشات من التجربة اليومية في بصمجي.</p>
+                    </div>
+                    <div class="ab-tour-grid">
+                        <div class="ab-caps">
+                            <div class="ab-cap is-on" data-step="0"><h3>امتحان يركّز على السؤال</h3><p>حل في بيئة هادئة تدعم أنماطاً متعددة من المحتوى.</p></div>
+                            <div class="ab-cap" data-step="1"><h3>نتيجة تُقرأ كخريطة</h3><p>ما أُتقن، وما يحتاج إلى عودة، وكيف تبدو المحاولة التالية.</p></div>
+                            <div class="ab-cap" data-step="2"><h3>دروس مكتوبة بعناية</h3><p>شرح منظّم يمكن قراءته ثم الانتقال منه إلى الامتحان.</p></div>
+                            <div class="ab-cap" data-step="3"><h3>دفاتر أكواد تفاعلية</h3><p>بيئة تشغيل للأكواد داخل صفحة الدفتر، مع عرض النتائج في سياق التعلم.</p></div>
+                        </div>
+                        <figure class="ab-device">
+                            <div class="ab-device-bar" aria-hidden="true"><i></i><i></i><i></i><span>basmagi-quiz.vercel.app</span></div>
+                            <div class="ab-screens">
+                                <div class="ab-screen is-on" data-step="0"><svg class="ab-mock" viewBox="0 0 800 500" aria-hidden="true" focusable="false"><rect class="m-bg" width="800" height="500"/><rect class="m-card" x="40" y="30" width="720" height="56" rx="14"/><rect class="m-ac" x="64" y="52" width="120" height="12" rx="6"/><rect class="m-ln" x="560" y="52" width="170" height="12" rx="6"/><rect class="m-card" x="40" y="106" width="720" height="110" rx="18"/><rect class="m-ink" x="70" y="136" width="520" height="14" rx="7"/><rect class="m-ink" x="70" y="164" width="360" height="14" rx="7"/><g><rect class="m-card" x="40" y="236" width="720" height="48" rx="12"/><circle class="m-ln" cx="76" cy="260" r="10"/><rect class="m-ln" x="104" y="254" width="300" height="12" rx="6"/><rect class="m-tint" x="40" y="296" width="720" height="48" rx="12"/><circle class="m-ac" cx="76" cy="320" r="10"/><rect class="m-ink" x="104" y="314" width="360" height="12" rx="6"/><rect class="m-card" x="40" y="356" width="720" height="48" rx="12"/><circle class="m-ln" cx="76" cy="380" r="10"/><rect class="m-ln" x="104" y="374" width="250" height="12" rx="6"/></g><rect class="m-ac" x="40" y="428" width="150" height="40" rx="20"/><rect class="m-ln" x="610" y="428" width="150" height="40" rx="20"/></svg><img class="ab-shot ab-shot--light" src="/assets/images/about/quiz-light.webp" alt="" width="1908" height="913" loading="lazy" decoding="async" /><img class="ab-shot ab-shot--dark" src="/assets/images/about/quiz-dark.webp" alt="" width="1908" height="913" loading="lazy" decoding="async" /></div><div class="ab-screen" data-step="1"><svg class="ab-mock" viewBox="0 0 800 500" aria-hidden="true" focusable="false"><rect class="m-bg" width="800" height="500"/><rect class="m-card" x="40" y="40" width="300" height="420" rx="20"/><circle class="m-ring-bg" cx="190" cy="190" r="80"/><circle class="m-ring" cx="190" cy="190" r="80" stroke-dasharray="362 503" transform="rotate(-90 190 190)"/><rect class="m-ink" x="150" y="178" width="80" height="22" rx="8"/><rect class="m-ln" x="110" y="318" width="160" height="12" rx="6"/><rect class="m-ac" x="90" y="380" width="200" height="40" rx="20"/><rect class="m-card" x="370" y="40" width="390" height="420" rx="20"/><g><rect class="m-ln" x="400" y="76" width="120" height="12" rx="6"/><rect class="m-ln" x="400" y="102" width="330" height="14" rx="7"/><rect class="m-ok" x="400" y="102" width="270" height="14" rx="7"/><rect class="m-ln" x="400" y="158" width="100" height="12" rx="6"/><rect class="m-ln" x="400" y="184" width="330" height="14" rx="7"/><rect class="m-ac" x="400" y="184" width="200" height="14" rx="7"/><rect class="m-ln" x="400" y="240" width="140" height="12" rx="6"/><rect class="m-ln" x="400" y="266" width="330" height="14" rx="7"/><rect class="m-bad" x="400" y="266" width="110" height="14" rx="7"/><rect class="m-ln" x="400" y="322" width="110" height="12" rx="6"/><rect class="m-ln" x="400" y="348" width="330" height="14" rx="7"/><rect class="m-ok" x="400" y="348" width="300" height="14" rx="7"/><rect class="m-tint" x="400" y="398" width="330" height="40" rx="12"/></g></svg><img class="ab-shot ab-shot--light" src="/assets/images/about/results-light.webp" alt="" width="1908" height="913" loading="lazy" decoding="async" /><img class="ab-shot ab-shot--dark" src="/assets/images/about/results-dark.webp" alt="" width="1908" height="913" loading="lazy" decoding="async" /></div><div class="ab-screen" data-step="2"><svg class="ab-mock" viewBox="0 0 800 500" aria-hidden="true" focusable="false"><rect class="m-bg" width="800" height="500"/><rect class="m-ac" x="60" y="40" width="90" height="12" rx="6"/><rect class="m-ink" x="60" y="70" width="420" height="22" rx="8"/><rect class="m-ln" x="60" y="118" width="680" height="12" rx="6"/><rect class="m-ln" x="60" y="142" width="640" height="12" rx="6"/><rect class="m-ln" x="60" y="166" width="520" height="12" rx="6"/><rect class="m-tint" x="60" y="204" width="680" height="84" rx="14"/><rect class="m-ac" x="60" y="204" width="6" height="84" rx="3"/><rect class="m-ink" x="92" y="228" width="400" height="12" rx="6"/><rect class="m-ln" x="92" y="254" width="560" height="12" rx="6"/><rect class="m-card" x="60" y="316" width="320" height="140" rx="14"/><circle class="m-ac" cx="150" cy="386" r="26"/><rect class="m-ln" x="408" y="322" width="330" height="12" rx="6"/><rect class="m-ln" x="408" y="346" width="300" height="12" rx="6"/><rect class="m-ln" x="408" y="370" width="330" height="12" rx="6"/><rect class="m-ln" x="408" y="394" width="220" height="12" rx="6"/></svg><img class="ab-shot ab-shot--light" src="/assets/images/about/lesson-light.webp" alt="" width="1908" height="913" loading="lazy" decoding="async" /><img class="ab-shot ab-shot--dark" src="/assets/images/about/lesson-dark.webp" alt="" width="1908" height="913" loading="lazy" decoding="async" /></div><div class="ab-screen" data-step="3"><svg class="ab-mock" viewBox="0 0 800 500" aria-hidden="true" focusable="false"><rect class="m-bg" width="800" height="500"/><rect class="m-card" x="40" y="36" width="720" height="206" rx="14"/><rect class="m-tint" x="40" y="36" width="52" height="206" rx="14"/><rect class="m-ac" x="64" y="62" width="10" height="10" rx="5"/><rect class="m-code" x="116" y="64" width="90" height="12" rx="6"/><rect class="m-ink" x="216" y="64" width="150" height="12" rx="6"/><rect class="m-ink" x="136" y="94" width="220" height="12" rx="6"/><rect class="m-code" x="136" y="124" width="120" height="12" rx="6"/><rect class="m-ln" x="266" y="124" width="200" height="12" rx="6"/><rect class="m-ink" x="136" y="154" width="170" height="12" rx="6"/><rect class="m-code" x="116" y="184" width="70" height="12" rx="6"/><rect class="m-ac" x="660" y="52" width="80" height="28" rx="14"/><rect class="m-card" x="40" y="262" width="720" height="190" rx="14"/><rect class="m-ok" x="64" y="288" width="8" height="8" rx="4"/><rect class="m-ln" x="92" y="286" width="220" height="12" rx="6"/><rect class="m-ink" x="92" y="318" width="300" height="12" rx="6"/><rect class="m-ink" x="92" y="346" width="260" height="12" rx="6"/><rect class="m-tint" x="92" y="378" width="560" height="52" rx="10"/></svg><img class="ab-shot ab-shot--light" src="/assets/images/about/notebook-light.webp" alt="" width="1908" height="913" loading="lazy" decoding="async" /><img class="ab-shot ab-shot--dark" src="/assets/images/about/notebook-dark.webp" alt="" width="1908" height="913" loading="lazy" decoding="async" /></div>
+                            </div>
+                            <figcaption class="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)">لقطات توضيحية من المنصة: الامتحان، النتيجة، الدرس، ودفتر الأكواد.</figcaption>
+                        </figure>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 5 · Numbers -->
+        <section class="ab-chapter" id="ch-numbers" aria-labelledby="stats-heading">
+            <div class="ab-wrap ab-numbers">
+                <div class="ab-head">
+                    <span class="ab-num" aria-hidden="true">05</span>
                     <h2 id="stats-heading">المنصة بالأرقام</h2>
-                    <p>لقطة سريعة من داخل بصمجي، تتحدّث بالأرقام بدل الشعارات.</p>
+                    <p class="ab-lead">لقطة سريعة من داخل بصمجي، تتحدّث بالأرقام بدل الشعارات.</p>
                 </div>
                 <div class="platform-stats" id="platformStats" aria-live="polite">
-                    <div class="platform-stat-card platform-stat-loading" id="statCardQuizzes" data-stat-index="01">
+                    <div class="ab-rise platform-stat-card platform-stat-loading" style="--d:1" id="statCardQuizzes" data-stat-index="01">
                         <span class="platform-stat-icon" aria-hidden="true">
                             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
                                 stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -141,7 +216,7 @@
                         <strong class="platform-stat-value" id="statValueQuizzes">—</strong>
                         <span class="platform-stat-label">امتحان منشور</span>
                     </div>
-                    <div class="platform-stat-card platform-stat-loading" id="statCardLessons" data-stat-index="02">
+                    <div class="ab-rise platform-stat-card platform-stat-loading" style="--d:2" id="statCardLessons" data-stat-index="02">
                         <span class="platform-stat-icon" aria-hidden="true">
                             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
                                 stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -153,7 +228,7 @@
                         <strong class="platform-stat-value" id="statValueLessons">—</strong>
                         <span class="platform-stat-label">درس منشور</span>
                     </div>
-                    <div class="platform-stat-card platform-stat-loading" id="statCardNotebooks" data-stat-index="03">
+                    <div class="ab-rise platform-stat-card platform-stat-loading" style="--d:3" id="statCardNotebooks" data-stat-index="03">
                         <span class="platform-stat-icon" aria-hidden="true">
                             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
                                 stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -164,7 +239,7 @@
                         <strong class="platform-stat-value" id="statValueNotebooks">—</strong>
                         <span class="platform-stat-label">دفتر منشور</span>
                     </div>
-                    <div class="platform-stat-card platform-stat-loading" id="statCardCourses" data-stat-index="04">
+                    <div class="ab-rise platform-stat-card platform-stat-loading" style="--d:4" id="statCardCourses" data-stat-index="04">
                         <span class="platform-stat-icon" aria-hidden="true">
                             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
                                 stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -175,7 +250,7 @@
                         <strong class="platform-stat-value" id="statValueCourses">—</strong>
                         <span class="platform-stat-label">مقرر دراسي (مادة)</span>
                     </div>
-                    <div class="platform-stat-card platform-stat-loading" id="statCardEducationTracks"
+                    <div class="ab-rise platform-stat-card platform-stat-loading" style="--d:5" id="statCardEducationTracks"
                         data-stat-index="05" data-pop="tracks" tabindex="0" role="button" aria-haspopup="dialog"
                         aria-expanded="false" aria-label="المسارات التعليمية النشطة — اضغط لعرض التفاصيل">
                         <span class="platform-stat-icon" aria-hidden="true">
@@ -190,7 +265,7 @@
                         <strong class="platform-stat-value" id="statValueEducationTracks">—</strong>
                         <span class="platform-stat-label">مسار تعليمي نشط</span>
                     </div>
-                    <div class="platform-stat-card platform-stat-loading" id="statCardCreators" data-stat-index="06"
+                    <div class="ab-rise platform-stat-card platform-stat-loading" style="--d:6" id="statCardCreators" data-stat-index="06"
                         data-pop="creators" tabindex="0" role="button" aria-haspopup="dialog" aria-expanded="false"
                         aria-label="أبرز صنّاع المحتوى — اضغط لعرض التفاصيل">
                         <span class="platform-stat-icon" aria-hidden="true">
@@ -212,7 +287,7 @@
                 <div class="stat-popover-backdrop" id="statPopoverBackdrop" hidden></div>
 
                 <div class="live-stats" id="liveStats" aria-live="off">
-                    <div class="live-stats-block live-stats-block--total platform-stat-loading" id="liveCardTotal">
+                    <div class="ab-rise live-stats-block live-stats-block--total platform-stat-loading" id="liveCardTotal">
                         <span class="live-stats-label">إجمالي زوار المنصة الفريدين (منذ بدء تسجيل الزوار في شهر 11 عام
                             2026)</span>
                         <strong class="platform-stat-value live-stats-total" id="liveTotalVisitors">—</strong>
@@ -222,13 +297,13 @@
                             <span class="live-sub-stat">إجمالي المشاهدات: <b id="liveTotalViews">—</b></span>
                         </div>
                     </div>
-                    <div class="live-stats-block live-stats-block--today platform-stat-loading" id="liveCardToday">
+                    <div class="ab-rise live-stats-block live-stats-block--today platform-stat-loading" id="liveCardToday">
                         <span class="live-stats-label">هذا اليوم</span>
                         <strong class="platform-stat-value" id="liveTodayVisitors">—</strong>
                         <span class="platform-stat-label">زائر مختلف</span>
                         <span class="live-sub-views">(<b id="liveTodayViews">—</b> مشاهدة)</span>
                     </div>
-                    <figure class="live-stats-block live-stats-block--trend" id="liveCardTrend">
+                    <figure class="ab-rise live-stats-block live-stats-block--trend" id="liveCardTrend">
                         <div class="trend-head">
                             <figcaption class="live-stats-label" id="liveTrendCaption">الزوار الفريدون في آخر 30 يومًا
                             </figcaption>
@@ -275,61 +350,64 @@
                             يعود في يوم آخر يُحتسب مجددًا، لأن معرّفه المجهول يتغيّر يوميًا حفاظًا على الخصوصية.</p>
                     </figure>
                 </div>
-            </section>
+            </div>
+        </section>
 
-            <section class="about-section" aria-labelledby="stack-heading">
-                <div class="about-section-heading">
-                    <span class="stack-eyebrow">هندسة وراء تجربة بسيطة</span>
-                    <h2 id="stack-heading">كيف بُنيت المنصة؟</h2>
-                    <p>منصة امتحانات بصمجي مشروع مفتوح المصدر، وهذه أبرز الأدوات والتقنيات التي تقف خلف الواجهة والخوادم
-                        وتجربة دفاتر الأكواد.</p>
+        <!-- 6 · How it is built (layers come out of one stack) -->
+        <section class="ab-chapter ab-build" id="ch-build" aria-labelledby="stack-heading" data-fx="pin">
+            <div class="ab-build-stage">
+                <div class="ab-wrap">
+                    <div class="ab-head">
+                        <span class="ab-num" aria-hidden="true">06</span>
+                        <span class="ab-kicker">هندسة وراء تجربة بسيطة</span>
+                        <h2 id="stack-heading">كيف بُنيت المنصة؟</h2>
+                        <p class="ab-lead">منصة امتحانات بصمجي مشروع مفتوح المصدر، وهذه أبرز الأدوات والتقنيات التي تقف خلف الواجهة والخوادم
+                            وتجربة دفاتر الأكواد.</p>
+                    </div>
+                    <div class="ab-layers" aria-label="طبقات وتقنيات منصة بصمجي">
+                        <article class="ab-layer" style="--i:0"><span class="ab-idx">01 / EXPERIENCE</span>
+                            <div><h3>تجربة ويب جاهزة للتوسع</h3>
+                            <p>واجهة عربية مرنة تعمل كتطبيق قابل للتثبيت، وتجمع أدوات الويب الحديثة مع استضافة موثوقة.</p></div>
+                            <div class="ab-tags"><span>JavaScript</span><span>CSS</span><span>Node.js</span><span>PWA</span><span>Vercel</span></div>
+                        </article>
+                        <article class="ab-layer" style="--i:1"><span class="ab-idx">02 / DISCOVERY</span>
+                            <div><h3>محتوى يسهل اكتشافه</h3>
+                            <p>تهيئة الصفحات لمحركات البحث ومحركات الإجابة التوليدية لتفهم محتوى بصمجي وتعرضه بوضوح.</p></div>
+                            <div class="ab-tags"><span>SEO</span><span>GEO</span><span>Metadata</span></div>
+                        </article>
+                        <article class="ab-layer ab-layer--accent" style="--i:2"><span class="ab-idx">03 / NOTEBOOKS</span>
+                            <div><h3>دفاتر أكواد تفاعلية</h3>
+                            <p>بيئة تشغيل ومفسّر للأكواد داخل صفحات الدفتر وإنشاء دفتر جديد، مع عرض النتائج في سياق التعلم.</p></div>
+                            <div class="ab-tags"><span>Runtime Interpreter</span><span>Notebook</span><span>إنشاء دفتر</span></div>
+                        </article>
+                        <article class="ab-layer" style="--i:3"><span class="ab-idx">04 / CONNECTIVITY</span>
+                            <div><h3>بيانات وتكامل</h3>
+                            <p>قاعدة بيانات علائقية وخدمات MCP تتيح ربط قدرات المنصة بالأدوات والأنظمة المتوافقة.</p></div>
+                            <div class="ab-tags"><span>Supabase</span><span>PostgreSQL</span><span>MCP Server</span></div>
+                        </article>
+                        <article class="ab-layer" style="--i:4"><span class="ab-idx">05 / PEOPLE &amp; CONTROL</span>
+                            <div><h3>إدارة بصلاحيات دقيقة</h3>
+                            <p>تسجيل دخول للمشرفين عبر البريد ورمز تحقق أو Google وGitHub. ومن لوحة تحكم المطور يمكن إدارة
+                                المشرفين وتعيين صلاحيات مخصصة لكل منهم.</p></div>
+                            <div class="ab-tags"><span>تسجيل آمن</span><span>لوحة المطور</span><span>إدارة المشرفين</span><span>صلاحيات مخصصة</span></div>
+                        </article>
+                    </div>
                 </div>
-                <div class="stack-showcase" aria-label="طبقات وتقنيات منصة بصمجي">
-                    <article class="stack-feature-card"><span class="stack-index">01 / EXPERIENCE</span>
-                        <h3>تجربة ويب جاهزة للتوسع</h3>
-                        <p>واجهة عربية مرنة تعمل كتطبيق قابل للتثبيت، وتجمع أدوات الويب الحديثة مع استضافة موثوقة.</p>
-                        <div class="stack-tags">
-                            <span>JavaScript</span><span>CSS</span><span>Node.js</span><span>PWA</span><span>Vercel</span>
-                        </div>
-                    </article>
-                    <article class="stack-feature-card"><span class="stack-index">02 / DISCOVERY</span>
-                        <h3>محتوى يسهل اكتشافه</h3>
-                        <p>تهيئة الصفحات لمحركات البحث ومحركات الإجابة التوليدية لتفهم محتوى بصمجي وتعرضه بوضوح.</p>
-                        <div class="stack-tags"><span>SEO</span><span>GEO</span><span>Metadata</span></div>
-                    </article>
-                    <article class="stack-feature-card stack-feature-card--dark"><span class="stack-index">03 /
-                            NOTEBOOKS</span>
-                        <h3>دفاتر أكواد تفاعلية</h3>
-                        <p>بيئة تشغيل ومفسّر للأكواد داخل صفحات الدفتر وإنشاء دفتر جديد، مع عرض النتائج في سياق التعلم.
-                        </p>
-                        <div class="stack-tags"><span>Runtime Interpreter</span><span>Notebook</span><span>إنشاء
-                                دفتر</span></div>
-                    </article>
-                    <article class="stack-feature-card"><span class="stack-index">04 / CONNECTIVITY</span>
-                        <h3>بيانات وتكامل</h3>
-                        <p>قاعدة بيانات علائقية وخدمات MCP تتيح ربط قدرات المنصة بالأدوات والأنظمة المتوافقة.</p>
-                        <div class="stack-tags"><span>Supabase</span><span>PostgreSQL</span><span>MCP Server</span>
-                        </div>
-                    </article>
-                    <article class="stack-feature-card stack-feature-card--admin"><span class="stack-index">05 / PEOPLE
-                            & CONTROL</span>
-                        <h3>إدارة بصلاحيات دقيقة</h3>
-                        <p>تسجيل دخول للمشرفين عبر البريد ورمز تحقق أو Google وGitHub. ومن لوحة تحكم المطور يمكن إدارة
-                            المشرفين وتعيين صلاحيات مخصصة لكل منهم.</p>
-                        <div class="stack-tags"><span>تسجيل آمن</span><span>لوحة المطور</span><span>إدارة
-                                المشرفين</span><span>صلاحيات مخصصة</span></div>
-                    </article>
-                </div>
-            </section>
-            <section class="about-section oss-section" id="open-source" aria-labelledby="oss-heading">
-                <div class="about-section-heading">
-                    <span class="stack-eyebrow">مفتوحة المصدر</span>
+            </div>
+        </section>
+
+        <!-- 7 · Open source -->
+        <section class="ab-chapter" id="open-source" aria-labelledby="oss-heading" data-fx="read">
+            <div class="ab-wrap">
+                <div class="ab-head">
+                    <span class="ab-num" aria-hidden="true">07</span>
+                    <span class="ab-kicker">مفتوحة المصدر</span>
                     <h2 id="oss-heading">الكود متاح للجميع</h2>
-                    <p>بصمجي مشروع مفتوح المصدر بترخيص MIT. يمكنك قراءة الكود، ومعرفة كيف تعمل المنصة، وتشغيل نسخة
+                    <p class="ab-lead">بصمجي مشروع مفتوح المصدر بترخيص MIT. يمكنك قراءة الكود، ومعرفة كيف تعمل المنصة، وتشغيل نسخة
                         خاصة بك، أو المساهمة في تحسينها.</p>
                 </div>
-
-                <a class="oss-repo" id="ossRepoCard" href="https://github.com/BelalAmrMohamed/Basmagi-Quiz"
+                <div class="ab-oss-grid">
+                    <a class="oss-repo" id="ossRepoCard" href="https://github.com/BelalAmrMohamed/Basmagi-Quiz"
                     target="_blank" rel="noopener noreferrer" aria-label="مستودع منصة بصمجي على GitHub">
                     <span class="oss-repo-icon" aria-hidden="true">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
@@ -383,45 +461,62 @@
                     </div>
                     <span class="oss-copy-status" id="ossCopyStatus" role="status" aria-live="polite"></span>
                 </div>
-            </section>
-
-            <section class="about-section telegram-showcase-section" aria-labelledby="telegram-showcase-heading">
-                <div class="about-section-heading">
-                    <div class="hero-kicker telegram-kicker">المذاكرة المتنقلة</div>
-                    <h2 id="telegram-showcase-heading">الباشــمبصمج معك أينما ذهبت — متوفر الآن على تيليجرام</h2>
-                    <p>لا تحتاج لفتح المتصفح في كل مرة. يمكنك الآن مناقشة أسئلتك، رفع محاضراتك، وتوليد امتحانات كاملة
-                        مباشرة من تطبيق تيليجرام على هاتفك أو حاسوبك.</p>
                 </div>
+            </div>
+        </section>
 
-                <div class="about-telegram-container" id="aboutTelegramCardMount">
+        <!-- 8 · Pocket study (Telegram) -->
+        <section class="ab-chapter" id="ch-telegram" aria-labelledby="telegram-showcase-heading" data-fx="read">
+            <div class="ab-wrap">
+                <div class="ab-chat-grid">
+                    <div class="ab-chat-copy">
+                        <div class="ab-head">
+                            <span class="ab-num" aria-hidden="true">08</span>
+                            <span class="ab-kicker">المذاكرة المتنقلة</span>
+                            <h2 id="telegram-showcase-heading">الباشــمبصمج معك أينما ذهبت — متوفر الآن على تيليجرام</h2>
+                            <p class="ab-lead">لا تحتاج لفتح المتصفح في كل مرة. يمكنك الآن مناقشة أسئلتك، رفع محاضراتك، وتوليد امتحانات كاملة
+                                مباشرة من تطبيق تيليجرام على هاتفك أو حاسوبك.</p>
+                        </div>
+                    </div>
+                    <div class="ab-win" aria-hidden="true">
+                        <div class="ab-win-bar"><span class="ab-win-brand"><i></i>الباشمبصمج</span><span class="ab-win-dots"><b></b><b></b><b></b></span></div>
+                        <div class="ab-win-body">
+                            <aside class="ab-win-side">
+                                <div class="ab-win-side-head"><span class="ab-win-brand"><i></i>الباشمبصمج</span></div>
+                                <span class="ab-win-item">محادثة جديدة</span>
+                                <span class="ab-win-item">تصدير المحادثة</span>
+                                <span class="ab-win-item">الإعدادات</span>
+                                <span class="ab-win-item ab-win-item--link">بوت تيليجرام</span>
+                                <span class="ab-win-chat">أنشئ مجلدًا جديدًا لمادة…</span>
+                            </aside>
+                            <div class="ab-win-main">
+                                <div class="ab-win-feed">
+                                    <div class="ab-msg ab-msg--me" style="--k:0">أنشئ مجلدًا جديدًا لمادة "الذكاء الاصطناعي"، واصنع بداخله درسًا.</div>
+                                    <div class="ab-tool" style="--k:1"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><b>إنشاء مادة: الذكاء الاصطناعي</b><code>create_course</code></div>
+                                    <div class="ab-tool" style="--k:2"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><b>إنشاء درس: مقدمة وتأسيس في الذكاء الاصطناعي</b><code>create_lesson</code></div>
+                                    <p class="ab-msg ab-msg--bot" style="--k:3">تم إنشاء مادة "الذكاء الاصطناعي" بنجاح، وتم إنشاء درس <strong>"مقدمة وتأسيس في الذكاء الاصطناعي"</strong> بداخلها ويتضمن شرحاً مبسطاً وسؤال تقييمي سريع.</p>
+                                    <div class="ab-open" style="--k:4"><span class="ab-open-ic"></span><span><b>الذكاء الاصطناعي</b><small>مادة جديدة</small></span><em>افتح المادة</em></div>
+                                    <div class="ab-open ab-open--lesson" style="--k:5"><span class="ab-open-ic"></span><span><b>مقدمة وتأسيس في الذكاء الاصطناعي</b><small>درس جديد</small></span><em>افتح الدرس</em></div>
+                                </div>
+                                <div class="ab-win-input"><span>اسأل الباشمبصمج</span><i>Gemini Flash-Lite</i></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="about-telegram-container ab-chat-card" id="aboutTelegramCardMount">
                     <!-- The bot card is activated automatically by the component script -->
                 </div>
-            </section>
+            </div>
+        </section>
 
-            <section id="creator" class="about-section creator" aria-labelledby="creator-heading">
-                <div class="creator-stamp">
-                    <img src="/assets/images/developer.jpg" alt="بلال عمرو محمد" class="creator-photo" width="120"
-                        height="120" loading="lazy">
-                    <span>صُنع بعناية</span><strong>بلال عمرو محمد</strong>
-                </div>
-
-                <!-- ── Featured links ──────────────────────────────────────────────
-                     Three richer previews instead of plain pills: the portfolio site
-                     as a real link-unfurl card (thumbnail/title/description — the
-                     thumbnail here reuses the developer photo as a placeholder since
-                     no live OG-scraping backend exists; swap the background-image in
-                     about.css's .featured-link-website-thumb once a real screenshot
-                     of the site is available), the platform profile as a small
-                     identity card populated live from
-                     GET /api/admin?handle=belalamrofficial (see about-stats.js —
-                     same public endpoint used by profile.html's own /@handle visitor
-                     view), and YouTube in its own brand-colored card.
-
-                     Sits as a sibling of .creator-stamp (not nested in .creator-copy)
-                     so it fills the column-1 space the shorter stamp block leaves
-                     empty, instead of stacking underneath the much taller copy
-                     column — see the .creator grid-template-areas in about.css. -->
-                <div class="featured-links" aria-label="روابط مميزة">
+        <!-- 9 · The person behind it -->
+        <section class="ab-chapter" id="creator" aria-labelledby="creator-heading" data-fx="read">
+            <div class="ab-wrap ab-person">
+                <div class="ab-portrait">
+                    <div class="ab-photo"><img src="/assets/images/about/founder.webp" alt="بلال عمرو محمد" width="960" height="1280" loading="lazy" /></div>
+                    <small>صُنع بعناية</small>
+                    <strong>بلال عمرو محمد</strong>
+                    <div class="featured-links" aria-label="روابط مميزة">
                     <a class="featured-link-card featured-link-website" href="https://belal-amr.vercel.app/"
                         target="_blank" rel="noopener noreferrer">
                         <span class="featured-link-website-thumb" aria-hidden="true"></span>
@@ -488,9 +583,12 @@
                         </span>
                     </a>
                 </div>
-
-                <div class="creator-copy">
-                    <h2 id="creator-heading">الشخص خلف بصمجي</h2>
+                </div>
+                <div class="ab-person-copy">
+                    <div class="ab-head" style="margin-bottom:.4rem">
+                        <span class="ab-num" aria-hidden="true">09</span>
+                        <h2 id="creator-heading">الشخص خلف بصمجي</h2>
+                    </div>
                     <p>بصمجي مشروع مستقل من تطوير بلال عمرو محمد. الفكرة والتصميم والبرمجة تنطلق من رغبة في بناء أدوات
                         عربية عملية، لا تكتفي بترجمة الواجهات بل تفهم كيف يتعامل الناس مع المعرفة والأسئلة.</p>
                     <p>كل صفحة في المنصة فرصة لتقليل احتكاك واحد: إنشاء أسهل، قراءة أسرع، ونتيجة تقول شيئاً يمكن
@@ -577,10 +675,11 @@
                         </div>
                     </div>
                 </div>
-            </section>
+            </div>
+        </section>
 
-            <footer class="about-footer"><span>منصة امتحانات بصمجي</span><span>نبني مساحة تجعل المحاولة مفيدة.</span>
-            </footer>
+        <div class="ab-wrap">
+            <footer class="ab-footer"><span>منصة امتحانات بصمجي</span><span>نبني مساحة تجعل المحاولة مفيدة.</span></footer>
         </div>
     </main>
 

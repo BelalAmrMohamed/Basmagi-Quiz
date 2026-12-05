@@ -1,7 +1,7 @@
 // =============================================================================
 // public/src/shared/studentAuth.js
 // Optional student accounts. A student is a Supabase Auth user who is NOT an admin.
-// Sign-in reuses the exact same dialog as admins (home/sign-in.js: OTP + Google /
+// Sign-in reuses the exact same dialog as admins (the log-in component, components/log-in/sign-in.js: OTP + Google /
 // GitHub); the only difference is what happens when /api/auth answers 403: instead
 // of "you are not an admin, access denied" the session becomes a STUDENT session.
 //

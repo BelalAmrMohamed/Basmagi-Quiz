@@ -47,9 +47,10 @@
   "devDependencies": {
     "browser-sync": "^3.0.4",
     "concurrently": "^10.0.5",
+    "esbuild": "^0.25.0",
     "http-server": "^14.1.1",
-    "wait-on": "^9.1.0",
-    "esbuild": "^0.25.0"
+    "jsdom": "^26.1.0",
+    "wait-on": "^9.1.0"
   },
   "engines": {
     "node": ">=18.0.0"

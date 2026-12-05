@@ -1,5 +1,6 @@
 // public/src/features/documents/documents-shell.js
-import "../../shared/flow-field.js";
+// Pages that bring their own motion (body[data-own-motion]) skip the shared background field.
+if (!document.body.hasAttribute("data-own-motion")) await import("../../shared/flow-field.js");
 import { DOCS_GROUPS } from "./docs-nav.js";
 
 const sidebarMarkup = `
