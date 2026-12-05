@@ -10,7 +10,7 @@ const writeLog = new Map();
 const ip = (req) => String(req.headers?.["x-forwarded-for"] || "").split(",")[0].trim() || "unknown";
 const fail = (res, e) => (e?.status ? res.status(e.status).json({ error: e.message }) : handleAuthError(e, res));
 
-export const PUBLIC_ACTIONS = new Set(["student-public", "leaderboard", "student-attempts-public", "follow-counts"]);
+export const PUBLIC_ACTIONS = new Set(["student-public", "leaderboard", "student-attempts-public", "follow-counts", "achievements-public"]);
 export const STUDENT_ACTIONS = new Set([
     "student-me", "student-update", "student-upload", "student-attempts", "student-delete-attempt", "student-delete-account",
     ...FOLLOW_ACTIONS,
@@ -20,6 +20,7 @@ export async function handleStudentAction(action, req, res, supabase) {
     try {
         if (action === "student-public") return await publicProfile(req, res, supabase);
         if (action === "leaderboard") return await leaderboard(req, res, supabase);
+        if (action === "achievements-public") return await achievementsPublic(req, res, supabase);
         if (action === "follow-counts") {
             const counts = await followCountsFor(supabase, req.query?.handle);
             if (!counts) return res.status(400).json({ error: "اسم مستخدم غير صالح" });
@@ -82,7 +83,7 @@ export async function handleStudentAction(action, req, res, supabase) {
 async function publicProfile(req, res, supabase) {
     const handle = String(req.query?.handle || "").toLowerCase().replace(/^@/, "");
     if (!/^[a-z0-9_-]{3,30}$/.test(handle)) return res.status(400).json({ error: "معرّف غير صالح" });
-    const { data } = await supabase.from("student_profiles").select(STUDENT_COLS).ilike("handle", handle).maybeSingle();
+    const { data } = await supabase.from("student_profiles").select(STUDENT_COLS).eq("handle", handle).maybeSingle();
     if (!data || data.is_hidden || data.is_private) return res.status(404).json({ error: "الملف غير موجود" });
     const attempts = (await listAttempts(supabase, "student", data.id, 30)).map(({ id, ...a }) => a);
     res.setHeader("Cache-Control", "public, s-maxage=60, stale-while-revalidate=300");
@@ -124,7 +125,7 @@ async function leaderboard(req, res, supabase) {
     // Points and rank are public data (the same numbers the rows above show).
     const meHandle = String(req.query?.me || "").trim().toLowerCase();
     if (/^[a-z0-9_-]{3,30}$/.test(meHandle)) {
-        const { data: a } = await supabase.from("admin_users").select("total_points, handle").ilike("handle", meHandle).maybeSingle();
+        const { data: a } = await supabase.from("admin_users").select("total_points, handle").eq("handle", meHandle).maybeSingle();
         if (a?.handle) me = { rank: (await countAbove(a.total_points || 0)) + 1, totalPoints: a.total_points || 0 };
     }
     if (!me && (req.headers?.authorization || "").startsWith("Bearer ")) {
@@ -151,4 +152,24 @@ async function leaderboard(req, res, supabase) {
         entries: rows.map((r, i) => ({ rank: i + 1, handle: r.handle, displayName: r.display_name || r.handle, avatarUrl: typeof r.avatar_url === "string" && r.avatar_url.startsWith("data:") && r.avatar_url.length > 60000 ? null : r.avatar_url, totalPoints: r.total_points, level: r.current_level, isAdmin: r.isAdmin })),
         me,
     });
+}
+
+/** Public timeline (levels reached + badges earned, newest first). Private/hidden students expose nothing. */
+async function achievementsPublic(req, res, supabase) {
+    const h = String(req.query?.handle || "").trim().toLowerCase();
+    if (!/^[a-z0-9_-]{3,30}$/.test(h)) return res.status(400).json({ error: "اسم مستخدم غير صالح" });
+    let owner = null;
+    const { data: adm } = await supabase.from("admin_users").select("id").eq("handle", h).maybeSingle();
+    if (adm) owner = { type: "admin", id: adm.id };
+    else {
+        const { data: stu } = await supabase.from("student_profiles").select("id, is_private, is_hidden").eq("handle", h).maybeSingle();
+        if (stu && !stu.is_private && !stu.is_hidden) owner = { type: "student", id: stu.id };
+    }
+    res.setHeader("Cache-Control", "public, s-maxage=60, stale-while-revalidate=300");
+    if (!owner) return res.status(200).json({ items: [] });
+    const { data, error } = await supabase.from("profile_achievements").select("kind, ref, occurred_at")
+        .eq("owner_type", owner.type).eq("owner_id", owner.id)
+        .order("occurred_at", { ascending: false, nullsFirst: false }).order("id", { ascending: false }).limit(80);
+    if (error) return res.status(200).json({ items: [] });
+    return res.status(200).json({ items: (data || []).map((r) => ({ kind: r.kind, ref: r.ref, at: r.occurred_at })) });
 }

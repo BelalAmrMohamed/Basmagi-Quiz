@@ -3592,3 +3592,14 @@ a.fp-row:hover { background: rgba(255, 255, 255, 0.06); }
 .fp-name { font-weight: 600; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fp-handle { color: var(--color-text-secondary, #9aa0a6); font-size: 0.8rem; }
 .fp-empty { text-align: center; padding: 22px 10px; color: var(--color-text-secondary, #9aa0a6); }
+
+/* ── Achievements timeline ─────────────────────────────────────────────── */
+.ach-timeline { list-style: none; margin: 0; padding: 0 18px 0 0; position: relative; }
+.ach-timeline::before { content: ""; position: absolute; inset-block: 6px; inset-inline-start: 15px; width: 2px; background: rgba(255, 255, 255, 0.1); }
+.ach-item { position: relative; display: flex; align-items: center; gap: 10px; padding: 8px 0; padding-inline-start: 42px; flex-wrap: wrap; }
+.ach-icon { position: absolute; inset-inline-start: 0; width: 32px; height: 32px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--color-surface, #141414); border: 1px solid rgba(255, 255, 255, 0.16); font-size: 1rem; }
+.ach-text { font-weight: 600; }
+.ach-item time, .ach-undated { margin-inline-start: auto; font-size: 0.78rem; color: var(--color-text-secondary, #9aa0a6); }
+.ach-more { margin: 10px auto 0; display: block; padding: 8px 18px; border-radius: 10px; font: inherit; font-weight: 600; color: inherit; background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.14); cursor: pointer; }
+.ach-more:hover { background: rgba(255, 255, 255, 0.09); border-color: var(--primary, #4f7cff); }
+.ach-more[hidden] { display: none; }

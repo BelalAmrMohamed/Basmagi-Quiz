@@ -1522,6 +1522,12 @@
                      gallery of avatars at the bottom of .profile-main. See
                      renderAdminGallery() in profile.js. Hidden by default
                      until populated (no admins / fetch failure). -->
+                <section class="content-section" id="achievementsSection" style="display:none;">
+                    <h2 class="section-title">الإنجازات</h2>
+                    <ol class="ach-timeline" id="achievementsList"></ol>
+                    <button type="button" class="ach-more" id="achievementsMore" hidden>عرض المزيد</button>
+                </section>
+
                 <section class="content-section" id="adminGallerySection" style="display:none;">
                     <h2 id="adminGalleryHeading">
                         <svg class="section-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -1536,7 +1542,7 @@
                     </h2>
                     <div class="admin-gallery-wrap">
                         <button type="button" class="admin-gallery-arrow admin-gallery-arrow-start"
-                            id="adminGalleryPrev" aria-label="السابق">
+                            id="adminGalleryPrev" aria-label="السابق" title="السابق">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
                                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                 <polyline points="15 18 9 12 15 6" />
@@ -1544,7 +1550,7 @@
                         </button>
                         <div class="admin-gallery" id="adminGallery" role="list"></div>
                         <button type="button" class="admin-gallery-arrow admin-gallery-arrow-end" id="adminGalleryNext"
-                            aria-label="التالي">
+                            aria-label="التالي" title="التالي">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
                                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                 <polyline points="9 18 15 12 9 6" />

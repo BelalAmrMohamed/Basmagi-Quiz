@@ -69,7 +69,6 @@ Think of a new way to download quizzes and lessons, maybe through canva.
 - **Active account is browser-wide:** Supabase keeps one session per storage key, so switching in one tab makes the other tabs follow and reload.
 - **localStorage quota:** per-account state is saved in localStorage. If it doesn't fit, the avatar images are dropped, and if it still fails, the switch aborts without losing anything.
 - **Revocation delay:** a revoke made on another server instance can take up to 30 seconds to apply, because of the cache.
-- **New redirect:** a developer who opens `/admin` is now sent to `/control`.
 
 ### Concentrate on gamefied experience and reward scheduele
 
@@ -77,4 +76,4 @@ Think of a new way to download quizzes and lessons, maybe through canva.
 
 - **Achievements timeline** on the profile (level-ups, new badges, with dates). We already create level and badge notifications (for admins/developers), so the data exists.
 - **Profile privacy options** for admins: hide points, hide heatmap.
-- **"Verified creator" stats** for admins: views per lesson, completion rate, most reported questions. Much of this data is already collected.
+- **"Verified creator" stats** for admins: views per lesson (same for quizzes and notebooks), completion rate, most reported questions. Much of this data is already collected.

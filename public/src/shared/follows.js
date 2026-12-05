@@ -98,6 +98,13 @@ export function createFollowService({
         return r.ok ? await r.json() : null;
       } catch (_) { return null; }
     },
+    /** Public achievements timeline of any profile: [{ kind: "level"|"badge", ref, at }]. */
+    async achievements(handle) {
+      try {
+        const r = await fetchImpl(`/api/user-profile?action=achievements-public&handle=${encodeURIComponent(String(handle || "").replace(/^@/, ""))}`);
+        return r.ok ? ((await r.json()).items || []) : [];
+      } catch (_) { return []; }
+    },
     /** PRIVATE lists of the signed-in account itself. tab: "followers" | "following". */
     async people(tab) {
       if (!canFollow()) return { ok: false, needsSignIn: true };
