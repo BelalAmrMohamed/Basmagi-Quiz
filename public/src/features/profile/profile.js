@@ -77,6 +77,7 @@ export function refreshUI(options = {}) {
     renderAdminGallery(myToken);
     const me = profileStore.getProfile();
     renderFollowStats(me.signedIn ? me.handle : null, true);
+    renderAchievements(me.signedIn ? me.handle : null);
   }
   renderActivityHeatmap(heatmapSource(user));
   renderCategoryMastery(user, examList);
@@ -631,6 +632,7 @@ function setupFollowButton(handle, isStudentProfile) {
   btn.style.display = "inline-flex";
   paint();
   window.addEventListener(FOLLOWS_EVENT, paint);
+  window.addEventListener(FOLLOWS_EVENT, () => setTimeout(() => renderFollowStats(handle, false), 400));
   if (follows.canFollow()) follows.load().then(paint).catch(() => { });
   btn.onclick = async () => {
     if (!follows.canFollow()) {
@@ -673,6 +675,38 @@ function renderStreakGoalCard() {
 }
 
 // Public /@handle: the same card, read only, from the heatmap the server returned for that profile.
+// ── Achievements timeline (public: levels reached + badges earned, newest first) ──
+const ACH_PAGE = 8;
+async function renderAchievements(handle) {
+  const section = document.getElementById("achievementsSection");
+  const list = document.getElementById("achievementsList");
+  const more = document.getElementById("achievementsMore");
+  if (!section || !list) return;
+  const h = String(handle || "").replace(/^@/, "");
+  const items = h ? await follows.achievements(h) : [];
+  if (!items.length) { section.style.display = "none"; list.innerHTML = ""; if (more) more.hidden = true; return; }
+  const fmt = (iso) => { try { return new Date(iso).toLocaleDateString("ar-EG", { year: "numeric", month: "long", day: "numeric" }); } catch (_) { return ""; } };
+  const row = (it) => {
+    const b = it.kind === "badge" ? badgeById.get(it.ref) : null;
+    if (it.kind === "badge" && !b) return "";
+    const icon = it.kind === "level" ? "⭐" : b.icon;
+    const text = it.kind === "level" ? `وصل إلى المستوى ${escapeHtml(it.ref)}` : `حصل على شارة «${escapeHtml(b.title)}»`;
+    const hint = it.kind === "badge" && b.desc ? ` title="${escapeHtml(b.desc)}"` : "";
+    const when = it.at ? `<time datetime="${escapeHtml(it.at)}">${escapeHtml(fmt(it.at))}</time>` : `<span class="ach-undated">قبل بدء تسجيل الإنجازات</span>`;
+    return `<li class="ach-item"${hint}><span class="ach-icon" aria-hidden="true">${icon}</span><span class="ach-text">${text}</span>${when}</li>`;
+  };
+  const rows = items.map(row).filter(Boolean);
+  if (!rows.length) { section.style.display = "none"; return; }
+  let shown = Math.min(ACH_PAGE, rows.length);
+  const paint = () => {
+    list.innerHTML = rows.slice(0, shown).join("");
+    if (more) { more.hidden = shown >= rows.length; more.textContent = `عرض المزيد (${rows.length - shown})`; }
+  };
+  if (more) more.onclick = () => { shown = Math.min(shown + ACH_PAGE, rows.length); paint(); };
+  paint();
+  section.style.display = "";
+}
+
 // ── Followers / following: the NUMBERS are public, the LISTS are only for the account itself ──
 async function renderFollowStats(handle, isOwner) {
   const box = document.getElementById("followStats");
@@ -688,6 +722,7 @@ async function renderFollowStats(handle, isOwner) {
   box.classList.toggle("is-owner", !!isOwner);
   box.querySelectorAll(".follow-stat").forEach((btn) => {
     btn.disabled = !isOwner;
+    btn.title = isOwner ? "اضغط لعرض القائمة (تظهر لك وحدك)" : "قائمة الأسماء خاصة بصاحب الحساب";
     btn.onclick = isOwner ? () => openFollowPeople(btn.dataset.followTab) : null;
   });
 }
@@ -1155,6 +1190,7 @@ async function setupVisitorView(handle) {
   renderVisitorStreak(visitedRole);
   setupFollowButton(handle, isStudentProfile);
   renderFollowStats(handle, false);
+  renderAchievements(handle);
 
   // Activity heatmap title: same role-flavored label as the owner's own
   // dashboard (setActivityLabel/activityLabelFor), just fed the visited

@@ -50,7 +50,7 @@ const res = () => {
   const r = { code: 0, body: null, status(c) { r.code = c; return r; }, json(b) { r.body = b; return r; } };
   return r;
 };
-const newDb = () => ({ student_follows: [], admin_users: [{ handle: "Ahmed" }, { handle: "dev_one" }], student_notifications: [], rpc: [] });
+const newDb = () => ({ student_follows: [], admin_users: [{ handle: "ahmed" }, { handle: "dev_one" }], student_notifications: [], rpc: [] });
 const U = "11111111-1111-4111-8111-111111111111";
 const call = async (db, action, body = {}, user = U) => { const r = res(); await handleFollowAction(action, body, r, fakeSupabase(db), user); return r; };
 

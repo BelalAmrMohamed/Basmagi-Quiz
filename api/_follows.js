@@ -67,10 +67,10 @@ function targetsOf(body) {
 export async function followCountsFor(supabase, handle) {
     const h = String(handle || "").trim().toLowerCase();
     if (!HANDLE_RE.test(h)) return null;
-    const { data: adm } = await supabase.from("admin_users").select("id").ilike("handle", h).maybeSingle();
+    const { data: adm } = await supabase.from("admin_users").select("id").eq("handle", h).maybeSingle();
     let id = adm?.id || null;
     if (!id) {
-        const { data: stu } = await supabase.from("student_profiles").select("id, is_private, is_hidden").ilike("handle", h).maybeSingle();
+        const { data: stu } = await supabase.from("student_profiles").select("id, is_private, is_hidden").eq("handle", h).maybeSingle();
         if (!stu || stu.is_private || stu.is_hidden) return { followers: 0, following: 0 };
         id = stu.id;
     }
@@ -159,7 +159,7 @@ export async function handleFollowAction(action, body, res, supabase, userId) {
             const valid = [];
             for (const t of fresh) {
                 if (t.targetType === "admin") {
-                    const { data } = await supabase.from("admin_users").select("handle").ilike("handle", t.targetKey).maybeSingle();
+                    const { data } = await supabase.from("admin_users").select("handle").eq("handle", String(t.targetKey).toLowerCase()).maybeSingle();
                     if (!data) {
                         if (wanted.length === 1) return res.status(404).json({ error: "هذا الحساب غير موجود" });
                         continue;
