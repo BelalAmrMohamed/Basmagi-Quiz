@@ -71,9 +71,3 @@ Think of a new way to download quizzes and lessons, maybe through canva.
 - **Revocation delay:** a revoke made on another server instance can take up to 30 seconds to apply, because of the cache.
 
 ### Concentrate on gamefied experience and reward scheduele
-
-### Feature ideas
-
-- **Achievements timeline** on the profile (level-ups, new badges, with dates). We already create level and badge notifications (for admins/developers), so the data exists.
-- **Profile privacy options** for admins: hide points, hide heatmap.
-- **"Verified creator" stats** for admins: views per lesson (same for quizzes and notebooks), completion rate, most reported questions. Much of this data is already collected.
