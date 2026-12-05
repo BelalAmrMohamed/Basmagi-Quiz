@@ -559,7 +559,9 @@ html[data-animations="enabled"][data-theme="dark"] {
    CSS transition and animation across the whole site, not just the
    background.
 
-   Exempt (keeps animating): the code editor's blinking text cursor
+   Exempt (keeps animating): the /about page content (.ab-main, .ab-rail: its scroll
+   animations are the page itself and must keep working in High Performance Mode),
+   and the code editor's blinking text cursor
    (.cm-cursorLayer). It is not decoration: a caret that stops blinking
    is hard to find, like the loading skeletons and spinners below.
    ===================================================================== */
@@ -588,7 +590,8 @@ html[data-motion="reduced"] *:not(.ai-agent-dictation-wave, .ai-agent-dictation-
   .menu-item svg, .menu-item svg *,
   .bottom-nav-icon svg, .bottom-nav-icon svg *,
   .create-quiz-modal__prompt-hint-arrow, .create-quiz-modal__prompt-hint-arrow *,
-  .cm-cursorLayer, .cm-cursorLayer *),
+  .cm-cursorLayer, .cm-cursorLayer *,
+  .ab-main, .ab-main *, .ab-rail, .ab-rail *),
 html[data-motion="reduced"] *:not(.ai-agent-dictation-wave, .ai-agent-dictation-wave *,
   .is-loading-anim, .is-loading-anim *,
   .ai-agent-msg-loading, .ai-agent-msg-loading *,
@@ -614,7 +617,8 @@ html[data-motion="reduced"] *:not(.ai-agent-dictation-wave, .ai-agent-dictation-
   .menu-item svg, .menu-item svg *,
   .bottom-nav-icon svg, .bottom-nav-icon svg *,
   .create-quiz-modal__prompt-hint-arrow, .create-quiz-modal__prompt-hint-arrow *,
-  .cm-cursorLayer, .cm-cursorLayer *)::before,
+  .cm-cursorLayer, .cm-cursorLayer *,
+  .ab-main, .ab-main *, .ab-rail, .ab-rail *)::before,
 html[data-motion="reduced"] *:not(.ai-agent-dictation-wave, .ai-agent-dictation-wave *,
   .is-loading-anim, .is-loading-anim *,
   .ai-agent-msg-loading, .ai-agent-msg-loading *,
@@ -640,7 +644,8 @@ html[data-motion="reduced"] *:not(.ai-agent-dictation-wave, .ai-agent-dictation-
   .menu-item svg, .menu-item svg *,
   .bottom-nav-icon svg, .bottom-nav-icon svg *,
   .create-quiz-modal__prompt-hint-arrow, .create-quiz-modal__prompt-hint-arrow *,
-  .cm-cursorLayer, .cm-cursorLayer *)::after {
+  .cm-cursorLayer, .cm-cursorLayer *,
+  .ab-main, .ab-main *, .ab-rail, .ab-rail *)::after {
   animation-duration: 0.001ms !important;
   animation-iteration-count: 1 !important;
   transition-duration: 0.001ms !important;

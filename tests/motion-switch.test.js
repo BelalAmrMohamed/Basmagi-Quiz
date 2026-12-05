@@ -13,7 +13,6 @@ import { fileURLToPath } from "node:url";
 // be removed from it (the test fails until it is).
 const BRIDGE = "public/src/shared/theme-controller.js";
 const LEGACY = [
-  "public/about.html",
   "public/assets/notebook-runtime-cpp/runtime.css",
   "public/assets/notebook-runtime/runtime.css",
   // Generated from docs-src/shells/_head.html, whose inline script still reads the OS preference. Migrating that
@@ -33,7 +32,6 @@ const LEGACY = [
   "public/settings.html",
   "public/src/components/telegram-bot-card/telegram-bot-card.css",
   "public/src/features/documents/about-stats.js",
-  "public/src/features/documents/about.css",
   "public/src/features/documents/doc-steps.css",
   "public/src/features/home/hive.css",
   "public/src/features/home/user-course-card.css",

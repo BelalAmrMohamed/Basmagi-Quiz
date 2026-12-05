@@ -1,0 +1,379 @@
+diff --git a/public/about.html b/public/about.html
+index 87e3231..898b303 100644
+--- a/public/about.html
++++ b/public/about.html
+@@ -54,7 +54,7 @@
+         </ol>
+     </nav>
+ 
+-    <main>
++    <main class="ab-main">
+         <!-- 0 · Prologue -->
+         <header class="ab-hero" id="prologue" data-fx="leave" role="banner">
+             <div class="ab-print" aria-hidden="true"><svg viewBox="0 0 600 600" aria-hidden="true" focusable="false"><path pathLength="1" style="--k:0" d="M272.1 323.8A34.0 41.5 0 1 1 311.6 339.0"/><path pathLength="1" style="--k:1" d="M247.0 331.6A59.0 72.0 0 1 1 334.7 358.2"/><path pathLength="1" style="--k:2" d="M219.7 330.0A84.0 102.5 0 1 1 366.2 363.1"/><path pathLength="1" style="--k:3" d="M192.1 318.5A109.0 133.0 0 1 1 401.1 349.8"/><path pathLength="1" style="--k:4" d="M166.0 297.1A134.0 163.5 0 1 1 290.7 463.1"/><path pathLength="1" style="--k:5" d="M143.4 266.3A159.0 194.0 0 1 1 333.1 489.7"/><path pathLength="1" style="--k:6" d="M126.0 226.9A184.0 224.5 0 1 1 386.4 498.2"/><path pathLength="1" style="--k:7" d="M115.5 180.3A209.0 255.0 0 1 1 445.2 483.4"/><path pathLength="1" style="--k:8" d="M113.1 128.2A234.0 285.5 0 1 1 190.1 552.1"/><path pathLength="1" style="--k:9" d="M120.1 72.7A259.0 316.0 0 1 1 246.2 609.1"/></svg></div>
+@@ -185,7 +185,7 @@
+                         <figure class="ab-device">
+                             <div class="ab-device-bar" aria-hidden="true"><i></i><i></i><i></i><span>basmagi-quiz.vercel.app</span></div>
+                             <div class="ab-screens">
+-                                <div class="ab-screen is-on" data-step="0"><svg class="ab-mock" viewBox="0 0 800 500" aria-hidden="true" focusable="false"><rect class="m-bg" width="800" height="500"/><rect class="m-card" x="40" y="30" width="720" height="56" rx="14"/><rect class="m-ac" x="64" y="52" width="120" height="12" rx="6"/><rect class="m-ln" x="560" y="52" width="170" height="12" rx="6"/><rect class="m-card" x="40" y="106" width="720" height="110" rx="18"/><rect class="m-ink" x="70" y="136" width="520" height="14" rx="7"/><rect class="m-ink" x="70" y="164" width="360" height="14" rx="7"/><g><rect class="m-card" x="40" y="236" width="720" height="48" rx="12"/><circle class="m-ln" cx="76" cy="260" r="10"/><rect class="m-ln" x="104" y="254" width="300" height="12" rx="6"/><rect class="m-tint" x="40" y="296" width="720" height="48" rx="12"/><circle class="m-ac" cx="76" cy="320" r="10"/><rect class="m-ink" x="104" y="314" width="360" height="12" rx="6"/><rect class="m-card" x="40" y="356" width="720" height="48" rx="12"/><circle class="m-ln" cx="76" cy="380" r="10"/><rect class="m-ln" x="104" y="374" width="250" height="12" rx="6"/></g><rect class="m-ac" x="40" y="428" width="150" height="40" rx="20"/><rect class="m-ln" x="610" y="428" width="150" height="40" rx="20"/></svg><img class="ab-shot ab-shot--light" src="/assets/images/about/quiz-light.webp" alt="" width="1600" height="1000" loading="lazy" decoding="async" hidden /><img class="ab-shot ab-shot--dark" src="/assets/images/about/quiz-dark.webp" alt="" width="1600" height="1000" loading="lazy" decoding="async" hidden /></div><div class="ab-screen" data-step="1"><svg class="ab-mock" viewBox="0 0 800 500" aria-hidden="true" focusable="false"><rect class="m-bg" width="800" height="500"/><rect class="m-card" x="40" y="40" width="300" height="420" rx="20"/><circle class="m-ring-bg" cx="190" cy="190" r="80"/><circle class="m-ring" cx="190" cy="190" r="80" stroke-dasharray="362 503" transform="rotate(-90 190 190)"/><rect class="m-ink" x="150" y="178" width="80" height="22" rx="8"/><rect class="m-ln" x="110" y="318" width="160" height="12" rx="6"/><rect class="m-ac" x="90" y="380" width="200" height="40" rx="20"/><rect class="m-card" x="370" y="40" width="390" height="420" rx="20"/><g><rect class="m-ln" x="400" y="76" width="120" height="12" rx="6"/><rect class="m-ln" x="400" y="102" width="330" height="14" rx="7"/><rect class="m-ok" x="400" y="102" width="270" height="14" rx="7"/><rect class="m-ln" x="400" y="158" width="100" height="12" rx="6"/><rect class="m-ln" x="400" y="184" width="330" height="14" rx="7"/><rect class="m-ac" x="400" y="184" width="200" height="14" rx="7"/><rect class="m-ln" x="400" y="240" width="140" height="12" rx="6"/><rect class="m-ln" x="400" y="266" width="330" height="14" rx="7"/><rect class="m-bad" x="400" y="266" width="110" height="14" rx="7"/><rect class="m-ln" x="400" y="322" width="110" height="12" rx="6"/><rect class="m-ln" x="400" y="348" width="330" height="14" rx="7"/><rect class="m-ok" x="400" y="348" width="300" height="14" rx="7"/><rect class="m-tint" x="400" y="398" width="330" height="40" rx="12"/></g></svg><img class="ab-shot ab-shot--light" src="/assets/images/about/result-light.webp" alt="" width="1600" height="1000" loading="lazy" decoding="async" hidden /><img class="ab-shot ab-shot--dark" src="/assets/images/about/result-dark.webp" alt="" width="1600" height="1000" loading="lazy" decoding="async" hidden /></div><div class="ab-screen" data-step="2"><svg class="ab-mock" viewBox="0 0 800 500" aria-hidden="true" focusable="false"><rect class="m-bg" width="800" height="500"/><rect class="m-ac" x="60" y="40" width="90" height="12" rx="6"/><rect class="m-ink" x="60" y="70" width="420" height="22" rx="8"/><rect class="m-ln" x="60" y="118" width="680" height="12" rx="6"/><rect class="m-ln" x="60" y="142" width="640" height="12" rx="6"/><rect class="m-ln" x="60" y="166" width="520" height="12" rx="6"/><rect class="m-tint" x="60" y="204" width="680" height="84" rx="14"/><rect class="m-ac" x="60" y="204" width="6" height="84" rx="3"/><rect class="m-ink" x="92" y="228" width="400" height="12" rx="6"/><rect class="m-ln" x="92" y="254" width="560" height="12" rx="6"/><rect class="m-card" x="60" y="316" width="320" height="140" rx="14"/><circle class="m-ac" cx="150" cy="386" r="26"/><rect class="m-ln" x="408" y="322" width="330" height="12" rx="6"/><rect class="m-ln" x="408" y="346" width="300" height="12" rx="6"/><rect class="m-ln" x="408" y="370" width="330" height="12" rx="6"/><rect class="m-ln" x="408" y="394" width="220" height="12" rx="6"/></svg><img class="ab-shot ab-shot--light" src="/assets/images/about/lesson-light.webp" alt="" width="1600" height="1000" loading="lazy" decoding="async" hidden /><img class="ab-shot ab-shot--dark" src="/assets/images/about/lesson-dark.webp" alt="" width="1600" height="1000" loading="lazy" decoding="async" hidden /></div><div class="ab-screen" data-step="3"><svg class="ab-mock" viewBox="0 0 800 500" aria-hidden="true" focusable="false"><rect class="m-bg" width="800" height="500"/><rect class="m-card" x="40" y="36" width="720" height="206" rx="14"/><rect class="m-tint" x="40" y="36" width="52" height="206" rx="14"/><rect class="m-ac" x="64" y="62" width="10" height="10" rx="5"/><rect class="m-code" x="116" y="64" width="90" height="12" rx="6"/><rect class="m-ink" x="216" y="64" width="150" height="12" rx="6"/><rect class="m-ink" x="136" y="94" width="220" height="12" rx="6"/><rect class="m-code" x="136" y="124" width="120" height="12" rx="6"/><rect class="m-ln" x="266" y="124" width="200" height="12" rx="6"/><rect class="m-ink" x="136" y="154" width="170" height="12" rx="6"/><rect class="m-code" x="116" y="184" width="70" height="12" rx="6"/><rect class="m-ac" x="660" y="52" width="80" height="28" rx="14"/><rect class="m-card" x="40" y="262" width="720" height="190" rx="14"/><rect class="m-ok" x="64" y="288" width="8" height="8" rx="4"/><rect class="m-ln" x="92" y="286" width="220" height="12" rx="6"/><rect class="m-ink" x="92" y="318" width="300" height="12" rx="6"/><rect class="m-ink" x="92" y="346" width="260" height="12" rx="6"/><rect class="m-tint" x="92" y="378" width="560" height="52" rx="10"/></svg><img class="ab-shot ab-shot--light" src="/assets/images/about/notebook-light.webp" alt="" width="1600" height="1000" loading="lazy" decoding="async" hidden /><img class="ab-shot ab-shot--dark" src="/assets/images/about/notebook-dark.webp" alt="" width="1600" height="1000" loading="lazy" decoding="async" hidden /></div>
++                                <div class="ab-screen is-on" data-step="0"><svg class="ab-mock" viewBox="0 0 800 500" aria-hidden="true" focusable="false"><rect class="m-bg" width="800" height="500"/><rect class="m-card" x="40" y="30" width="720" height="56" rx="14"/><rect class="m-ac" x="64" y="52" width="120" height="12" rx="6"/><rect class="m-ln" x="560" y="52" width="170" height="12" rx="6"/><rect class="m-card" x="40" y="106" width="720" height="110" rx="18"/><rect class="m-ink" x="70" y="136" width="520" height="14" rx="7"/><rect class="m-ink" x="70" y="164" width="360" height="14" rx="7"/><g><rect class="m-card" x="40" y="236" width="720" height="48" rx="12"/><circle class="m-ln" cx="76" cy="260" r="10"/><rect class="m-ln" x="104" y="254" width="300" height="12" rx="6"/><rect class="m-tint" x="40" y="296" width="720" height="48" rx="12"/><circle class="m-ac" cx="76" cy="320" r="10"/><rect class="m-ink" x="104" y="314" width="360" height="12" rx="6"/><rect class="m-card" x="40" y="356" width="720" height="48" rx="12"/><circle class="m-ln" cx="76" cy="380" r="10"/><rect class="m-ln" x="104" y="374" width="250" height="12" rx="6"/></g><rect class="m-ac" x="40" y="428" width="150" height="40" rx="20"/><rect class="m-ln" x="610" y="428" width="150" height="40" rx="20"/></svg><img class="ab-shot ab-shot--light" src="/assets/images/about/quiz-light.webp" alt="" width="1908" height="913" loading="lazy" decoding="async" /><img class="ab-shot ab-shot--dark" src="/assets/images/about/quiz-dark.webp" alt="" width="1908" height="913" loading="lazy" decoding="async" /></div><div class="ab-screen" data-step="1"><svg class="ab-mock" viewBox="0 0 800 500" aria-hidden="true" focusable="false"><rect class="m-bg" width="800" height="500"/><rect class="m-card" x="40" y="40" width="300" height="420" rx="20"/><circle class="m-ring-bg" cx="190" cy="190" r="80"/><circle class="m-ring" cx="190" cy="190" r="80" stroke-dasharray="362 503" transform="rotate(-90 190 190)"/><rect class="m-ink" x="150" y="178" width="80" height="22" rx="8"/><rect class="m-ln" x="110" y="318" width="160" height="12" rx="6"/><rect class="m-ac" x="90" y="380" width="200" height="40" rx="20"/><rect class="m-card" x="370" y="40" width="390" height="420" rx="20"/><g><rect class="m-ln" x="400" y="76" width="120" height="12" rx="6"/><rect class="m-ln" x="400" y="102" width="330" height="14" rx="7"/><rect class="m-ok" x="400" y="102" width="270" height="14" rx="7"/><rect class="m-ln" x="400" y="158" width="100" height="12" rx="6"/><rect class="m-ln" x="400" y="184" width="330" height="14" rx="7"/><rect class="m-ac" x="400" y="184" width="200" height="14" rx="7"/><rect class="m-ln" x="400" y="240" width="140" height="12" rx="6"/><rect class="m-ln" x="400" y="266" width="330" height="14" rx="7"/><rect class="m-bad" x="400" y="266" width="110" height="14" rx="7"/><rect class="m-ln" x="400" y="322" width="110" height="12" rx="6"/><rect class="m-ln" x="400" y="348" width="330" height="14" rx="7"/><rect class="m-ok" x="400" y="348" width="300" height="14" rx="7"/><rect class="m-tint" x="400" y="398" width="330" height="40" rx="12"/></g></svg><img class="ab-shot ab-shot--light" src="/assets/images/about/results-light.webp" alt="" width="1908" height="913" loading="lazy" decoding="async" /><img class="ab-shot ab-shot--dark" src="/assets/images/about/results-dark.webp" alt="" width="1908" height="913" loading="lazy" decoding="async" /></div><div class="ab-screen" data-step="2"><svg class="ab-mock" viewBox="0 0 800 500" aria-hidden="true" focusable="false"><rect class="m-bg" width="800" height="500"/><rect class="m-ac" x="60" y="40" width="90" height="12" rx="6"/><rect class="m-ink" x="60" y="70" width="420" height="22" rx="8"/><rect class="m-ln" x="60" y="118" width="680" height="12" rx="6"/><rect class="m-ln" x="60" y="142" width="640" height="12" rx="6"/><rect class="m-ln" x="60" y="166" width="520" height="12" rx="6"/><rect class="m-tint" x="60" y="204" width="680" height="84" rx="14"/><rect class="m-ac" x="60" y="204" width="6" height="84" rx="3"/><rect class="m-ink" x="92" y="228" width="400" height="12" rx="6"/><rect class="m-ln" x="92" y="254" width="560" height="12" rx="6"/><rect class="m-card" x="60" y="316" width="320" height="140" rx="14"/><circle class="m-ac" cx="150" cy="386" r="26"/><rect class="m-ln" x="408" y="322" width="330" height="12" rx="6"/><rect class="m-ln" x="408" y="346" width="300" height="12" rx="6"/><rect class="m-ln" x="408" y="370" width="330" height="12" rx="6"/><rect class="m-ln" x="408" y="394" width="220" height="12" rx="6"/></svg><img class="ab-shot ab-shot--light" src="/assets/images/about/lesson-light.webp" alt="" width="1908" height="913" loading="lazy" decoding="async" /><img class="ab-shot ab-shot--dark" src="/assets/images/about/lesson-dark.webp" alt="" width="1908" height="913" loading="lazy" decoding="async" /></div><div class="ab-screen" data-step="3"><svg class="ab-mock" viewBox="0 0 800 500" aria-hidden="true" focusable="false"><rect class="m-bg" width="800" height="500"/><rect class="m-card" x="40" y="36" width="720" height="206" rx="14"/><rect class="m-tint" x="40" y="36" width="52" height="206" rx="14"/><rect class="m-ac" x="64" y="62" width="10" height="10" rx="5"/><rect class="m-code" x="116" y="64" width="90" height="12" rx="6"/><rect class="m-ink" x="216" y="64" width="150" height="12" rx="6"/><rect class="m-ink" x="136" y="94" width="220" height="12" rx="6"/><rect class="m-code" x="136" y="124" width="120" height="12" rx="6"/><rect class="m-ln" x="266" y="124" width="200" height="12" rx="6"/><rect class="m-ink" x="136" y="154" width="170" height="12" rx="6"/><rect class="m-code" x="116" y="184" width="70" height="12" rx="6"/><rect class="m-ac" x="660" y="52" width="80" height="28" rx="14"/><rect class="m-card" x="40" y="262" width="720" height="190" rx="14"/><rect class="m-ok" x="64" y="288" width="8" height="8" rx="4"/><rect class="m-ln" x="92" y="286" width="220" height="12" rx="6"/><rect class="m-ink" x="92" y="318" width="300" height="12" rx="6"/><rect class="m-ink" x="92" y="346" width="260" height="12" rx="6"/><rect class="m-tint" x="92" y="378" width="560" height="52" rx="10"/></svg><img class="ab-shot ab-shot--light" src="/assets/images/about/notebook-light.webp" alt="" width="1908" height="913" loading="lazy" decoding="async" /><img class="ab-shot ab-shot--dark" src="/assets/images/about/notebook-dark.webp" alt="" width="1908" height="913" loading="lazy" decoding="async" /></div>
+                             </div>
+                             <figcaption class="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)">لقطات توضيحية من المنصة: الامتحان، النتيجة، الدرس، ودفتر الأكواد.</figcaption>
+                         </figure>
+@@ -354,7 +354,7 @@
+         </section>
+ 
+         <!-- 6 · How it is built (layers come out of one stack) -->
+-        <section class="ab-chapter ab-build" id="ch-build" aria-labelledby="stack-heading" data-fx="through">
++        <section class="ab-chapter ab-build" id="ch-build" aria-labelledby="stack-heading" data-fx="pin">
+             <div class="ab-build-stage">
+                 <div class="ab-wrap">
+                     <div class="ab-head">
+@@ -478,13 +478,28 @@
+                                 مباشرة من تطبيق تيليجرام على هاتفك أو حاسوبك.</p>
+                         </div>
+                     </div>
+-                    <div class="ab-phone" aria-hidden="true">
+-                        <div class="ab-phone-screen">
+-                            <div class="ab-phone-top"><i></i>الباشمبصمج</div>
+-                            <div class="ab-bub ab-bub--me" style="--k:0">رفعت لك محاضرة، ولّد لي منها امتحاناً.</div>
+-                            <div class="ab-bub ab-bub--bot" style="--k:1">تم توليد الامتحان من المحاضرة. جاهز للحل.</div>
+-                            <div class="ab-bub ab-bub--me" style="--k:2">لم أفهم السؤال الثالث، ناقشه معي.</div>
+-                            <div class="ab-bub ab-bub--bot" style="--k:3">بالتأكيد. لنبدأ من الفكرة التي يختبرها السؤال.</div>
++                    <div class="ab-win" aria-hidden="true">
++                        <div class="ab-win-bar"><span class="ab-win-brand"><i></i>الباشمبصمج</span><span class="ab-win-dots"><b></b><b></b><b></b></span></div>
++                        <div class="ab-win-body">
++                            <aside class="ab-win-side">
++                                <div class="ab-win-side-head"><span class="ab-win-brand"><i></i>الباشمبصمج</span></div>
++                                <span class="ab-win-item">محادثة جديدة</span>
++                                <span class="ab-win-item">تصدير المحادثة</span>
++                                <span class="ab-win-item">الإعدادات</span>
++                                <span class="ab-win-item ab-win-item--link">بوت تيليجرام</span>
++                                <span class="ab-win-chat">أنشئ مجلدًا جديدًا لمادة…</span>
++                            </aside>
++                            <div class="ab-win-main">
++                                <div class="ab-win-feed">
++                                    <div class="ab-msg ab-msg--me" style="--k:0">أنشئ مجلدًا جديدًا لمادة "الذكاء الاصطناعي"، واصنع بداخله درسًا.</div>
++                                    <div class="ab-tool" style="--k:1"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><b>إنشاء مادة: الذكاء الاصطناعي</b><code>create_course</code></div>
++                                    <div class="ab-tool" style="--k:2"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><b>إنشاء درس: مقدمة وتأسيس في الذكاء الاصطناعي</b><code>create_lesson</code></div>
++                                    <p class="ab-msg ab-msg--bot" style="--k:3">تم إنشاء مادة "الذكاء الاصطناعي" بنجاح، وتم إنشاء درس <strong>"مقدمة وتأسيس في الذكاء الاصطناعي"</strong> بداخلها ويتضمن شرحاً مبسطاً وسؤال تقييمي سريع.</p>
++                                    <div class="ab-open" style="--k:4"><span class="ab-open-ic"></span><span><b>الذكاء الاصطناعي</b><small>مادة جديدة</small></span><em>افتح المادة</em></div>
++                                    <div class="ab-open ab-open--lesson" style="--k:5"><span class="ab-open-ic"></span><span><b>مقدمة وتأسيس في الذكاء الاصطناعي</b><small>درس جديد</small></span><em>افتح الدرس</em></div>
++                                </div>
++                                <div class="ab-win-input"><span>اسأل الباشمبصمج</span><i>Gemini Flash-Lite</i></div>
++                            </div>
+                         </div>
+                     </div>
+                 </div>
+@@ -498,7 +513,7 @@
+         <section class="ab-chapter" id="creator" aria-labelledby="creator-heading" data-fx="read">
+             <div class="ab-wrap ab-person">
+                 <div class="ab-portrait">
+-                    <div class="ab-photo"><img src="/assets/images/developer.jpg" alt="بلال عمرو محمد" width="288" height="288" loading="lazy" /></div>
++                    <div class="ab-photo"><img src="/assets/images/about/founder.webp" alt="بلال عمرو محمد" width="960" height="1280" loading="lazy" /></div>
+                     <small>صُنع بعناية</small>
+                     <strong>بلال عمرو محمد</strong>
+                     <div class="featured-links" aria-label="روابط مميزة">
+diff --git a/public/src/features/about/about-journey.js b/public/src/features/about/about-journey.js
+index 1ff6415..df39db0 100644
+--- a/public/src/features/about/about-journey.js
++++ b/public/src/features/about/about-journey.js
+@@ -10,12 +10,10 @@
+ //                  through  0 -> 1 from entering at the bottom to leaving at the top
+ //                  read     0 -> 1 while the element arrives into the reading area
+ //                  pin      0 -> 1 across a tall element holding a position: sticky stage
+-// Under html[data-motion="reduced"] (the platform's High-Performance switch) the engine stops:
+-// CSS shows every chapter in its finished state.
++// It runs in High-Performance Mode too: the page is exempt from the global motion kill-switch.
+ // =============================================================================
+ 
+ const root = document.documentElement;
+-const reduced = () => root.getAttribute("data-motion") === "reduced";
+ const clamp = (n, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, n));
+ 
+ const MODES = {
+@@ -65,7 +63,6 @@ function setSteps(el, p) {
+ 
+ function update() {
+   queued = false;
+-  if (reduced()) return;
+   const vh = window.innerHeight;
+   for (const el of fx) {
+     const r = el.getBoundingClientRect();
+@@ -106,24 +103,20 @@ function syncScheme() {
+ }
+ function initScreenshots() {
+   document.querySelectorAll(".ab-shot").forEach((img) => {
+-    const show = () => { if (img.naturalWidth > 0) img.hidden = false; };
+-    img.addEventListener("load", show);
++    const ok = () => img.classList.add("is-ready");
++    img.addEventListener("load", ok);
+     img.addEventListener("error", () => img.remove());
+-    if (img.complete) { if (img.naturalWidth > 0) show(); else img.remove(); }
++    if (img.complete) { if (img.naturalWidth > 0) ok(); else img.remove(); }
+   });
+ }
+ 
+-// In High-Performance mode the tour is not pinned: let the captions switch the screen instead.
+-function initTourClicks() {
+-  const tour = document.querySelector("[data-tour]");
+-  if (!tour) return;
+-  tour.querySelectorAll(".ab-cap[data-step]").forEach((cap) => {
+-    cap.addEventListener("click", () => {
+-      if (!reduced()) return;
+-      const i = cap.dataset.step;
+-      tour.querySelectorAll("[data-step]").forEach((x) => x.classList.toggle("is-on", x.dataset.step === i));
+-    });
+-  });
++// Each layer of the build stack starts on top of the first one: measure how far it has to travel.
++function measureLayers() {
++  const layers = [...document.querySelectorAll(".ab-layer")];
++  if (!layers.length) return;
++  layers.forEach((l) => l.style.removeProperty("--dy"));
++  const top = layers[0].offsetTop;
++  layers.forEach((l) => l.style.setProperty("--dy", `${top - l.offsetTop}px`));
+ }
+ 
+ function initRailLinks() {
+@@ -131,7 +124,7 @@ function initRailLinks() {
+     const target = document.getElementById(a.getAttribute("href").slice(1));
+     if (!target) return;
+     e.preventDefault();
+-    target.scrollIntoView({ behavior: reduced() ? "auto" : "smooth", block: "start" });
++    target.scrollIntoView({ behavior: "smooth", block: "start" });
+     history.replaceState(null, "", a.getAttribute("href"));
+   }));
+ }
+@@ -139,13 +132,14 @@ function initRailLinks() {
+ splitFocusWords();
+ syncScheme();
+ initScreenshots();
++measureLayers();
+ initReveal();
+-initTourClicks();
+ initRailLinks();
+ 
+ window.addEventListener("scroll", schedule, { passive: true });
+-window.addEventListener("resize", schedule);
+-window.addEventListener("load", schedule);
+-document.fonts?.ready?.then(schedule);
+-new MutationObserver(() => { syncScheme(); schedule(); }).observe(root, { attributes: true, attributeFilter: ["data-theme", "data-motion"] });
++const remeasure = () => { measureLayers(); schedule(); };
++window.addEventListener("resize", remeasure);
++window.addEventListener("load", remeasure);
++document.fonts?.ready?.then(remeasure);
++new MutationObserver(() => { syncScheme(); schedule(); }).observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+ schedule();
+diff --git a/public/src/features/about/about.css b/public/src/features/about/about.css
+index 16c5057..0e7d77d 100644
+--- a/public/src/features/about/about.css
++++ b/public/src/features/about/about.css
+@@ -8,8 +8,8 @@
+      - motion is scroll-LINKED, not scroll-smoothed: JS (about-journey.js) writes a
+        progress number --p (0..1) per chapter from the real scroll position, and CSS
+        maps it to transforms 1:1. There is no easing, no inertia, no wheel hijacking.
+-     - html[data-motion="reduced"] (the platform's High-Performance switch) shows every
+-       chapter in its finished state and drops pinning.
++     - every animation here also runs in High-Performance Mode: themes.css exempts .ab-main and
++       .ab-rail from its global motion kill-switch on purpose.
+    ============================================================================= */
+ 
+ .ab {
+@@ -58,7 +58,6 @@ body.ab.sidebar-expanded { padding-inline-start: calc(var(--sidebar-expanded-wid
+ /* Before JS runs every chapter is in its finished state (--p: 1). With JS the engine starts at 0. */
+ .ab [data-fx] { --p: 1; }
+ .ab-js [data-fx] { --p: 0; }
+-html[data-motion="reduced"] .ab [data-fx] { --p: 1 !important; }
+ 
+ .ab-wrap { width: var(--ab-w); margin-inline: auto; }
+ .ab-chapter { position: relative; padding-block: clamp(4.5rem, 11vw, 9rem); }
+@@ -224,7 +223,7 @@ html[data-motion="reduced"] .ab [data-fx] { --p: 1 !important; }
+ .ab-device-bar { display: flex; align-items: center; gap: .45rem; padding: .6rem .9rem; border-bottom: 1px solid var(--ab-line); background: var(--ab-bg2); }
+ .ab-device-bar i { width: .65rem; height: .65rem; border-radius: 50%; background: var(--ab-line); }
+ .ab-device-bar span { margin-inline-start: auto; font: 500 .75rem/1 var(--ab-text); color: var(--ab-mute); direction: ltr; }
+-.ab-screens { position: relative; aspect-ratio: 16 / 10; background: var(--ab-bg); }
++.ab-screens { position: relative; aspect-ratio: 1908 / 913; background: var(--ab-bg); }
+ .ab-screen { position: absolute; inset: 0; opacity: 0; transition: opacity .3s linear; }
+ .ab-screen.is-on { opacity: 1; }
+ .ab-mock, .ab-shot { position: absolute; inset: 0; width: 100%; height: 100%; }
+@@ -234,15 +233,15 @@ html[data-motion="reduced"] .ab [data-fx] { --p: 1 !important; }
+ .ab-mock .m-ring { fill: none; stroke: var(--ab-accent); stroke-width: 14; stroke-linecap: round; }
+ .ab-mock .m-ring-bg { fill: none; stroke: var(--ab-line); stroke-width: 14; }
+ .ab-mock .m-code { fill: var(--ab-accent-2); }
+-.ab-shot { object-fit: cover; object-position: top; background: var(--ab-bg); }
+-.ab-shot[hidden] { display: none; }
++.ab-shot { object-fit: cover; object-position: center; background: var(--ab-bg); }
++.ab-shot:not(.is-ready) { opacity: 0; }
+ /* real screenshots follow the theme's own color-scheme (set by the engine as data-ab-scheme) */
+ html[data-ab-scheme="dark"] .ab-shot--light, html:not([data-ab-scheme="dark"]) .ab-shot--dark { display: none; }
+ 
+ /* ── 5 · Numbers: cards rise once when they arrive (data come from about-stats.js) ── */
+ .ab-numbers { position: relative; }
+ .ab-rise { opacity: 0; translate: 0 28px; transition: opacity .55s linear, translate .55s cubic-bezier(.2, .7, .2, 1); transition-delay: calc(var(--d, 0) * 70ms); }
+-.ab-rise.is-in, html[data-motion="reduced"] .ab-rise, html:not(.ab-js) .ab-rise { opacity: 1; translate: 0 0; }
++.ab-rise.is-in, html:not(.ab-js) .ab-rise { opacity: 1; translate: 0 0; }
+ .platform-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr)); gap: 1rem; }
+ .platform-stat-card {
+   position: relative; display: grid; gap: .35rem; align-content: start; padding: 1.4rem 1.2rem 1.2rem; border-radius: var(--ab-r);
+@@ -342,15 +341,15 @@ a.stat-pop-link:hover .stat-pop-name { text-decoration: underline; }
+ .ab-build-stage .ab-head { margin: 0; }
+ .ab-layers { display: grid; gap: .8rem; }
+ .ab-layer {
+-  --e: clamp(0, var(--p) * 1.5 - var(--i) * .1, 1);
++  --e: clamp(0, var(--p) * 2.2 - var(--i) * .15, 1);
+   position: relative; z-index: calc(10 - var(--i));
+   display: grid; gap: .5rem; padding: 1.3rem 1.5rem; border-radius: 18px; border: 1px solid var(--ab-line); background: var(--ab-card);
+-  transform: translateY(calc(var(--i) * -100% * (1 - var(--e)) - var(--i) * .8rem * (1 - var(--e)))) scale(calc(.94 + .06 * var(--e)));
++  transform: translateY(calc(var(--dy, 0px) * (1 - var(--e)))) scale(calc(.94 + .06 * var(--e)));
+   box-shadow: 0 -10px 28px -14px color-mix(in srgb, var(--ab-ink) calc(40% * (1 - var(--e))), transparent);
+ }
+ @media (min-width: 860px) { .ab-layer { grid-template-columns: 11rem 1fr auto; align-items: center; column-gap: 1.6rem; } }
+ .ab-layer--accent { background: var(--ab-accent); border-color: var(--ab-accent); color: var(--ab-on-accent); }
+-.ab-layer--accent h3, .ab-layer--accent p, .ab-layer--accent .ab-idx { color: var(--ab-on-accent); }
++.ab-layer.ab-layer--accent h3, .ab-layer.ab-layer--accent p, .ab-layer.ab-layer--accent .ab-idx { color: var(--ab-on-accent); }
+ .ab-layer--accent .ab-tags span { border-color: color-mix(in srgb, var(--ab-on-accent) 45%, transparent); color: var(--ab-on-accent); }
+ .ab-idx { font: 700 .75rem/1.5 var(--ab-text); letter-spacing: .1em; color: var(--ab-accent); direction: ltr; text-align: start; }
+ .ab-layer p { color: var(--ab-soft); font-size: .98rem; line-height: 1.75; }
+@@ -388,13 +387,42 @@ a.stat-pop-link:hover .stat-pop-name { text-decoration: underline; }
+ /* ── 8 · Pocket study (Telegram): the conversation plays as you scroll ─────── */
+ .ab-chat-grid { display: grid; gap: clamp(2rem, 5vw, 3.5rem); grid-template-columns: 1fr; align-items: center; }
+ @media (min-width: 900px) { .ab-chat-grid { grid-template-columns: .9fr 1.1fr; } }
+-.ab-phone { width: min(21rem, 100%); margin-inline: auto; padding: .7rem; border-radius: 2.4rem; border: 2px solid var(--ab-line); background: var(--ab-bg2); box-shadow: 0 30px 60px -34px color-mix(in srgb, var(--ab-ink) 50%, transparent); }
+-.ab-phone-screen { display: grid; gap: .6rem; align-content: start; min-height: 25rem; padding: 1.1rem .8rem; border-radius: 1.8rem; background: var(--ab-bg); }
+-.ab-phone-top { display: flex; align-items: center; gap: .6rem; padding-bottom: .7rem; border-bottom: 1px solid var(--ab-line); font: 700 .9rem/1.2 var(--ab-text); }
+-.ab-phone-top i { width: 2rem; height: 2rem; border-radius: 50%; background: var(--ab-accent); }
+-.ab-bub { --t: calc(var(--k) * .17); --e: clamp(0, (var(--p) - var(--t)) * 7, 1); max-width: 86%; padding: .6rem .85rem; border-radius: 1rem; font-size: .92rem; line-height: 1.6; opacity: var(--e); translate: 0 calc((1 - var(--e)) * 16px); }
+-.ab-bub--me { justify-self: end; background: var(--ab-accent); color: var(--ab-on-accent); border-end-end-radius: .3rem; }
+-.ab-bub--bot { justify-self: start; background: var(--ab-bg2); border: 1px solid var(--ab-line); border-end-start-radius: .3rem; }
++/* The assistant window, redrawn from the real one. Rows appear in order as you scroll (--k = order). */
++.ab-win { --ab-win-line: color-mix(in srgb, var(--ab-accent) 38%, var(--ab-line)); width: 100%; border-radius: 14px; border: 1px solid var(--ab-win-line); background: var(--ab-bg); overflow: hidden; box-shadow: 0 34px 70px -36px color-mix(in srgb, var(--ab-ink) 55%, transparent); font-size: .85rem; }
++.ab-win-bar { display: flex; align-items: center; justify-content: space-between; padding: .6rem .9rem; border-bottom: 1px solid var(--ab-line); background: var(--ab-bg2); }
++.ab-win-brand { display: inline-flex; align-items: center; gap: .5rem; font: 700 .85rem/1 var(--ab-display); }
++.ab-win-brand i { width: 1.2rem; height: 1.2rem; border-radius: 50%; background: var(--ab-accent); }
++.ab-win-dots { display: inline-flex; gap: .4rem; direction: ltr; }
++.ab-win-dots b { width: .6rem; height: .6rem; border-radius: 50%; background: var(--ab-warn); }
++.ab-win-dots b:nth-child(2) { background: var(--ab-ok); } .ab-win-dots b:nth-child(3) { background: var(--ab-bad); }
++.ab-win-body { display: grid; grid-template-columns: 1fr; min-height: 26rem; }
++@media (min-width: 700px) { .ab-win-body { grid-template-columns: 11.5rem 1fr; } }
++.ab-win-side { display: none; padding: .9rem .7rem; border-inline-end: 1px solid var(--ab-line); background: var(--ab-bg); align-content: start; gap: .35rem; }
++@media (min-width: 700px) { .ab-win-side { display: grid; } }
++.ab-win-side-head { padding-bottom: .7rem; }
++.ab-win-item { padding: .4rem .5rem; border-radius: 8px; color: var(--ab-soft); font-weight: 600; }
++.ab-win-item--link { color: var(--ab-accent); }
++.ab-win-chat { margin-top: .6rem; padding: .55rem .6rem; border-radius: 10px; border: 1px solid var(--ab-win-line); background: var(--ab-tint); font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
++.ab-win-main { display: grid; grid-template-rows: 1fr auto; min-width: 0; }
++.ab-win-feed { display: grid; gap: .7rem; align-content: start; padding: 1rem; }
++.ab-msg, .ab-tool, .ab-open { --t: calc(var(--k) * .12); --e: clamp(0, (var(--p) - var(--t)) * 9, 1); opacity: var(--e); translate: 0 calc((1 - var(--e)) * 14px); }
++.ab-msg { margin: 0; line-height: 1.8; }
++.ab-msg--me { justify-self: start; max-width: 92%; padding: .6rem .9rem; border-radius: 16px; background: var(--ab-bg2); border: 1px solid var(--ab-line); }
++.ab-msg--bot { color: var(--ab-ink); }
++.ab-tool { display: flex; align-items: center; gap: .6rem; padding: .5rem .8rem; border-radius: 10px; border: 1px solid var(--ab-win-line); background: var(--ab-bg2); min-width: 0; }
++.ab-tool b { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
++.ab-tool code { font: 500 .7rem/1 ui-monospace, Menlo, Consolas, monospace; padding: .25rem .45rem; border-radius: 6px; border: 1px solid var(--ab-line); color: var(--ab-soft); direction: ltr; }
++.ab-tool svg { order: 3; width: 1.1rem; height: 1.1rem; flex: none; fill: none; stroke: var(--ab-ok); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
++.ab-tool svg path { stroke-dasharray: 24; stroke-dashoffset: calc(24 * (1 - var(--e))); }
++.ab-open { display: flex; align-items: center; gap: .7rem; padding: .6rem .8rem; border-radius: 10px; border: 1px solid var(--ab-win-line); background: var(--ab-bg2); }
++.ab-open > span:nth-child(2) { display: grid; flex: 1; min-width: 0; }
++.ab-open b { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
++.ab-open small { color: var(--ab-mute); font-size: .72rem; }
++.ab-open-ic { width: 2rem; height: 2rem; flex: none; border-radius: 8px; background: var(--ab-tint-2); border: 1px solid var(--ab-line); }
++.ab-open em { font-style: normal; font-weight: 700; font-size: .75rem; padding: .3rem .7rem; border-radius: 8px; border: 1px solid var(--ab-accent); color: var(--ab-accent); white-space: nowrap; }
++.ab-open--lesson em { border-color: var(--ab-ok); color: var(--ab-ok); }
++.ab-win-input { display: flex; align-items: center; justify-content: space-between; gap: .6rem; margin: 0 1rem 1rem; padding: .9rem 1rem; border-radius: 14px; border: 1px solid var(--ab-line); color: var(--ab-mute); }
++.ab-win-input i { font: 600 .72rem/1 var(--ab-text); font-style: normal; padding: .35rem .7rem; border-radius: 999px; border: 1px solid var(--ab-line); direction: ltr; }
+ .ab-chat-copy .ab-head { margin-bottom: 1.4rem; }
+ .ab-chat-card { margin-top: clamp(2rem, 5vw, 3rem); }
+ 
+@@ -402,7 +430,7 @@ a.stat-pop-link:hover .stat-pop-name { text-decoration: underline; }
+ .ab-person { display: grid; gap: clamp(2rem, 6vw, 4rem); grid-template-columns: 1fr; align-items: start; }
+ @media (min-width: 900px) { .ab-person { grid-template-columns: .8fr 1.2fr; } }
+ .ab-portrait { --e: clamp(0, var(--p) * 1.6, 1); position: relative; display: grid; gap: 1rem; justify-items: center; text-align: center; }
+-.ab-photo { width: min(18rem, 70%); aspect-ratio: 1; border-radius: 32px; overflow: hidden; border: 1px solid var(--ab-line); background: var(--ab-tint); clip-path: circle(calc(4% + 72% * var(--e)) at 50% 50%); }
++.ab-photo { width: min(19rem, 78%); aspect-ratio: 3 / 4; border-radius: 28px; overflow: hidden; border: 1px solid var(--ab-line); background: var(--ab-tint); clip-path: circle(calc(4% + 72% * var(--e)) at 50% 50%); }
+ .ab-photo img { width: 100%; height: 100%; object-fit: cover; display: block; scale: calc(1.25 - .25 * var(--e)); }
+ .ab-portrait small { color: var(--ab-mute); font: 600 .78rem/1 var(--ab-text); letter-spacing: .1em; }
+ .ab-portrait strong { font: 800 1.6rem/1.3 var(--ab-display); }
+@@ -453,13 +481,4 @@ a.stat-pop-link:hover .stat-pop-name { text-decoration: underline; }
+ }
+ 
+ /* ── High-Performance mode: finished state, no pinning, no motion ─────────── */
+-html[data-motion="reduced"] .ab-flow, html[data-motion="reduced"] .ab-tour, html[data-motion="reduced"] .ab-build { height: auto; padding-block: clamp(4.5rem, 11vw, 9rem); }
+-html[data-motion="reduced"] .ab-flow-stage, html[data-motion="reduced"] .ab-tour-stage, html[data-motion="reduced"] .ab-build-stage { position: static; height: auto; min-height: 0; overflow: visible; padding-block: 0; }
+-html[data-motion="reduced"] .ab-pledge { position: static; margin-bottom: 1rem; }
+-html[data-motion="reduced"] .ab-step, html[data-motion="reduced"] .ab-cap { opacity: 1; translate: 0 0; }
+-html[data-motion="reduced"] .ab-step p, html[data-motion="reduced"] .ab-cap p { display: block; max-height: none; }
+-html[data-motion="reduced"] .ab-print path { stroke-dashoffset: 0; animation: none; }
+-html[data-motion="reduced"] .ab-print { opacity: .25; transform: none; }
+-html[data-motion="reduced"] .ab-hero-copy { transform: none; opacity: 1; }
+-html[data-motion="reduced"] .ab-scroll-cue { display: none; }
+ @media print { .ab-rail, .ab-scroll-cue { display: none; } .ab-flow, .ab-tour, .ab-build { height: auto; } .ab-flow-stage, .ab-tour-stage, .ab-build-stage { position: static; height: auto; } }
+diff --git a/public/src/styles/themes.css b/public/src/styles/themes.css
+index 1e81ebe..696652c 100644
+--- a/public/src/styles/themes.css
++++ b/public/src/styles/themes.css
+@@ -559,7 +559,9 @@ html[data-animations="enabled"][data-theme="dark"] {
+    CSS transition and animation across the whole site, not just the
+    background.
+ 
+-   Exempt (keeps animating): the code editor's blinking text cursor
++   Exempt (keeps animating): the /about page content (.ab-main, .ab-rail: its scroll
++   animations are the page itself and must keep working in High Performance Mode),
++   and the code editor's blinking text cursor
+    (.cm-cursorLayer). It is not decoration: a caret that stops blinking
+    is hard to find, like the loading skeletons and spinners below.
+    ===================================================================== */
+@@ -588,7 +590,8 @@ html[data-motion="reduced"] *:not(.ai-agent-dictation-wave, .ai-agent-dictation-
+   .menu-item svg, .menu-item svg *,
+   .bottom-nav-icon svg, .bottom-nav-icon svg *,
+   .create-quiz-modal__prompt-hint-arrow, .create-quiz-modal__prompt-hint-arrow *,
+-  .cm-cursorLayer, .cm-cursorLayer *),
++  .cm-cursorLayer, .cm-cursorLayer *,
++  .ab-main, .ab-main *, .ab-rail, .ab-rail *),
+ html[data-motion="reduced"] *:not(.ai-agent-dictation-wave, .ai-agent-dictation-wave *,
+   .is-loading-anim, .is-loading-anim *,
+   .ai-agent-msg-loading, .ai-agent-msg-loading *,
+@@ -614,7 +617,8 @@ html[data-motion="reduced"] *:not(.ai-agent-dictation-wave, .ai-agent-dictation-
+   .menu-item svg, .menu-item svg *,
+   .bottom-nav-icon svg, .bottom-nav-icon svg *,
+   .create-quiz-modal__prompt-hint-arrow, .create-quiz-modal__prompt-hint-arrow *,
+-  .cm-cursorLayer, .cm-cursorLayer *)::before,
++  .cm-cursorLayer, .cm-cursorLayer *,
++  .ab-main, .ab-main *, .ab-rail, .ab-rail *)::before,
+ html[data-motion="reduced"] *:not(.ai-agent-dictation-wave, .ai-agent-dictation-wave *,
+   .is-loading-anim, .is-loading-anim *,
+   .ai-agent-msg-loading, .ai-agent-msg-loading *,
+@@ -640,7 +644,8 @@ html[data-motion="reduced"] *:not(.ai-agent-dictation-wave, .ai-agent-dictation-
+   .menu-item svg, .menu-item svg *,
+   .bottom-nav-icon svg, .bottom-nav-icon svg *,
+   .create-quiz-modal__prompt-hint-arrow, .create-quiz-modal__prompt-hint-arrow *,
+-  .cm-cursorLayer, .cm-cursorLayer *)::after {
++  .cm-cursorLayer, .cm-cursorLayer *,
++  .ab-main, .ab-main *, .ab-rail, .ab-rail *)::after {
+   animation-duration: 0.001ms !important;
+   animation-iteration-count: 1 !important;
+   transition-duration: 0.001ms !important;
+diff --git a/tests/about-page.test.js b/tests/about-page.test.js
+index 8935acf..f60a072 100644
+--- a/tests/about-page.test.js
++++ b/tests/about-page.test.js
+@@ -29,10 +29,17 @@ test("about.css only reads --color-* tokens that every theme defines", () => {
+   }
+ });
+ 
+-test("about page follows the platform motion switch, not the OS one", () => {
+-  assert.equal(css.includes("prefers-reduced-motion"), false);
++test("about animations also run in High-Performance Mode", () => {
++  for (const [name, src] of [["about.css", css], ["about-journey.js", read("public/src/features/about/about-journey.js")]]) {
++    assert.equal(src.includes("prefers-reduced-motion"), false, name);
++    assert.equal(/data-motion/.test(src.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "")), false, `${name} must not switch off for data-motion`);
++  }
+   assert.equal(/scroll-behavior\s*:\s*smooth/.test(css), false);
+-  assert.ok(css.includes('html[data-motion="reduced"]'));
++  // themes.css's global kill-switch must exempt the page in every one of its selector lists
++  const lists = themes.split('html[data-motion="reduced"] *:not(').slice(1);
++  assert.ok(lists.length >= 3);
++  for (const l of lists) assert.ok(l.slice(0, l.indexOf(")")).includes(".ab-main *"), "kill-switch list lacks .ab-main exemption");
++  assert.match(html, /<main class="ab-main">/);
+ });
+ 
+ test("about bundle is self-contained", () => {

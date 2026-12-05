@@ -2,16 +2,15 @@
   "about": {
     "js": [
       "src/features/documents/documents-shell.js",
-      "src/features/documents/doc-toc.js",
       "src/features/documents/about-stats.js",
+      "src/features/about/about-journey.js",
       "src/pages/about-inline.js"
     ],
     "css": [
       "src/styles/themes.css",
       "src/components/side-menu/side-menu.css",
       "src/components/notifications/notifications.css",
-      "src/features/documents/documents.css",
-      "src/features/documents/about.css",
+      "src/features/about/about.css",
       "src/components/telegram-bot-card/telegram-bot-card.css"
     ]
   },

@@ -29,16 +29,7 @@ What does Adding `* text=auto eol=lf` in .gitattributes do?
   * ميمز تشجيع إيجابية
 * Some vidoes will be displayed based on the percentage of the result.
 
-### `public\about.html` Page
-
-#### Redesign
-Redesign the whole page:
-* Journey style page with different scroll effects for each different sections.
-* Natural Scrolling smoothness, don't make it too smooth like how typical AI-made scroll effects look. See standards, or search.
-* It should use its own CSS styling instead of importing from the main page or other pages.
-* It sill should be resposive to the themes of the platform, even if new themes get added.
-* It shouldn't use the shared animations, it should get its own animations (or no animations).
-* It lacks images or visual elements. Tell me what you need to add.
+### Redesign `public\about.html` Page
 
 #### Suggestions
 * Add a short testimonial or review.
