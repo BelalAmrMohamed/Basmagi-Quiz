@@ -28,11 +28,12 @@ import { hasStudentHint, getStudentSession, studentRequest } from "../../shared/
 import { mountSignInPrompt } from "../../shared/signInPrompt.js";
 import { openSignInDialog } from "../../components/log-in/sign-in.js";
 import { escapeHtml } from "../home/escape-html.js";
+import { mountCreatorStats } from "./creatorStats.js";
 import { renderStudentLeaderboard, safeImageUrl } from "./studentLeaderboard.js";
 import { mergeHeatmap, heatmapFromHistory, progressSummary, isValidGoal, MIN_WEEKLY_GOAL, MAX_WEEKLY_GOAL } from "../../shared/streak.js";
 import { parseProgressFile, downloadJson, exportFileName } from "../../shared/progressExport.js";
 import { streakGoalHtml } from "./streakGoalCard.js";
-import { follows, FOLLOWS_EVENT } from "../../shared/follows.js";
+import { follows, FOLLOWS_EVENT, canShowFollowers } from "../../shared/follows.js";
 import {
   adminAvatarUrl,
 } from "./leaderboardIdentity.js";
@@ -469,6 +470,13 @@ async function fetchAndRenderAdminStats(
       document.getElementById("adminResolvedReportsCount").textContent =
         data.resolvedReports || 0;
 
+      // Public creator stats for everyone; most-reported questions only on the owner's own dashboard.
+      mountCreatorStats(document.getElementById("creatorStatsSection"), {
+        handle: data.handle || handle,
+        own: !isVisitorContext,
+        token: !isVisitorContext ? token : null,
+      });
+
       if (isVisitorContext) {
         // Public stats grid — only meaningful here, see comment above.
         if (
@@ -720,6 +728,11 @@ async function renderFollowStats(handle, isOwner) {
   set("followingCount", counts.following);
   box.hidden = false;
   box.classList.toggle("is-owner", !!isOwner);
+  // Students cannot be followed: hide the followers number (it would always read 0).
+  const showFollowers = canShowFollowers(counts);
+  box.dataset.followers = showFollowers ? "1" : "0";
+  const followersBtn = box.querySelector('[data-follow-tab="followers"]');
+  if (followersBtn) followersBtn.hidden = !showFollowers;
   box.querySelectorAll(".follow-stat").forEach((btn) => {
     btn.disabled = !isOwner;
     btn.title = isOwner ? "اضغط لعرض القائمة (تظهر لك وحدك)" : "قائمة الأسماء خاصة بصاحب الحساب";
@@ -755,8 +768,11 @@ function openFollowPeople(initialTab) {
     }).join("");
   };
   dlg.querySelectorAll(".fp-tabs button").forEach((b) => { b.onclick = () => load(b.dataset.tab); });
+  const followersAllowed = document.getElementById("followStats")?.dataset.followers !== "0";
+  const followersTab = dlg.querySelector('.fp-tabs [data-tab="followers"]');
+  if (followersTab) followersTab.hidden = !followersAllowed;
   if (!dlg.open) dlg.showModal();
-  load(initialTab === "followers" ? "followers" : "following");
+  load(initialTab === "followers" && followersAllowed ? "followers" : "following");
 }
 
 function renderVisitorStreak(role) {

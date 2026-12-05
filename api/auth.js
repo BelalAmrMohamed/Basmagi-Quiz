@@ -22,7 +22,7 @@
 
 import jwt from "jsonwebtoken";
 import { applyCors, requireAdminLive, handleAuthError } from "./_middleware.js";
-import { openSession, sanitizeDeviceId, listSessions, revokeSession, revokeOtherSessions } from "./_sessions.js";
+import { openSession, sanitizeDeviceId, sessionIdFromSupabaseToken, listSessions, revokeSession, revokeOtherSessions } from "./_sessions.js";
 import { recordAudit } from "./_audit.js";
 import { makeClient, envGuard } from "./_supabase.js";
 import { getDeveloperEmails } from "./_roles.js";
@@ -254,6 +254,7 @@ export default async function handler(req, res) {
     adminId: adminData?.id || null,
     deviceId: sanitizeDeviceId(deviceId),
     userAgent: req.headers["user-agent"],
+    supabaseSessionId: sessionIdFromSupabaseToken(supabaseToken),
     fresh: fresh === true && authenticatedRecently(supabaseToken),
   });
   if (session.status === "revoked") {

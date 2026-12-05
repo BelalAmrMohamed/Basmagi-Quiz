@@ -63,7 +63,11 @@ function targetsOf(body) {
     });
 }
 
-/** PUBLIC numbers only: how many follow this handle / how many people this account follows. */
+/**
+ * PUBLIC numbers only: how many follow this handle / how many people this account follows.
+ * `canBeFollowed` is true for admins only: students cannot be followed, so their follower
+ * count is meaningless and the profile hides it.
+ */
 export async function followCountsFor(supabase, handle) {
     const h = String(handle || "").trim().toLowerCase();
     if (!HANDLE_RE.test(h)) return null;
@@ -71,14 +75,14 @@ export async function followCountsFor(supabase, handle) {
     let id = adm?.id || null;
     if (!id) {
         const { data: stu } = await supabase.from("student_profiles").select("id, is_private, is_hidden").eq("handle", h).maybeSingle();
-        if (!stu || stu.is_private || stu.is_hidden) return { followers: 0, following: 0 };
+        if (!stu || stu.is_private || stu.is_hidden) return { followers: 0, following: 0, canBeFollowed: false };
         id = stu.id;
     }
     const [a, b] = await Promise.all([
         supabase.from("student_follows").select("follower_id", { count: "exact", head: true }).eq("target_type", "admin").eq("target_key", h),
         supabase.from("student_follows").select("target_key", { count: "exact", head: true }).eq("follower_id", id).eq("target_type", "admin"),
     ]);
-    return { followers: a.count || 0, following: b.count || 0 };
+    return { followers: a.count || 0, following: b.count || 0, canBeFollowed: !!adm?.id };
 }
 
 /** PRIVATE: who follows me / whom I follow (only ever called for the signed-in account itself). */

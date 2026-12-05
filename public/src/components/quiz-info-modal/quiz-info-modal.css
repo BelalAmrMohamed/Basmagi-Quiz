@@ -340,8 +340,8 @@ a.quiz-creator-card:hover .quiz-creator-cta {
 .info-skel--row { height: 16px; }
 .info-skel--card { height: 58px; border-radius: 14px; }
 
-/* Attempts — highlighted stat in the quiz info hero */
-.quiz-attempts-stat {
+/* Engagement (views / attempts) — highlighted stat in the info hero of quizzes, lessons and notebooks */
+.info-engagement-stat {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -352,10 +352,10 @@ a.quiz-creator-card:hover .quiz-creator-cta {
   background: linear-gradient(135deg, rgba(99, 102, 241, 0.12), rgba(139, 92, 246, 0.12));
   color: var(--color-text-primary);
 }
-.quiz-attempts-stat__icon { display: flex; color: var(--color-primary, #6366f1); }
-.quiz-attempts-stat__value { font-size: 1.5rem; font-weight: 800; line-height: 1; color: var(--color-primary, #6366f1); }
-.quiz-attempts-stat__label { font-size: 0.85rem; color: var(--color-text-secondary); }
-.quiz-attempts-stat[hidden] { display: none; }
+.info-engagement-stat__icon { display: flex; color: var(--color-primary, #6366f1); }
+.info-engagement-stat__value { font-size: 1.5rem; font-weight: 800; line-height: 1; color: var(--color-primary, #6366f1); }
+.info-engagement-stat__label { font-size: 0.85rem; color: var(--color-text-secondary); }
+.info-engagement-stat[hidden] { display: none; }
 
 .source-platform-icon { width: 18px; height: 18px; vertical-align: middle; margin-inline-end: 6px; border-radius: 3px; object-fit: contain; }
 .info-link-group { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; vertical-align: middle; }

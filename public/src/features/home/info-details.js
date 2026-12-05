@@ -203,17 +203,63 @@ export async function fetchLessonViewCount(lessonId) {
   }
 }
 
-/** Counts one view per lesson per browser session. Fire-and-forget. */
-export function recordLessonView(lessonId) {
+// ── Engagement counting helpers ─────────────────────────────────────────────
+// The database de-duplicates (one view per visitor per day, one attempt per run); the
+// client only supplies a stable anonymous visitor id and skips the content owner.
+
+const VISITOR_KEY = "bq_visitor_id";
+let memoryVisitor = null;
+
+/** Anonymous per-browser id (localStorage, in-memory fallback). Never tied to an account. */
+export function getVisitorId() {
+  try {
+    let id = localStorage.getItem(VISITOR_KEY);
+    if (!id || !/^[0-9a-f-]{16,64}$/i.test(id)) {
+      id = (globalThis.crypto?.randomUUID?.() || `${Date.now().toString(16)}-${Math.random().toString(16).slice(2)}${Math.random().toString(16).slice(2)}`);
+      localStorage.setItem(VISITOR_KEY, id);
+    }
+    return id;
+  } catch (_) {
+    memoryVisitor = memoryVisitor || `${Date.now().toString(16)}-${Math.random().toString(16).slice(2)}${Math.random().toString(16).slice(2)}`;
+    return memoryVisitor;
+  }
+}
+
+/** True when the signed-in admin of THIS tab (admin JWT in sessionStorage) owns the item. */
+export async function isOwnContent(ownerId) {
+  if (!ownerId) return false;
+  try {
+    const { getAdminRoleInfo } = await import("../../shared/adminAuth.js");
+    const me = getAdminRoleInfo()?.id;
+    return !!me && String(me) === String(ownerId);
+  } catch (_) {
+    return false;
+  }
+}
+
+async function sendEngagement(fn, args, ownerId) {
+  if (await isOwnContent(ownerId)) return;
+  try {
+    const supabase = await ensureSharedSupabaseClient();
+    await supabase?.rpc(fn, { ...args, p_visitor: getVisitorId() });
+  } catch (_) { /* fire-and-forget */ }
+}
+
+/** Counts a lesson view (the DB keeps it to one per visitor per day). Fire-and-forget. */
+export function recordLessonView(lessonId, ownerId = null) {
   if (!UUID_RE.test(String(lessonId || ""))) return;
   const key = `lesson_viewed_${lessonId}`;
   try {
     if (sessionStorage.getItem(key)) return;
     sessionStorage.setItem(key, "1");
-  } catch (_) { /* storage blocked — count anyway */ }
-  ensureSharedSupabaseClient()
-    .then((supabase) => supabase?.rpc("increment_lesson_view", { p_lesson_id: lessonId }))
-    .catch(() => {});
+  } catch (_) { /* storage blocked — the DB still de-duplicates */ }
+  void sendEngagement("increment_lesson_view", { p_lesson_id: lessonId }, ownerId);
+}
+
+/** Counts one submitted quiz attempt; `runId` makes back / reload / double submit count once. */
+export function recordQuizAttempt(quizId, { runId = null, ownerId = null } = {}) {
+  if (!UUID_RE.test(String(quizId || ""))) return;
+  void sendEngagement("increment_quiz_attempt", { p_quiz_id: quizId, p_run: runId ? String(runId).slice(0, 64) : null }, ownerId);
 }
 
 // ── Notebook views ──────────────────────────────────────────────────────────
@@ -231,17 +277,15 @@ export async function fetchNotebookViewCount(notebookId) {
   }
 }
 
-/** Counts one view per notebook per browser session. Fire-and-forget. */
-export function recordNotebookView(notebookId) {
+/** Counts a notebook view (the DB keeps it to one per visitor per day). Fire-and-forget. */
+export function recordNotebookView(notebookId, ownerId = null) {
   if (!UUID_RE.test(String(notebookId || ""))) return;
   const key = `notebook_viewed_${notebookId}`;
   try {
     if (sessionStorage.getItem(key)) return;
     sessionStorage.setItem(key, "1");
-  } catch (_) { /* storage blocked — count anyway */ }
-  ensureSharedSupabaseClient()
-    .then((supabase) => supabase?.rpc("increment_notebook_view", { p_notebook_id: notebookId }))
-    .catch(() => {});
+  } catch (_) { /* storage blocked — the DB still de-duplicates */ }
+  void sendEngagement("increment_notebook_view", { p_notebook_id: notebookId }, ownerId);
 }
 
 // ── Info-submenu helpers ────────────────────────────────────────────────────
