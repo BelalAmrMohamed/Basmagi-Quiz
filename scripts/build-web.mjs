@@ -69,7 +69,7 @@ const HOME_CSS = [
   "src/components/notifications/notifications.css",
   "src/features/home/search.css",
   "src/components/offline-banner/offline-banner.css",
-  "src/features/home/sign-in.css",
+  "src/components/log-in/sign-in.css",
   "src/features/home/hive-tokens.css",
   "src/features/home/hive.css",
   "src/features/home/cards-v2.css",

@@ -4,7 +4,7 @@ import fs from "node:fs";
 
 const adminSrc = fs.readFileSync(new URL("../api/admin.js", import.meta.url), "utf8");
 const indexHtml = fs.readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
-const signInJs = fs.readFileSync(new URL("../public/src/components/log-in/sign-in.js", import.meta.url), "utf8");
+const signInJs = fs.readFileSync(new URL("../public/src/components/log-in/sign-in-markup.js", import.meta.url), "utf8");
 const controlHtml = fs.readFileSync(new URL("../public/control.html", import.meta.url), "utf8");
 const controlJs = fs.readFileSync(new URL("../public/src/features/control/control.js", import.meta.url), "utf8");
 
@@ -31,8 +31,8 @@ test("api/admin.js routes request_admin public action and control actions", () =
   assert.match(adminSrc, /adminRequests:\s*adminRequests \|\| \[\]/);
 });
 
-test("index.html and sign-in.js dialog contain required request elements", () => {
-  for (const [name, markup] of [["index.html", indexHtml], ["sign-in.js", signInJs]]) {
+test("index.html and sign-in-markup.js dialog contain required request elements", () => {
+  for (const [name, markup] of [["index.html", indexHtml], ["sign-in-markup.js", signInJs]]) {
     assert.ok(markup.includes('id="sd-rejectionStep"') || markup.includes('id=\\"sd-rejectionStep\\"'), `${name} has sd-rejectionStep`);
     assert.ok(markup.includes('id="sd-requestStep"') || markup.includes('id=\\"sd-requestStep\\"'), `${name} has sd-requestStep`);
     assert.ok(markup.includes('id="sd-reqEmail"') || markup.includes('id=\\"sd-reqEmail\\"'), `${name} has sd-reqEmail`);

@@ -61,13 +61,4 @@ Think of a new way to download quizzes and lessons, maybe through canva.
 ### Translation and content expansion (Suggestion)
 * Native English translation support with native LTR pages.
 
-## Suggestions
-
-## Sign in Risks: After the multi device account support and the accound switcher 
-- **Browser flows untested:** I didn't run OTP or OAuth sign-in, switching, or add-account in a browser, so try those first. The switcher UI and `devices.js` were only syntax-checked.
-- **No per-device Supabase revoke:** Supabase has no API to revoke a single device's session. Revoking one device blocks its admin tokens, but its Supabase refresh token stays alive until that device signs out locally. "Sign out all other devices" does end the others' Supabase sessions.
-- **Active account is browser-wide:** Supabase keeps one session per storage key, so switching in one tab makes the other tabs follow and reload.
-- **localStorage quota:** per-account state is saved in localStorage. If it doesn't fit, the avatar images are dropped, and if it still fails, the switch aborts without losing anything.
-- **Revocation delay:** a revoke made on another server instance can take up to 30 seconds to apply, because of the cache.
-
 ### Concentrate on gamefied experience and reward scheduele

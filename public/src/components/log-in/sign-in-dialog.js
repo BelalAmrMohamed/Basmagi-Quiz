@@ -1,5 +1,5 @@
 // =============================================================================
-// public/src/features/home/sign-in.js
+// public/src/components/log-in/sign-in-dialog.js
 //
 // Self-contained admin sign-in dialog for index.html.
 //
