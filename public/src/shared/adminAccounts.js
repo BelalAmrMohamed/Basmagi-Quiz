@@ -243,10 +243,14 @@ function saveSnapshot(email, state) {
     return;
   } catch (_) { }
   // Out of room: the images are the largest values and are regenerated from the
-  // username, so drop those and try once more before giving up.
+  // username (or re-downloaded from the profile, once avatars are stored server-side), so
+  // drop those and try once more before giving up.
   const slim = { ...state };
+  const dropped = HEAVY_KEYS.filter((key) => key in slim);
   for (const key of HEAVY_KEYS) delete slim[key];
   localStorage.setItem(slot, JSON.stringify(slim)); // throws again if it still does not fit
+  // Not silent any more: leave a trace in the console.
+  if (dropped.length) console.warn(`[accounts] localStorage is full: left out ${dropped.join(", ")} for ${norm(email)}`);
 }
 
 function restoreInto(state) {

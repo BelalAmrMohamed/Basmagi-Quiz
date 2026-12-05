@@ -1284,7 +1284,7 @@ export async function renderLessonView() {
     });
   });
 
-  import("../home/info-details.js").then((m) => m.recordLessonView(lesson.id)).catch(() => { });
+  import("../home/info-details.js").then((m) => m.recordLessonView(lesson.id, lesson.created_by)).catch(() => { });
 
   lessonEl.querySelector(".lesson-view__download-btn")?.addEventListener("click", (event) => {
     void downloadLesson(lesson, event.currentTarget);

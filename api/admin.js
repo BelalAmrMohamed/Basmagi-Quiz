@@ -30,6 +30,8 @@ import { makeClient, envGuard } from "./_supabase.js";
 import { resolveFolderPath } from "./_folderPath.js";
 import { slugifyHandle, validateHandleFormat, claimHandle } from "./_handle.js";
 import { recordAttempts, listAttempts } from "./_attempts.js";
+import { creatorStats, topReportedQuestions } from "./_creatorStats.js";
+import { isRateLimited } from "./_rateLimit.js";
 import { storeImage, removeObject } from "./_media.js";
 import {
   resolveAdminId,
@@ -2731,7 +2733,7 @@ async function handleStatsSync(req, res) {
   // Server-owned profile operations (attempt history, image upload) — see
   // supabase/migrations/20261203090000_profiles_attempts_media.sql.
   const opAction = req.body && req.body.action;
-  if (opAction === "attempts" || opAction === "upload-image" || opAction === "delete-attempt" || opAction === "attempts-list" || ADMIN_FOLLOW_ACTIONS[opAction]) {
+  if (opAction === "attempts" || opAction === "upload-image" || opAction === "delete-attempt" || opAction === "attempts-list" || opAction === "creator-reports" || ADMIN_FOLLOW_ACTIONS[opAction]) {
     return handleAdminProfileOps(req, res, payload, opAction);
   }
 
@@ -3264,6 +3266,22 @@ async function handleStats(req, res) {
   // Database-Schema.sql. Developers are additionally admins.
   const role = "admin";
 
+  // Public creator stats (counter totals + per-item breakdown); ?creatorStats=true[&all=1]&handle=X
+  if (req.query.creatorStats === "true") {
+    const clientIp = String(req.headers?.["x-forwarded-for"] || "").split(",")[0].trim() || "unknown";
+    if (isRateLimited(`${clientIp}:creator-stats`, 30, creatorStatsLog)) {
+      return res.status(429).json({ error: "طلبات كثيرة، حاول لاحقاً" });
+    }
+    try {
+      const stats = await creatorStats(supabase, adminUser.id, { all: req.query.all === "1" });
+      res.setHeader("Cache-Control", "public, s-maxage=60, stale-while-revalidate=300");
+      return res.status(200).json(stats);
+    } catch (err) {
+      console.error("[admin-stats:creator-stats]", err?.message || err);
+      return res.status(500).json({ error: "تعذر تحميل الإحصائيات" });
+    }
+  }
+
   if (isUploads) {
     // Public (anon-key) read, same as the rest of this GET path — visitor
     // profiles need this too, so no auth gate here beyond resolving which
@@ -3473,6 +3491,8 @@ async function handleStats(req, res) {
 // for anything not in CONTROL_ACTIONS or ITEM_ACTIONS below) and 400'd
 // there instead, since that handler expects an entirely different
 // progress/avatar/profile-sync payload shape.
+const creatorStatsLog = new Map();
+
 const CONTROL_ACTIONS = new Set([
   "add_admin",
   "remove_admin",
@@ -3489,6 +3509,7 @@ function isStatsGet(req) {
   return (
     q.leaderboard === "true" ||
     q.uploads === "true" ||
+    q.creatorStats === "true" ||
     q.platformStats === "true" ||
     q.me === "true" || // the signed-in admin's own dashboard (resolved from the JWT)
     typeof q.handle !== "undefined" ||
@@ -3513,6 +3534,11 @@ async function handleAdminProfileOps(req, res, payload, action) {
     }
     if (action === "attempts-list") {
       return res.status(200).json({ attempts: await listAttempts(supabaseService, "admin", row.id) });
+    }
+    if (action === "creator-reports") {
+      // Verified token (see handleStatsPost): only the creator's own quizzes, never another admin's.
+      res.setHeader("Cache-Control", "private, no-store");
+      return res.status(200).json({ items: await topReportedQuestions(supabaseService, row.id) });
     }
     if (action === "attempts") {
       const r = await recordAttempts(supabaseService, "admin", row.id, body.attempts, body.badgeIds);

@@ -7,6 +7,10 @@ import { recordAttempts, listAttempts } from "./_attempts.js";
 import { FOLLOW_ACTIONS, handleFollowAction, followCountsFor } from "./_follows.js";
 
 const writeLog = new Map();
+const publicLog = new Map();
+// Per IP per minute, per action. Generous on purpose: a whole campus can share one IP, and the
+// CDN already answers repeats (s-maxage), so only cache misses ever count here.
+export const PUBLIC_LIMITS = { "follow-counts": 120, "achievements-public": 60, leaderboard: 60 };
 const ip = (req) => String(req.headers?.["x-forwarded-for"] || "").split(",")[0].trim() || "unknown";
 const fail = (res, e) => (e?.status ? res.status(e.status).json({ error: e.message }) : handleAuthError(e, res));
 
@@ -18,6 +22,11 @@ export const STUDENT_ACTIONS = new Set([
 
 export async function handleStudentAction(action, req, res, supabase) {
     try {
+        const publicLimit = PUBLIC_LIMITS[action];
+        if (publicLimit && isRateLimited(`${ip(req)}:${action}`, publicLimit, publicLog)) {
+            res.setHeader("Retry-After", "60");
+            return res.status(429).json({ error: "طلبات كثيرة، حاول لاحقاً" });
+        }
         if (action === "student-public") return await publicProfile(req, res, supabase);
         if (action === "leaderboard") return await leaderboard(req, res, supabase);
         if (action === "achievements-public") return await achievementsPublic(req, res, supabase);

@@ -20,9 +20,10 @@ import { randomUUID } from "node:crypto";
 import { pushNotification } from "./_notifications.js";
 
 // A "not revoked" answer is trusted for this long. A revoke done on another
-// serverless instance is therefore noticed within this window. A "revoked"
-// answer never expires: a revoked jti never becomes valid again.
-export const REVOKED_CACHE_TTL_MS = 30 * 1000;
+// serverless instance is therefore noticed within this window (it costs at most one
+// primary-key read per admin per instance per window). A "revoked" answer never
+// expires: a revoked jti never becomes valid again.
+export const REVOKED_CACHE_TTL_MS = 5 * 1000;
 // last_seen_at is written at most this often per jti (per server instance).
 export const TOUCH_INTERVAL_MS = 5 * 60 * 1000;
 const CACHE_MAX_ENTRIES = 2000;
@@ -42,6 +43,35 @@ function remember(map, key, value) {
 }
 
 // ── Device identity ──────────────────────────────────────────────────────────
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * The `session_id` claim of a Supabase access token, or null. The token was already verified
+ * by supabase.auth.getUser() before this is called, so the payload is only decoded here.
+ */
+export function sessionIdFromSupabaseToken(token) {
+  try {
+    const part = String(token || "").split(".")[1];
+    const claims = JSON.parse(Buffer.from(part.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8"));
+    return UUID_RE.test(String(claims?.session_id || "")) ? String(claims.session_id).toLowerCase() : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+/** Ends the Supabase session behind a revoked device. Best effort: the jti revoke already blocks admin access. */
+async function endSupabaseSessions(supabase, email, ids) {
+  const unique = [...new Set((ids || []).filter(Boolean))];
+  await Promise.all(unique.map(async (id) => {
+    try {
+      const { error } = await supabase.rpc("revoke_supabase_session", { p_email: String(email || "").toLowerCase(), p_session_id: id });
+      if (error) throw error;
+    } catch (err) {
+      console.error("[sessions] could not end the Supabase session (ignored):", err?.message || err);
+    }
+  }));
+}
 
 /** Accepts only the random ids the client generates; anything else is ignored. */
 export function sanitizeDeviceId(value) {
@@ -132,7 +162,7 @@ export async function notifyNewDevice(supabase, { adminId, jti, label }) {
  * `fresh` is true only for an explicit sign-in (OTP / OAuth). That is the one
  * case allowed to reopen a revoked device.
  */
-export async function openSession(supabase, { email, adminId = null, deviceId, userAgent, fresh = false, now = Date.now() }) {
+export async function openSession(supabase, { email, adminId = null, deviceId, userAgent, supabaseSessionId = null, fresh = false, now = Date.now() }) {
   const cleanEmail = String(email || "").trim().toLowerCase();
   const label = deviceLabelFromUserAgent(userAgent);
   const nowIso = new Date(now).toISOString();
@@ -143,7 +173,7 @@ export async function openSession(supabase, { email, adminId = null, deviceId, u
     const find = () =>
       supabase
         .from("admin_sessions")
-        .select("jti, revoked_at")
+        .select("jti, revoked_at, supabase_session_id")
         .eq("admin_email", cleanEmail)
         .eq("device_id", device)
         .maybeSingle();
@@ -160,6 +190,7 @@ export async function openSession(supabase, { email, adminId = null, deviceId, u
         admin_id: adminId,
         device_id: device,
         device_label: label,
+        supabase_session_id: supabaseSessionId,
         created_at: nowIso,
         last_seen_at: nowIso,
       });
@@ -181,7 +212,7 @@ export async function openSession(supabase, { email, adminId = null, deviceId, u
       // with a NEW jti so the old token stays dead.
       const upd = await supabase
         .from("admin_sessions")
-        .update({ jti, admin_id: adminId, device_label: label, created_at: nowIso, last_seen_at: nowIso, revoked_at: null })
+        .update({ jti, admin_id: adminId, device_label: label, supabase_session_id: supabaseSessionId, created_at: nowIso, last_seen_at: nowIso, revoked_at: null })
         .eq("admin_email", cleanEmail)
         .eq("device_id", device);
       if (upd.error) throw upd.error;
@@ -195,6 +226,11 @@ export async function openSession(supabase, { email, adminId = null, deviceId, u
     jti = row.jti;
     remember(statusCache, jti, { revoked: false, at: now });
     await touchSession(supabase, jti, now, { force: true, label });
+    // A new sign-in on this device has a new Supabase session; keep the stored id current.
+    if (supabaseSessionId && supabaseSessionId !== row.supabase_session_id) {
+      const upd = await supabase.from("admin_sessions").update({ supabase_session_id: supabaseSessionId }).eq("jti", jti);
+      if (upd.error) console.error("[sessions] could not store the Supabase session id (ignored):", upd.error.message);
+    }
     return { status: "ok", jti };
   } catch (err) {
     console.error("[sessions] openSession failed, failing open:", err?.message || err);
@@ -318,10 +354,11 @@ export async function revokeSession(supabase, email, jti, now = Date.now()) {
     .eq("admin_email", String(email || "").toLowerCase())
     .eq("jti", jti)
     .is("revoked_at", null)
-    .select("jti");
+    .select("jti, supabase_session_id");
   if (error) throw error;
   if (!data?.length) return false;
   remember(statusCache, jti, { revoked: true, at: now });
+  await endSupabaseSessions(supabase, email, data.map((r) => r.supabase_session_id));
   return true;
 }
 
@@ -333,8 +370,9 @@ export async function revokeOtherSessions(supabase, email, currentJti, now = Dat
     .eq("admin_email", String(email || "").toLowerCase())
     .is("revoked_at", null);
   if (currentJti) query = query.neq("jti", currentJti);
-  const { data, error } = await query.select("jti");
+  const { data, error } = await query.select("jti, supabase_session_id");
   if (error) throw error;
   for (const row of data || []) remember(statusCache, row.jti, { revoked: true, at: now });
+  await endSupabaseSessions(supabase, email, (data || []).map((r) => r.supabase_session_id));
   return (data || []).length;
 }

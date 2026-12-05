@@ -174,7 +174,7 @@ test("the revocation check is cached and last_seen is written at most every few 
   const writesAfterFirst = db.state.writes;
   assert.equal(readsAfterFirst - readsBefore, 1, "one lookup on a cold instance");
 
-  for (let i = 1; i <= 20; i += 1) await assertSessionActive(db, payload, T0 + 1000 + i * 1000);
+  for (let i = 1; i <= 3; i += 1) await assertSessionActive(db, payload, T0 + 1000 + i * 1000); // 4 s later, still inside the 5 s window
   assert.equal(db.state.reads, readsAfterFirst, "no extra reads inside the cache window");
   assert.equal(db.state.writes, writesAfterFirst, "no extra last_seen writes inside the touch window");
 

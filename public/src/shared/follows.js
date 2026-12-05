@@ -91,7 +91,7 @@ export function createFollowService({
     /** Synchronous: from memory / the cache, so a button can paint before the network answers. */
     isFollowing: (type, key) => current().some((f) => keyOf(f.targetType, f.targetKey) === keyOf(type, key)),
     getAll: () => [...current()],
-    /** Public numbers for any profile: { followers, following } or null. */
+    /** Public numbers for any profile: { followers, following, canBeFollowed } or null. */
     async counts(handle) {
       try {
         const r = await fetchImpl(`/api/user-profile?action=follow-counts&handle=${encodeURIComponent(String(handle || "").replace(/^@/, ""))}`);
@@ -164,4 +164,9 @@ export function installCourseFollowSync() {
   // Safety net: a subscription made while the session/owner was not ready yet is pushed on the next focus.
   let lastReconcile = Date.now();
   window.addEventListener("focus", () => { if (Date.now() - lastReconcile > 30000) { lastReconcile = Date.now(); reconcile(); } });
+}
+
+/** Students cannot be followed: only an explicit `canBeFollowed: false` hides the followers number. */
+export function canShowFollowers(counts) {
+  return !!counts && counts.canBeFollowed !== false;
 }

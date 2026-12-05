@@ -2848,11 +2848,18 @@ function nav(dir) {
  * Adds one to the quiz's public attempt counter (shown in the quiz info
  * modal). Fire-and-forget: students are anonymous, a failure must never
  * block the result page, and only DB-backed quizzes have an id to count.
+ * The run id makes a double submit (timer + manual, back, reload) count once;
+ * the quiz owner's own attempts are skipped.
  */
+let attemptRunFallback = null;
 function recordQuizAttempt() {
   if (!quizDbId) return;
-  ensureSharedSupabaseClient()
-    .then((supabase) => supabase?.rpc("increment_quiz_attempt", { p_quiz_id: quizDbId }))
+  // quiz_start_time is written when a run starts and cleared when it ends, so it names the run.
+  let runId = null;
+  try { runId = localStorage.getItem("quiz_start_time"); } catch (_) { /* storage blocked */ }
+  if (!runId) runId = attemptRunFallback || (attemptRunFallback = String(Date.now()));
+  import("../home/info-details.js")
+    .then((m) => m.recordQuizAttempt(quizDbId, { runId, ownerId: metaData?.author_id || null }))
     .catch(() => {});
 }
 
