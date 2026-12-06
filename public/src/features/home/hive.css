@@ -609,6 +609,126 @@ html[dir="rtl"] .hive-root .hx:has(> .subscribe-btn-container)>.exam-more-btn {
   background-color: color-mix(in srgb, var(--hv-accent-2) 30%, transparent);
 }
 
+/* Phones (3-column comb): two compact rows —
+       icon | title ..............
+       icon | subtitle      pill
+   The title gets the full width (it carries the stage, e.g. "السنة 3 · الترم 1"),
+   the small pill sits beside the subtitle. The block height is fixed and text is
+   clipped with an ellipsis instead of wrapping, so the "subscribed" cap, the
+   "not subscribed" cap and the skeleton are all the same height and the first row
+   of hexagons never moves. The bottom padding is the zigzag depth (same formula
+   as --yp) plus a little air, nothing more. */
+@container comb (max-width: 559px) {
+  .hive-root .cap {
+    --cap-row: 3.8rem;
+    --cap-pt: 12px;
+    --cap-pb: calc(var(--h) * .25 + var(--g) * .2887 + 10px);
+  }
+
+  .hive-root .cap-in {
+    box-sizing: border-box;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "ic t t" "ic s p";
+    align-content: center;
+    align-items: center;
+    column-gap: 8px;
+    row-gap: .2rem;
+    padding: var(--cap-pt) 12px var(--cap-pb);
+    block-size: calc(var(--cap-row) + var(--cap-pt) + var(--cap-pb));
+  }
+
+  .hive-root .cap-ic {
+    grid-area: ic;
+  }
+
+  .hive-root .cap-tx {
+    display: contents;
+  }
+
+  .hive-root .cap-tx :is(strong, span) {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    line-height: 1.35;
+  }
+
+  .hive-root .cap-tx strong {
+    grid-area: t;
+    font-size: .9rem;
+  }
+
+  .hive-root .cap-tx span {
+    grid-area: s;
+    font-size: .8rem;
+  }
+
+  .hive-root .pill {
+    grid-area: p;
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 2.25rem;
+    padding: .3em .95em;
+    font-size: .8rem;
+    white-space: nowrap;
+    box-shadow: 0 0 12px color-mix(in srgb, var(--hv-accent-2) 33%, transparent);
+  }
+}
+
+/* Cap skeleton (index.html #skeletonLoader): the real cap's markup and sizing,
+   with the text made invisible so every line box keeps its real height. The
+   shimmer is the same one the .is-loading hexagons use (see the keyframes below). */
+.hive-root .cap.is-loading {
+  --stroke: var(--hv-edge);
+}
+
+.hive-root .cap.is-loading .cap-in {
+  background: linear-gradient(100deg, var(--hv-cell) 35%, var(--hv-cell-hi) 50%, var(--hv-cell) 65%) 0 0 / 300% 100%;
+}
+
+.hive-root .cap.is-loading :is(strong, span, .pill) {
+  color: transparent;
+}
+
+.hive-root .cap.is-loading :is(strong, span)::before,
+.hive-root .cap.is-loading .pill::before {
+  content: "\00a0";
+}
+
+.hive-root .cap.is-loading :is(strong, span) {
+  position: relative;
+}
+
+.hive-root .cap.is-loading :is(strong, span)::after {
+  content: "";
+  position: absolute;
+  inset-block: 18%;
+  inset-inline-start: 0;
+  inline-size: min(var(--bar, 9em), 100%);
+  border-radius: 6px;
+  background: var(--hv-cell-hi);
+}
+
+.hive-root .cap.is-loading strong {
+  --bar: 12em;
+}
+
+.hive-root .cap.is-loading span {
+  --bar: 8em;
+}
+
+.hive-root .cap.is-loading .cap-ic {
+  background: var(--hv-cell-hi);
+}
+
+.hive-root .cap.is-loading .pill {
+  min-inline-size: 7.5em;
+  border-color: transparent;
+  background: var(--hv-cell-hi);
+  box-shadow: none;
+}
+
 @keyframes hx-fill {
   from {
     opacity: 0;
@@ -621,7 +741,8 @@ html[dir="rtl"] .hive-root .hx:has(> .subscribe-btn-container)>.exam-more-btn {
   }
 }
 
-html[data-motion="normal"] .hive-root .is-loading .face::before {
+html[data-motion="normal"] .hive-root .is-loading .face::before,
+html[data-motion="normal"] .hive-root .cap.is-loading .cap-in {
   animation: hx-sheen 1.4s linear infinite;
 }
 
@@ -630,7 +751,8 @@ html[data-motion="reduced"] .hive-root .face {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .hive-root .is-loading .face::before {
+  .hive-root .is-loading .face::before,
+  .hive-root .cap.is-loading .cap-in {
     animation: hx-sheen 1.4s linear infinite;
   }
 }
