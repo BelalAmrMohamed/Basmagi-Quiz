@@ -89,6 +89,62 @@ function initPagers() {
   });
 }
 
+// ── Chat chapter: three scenes (tabs). Only the content changes; the 4 steps, the pager and --p stay the same ──
+// On phones the feed scrolls up as the answer arrives: measure how far the active scene has to travel (not a scroll effect).
+function measureFeeds() {
+  document.querySelectorAll(".ab-win-feed").forEach((feed) => {
+    const scene = feed.closest(".ab-scene");
+    const last = feed.lastElementChild;
+    if (!last || (scene && scene.hidden)) return;
+    const pad = parseFloat(getComputedStyle(feed).paddingBottom) || 0;
+    const need = last.offsetTop - feed.offsetTop + last.offsetHeight + pad - feed.clientHeight;
+    feed.style.setProperty("--ab-sh", `${Math.max(0, Math.ceil(need))}px`);
+  });
+}
+function initChatTabs() {
+  // two tablists drive the same scenes: the bar above the window (phones, narrow windows) and the sidebar chats (desktop)
+  const lists = [...document.querySelectorAll("[data-chat-tabs]")];
+  const pin = document.querySelector(".ab-chat-pin");
+  if (!lists.length || !pin) return;
+  const all = lists.flatMap((l) => [...l.querySelectorAll("[role='tab']")]);
+  const scenes = [...document.querySelectorAll(".ab-scene")];
+  const keys = scenes.map((s) => s.dataset.scene);
+  const select = (key, { focusIn = null, reset = true } = {}) => {
+    all.forEach((t) => {
+      const on = t.dataset.scene === key;
+      t.setAttribute("aria-selected", String(on));
+      t.tabIndex = on ? 0 : -1;
+      t.classList.toggle("is-on", on);
+    });
+    scenes.forEach((s) => { s.hidden = s.dataset.scene !== key; });
+    focusIn?.querySelector(`[role='tab'][data-scene='${key}']`)?.focus();
+    // a new scene starts from its first step: back to the top of the pinned chapter
+    if (reset) window.scrollTo({ top: pin.getBoundingClientRect().top + window.scrollY, behavior: "instant" });
+    measureFeeds();
+    schedule();
+  };
+  all.forEach((tab) => {
+    tab.addEventListener("click", () => select(tab.dataset.scene));
+    tab.addEventListener("keydown", (e) => {
+      const list = tab.closest("[data-chat-tabs]");
+      const vertical = list.getAttribute("aria-orientation") === "vertical";
+      const i = keys.indexOf(tab.dataset.scene);
+      const rtl = getComputedStyle(root).direction === "rtl";
+      let n = -1;
+      if (vertical && e.key === "ArrowUp") n = i - 1;
+      else if (vertical && e.key === "ArrowDown") n = i + 1;
+      else if (!vertical && e.key === "ArrowLeft") n = i + (rtl ? 1 : -1);
+      else if (!vertical && e.key === "ArrowRight") n = i + (rtl ? -1 : 1);
+      else if (e.key === "Home") n = 0;
+      else if (e.key === "End") n = keys.length - 1;
+      else return; // vertical lists leave Left/Right to the stage's own step keys
+      e.preventDefault();
+      e.stopPropagation(); // the stage's own arrow-key stepping must not also fire
+      select(keys[(n + keys.length) % keys.length], { focusIn: list });
+    });
+  });
+}
+
 // ── Numbers count up from zero once, when they appear (time-based, not tied to scrolling) ──
 function initCountUp() {
   const digits = "٠١٢٣٤٥٦٧٨٩";
@@ -228,15 +284,17 @@ function initRailLinks() {
 splitFocusWords();
 splitTypeWords();
 initPagers();
+initChatTabs();
 initCountUp();
 syncScheme();
 initScreenshots();
 measureLayers();
+measureFeeds();
 initReveal();
 initRailLinks();
 
 window.addEventListener("scroll", schedule, { passive: true });
-const remeasure = () => { measureLayers(); schedule(); };
+const remeasure = () => { measureLayers(); measureFeeds(); schedule(); };
 window.addEventListener("resize", remeasure);
 window.addEventListener("load", remeasure);
 document.fonts?.ready?.then(remeasure);
