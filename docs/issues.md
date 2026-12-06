@@ -17,6 +17,10 @@ What does Adding `* text=auto eol=lf` in .gitattributes do?
 
 ## New Features
 
+### Redesign `.cap`
+* Redesign the `.cap` area, on phones specifically, I want it to work better there.
+* Then recommend to me new features for it, or improvements, or what about adding a skeleton loader with its shape with the other skeletons?
+
 ### Result Pages
 
 #### Videos (Easy to make and are an intersting idea)

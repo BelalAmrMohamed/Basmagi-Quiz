@@ -55,6 +55,7 @@
     </nav>
 
     <main class="ab-main">
+        <div class="ab-topbar" aria-hidden="true"><i></i></div>
         <!-- 0 · Prologue -->
         <header class="ab-hero" id="prologue" data-fx="leave" role="banner">
             <div class="ab-print" aria-hidden="true"><svg viewBox="0 0 600 600" aria-hidden="true" focusable="false"><path pathLength="1" style="--k:0" d="M272.1 323.8A34.0 41.5 0 1 1 311.6 339.0"/><path pathLength="1" style="--k:1" d="M247.0 331.6A59.0 72.0 0 1 1 334.7 358.2"/><path pathLength="1" style="--k:2" d="M219.7 330.0A84.0 102.5 0 1 1 366.2 363.1"/><path pathLength="1" style="--k:3" d="M192.1 318.5A109.0 133.0 0 1 1 401.1 349.8"/><path pathLength="1" style="--k:4" d="M166.0 297.1A134.0 163.5 0 1 1 290.7 463.1"/><path pathLength="1" style="--k:5" d="M143.4 266.3A159.0 194.0 0 1 1 333.1 489.7"/><path pathLength="1" style="--k:6" d="M126.0 226.9A184.0 224.5 0 1 1 386.4 498.2"/><path pathLength="1" style="--k:7" d="M115.5 180.3A209.0 255.0 0 1 1 445.2 483.4"/><path pathLength="1" style="--k:8" d="M113.1 128.2A234.0 285.5 0 1 1 190.1 552.1"/><path pathLength="1" style="--k:9" d="M120.1 72.7A259.0 316.0 0 1 1 246.2 609.1"/></svg></div>
@@ -136,7 +137,7 @@
         </section>
 
         <!-- 3 · How an idea moves (pinned; scroll drives the path) -->
-        <section class="ab-chapter ab-flow" id="ch-flow" aria-labelledby="journey-heading" data-fx="pin" data-steps="4">
+        <section class="ab-chapter ab-flow" id="ch-flow" aria-labelledby="journey-heading" data-fx="pin" data-steps="4" data-finish>
             <div class="ab-flow-stage">
                 <div class="ab-wrap">
                     <div class="ab-head">
@@ -465,46 +466,89 @@
             </div>
         </section>
 
-        <!-- 8 · Pocket study (Telegram) -->
-        <section class="ab-chapter" id="ch-telegram" aria-labelledby="telegram-showcase-heading" data-fx="read">
-            <div class="ab-wrap">
-                <div class="ab-chat-grid">
-                    <div class="ab-chat-copy">
-                        <div class="ab-head">
-                            <span class="ab-num" aria-hidden="true">08</span>
-                            <span class="ab-kicker">المذاكرة المتنقلة</span>
-                            <h2 id="telegram-showcase-heading">الباشــمبصمج معك أينما ذهبت — متوفر الآن على تيليجرام</h2>
-                            <p class="ab-lead">لا تحتاج لفتح المتصفح في كل مرة. يمكنك الآن مناقشة أسئلتك، رفع محاضراتك، وتوليد امتحانات كاملة
-                                مباشرة من تطبيق تيليجرام على هاتفك أو حاسوبك.</p>
-                        </div>
-                    </div>
-                    <div class="ab-win" aria-hidden="true">
-                        <div class="ab-win-bar"><span class="ab-win-brand"><i></i>الباشمبصمج</span><span class="ab-win-dots"><b></b><b></b><b></b></span></div>
-                        <div class="ab-win-body">
-                            <aside class="ab-win-side">
-                                <div class="ab-win-side-head"><span class="ab-win-brand"><i></i>الباشمبصمج</span></div>
-                                <span class="ab-win-item">محادثة جديدة</span>
-                                <span class="ab-win-item">تصدير المحادثة</span>
-                                <span class="ab-win-item">الإعدادات</span>
-                                <span class="ab-win-item ab-win-item--link">بوت تيليجرام</span>
-                                <span class="ab-win-chat">أنشئ مجلدًا جديدًا لمادة…</span>
-                            </aside>
-                            <div class="ab-win-main">
-                                <div class="ab-win-feed">
-                                    <div class="ab-msg ab-msg--me" style="--k:0">أنشئ مجلدًا جديدًا لمادة "الذكاء الاصطناعي"، واصنع بداخله درسًا.</div>
-                                    <div class="ab-tool" style="--k:1"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><b>إنشاء مادة: الذكاء الاصطناعي</b><code>create_course</code></div>
-                                    <div class="ab-tool" style="--k:2"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><b>إنشاء درس: مقدمة وتأسيس في الذكاء الاصطناعي</b><code>create_lesson</code></div>
-                                    <p class="ab-msg ab-msg--bot" style="--k:3">تم إنشاء مادة "الذكاء الاصطناعي" بنجاح، وتم إنشاء درس <strong>"مقدمة وتأسيس في الذكاء الاصطناعي"</strong> بداخلها ويتضمن شرحاً مبسطاً وسؤال تقييمي سريع.</p>
-                                    <div class="ab-open" style="--k:4"><span class="ab-open-ic"></span><span><b>الذكاء الاصطناعي</b><small>مادة جديدة</small></span><em>افتح المادة</em></div>
-                                    <div class="ab-open ab-open--lesson" style="--k:5"><span class="ab-open-ic"></span><span><b>مقدمة وتأسيس في الذكاء الاصطناعي</b><small>درس جديد</small></span><em>افتح الدرس</em></div>
-                                </div>
-                                <div class="ab-win-input"><span>اسأل الباشمبصمج</span><i>Gemini Flash-Lite</i></div>
+        <!-- 8 · Pocket study (Telegram): the conversation plays out while you scroll -->
+        <section class="ab-chapter ab-chat" id="ch-telegram" aria-labelledby="telegram-showcase-heading">
+            <div class="ab-chat-pin" data-fx="pin" data-steps="4">
+                <div class="ab-chat-stage">
+                    <div class="ab-wrap ab-chat-grid">
+                        <div class="ab-chat-copy" data-fx="read">
+                            <div class="ab-head">
+                                <span class="ab-num" aria-hidden="true">08</span>
+                                <span class="ab-kicker">المذاكرة المتنقلة</span>
+                                <h2 id="telegram-showcase-heading">الباشمبصمج معك أينما ذهبت،<small>متوفر الآن على تيليجرام</small></h2>
+                                <p class="ab-lead">لا تحتاج لفتح المتصفح في كل مرة. يمكنك الآن مناقشة أسئلتك، رفع محاضراتك، وتوليد امتحانات كاملة
+                                    مباشرة من تطبيق تيليجرام على هاتفك أو حاسوبك.</p>
                             </div>
+                        </div>
+                        <div class="ab-chat-visual">
+                            <div class="ab-win" aria-hidden="true">
+                                <div class="ab-win-bar"><span class="ab-win-dots"><b></b><b></b><b></b></span></div>
+                                <div class="ab-win-body">
+                                    <aside class="ab-win-side">
+                                        <div class="ab-win-side-head"><span class="ab-win-brand"><img src="/favicon.png" alt="" width="48" height="48" decoding="async" />الباشمبصمج</span></div>
+                                        <span class="ab-win-item">محادثة جديدة</span>
+                                        <span class="ab-win-item">تصدير المحادثة</span>
+                                        <span class="ab-win-item">الإعدادات</span>
+                                        <span class="ab-win-item ab-win-item--link">بوت تيليجرام</span>
+                                        <span class="ab-win-chat">أنشئ مجلدًا جديدًا لمادة الذكاء الاصطناعي</span>
+                                    </aside>
+                                    <div class="ab-win-main">
+                                        <div class="ab-win-feed">
+                                            <div class="ab-beat" data-step="0">
+                                                <div class="ab-msg ab-msg--me ab-at" style="--a:.02;--w:.03"><span class="ab-type" data-type style="--a:.03;--w:.15">أنشئ مجلدًا جديدًا لمادة "الذكاء الاصطناعي"، واصنع بداخله درسًا.</span></div>
+                                            </div>
+                                            <div class="ab-beat" data-step="1">
+                                                <div class="ab-row" style="--ta:.17;--a:.25;--r:.31;--d:.37">
+                                                    <div class="ab-think"><i style="--j:0"></i><i style="--j:.18"></i><i style="--j:.36"></i></div>
+                                                    <div class="ab-tool"><span class="ab-stat"><svg class="ab-spin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/></svg><svg class="ab-chk" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><b>إنشاء مادة: الذكاء الاصطناعي</b><code>create_course</code></div>
+                                                </div>
+                                                <div class="ab-row" style="--ta:.37;--a:.40;--r:.46;--d:.50">
+                                                    <div class="ab-think"><i style="--j:0"></i><i style="--j:.18"></i><i style="--j:.36"></i></div>
+                                                    <div class="ab-tool"><span class="ab-stat"><svg class="ab-spin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/></svg><svg class="ab-chk" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><b>إنشاء درس: مقدمة وتأسيس في الذكاء الاصطناعي</b><code>create_lesson</code></div>
+                                                </div>
+                                            </div>
+                                            <div class="ab-beat" data-step="2">
+                                                <div class="ab-botrow ab-at" style="--a:.50;--w:.08"><img class="ab-av" src="/favicon.png" alt="" width="48" height="48" decoding="async" /><p class="ab-msg ab-msg--bot">تم إنشاء مادة "الذكاء الاصطناعي" بنجاح، وتم إنشاء درس <strong>"مقدمة وتأسيس في الذكاء الاصطناعي"</strong> بداخلها ويتضمن شرحاً مبسطاً وسؤال تقييمي سريع.</p></div>
+                                                <div class="ab-open ab-at ab-at--slide" style="--a:.58;--w:.08;--ga:.70"><span class="ab-open-ic"><svg viewBox="0 0 24 24"><path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z"/><path d="M22 10v6"/><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5"/></svg></span><span><b>الذكاء الاصطناعي</b><small>مادة جديدة</small></span><em>افتح المادة</em></div>
+                                                <div class="ab-open ab-open--lesson ab-at ab-at--slide" style="--a:.64;--w:.08;--ga:.72"><span class="ab-open-ic"><svg viewBox="0 0 24 24"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></svg></span><span><b>مقدمة وتأسيس في الذكاء الاصطناعي</b><small>درس جديد</small></span><em>افتح الدرس</em></div>
+                                            </div>
+                                        </div>
+                                        <div class="ab-win-input"><span>اسأل الباشمبصمج</span><i>Gemini Flash-Lite</i></div>
+                                        <div class="ab-win-list" data-step="3" style="--a:.78;--w:.08">
+                                            <div class="ab-list-head"><b>موادي</b><span>مادة جديدة +</span></div>
+                                            <div class="ab-list-grid">
+                                                <div class="ab-course ab-course--new ab-at ab-at--slide" style="--a:.88;--w:.09">
+                                                    <span class="ab-open-ic"><svg viewBox="0 0 24 24"><path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z"/><path d="M22 10v6"/><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5"/></svg></span>
+                                                    <b>الذكاء الاصطناعي</b><small>درس واحد</small><em>جديد</em>
+                                                </div>
+                                                <div class="ab-course"><span class="ab-open-ic"></span><i></i><i></i></div>
+                                                <div class="ab-course"><span class="ab-open-ic"></span><i></i><i></i></div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="ab-win-shots">
+                                    <img class="ab-shot ab-shot--light" src="/assets/images/about/chat-light.webp" alt="" width="1908" height="913" loading="lazy" decoding="async" />
+                                    <img class="ab-shot ab-shot--dark" src="/assets/images/about/chat-dark.webp" alt="" width="1908" height="913" loading="lazy" decoding="async" />
+                                </div>
+                            </div>
+                            <a class="ab-try" href="/ai-agent" data-step="3">جرّبه الآن<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg></a>
                         </div>
                     </div>
                 </div>
-                <div class="about-telegram-container ab-chat-card" id="aboutTelegramCardMount">
-                    <!-- The bot card is activated automatically by the component script -->
+            </div>
+            <div class="ab-chat-cta" data-fx="read">
+                <div class="ab-wrap">
+                    <p class="ab-lead ab-chat-lead">لا تحتاج لفتح المتصفح في كل مرة. يمكنك الآن مناقشة أسئلتك، رفع محاضراتك، وتوليد امتحانات كاملة
+                        مباشرة من تطبيق تيليجرام على هاتفك أو حاسوبك.</p>
+                    <p class="ab-start"><span>ابدأ من هنا</span></p>
+                    <div class="ab-tg">
+                        <div class="ab-tg-bubble">
+                            <div class="about-telegram-container ab-chat-card" id="aboutTelegramCardMount">
+                                <!-- The bot card is activated automatically by the component script -->
+                            </div>
+                        </div>
+                    </div>
                 </div>
             </div>
         </section>

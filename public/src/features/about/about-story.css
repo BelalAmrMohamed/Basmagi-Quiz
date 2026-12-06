@@ -1,0 +1,123 @@
+/* about page · about-story.css (part of the about bundle, loaded after about.css; tokens come from there) */
+/* ── 0 · Prologue: the fingerprint leaves as you scroll ───────────────────── */
+.ab-hero { position: relative; min-height: 100svh; display: grid; align-items: center; overflow: clip; padding-block: 5rem 3rem; }
+.ab-print {
+  position: absolute; inset-block: 0; inset-inline-start: -8%; width: min(78vw, 760px); margin-block: auto; height: min(78vw, 760px);
+  color: var(--ab-accent); opacity: calc(.55 - var(--p) * .55); transform: scale(calc(1 + var(--p) * .8));
+  transform-origin: 40% 50%; pointer-events: none;
+}
+.ab-print svg { width: 100%; height: 100%; overflow: visible; }
+.ab-print path { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: ab-draw 2.4s cubic-bezier(.3, .6, .2, 1) forwards; animation-delay: calc(var(--k) * 90ms); }
+@keyframes ab-draw { to { stroke-dashoffset: 0; } }
+.ab-hero-copy { position: relative; display: grid; gap: 1.4rem; max-width: 44rem; transform: translateY(calc(var(--p) * -12vh)); opacity: calc(1 - var(--p) * 1.15); }
+.ab-brand { display: inline-flex; align-items: center; gap: .8rem; font: 600 1rem/1 var(--ab-text); color: var(--ab-soft); }
+.ab-brand img { width: 44px; height: 44px; border-radius: 12px; }
+.ab-hero h1 { font: 800 clamp(2.4rem, 7vw, 5rem)/1.2 var(--ab-display); text-wrap: balance; }
+.ab-hero h1 em { font-style: normal; color: var(--ab-accent); }
+.ab-hero .ab-lead { font-size: clamp(1.1rem, 2.2vw, 1.35rem); }
+.ab-scroll-cue { display: inline-flex; align-items: center; gap: .7rem; color: var(--ab-mute); font-size: .9rem; margin-top: 1rem; }
+.ab-scroll-cue i { width: 1.5px; height: 2.6rem; background: linear-gradient(var(--ab-accent) 50%, var(--ab-line) 50%) 0 0 / 100% 200%; animation: ab-cue 1.8s linear infinite; }
+@keyframes ab-cue { to { background-position: 0 -200%; } }
+
+/* ── 1 · Problem → place: words light up, scattered cards settle ──────────── */
+.ab-problem { display: grid; gap: clamp(2rem, 6vw, 4rem); grid-template-columns: 1fr; align-items: center; }
+@media (min-width: 900px) { .ab-problem { grid-template-columns: 1.05fr .95fr; } }
+.ab-focus { font: 500 clamp(1.35rem, 2.9vw, 2rem)/1.75 var(--ab-display); }
+.ab-focus .w { opacity: calc(.18 + .82 * clamp(0, var(--p) * var(--n) * 1.15 - var(--i), 1)); }
+.ab-focus + .ab-focus { margin-top: 1.4rem; font-size: clamp(1.05rem, 2vw, 1.3rem); font-family: var(--ab-text); color: var(--ab-soft); }
+.ab-desk {
+  --e: clamp(0, var(--p) * 1.5 - .15, 1);
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: .8rem; padding: 1.4rem; border-radius: var(--ab-r);
+  background: var(--ab-tint); border: 1px solid var(--ab-line);
+}
+.ab-sheet {
+  display: grid; gap: .5rem; align-content: start; min-height: 7.5rem; padding: .85rem; border-radius: 12px;
+  background: var(--ab-bg); border: 1px solid var(--ab-line);
+  transform: translate(calc(var(--dx) * (1 - var(--e))), calc(var(--dy) * (1 - var(--e)))) rotate(calc(var(--r) * (1 - var(--e))));
+  box-shadow: 0 calc(10px * (1 - var(--e))) calc(24px * (1 - var(--e))) color-mix(in srgb, var(--ab-ink) 14%, transparent);
+}
+.ab-sheet b { font: 700 .88rem/1.3 var(--ab-text); color: var(--ab-accent); }
+.ab-sheet i { display: block; height: 6px; border-radius: 3px; background: var(--ab-line); }
+.ab-sheet i:nth-of-type(2) { width: 70%; }
+.ab-sheet i:nth-of-type(3) { width: 45%; }
+.ab-sheet.is-hot { background: var(--ab-accent); border-color: var(--ab-accent); }
+.ab-sheet.is-hot b { color: var(--ab-on-accent); }
+.ab-sheet.is-hot i { background: color-mix(in srgb, var(--ab-on-accent) 55%, transparent); }
+
+/* ── 2 · Principles: cards stack as they arrive (native position: sticky) ──── */
+.ab-stack { display: grid; gap: 0; }
+.ab-pledge {
+  position: sticky; top: calc(4.5rem + var(--i) * 1.2rem);
+  display: grid; gap: 1rem; align-content: center; min-height: min(52vh, 26rem); margin-bottom: 4vh; padding: clamp(1.5rem, 4vw, 3rem);
+  border-radius: calc(var(--ab-r) + 6px); border: 1px solid var(--ab-line);
+  background: color-mix(in srgb, var(--ab-accent) calc(var(--i) * 7%), var(--ab-card));
+}
+@media (min-width: 760px) { .ab-pledge { grid-template-columns: auto 1fr; column-gap: 2.5rem; align-items: center; } }
+.ab-pledge-art { width: clamp(5.5rem, 12vw, 8.5rem); color: var(--ab-accent); }
+.ab-pledge-art svg { width: 100%; height: auto; overflow: visible; }
+.ab-pledge-art .st { fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.ab-pledge-art .fl { fill: color-mix(in srgb, currentColor 18%, transparent); stroke: currentColor; stroke-width: 2.5; stroke-linejoin: round; }
+.ab-pledge-n { font: 700 .85rem/1 var(--ab-text); color: var(--ab-mute); letter-spacing: .12em; }
+.ab-pledge h3 { font-size: clamp(1.5rem, 3.2vw, 2.2rem); }
+.ab-pledge p { color: var(--ab-soft); max-width: 34rem; font-size: 1.1rem; }
+
+/* ── 3 · How an idea moves: pinned stage, scroll drives the path ──────────── */
+.ab-flow { height: 340vh; padding: 0; }
+.ab-flow-stage { position: sticky; top: 0; height: 100svh; display: grid; align-content: center; gap: 2.5rem; overflow: clip; padding-bottom: var(--ab-nav); }
+.ab-flow-stage .ab-head { margin: 0; }
+.ab-track { position: relative; display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; padding-top: 3.2rem; }
+.ab-track::before, .ab-track::after { content: ""; position: absolute; inset-inline: 0; top: 1.15rem; height: 3px; border-radius: 3px; }
+.ab-track::before { background: var(--ab-line); }
+.ab-track::after { background: var(--ab-accent); transform-origin: right center; transform: scaleX(var(--p)); }
+.ab-step { position: relative; display: grid; gap: .6rem; align-content: start; padding: 1.2rem; border-radius: 16px; border: 1px solid var(--ab-line); background: var(--ab-card); opacity: .45; translate: 0 10px; transition: opacity .25s linear, translate .25s linear, border-color .25s linear; }
+.ab-step::before { content: ""; position: absolute; top: -2.55rem; inset-inline-start: 1.2rem; width: 1.5rem; height: 1.5rem; border-radius: 50%; background: var(--ab-bg); border: 3px solid var(--ab-line); z-index: 1; }
+.ab-step.is-done, .ab-step.is-on { opacity: 1; translate: 0 0; }
+.ab-step.is-done::before { border-color: var(--ab-accent); background: var(--ab-accent); }
+.ab-step.is-on { border-color: var(--ab-accent); }
+.ab-step.is-on::before { border-color: var(--ab-accent); background: var(--ab-bg); box-shadow: 0 0 0 6px color-mix(in srgb, var(--ab-accent) 25%, transparent); }
+.ab-step svg { width: 3.2rem; height: 3.2rem; color: var(--ab-accent); overflow: visible; }
+.ab-step svg .st { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.ab-step b { font: 700 .8rem/1 var(--ab-text); color: var(--ab-mute); letter-spacing: .1em; }
+.ab-step p { color: var(--ab-soft); font-size: .98rem; line-height: 1.75; }
+@media (max-width: 860px) {
+  .ab-flow { height: 300vh; }
+  .ab-flow-stage { align-content: start; padding-top: 4.5rem; gap: 1.5rem; }
+  .ab-track { grid-template-columns: 1fr; gap: .6rem; padding: 0; padding-inline-start: 2.2rem; }
+  .ab-track::before, .ab-track::after { inset-inline: auto; inset-inline-start: .5rem; top: .5rem; bottom: .5rem; width: 3px; height: auto; }
+  .ab-track::after { transform-origin: top; transform: scaleY(var(--p)); }
+  .ab-step { grid-template-columns: auto 1fr; column-gap: .9rem; padding: .8rem 1rem; }
+  .ab-step svg { grid-row: 1 / span 3; width: 2.4rem; height: 2.4rem; }
+  .ab-step::before { top: 1rem; inset-inline-start: -2.2rem; width: 1.1rem; height: 1.1rem; }
+  .ab-step:not(.is-on) p { display: none; }
+}
+
+/* ── 4 · Inside the platform: one pinned screen that swaps with the captions ── */
+.ab-tour { height: 380vh; padding: 0; }
+.ab-tour-stage { position: sticky; top: 0; height: 100svh; display: grid; align-content: safe center; gap: 1.6rem; overflow: clip; padding-top: 1.6rem; padding-bottom: var(--ab-nav); }
+.ab-tour-stage .ab-head { margin: 0; }
+.ab-tour-grid { display: grid; gap: 1.6rem; grid-template-columns: 1fr; align-items: center; }
+@media (min-width: 960px) { .ab-tour-grid { grid-template-columns: minmax(0, .8fr) minmax(0, 1.4fr); gap: 3rem; } }
+.ab-caps { display: grid; gap: .4rem; counter-reset: cap; }
+.ab-cap { padding: .8rem 1rem; border-inline-start: 3px solid var(--ab-line); opacity: .4; transition: opacity .25s linear, border-color .25s linear; }
+.ab-cap h3 { font-size: 1.15rem; }
+.ab-cap p { color: var(--ab-soft); font-size: .95rem; line-height: 1.7; max-height: 0; overflow: hidden; transition: max-height .3s linear; }
+.ab-cap.is-on { opacity: 1; border-color: var(--ab-accent); }
+.ab-cap.is-on p { max-height: 8rem; }
+.ab-device { border-radius: 16px; border: 1px solid var(--ab-line); background: var(--ab-card); overflow: hidden; box-shadow: 0 30px 60px -30px color-mix(in srgb, var(--ab-ink) 45%, transparent); }
+.ab-device-bar { display: flex; align-items: center; gap: .45rem; padding: .6rem .9rem; border-bottom: 1px solid var(--ab-line); background: var(--ab-bg2); }
+.ab-device-bar i { width: .65rem; height: .65rem; border-radius: 50%; background: var(--ab-line); }
+.ab-device-bar span { margin-inline-start: auto; font: 500 .75rem/1 var(--ab-text); color: var(--ab-mute); direction: ltr; }
+.ab-screens { position: relative; aspect-ratio: 1908 / 913; background: var(--ab-bg); }
+.ab-screen { position: absolute; inset: 0; opacity: 0; transition: opacity .3s linear; }
+.ab-screen.is-on { opacity: 1; }
+.ab-mock, .ab-shot { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ab-mock .m-bg { fill: var(--ab-bg); } .ab-mock .m-card { fill: var(--ab-card); stroke: var(--ab-line); }
+.ab-mock .m-ln { fill: var(--ab-line); } .ab-mock .m-ink { fill: var(--ab-soft); } .ab-mock .m-ac { fill: var(--ab-accent); }
+.ab-mock .m-tint { fill: var(--ab-tint-2); } .ab-mock .m-ok { fill: var(--ab-ok); } .ab-mock .m-bad { fill: var(--ab-bad); }
+.ab-mock .m-ring { fill: none; stroke: var(--ab-accent); stroke-width: 14; stroke-linecap: round; }
+.ab-mock .m-ring-bg { fill: none; stroke: var(--ab-line); stroke-width: 14; }
+.ab-mock .m-code { fill: var(--ab-accent-2); }
+.ab-shot { object-fit: cover; object-position: center; background: var(--ab-bg); }
+.ab-shot:not(.is-ready) { opacity: 0; }
+/* real screenshots follow the theme's own color-scheme (set by the engine as data-ab-scheme) */
+html[data-ab-scheme="dark"] .ab-shot--light, html:not([data-ab-scheme="dark"]) .ab-shot--dark { display: none; }

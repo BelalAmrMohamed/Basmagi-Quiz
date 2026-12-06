@@ -6,10 +6,12 @@ import { fileURLToPath } from "node:url";
 
 const root = join(fileURLToPath(import.meta.url), "..", "..");
 const read = (p) => readFileSync(join(root, p), "utf8");
-const css = read("public/src/features/about/about.css");
 const html = read("public/about.html");
 const themes = read("public/src/styles/themes.css");
 const bundles = JSON.parse(read("scripts/page-bundles.json"));
+const aboutCssFiles = bundles.about.css.filter((f) => f.includes("features/about/"));
+const css = aboutCssFiles.map((f) => read(`public/${f}`)).join("\n");
+const chatCss = read("public/src/features/about/about-chat.css");
 
 test("about.css uses theme tokens only (no literal colors)", () => {
   const stripped = css.replace(/\/\*[\s\S]*?\*\//g, "");
@@ -64,4 +66,34 @@ test("chapters animate on their own and the rail points at real chapters", () =>
   for (const id of ["prologue", "ch-flow", "ch-tour", "ch-build"]) {
     assert.match(html, new RegExp(`id="${id}"[^>]*data-fx=`));
   }
+});
+
+test("telegram chapter: pinned conversation, real icons, mount kept, optional screenshots", () => {
+  const sec = html.slice(html.indexOf('id="ch-telegram"'), html.indexOf('id="creator"'));
+  assert.match(sec, /data-fx="pin" data-steps="4"/);
+  assert.ok(sec.includes('id="aboutTelegramCardMount"'));
+  const win = sec.slice(sec.indexOf('class="ab-win"'));
+  assert.equal(/<div class="ab-win-bar">[^]*?<\/div>/.exec(win)[0].includes("ab-win-brand"), false, "brand must be in the sidebar only");
+  assert.ok(win.includes('src="/favicon.png"'));
+  assert.equal((win.match(/<span class="ab-open-ic"><svg/g) || []).length >= 3, true);
+  assert.equal(/…|\.\.\./.test(win.slice(0, win.indexOf("ab-win-shots"))), false, "no ellipsis in the window copy");
+  for (const f of ["chat-light", "chat-dark"]) assert.ok(sec.includes(`/assets/images/about/${f}.webp`));
+  assert.equal(/text-overflow\s*:\s*ellipsis/.test(chatCss), false);
+});
+test("pinned stages and the stat sheet clear the platform's bottom bar; the flow's last step can finish", () => {
+  assert.match(css, /--ab-nav:\s*calc\(var\(--bottom-nav-height/);
+  for (const sel of [".ab-tour-stage", ".ab-flow-stage", ".ab-build-stage", ".ab-chat-stage"]) {
+    const rule = css.split("\n").find((l) => l.startsWith(sel + " {"));
+    assert.ok(rule && rule.includes("var(--ab-nav)"), sel);
+  }
+  assert.match(css, /\.stat-popover\.is-sheet \{[^}]*inset: auto 0 var\(--ab-nav\) 0/);
+  assert.match(html, /id="ch-flow"[^>]*data-finish/);
+});
+test("about css is split per chapter group and bundled in order; pager, top bar and try-now exist", () => {
+  assert.ok(aboutCssFiles.length >= 6);
+  assert.equal(aboutCssFiles[0], "src/features/about/about.css");
+  assert.equal(aboutCssFiles.at(-1), "src/features/about/about-responsive.css");
+  assert.match(html, /class="ab-topbar"/);
+  assert.match(html, /class="ab-try" href="\/ai-agent"/);
+  assert.match(read("public/src/features/about/about-journey.js"), /initPagers[\s\S]*initCountUp/);
 });

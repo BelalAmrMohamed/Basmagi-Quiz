@@ -1,0 +1,11 @@
+/* about page · about-responsive.css (part of the about bundle, loaded after about.css; tokens come from there) */
+/* ── Phones: no side-menu gutter, calmer pinning ──────────────────────────── */
+@media (max-width: 768px) {
+  body.ab, body.ab.sidebar-expanded { padding-inline-start: 0; }
+  .ab-print { inset-inline-start: -30%; width: 120vw; height: 120vw; }
+  .ab-pledge { top: 3.5rem; min-height: 40vh; }
+  .ab-tour { height: 340vh; }
+}
+
+/* ── High-Performance mode: finished state, no pinning, no motion ─────────── */
+@media print { .ab-rail, .ab-scroll-cue { display: none; } .ab-flow, .ab-tour, .ab-build { height: auto; } .ab-flow-stage, .ab-tour-stage, .ab-build-stage { position: static; height: auto; } }
