@@ -7,9 +7,6 @@ Issues in here have to be studies and tested well, then turned into a plan, befo
 
 ## Patches
 
-### Quiz Page
-![Screenshot](image.png). Sometimes, when I check an answer, the bookmark and flag buttons become active.
-
 ### AI Agent Chat
 * **Thinking UI:** The way thinking is displayed needs to be improved, it's bad. The AI Agent's Chat might be missing other necessary features in typical AI Chats.
 
@@ -20,17 +17,15 @@ What does Adding `* text=auto eol=lf` in .gitattributes do?
 
 ## New Features
 
-### Result Pages (I.E., `/result`)
+### Advanced Read Aloud
+Implement the [Proper Voice-Over](plans/advanced-read-aloud.md) plan.
 
-#### Videos (Easy to make and are an intersting idea)
-* Add a result-page feature that displays themed meme videos based on the user’s degree or score.
-* Suggested themes include:
-  * دعوية
-  * إسلامية
-  * قرآن
-  * ميمز تشجيع سلبية
-  * ميمز تشجيع إيجابية
-* Some vidoes will be displayed based on the percentage of the result.
+### Download Lessons as Video (MCP Server Export)
+[plan](plans/lesson-video-export-plan.md).
+* Claude sometimes gets confused and doesn't know how to install Manim to render the code, so tell it context on how to do it. Or maybe Manim isn't even the best way to make videos, maybe chromium is.
+* Test the VO That can be downloaded in the Claude Sandbox.
+
+*The plan has been delayed until we implement this plan first: [Proper Voice-Over](plans/advanced-read-aloud.md). Because it's going to be reused for the videos' VO, too.*
 
 ### Documents Pages
 `basmagi-quiz.vercel.app/docs` and the others.
@@ -41,13 +36,6 @@ What does Adding `* text=auto eol=lf` in .gitattributes do?
 
 ### Connect Canva
 Think of a new way to download quizzes and lessons, maybe through canva.
-
-### Download Lessons as Video (MCP Server Export)
-[plan](plans/lesson-video-export-plan.md).
-* Claude sometimes gets confused and doesn't know how to install Manim to render the code, so tell it context on how to do it. Or maybe Manim isn't even the best way to make videos, maybe chromium is.
-* Test the VO That can be downloaded in the Claude Sandbox.
-
-*The plan has been delayed until we implement this plan first: [Proper Voice-Over](plans/advanced-read-aloud.md). Because it's going to be reused for the videos' VO, too.*
 
 ### Translation and content expansion (Suggestion)
 * Native English translation support with native LTR pages.

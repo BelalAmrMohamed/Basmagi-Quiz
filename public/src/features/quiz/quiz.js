@@ -2290,8 +2290,9 @@ function patchQuestionAnswerState(cardEl, q, idx) {
 
   // Bookmark/flag/report buttons in the header can change independently
   // (e.g. via the side menu) — keep them in sync too, cheaply.
-  const isBookmarked = gameEngine.isBookmarked(examId, idx);
-  const isFlagged = gameEngine.isFlagged(examId, idx);
+  // `!!`: classList.toggle(name, undefined) toggles instead of setting, so never pass a non-boolean.
+  const isBookmarked = !!gameEngine.isBookmarked(examId, idx);
+  const isFlagged = !!gameEngine.isFlagged(examId, idx);
   const bookmarkBtn = cardEl.querySelector(".bookmark-btn");
   if (bookmarkBtn) {
     bookmarkBtn.classList.toggle("active", isBookmarked);
