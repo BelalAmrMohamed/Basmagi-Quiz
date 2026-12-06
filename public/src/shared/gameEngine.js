@@ -649,9 +649,12 @@ export const gameEngine = {
     return !!user.bookmarks[key];
   },
 
+  // Always a real boolean. Saved profiles from older versions have no `bookmarks` / `flags` object,
+  // and `undefined` here made classList.toggle("active", undefined) FLIP the button on every update
+  // (the bookmark and flag buttons "activated" themselves after checking an answer).
   isBookmarked(examId, questionIdx) {
     const user = this.getUserData();
-    return user.bookmarks && !!user.bookmarks[`${examId}_${questionIdx}`];
+    return !!(user.bookmarks && user.bookmarks[`${examId}_${questionIdx}`]);
   },
 
   // 8. NEW: Flag Management
@@ -681,7 +684,7 @@ export const gameEngine = {
 
   isFlagged(examId, questionIdx) {
     const user = this.getUserData();
-    return user.flags && !!user.flags[`${examId}_${questionIdx}`];
+    return !!(user.flags && user.flags[`${examId}_${questionIdx}`]);
   },
 
   getFlaggedCount(examId) {
