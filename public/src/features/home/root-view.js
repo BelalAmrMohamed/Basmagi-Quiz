@@ -314,9 +314,10 @@ export async function renderRootCategories() {
       setCapMessage(cap, {
         icon: "ℹ️",
         title: "أنت غير مشترك في أي مادة محددة حالياً",
-        text: "لذا نعرض لك جميع المواد المتاحة. يمكنك اختيار موادك من صفحة الإعدادات.",
+        text: "نعرض لك جميع المواد",
         linkHref: "/settings",
         linkLabel: "الذهاب للإعدادات",
+        tone: "warn",
       });
     } else {
       const labels = [
