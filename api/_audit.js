@@ -34,6 +34,9 @@ export const AUDIT_ACTIONS = [
   "item_move_bulk",
   "youtube_rename",
   "youtube_refresh",
+  "result_video_add",
+  "result_video_update",
+  "result_video_delete",
 ];
 
 function safeMeta(meta) {

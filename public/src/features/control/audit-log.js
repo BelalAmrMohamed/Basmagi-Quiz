@@ -15,6 +15,9 @@ export const AUDIT_LABELS = {
   item_move_bulk: "نقل عدة عناصر",
   youtube_rename: "تعديل عنوان أو وصف يوتيوب",
   youtube_refresh: "تحديث بيانات يوتيوب",
+  result_video_add: "إضافة فيديو نتيجة",
+  result_video_update: "تعديل فيديو نتيجة",
+  result_video_delete: "حذف فيديو نتيجة",
 };
 
 const SCOPES = { Primary: "الابتدائية", Middle: "الإعدادية", High: "الثانوية", University: "الجامعية", Featured: "مسارات مميزة" };
@@ -33,6 +36,7 @@ export function auditDetail(entry) {
     case "announcement_send": return `${m.recipients ?? 0} مستلم${m.scopes ? ` · ${scopeList(m.scopes)}` : ""}`;
     case "storage_cleanup": return `${m.removed ?? 0} ملف · ${((m.bytes || 0) / 1048576).toFixed(1)}MB`;
     case "sessions_revoke_others": return `${m.revoked ?? 0} جهاز`;
+    case "result_video_add": return `${m.min ?? 0}–${m.max ?? 100}% · ${((m.bytes || 0) / 1048576).toFixed(1)}MB`;
     default: return "";
   }
 }

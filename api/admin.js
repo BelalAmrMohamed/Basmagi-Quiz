@@ -66,6 +66,7 @@ import {
 import crypto from "crypto";
 import { handleAnalyticsTrack, handleAnalyticsLive } from "./_analytics.js";
 import { STORAGE_ACTIONS, handleStorageAction, handleCronPurge } from "./_storageGuard.js";
+import { RESULT_VIDEO_ACTIONS, handleResultVideoAction } from "./_resultVideos.js";
 import { NOTIFICATION_ACTIONS, handleNotificationAction, pushNotification, notifyUpload } from "./_notifications.js";
 import { handleFollowAction } from "./_follows.js";
 
@@ -534,6 +535,7 @@ const ITEM_ACTIONS = new Set([
   "move-items",
   "refresh-youtube-metadata",
   ...STORAGE_ACTIONS,
+  ...RESULT_VIDEO_ACTIONS,
   ...NOTIFICATION_ACTIONS,
 ]);
 
@@ -2699,6 +2701,7 @@ async function handleItemActions(req, res) {
   if (action === "list-youtube-public") return handleListYoutubePublished(req, res, payload, adminId, supabase);
   if (action === "unpublish-youtube") return handleUnpublishYoutube(req, res, payload, adminId, supabase);
   if (STORAGE_ACTIONS.has(action)) return handleStorageAction(req, res, action, adminId, supabase, payload);
+  if (RESULT_VIDEO_ACTIONS.has(action)) return handleResultVideoAction(req, res, action, adminId, supabase, payload);
   if (NOTIFICATION_ACTIONS.has(action)) return handleNotificationAction(req, res, action, payload, adminId, supabase);
 
   return res.status(400).json({ error: "Invalid action" });

@@ -7,6 +7,9 @@ Issues in here have to be studies and tested well, then turned into a plan, befo
 
 ## Patches
 
+### Quiz Page
+![Screenshot](image.png). Sometimes, when I check an answer, the bookmark and flag buttons become active.
+
 ### AI Agent Chat
 * **Thinking UI:** The way thinking is displayed needs to be improved, it's bad. The AI Agent's Chat might be missing other necessary features in typical AI Chats.
 
@@ -17,11 +20,7 @@ What does Adding `* text=auto eol=lf` in .gitattributes do?
 
 ## New Features
 
-### Redesign `.cap`
-* Redesign the `.cap` area on the home page, on phones specifically, I want it to look better on phones.
-* Then recommend to me new features for it, or improvements, or what about adding a skeleton loader with its shape with the other skeletons?
-
-### Result Pages
+### Result Pages (I.E., `/result`)
 
 #### Videos (Easy to make and are an intersting idea)
 * Add a result-page feature that displays themed meme videos based on the user’s degree or score.
@@ -33,15 +32,12 @@ What does Adding `* text=auto eol=lf` in .gitattributes do?
   * ميمز تشجيع إيجابية
 * Some vidoes will be displayed based on the percentage of the result.
 
-### Redesign `public\about.html` Page
+### Documents Pages
+`basmagi-quiz.vercel.app/docs` and the others.
 
-#### Suggestions
-* Add a short testimonial or review.
-* **Make all the docs measurable.** We already have an analytics beacon, so add one event for "copied MCP URL" and one for "opened My Content from a draft link". That tells us whether people finish setup. A "Was this helpful?" thumbs row per section would also show which steps confuse people.
-
-#### Measure what works. 
-
-We already have cookieless analytics. Tagging the entry points (sidebar, sign-in, upload wizard, toast, empty state) with a ?from= value would show which one actually brings people to the guides. Then you can drop the ones nobody uses instead of guessing.
+* **Testimonials**: Add a short testimonial or review in the `/about` page.
+* **Make all the docs measurable (Suggestion)**: We already have an analytics beacon, so add one event for "copied MCP URL" and one for "opened My Content from a draft link". That tells us whether people finish setup. A "Was this helpful?" thumbs row per section would also show which steps confuse people.
+* **Measure what works**: We already have cookieless analytics. Tagging the entry points (sidebar, sign-in, upload wizard, toast, empty state) with a ?from= value would show which one actually brings people to the guides. Then you can drop the ones nobody uses instead of guessing.
 
 ### Connect Canva
 Think of a new way to download quizzes and lessons, maybe through canva.

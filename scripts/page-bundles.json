@@ -26,6 +26,7 @@
       "src/shared/flow-field.js",
       "src/features/control/control.js",
       "src/features/control/storage-panel.js",
+      "src/features/control/result-videos-panel.js",
       "src/components/side-menu/side-menu.js"
     ],
     "css": [
@@ -273,6 +274,7 @@
       "src/styles/themes.css",
       "src/shared/levelGauge.css",
       "src/features/result/result.css",
+      "src/features/result/result-video.css",
       "src/components/quiz-info-modal/quiz-info-modal.css",
       "src/components/download-quiz-modal/download-quiz-modal.css",
       "src/styles/markdown.css",

@@ -13,6 +13,7 @@ import {
 
 import { showNotification } from "../../components/notifications/notifications.js";
 import { initDevicesCard } from "./devices.js";
+import { initResultVideoSettings } from "./result-video-settings.js";
 
 const AUTOSAVE_DELAY = 800;
 
@@ -486,6 +487,7 @@ async function init() {
   if (skeleton) skeleton.remove();
   if (content) content.classList.remove("is-loading");
   initDevicesCard(content);
+  initResultVideoSettings(content);
 }
 
 init();
