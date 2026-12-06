@@ -7,6 +7,9 @@ Issues in here have to be studies and tested well, then turned into a plan, befo
 
 ## Patches
 
+### Quiz Page
+![Screenshot](image.png). Sometimes, when I check an answer, the bookmark and flag buttons become active.
+
 ### AI Agent Chat
 * **Thinking UI:** The way thinking is displayed needs to be improved, it's bad. The AI Agent's Chat might be missing other necessary features in typical AI Chats.
 

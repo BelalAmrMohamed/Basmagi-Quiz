@@ -947,6 +947,46 @@
         </div>
     </section>
 
+    <!-- RESULT-PAGE VIDEOS (developer-only) -->
+    <section id="resultVideosSection" class="main-grid" hidden>
+        <div class="panel" style="grid-column: 1 / -1;">
+            <div class="panel-header trash-panel-header">
+                <div class="panel-title">فيديوهات صفحة النتيجة</div>
+                <span id="rvTotal" class="rv-total"></span>
+            </div>
+            <div class="panel-body">
+                <p class="admin-hint" id="rvHint"></p>
+                <div id="rvBands" class="rv-bands" aria-label="تغطية النسب"></div>
+                <form id="rvForm" class="rv-form" novalidate>
+                    <div class="rv-form-row">
+                        <input type="file" id="rvFile" accept="video/*" aria-label="ملف الفيديو">
+                        <button type="button" class="btn-nav" id="rvCancelBtn" hidden>إلغاء الضغط</button>
+                    </div>
+                    <progress id="rvProgress" max="1" value="0" hidden></progress>
+                    <div id="rvPreview" class="rv-preview" hidden>
+                        <video id="rvPreviewVideo" controls playsinline muted preload="metadata"></video>
+                        <p id="rvInfo" class="admin-hint"></p>
+                    </div>
+                    <div class="rv-form-row">
+                        <input type="text" id="rvTitle" maxlength="120" placeholder="العنوان (مطلوب)" autocomplete="off">
+                        <select id="rvTheme" aria-label="الموضوع"></select>
+                        <span class="rv-range">
+                            <input type="number" id="rvMin" class="rv-num" min="0" max="100" step="1" value="0" aria-label="من نسبة">
+                            –
+                            <input type="number" id="rvMax" class="rv-num" min="0" max="100" step="1" value="100" aria-label="إلى نسبة">%
+                        </span>
+                        <input type="text" id="rvCredit" maxlength="200" placeholder="المصدر / الحقوق (اختياري)" autocomplete="off">
+                    </div>
+                    <div class="rv-form-row">
+                        <button type="submit" class="btn-primary" id="rvSaveBtn" disabled>رفع الفيديو</button>
+                        <span id="rvMsg" class="rv-msg" role="status"></span>
+                    </div>
+                </form>
+                <div id="rvList" class="rv-list"></div>
+            </div>
+        </div>
+    </section>
+
     <!-- AUDIT LOG (developer-only) -->
     <section id="auditSection" class="main-grid" hidden>
         <div class="panel" style="grid-column: 1 / -1;">

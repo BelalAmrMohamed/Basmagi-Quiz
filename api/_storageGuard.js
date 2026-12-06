@@ -14,7 +14,7 @@ import { NOTEBOOK_ASSET_MIME, LIMITS } from "../scripts/lib/content-rules.js";
 import { broadcastNotification } from "./_notifications.js";
 import { recordAudit, AUDIT_RETENTION_DAYS } from "./_audit.js";
 
-const BUCKETS = new Set(["notebook-assets", "quiz-media"]);
+const BUCKETS = new Set(["notebook-assets", "quiz-media", "result-videos"]);
 const SHA_RE = /^[0-9a-f]{64}$/;
 
 const REASONS = {

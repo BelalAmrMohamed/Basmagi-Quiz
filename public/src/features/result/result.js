@@ -56,6 +56,7 @@ import {
 import { createAIAgentFab } from "../../components/ai-agent/ai-agent-lazy.js";
 import { buildResultSystemPrompt } from "../../components/ai-agent/ai-agent-default-prompts.js";
 import { buildResultSuggestedPrompts } from "../../components/ai-agent/ai-agent-suggested-prompts.js";
+import { mountResultVideo } from "./result-video.js";
 
 // Helpers
 const userName = localStorage.getItem("username") || "User";
@@ -412,6 +413,13 @@ document.addEventListener("DOMContentLoaded", async () => {
   // Remove loading skeletons now that real content is rendered
   document.getElementById("scoreHeaderSkeleton")?.remove();
   document.getElementById("reviewSkeleton")?.remove();
+
+  // Themed video card chosen by the final score. Never blocks or breaks the page.
+  mountResultVideo({
+    anchor: document.getElementById("resultLevelCard") || scoreHeader,
+    pct: actualPercentage !== undefined ? actualPercentage : percentage,
+    result,
+  }).catch(() => {});
 
   // ── AI Helper — result analysis mode ────────────────────────────────────
   // Build a compact structured summary (not the raw localStorage blob) of

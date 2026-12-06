@@ -1381,3 +1381,116 @@ body.sidebar-expanded .site-footer {
 .devices-others[hidden] {
   display: none;
 }
+
+/* ============================================================================
+   RESULT-PAGE VIDEOS CARD (result-video-settings.js)
+   ============================================================================ */
+
+.result-video-settings {
+  margin-top: 24px;
+}
+
+.rvs-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--color-border-light, var(--color-border));
+}
+
+.rvs-row:last-child {
+  border-bottom: 0;
+}
+
+.rvs-label {
+  font-weight: 600;
+  font-size: 0.95rem;
+  color: var(--color-text-primary);
+}
+
+.rvs-label small {
+  display: block;
+  font-weight: 400;
+  font-size: 0.82rem;
+  color: var(--color-text-secondary);
+}
+
+.rvs-themes {
+  margin-top: 4px;
+  padding-inline-start: 14px;
+  border-inline-start: 3px solid var(--color-border);
+}
+
+.rvs-themes.is-off {
+  opacity: 0.5;
+}
+
+.rvs-toggle {
+  position: relative;
+  display: inline-block;
+  width: 48px;
+  height: 26px;
+  flex-shrink: 0;
+}
+
+.rvs-toggle input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+  z-index: 1;
+}
+
+.rvs-track {
+  position: absolute;
+  inset: 0;
+  border-radius: 100px;
+  background: var(--color-border, #ccc);
+  transition: background 0.2s ease;
+}
+
+.rvs-track::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  transition: left 0.2s ease;
+}
+
+.rvs-toggle input:checked + .rvs-track {
+  background: var(--color-primary, #6366f1);
+}
+
+.rvs-toggle input:checked + .rvs-track::after {
+  left: 25px;
+}
+
+.rvs-toggle input:focus-visible + .rvs-track {
+  outline: 2px solid var(--color-primary, #6366f1);
+  outline-offset: 2px;
+}
+
+.rvs-toggle input:disabled {
+  cursor: not-allowed;
+}
+
+.rvs-status {
+  min-height: 1.2em;
+  margin: 12px 0 0;
+  font-size: 0.85rem;
+  color: var(--color-text-secondary);
+}
+
+html[data-motion="reduced"] .rvs-track,
+html[data-motion="reduced"] .rvs-track::after {
+  transition: none;
+}

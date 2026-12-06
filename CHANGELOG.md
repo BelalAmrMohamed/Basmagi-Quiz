@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## Result-page videos
+- The result page shows one themed video card chosen by the final score (`actualPercentage`): قرآن, دعوية إسلامية, ميمز تشجيع إيجابية, ميمز تشجيع سلبية. Default ranges: positive memes 70-100, قرآن 70-89, دعوية 50-69, negative memes 0-49; each video has its own range, editable in `/control`.
+- Tap-to-play: only the poster loads until the student taps; nothing autoplays. The pick is stable per attempt (a refresh shows the same video). Any failure, embed mode, or an opt-out renders nothing. Logic in `shared/result-video-pick.js` (unit-tested); card in `features/result/result-video.js` + `result-video.css`.
+- Settings: a card with a master switch and one switch per theme (all on by default, stored in this browser: `result_video_prefs`).
+- `/control` (developers only): new panel to upload, edit range/theme/credit, switch on/off and delete videos, with a coverage chip per score band. Videos are compressed in the browser before upload (`control/result-video-compress.js`, mediabunny from a pinned CDN URL, loaded only on `/control`): MP4 / H.264 / AAC mono, up to 480p, 24 fps, 30 s, target 3 MB, hard limit 6 MB (retries shrink resolution and frame rate when an encoder overshoots). Needs a browser with an H.264 encoder (Chrome, Edge, Safari).
+- API: five `result-video-*` actions inside `api/admin.js` (`api/_resultVideos.js`; no new serverless function). Developer-only, reserved through `storage_reserve`, audited (`result_video_add|update|delete`).
+- Migration `20261206120000_result_videos.sql`: table `result_videos` (public read of enabled rows, writes via service role only), public bucket `result-videos` (6 MB limit, mp4/webm/webp/jpeg), and `storage_orphans()` no longer treats referenced result videos as unused. `result-videos` was added to the storage guard buckets. Apply the migration before deploying.
+
 ## Glass folder cards
 - Folder cards (platform folders and «محتواي») are now glass folders: back panel tinted by what the folder mostly holds, up to 3 files peeking from the pocket (exam, lesson, notebook, YouTube, subfolder), compact count chips, frosted front panel. Hover leans the front panel; keyboard focus and press (touch) open it and fan the files. Nothing needs hover to be read.
 - An empty folder shows an empty (dashed) pocket and «لا يوجد محتوى بعد». The aria-label now includes the contents summary.
