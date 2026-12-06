@@ -481,19 +481,29 @@
                             </div>
                         </div>
                         <div class="ab-chat-visual">
-                            <div class="ab-win" aria-hidden="true">
-                                <div class="ab-win-bar"><span class="ab-win-dots"><b></b><b></b><b></b></span></div>
-                                <div class="ab-win-body">
-                                    <aside class="ab-win-side">
-                                        <div class="ab-win-side-head"><span class="ab-win-brand"><img src="/favicon.png" alt="" width="48" height="48" decoding="async" />الباشمبصمج</span></div>
-                                        <span class="ab-win-item">محادثة جديدة</span>
-                                        <span class="ab-win-item">تصدير المحادثة</span>
-                                        <span class="ab-win-item">الإعدادات</span>
-                                        <span class="ab-win-item ab-win-item--link">بوت تيليجرام</span>
-                                        <span class="ab-win-chat">أنشئ مجلدًا جديدًا لمادة الذكاء الاصطناعي</span>
-                                    </aside>
-                                    <div class="ab-win-main">
-                                        <div class="ab-win-feed">
+<div class="ab-chat-tabs" role="tablist" aria-label="اختر مشهدًا من المحادثة" data-chat-tabs>
+    <button type="button" class="ab-chat-tab is-on" role="tab" id="abTab-course" aria-selected="true" data-scene="course">دورة ودرس</button>
+    <button type="button" class="ab-chat-tab" role="tab" id="abTab-notebook" aria-selected="false" tabindex="-1" data-scene="notebook">دفتر أكواد</button>
+    <button type="button" class="ab-chat-tab" role="tab" id="abTab-youtube" aria-selected="false" tabindex="-1" data-scene="youtube">يوتيوب</button>
+</div>
+<div class="ab-win" id="abWin">
+<div class="ab-win-bar" aria-hidden="true"><span class="ab-win-dots"><b></b><b></b><b></b></span></div>
+<div class="ab-win-body">
+<aside class="ab-win-side">
+<div class="ab-win-side-head" aria-hidden="true"><span class="ab-win-brand"><img src="/favicon.png" alt="" width="48" height="48" decoding="async" />الباشمبصمج</span></div>
+<span class="ab-win-item" aria-hidden="true">محادثة جديدة</span>
+<span class="ab-win-item" aria-hidden="true">تصدير المحادثة</span>
+<span class="ab-win-item" aria-hidden="true">الإعدادات</span>
+<span class="ab-win-item ab-win-item--link" aria-hidden="true">بوت تيليجرام</span>
+<div class="ab-win-chats" role="tablist" aria-orientation="vertical" aria-label="المحادثات" data-chat-tabs>
+<button type="button" class="ab-win-chat is-on" role="tab" aria-selected="true" data-scene="course">أنشئ مجلدًا جديدًا لمادة الذكاء الاصطناعي</button>
+<button type="button" class="ab-win-chat" role="tab" aria-selected="false" tabindex="-1" data-scene="notebook">أنشئ دفتر اكواد عن اساسيات الـ MATLAB</button>
+<button type="button" class="ab-win-chat" role="tab" aria-selected="false" tabindex="-1" data-scene="youtube">ابحث على يوتيوب عن قائمة تشغيل هياكل البيانات</button>
+</div>
+</aside>
+<div class="ab-win-main" aria-hidden="true">
+<div class="ab-scene" data-scene="course">
+<div class="ab-win-feed">
                                             <div class="ab-beat" data-step="0">
                                                 <div class="ab-msg ab-msg--me ab-at" style="--a:.02;--w:.03"><span class="ab-type" data-type style="--a:.03;--w:.15">أنشئ مجلدًا جديدًا لمادة "الذكاء الاصطناعي"، واصنع بداخله درسًا.</span></div>
                                             </div>
@@ -509,30 +519,78 @@
                                             </div>
                                             <div class="ab-beat" data-step="2">
                                                 <div class="ab-botrow ab-at" style="--a:.50;--w:.08"><img class="ab-av" src="/favicon.png" alt="" width="48" height="48" decoding="async" /><p class="ab-msg ab-msg--bot">تم إنشاء مادة "الذكاء الاصطناعي" بنجاح، وتم إنشاء درس <strong>"مقدمة وتأسيس في الذكاء الاصطناعي"</strong> بداخلها ويتضمن شرحاً مبسطاً وسؤال تقييمي سريع.</p></div>
-                                                <div class="ab-open ab-at ab-at--slide" style="--a:.58;--w:.08;--ga:.70"><span class="ab-open-ic"><svg viewBox="0 0 24 24"><path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z"/><path d="M22 10v6"/><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5"/></svg></span><span><b>الذكاء الاصطناعي</b><small>مادة جديدة</small></span><em>افتح المادة</em></div>
-                                                <div class="ab-open ab-open--lesson ab-at ab-at--slide" style="--a:.64;--w:.08;--ga:.72"><span class="ab-open-ic"><svg viewBox="0 0 24 24"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></svg></span><span><b>مقدمة وتأسيس في الذكاء الاصطناعي</b><small>درس جديد</small></span><em>افتح الدرس</em></div>
+                                                <div class="ab-open ab-at ab-at--slide" style="--a:.58;--w:.08;--ga:.70"><span class="ab-open-ic"><svg viewBox="0 0 24 24"><path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z"/><path d="M22 10v6"/><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5"/></svg></span><span><b>الذكاء الاصطناعي</b><small>مادة جديدة</small></span><em>افتح المادة<svg viewBox="0 0 24 24"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg></em></div>
+                                                <div class="ab-open ab-open--lesson ab-at ab-at--slide" style="--a:.64;--w:.08;--ga:.72"><span class="ab-open-ic"><svg viewBox="0 0 24 24"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></svg></span><span><b>مقدمة وتأسيس في الذكاء الاصطناعي</b><small>درس جديد</small></span><em>افتح الدرس<svg viewBox="0 0 24 24"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg></em></div>
                                             </div>
                                         </div>
-                                        <div class="ab-win-input"><span>اسأل الباشمبصمج</span><i>Gemini Flash-Lite</i></div>
-                                        <div class="ab-win-list" data-step="3" style="--a:.78;--w:.08">
-                                            <div class="ab-list-head"><b>موادي</b><span>مادة جديدة +</span></div>
-                                            <div class="ab-list-grid">
-                                                <div class="ab-course ab-course--new ab-at ab-at--slide" style="--a:.88;--w:.09">
-                                                    <span class="ab-open-ic"><svg viewBox="0 0 24 24"><path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z"/><path d="M22 10v6"/><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5"/></svg></span>
-                                                    <b>الذكاء الاصطناعي</b><small>درس واحد</small><em>جديد</em>
-                                                </div>
-                                                <div class="ab-course"><span class="ab-open-ic"></span><i></i><i></i></div>
-                                                <div class="ab-course"><span class="ab-open-ic"></span><i></i><i></i></div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                                <div class="ab-win-shots">
-                                    <img class="ab-shot ab-shot--light" src="/assets/images/about/chat-light.webp" alt="" width="1908" height="913" loading="lazy" decoding="async" />
-                                    <img class="ab-shot ab-shot--dark" src="/assets/images/about/chat-dark.webp" alt="" width="1908" height="913" loading="lazy" decoding="async" />
-                                </div>
-                            </div>
-                            <a class="ab-try" href="/ai-agent" data-step="3">جرّبه الآن<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg></a>
+<div class="ab-win-list" data-step="3" style="--a:.78;--w:.08">
+    <div class="ab-list-head"><b>موادي</b><span>مادة جديدة +</span></div>
+    <div class="ab-list-grid">
+        <div class="ab-course ab-course--new  ab-at ab-at--slide" style="--a:.88;--w:.09"><span class="ab-open-ic"><svg viewBox="0 0 24 24"><path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z"/><path d="M22 10v6"/><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5"/></svg></span><b>الذكاء الاصطناعي</b><small>درس واحد</small><em>جديد</em></div>
+        <div class="ab-course"><span class="ab-open-ic"></span><i></i><i></i></div>
+        <div class="ab-course"><span class="ab-open-ic"></span><i></i><i></i></div>
+    </div>
+</div>
+</div>
+<div class="ab-scene" data-scene="notebook" hidden>
+<div class="ab-win-feed">
+<div class="ab-beat" data-step="0">
+<div class="ab-msg ab-msg--me ab-at" style="--a:.02;--w:.03"><span class="ab-type" data-type style="--a:.03;--w:.15">أنشئ دفتر اكواد عن اساسيات الـ MATLAB</span></div>
+</div>
+<div class="ab-beat" data-step="1">
+<div class="ab-row" style="--ta:.17;--a:.25;--r:.40;--d:.50">
+    <div class="ab-think ab-think--txt"><svg viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 16v4"/><path d="M17 18h4"/></svg><span>Endeavoring</span><span class="ab-think-dots"><i style="--j:0"></i><i style="--j:.18"></i><i style="--j:.36"></i></span></div>
+    <div class="ab-tool"><span class="ab-stat"><svg class="ab-spin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/></svg><svg class="ab-chk" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><b>إنشاء دفتر: أساسيات MATLAB</b><code>create_notebook</code><span class="ab-dur">0.0s</span><svg class="ab-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></div>
+</div>
+</div>
+<div class="ab-beat" data-step="2">
+<div class="ab-botrow ab-at" style="--a:.50;--w:.08"><img class="ab-av" src="/favicon.png" alt="" width="48" height="48" decoding="async" /><p class="ab-msg ab-msg--bot">تم إنشاء دفتر الأكواد التفاعلي <strong>"أساسيات MATLAB"</strong> بنجاح في مكتبتك! يحتوي الدفتر على شرح مبسط للمتغيرات والمصفوفات، بالإضافة إلى تحدٍ برمجي تفاعلي مع حل مقترح. يمكنك فتحه والبدء في تنفيذه مباشرة.</p></div>
+<div class="ab-open ab-open--nb ab-at ab-at--slide" style="--a:.60;--w:.08;--ga:.72"><span class="ab-open-ic"><svg viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M2 6h4"/><path d="M2 10h4"/><path d="M2 14h4"/><path d="M2 18h4"/><path d="M9.5 8h5"/><path d="M9.5 12H16"/><path d="M9.5 16H14"/></svg></span><span><b>أساسيات MATLAB</b><small>دفتر جديد</small></span><em>افتح الدفتر<svg viewBox="0 0 24 24"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg></em></div>
+</div>
+</div>
+<div class="ab-win-list" data-step="3" style="--a:.78;--w:.08">
+    <div class="ab-list-head"><b>دفاتري</b><span>دفتر جديد +</span></div>
+    <div class="ab-list-grid">
+        <div class="ab-course ab-course--new ab-course--nb ab-at ab-at--slide" style="--a:.88;--w:.09"><span class="ab-open-ic"><svg viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M2 6h4"/><path d="M2 10h4"/><path d="M2 14h4"/><path d="M2 18h4"/><path d="M9.5 8h5"/><path d="M9.5 12H16"/><path d="M9.5 16H14"/></svg></span><b>أساسيات MATLAB</b><small>دفتر أكواد</small><em>جديد</em></div>
+        <div class="ab-course"><span class="ab-open-ic"></span><i></i><i></i></div>
+        <div class="ab-course"><span class="ab-open-ic"></span><i></i><i></i></div>
+    </div>
+</div>
+</div>
+<div class="ab-scene" data-scene="youtube" hidden>
+<div class="ab-win-feed">
+<div class="ab-beat" data-step="0">
+<div class="ab-msg ab-msg--me ab-at" style="--a:.02;--w:.03"><span class="ab-type" data-type style="--a:.03;--w:.15">ابحث على يوتيوب عن أفضل قائمة تشغيل تشرح هياكل البيانات (Data Structures) وأضفها إلى محتواي.</span></div>
+</div>
+<div class="ab-beat" data-step="1">
+<div class="ab-row" style="--ta:.17;--a:.25;--r:.31;--d:.37">
+    <div class="ab-think"><i style="--j:0"></i><i style="--j:.18"></i><i style="--j:.36"></i></div>
+    <div class="ab-tool"><span class="ab-stat"><svg class="ab-spin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/></svg><svg class="ab-chk" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><b>بحث في يوتيوب</b><code>search_youtube</code><span class="ab-dur">1.3s</span><svg class="ab-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></div>
+</div>
+<div class="ab-row" style="--ta:.37;--a:.40;--r:.46;--d:.50">
+    <div class="ab-think"><i style="--j:0"></i><i style="--j:.18"></i><i style="--j:.36"></i></div>
+    <div class="ab-tool"><span class="ab-stat"><svg class="ab-spin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/></svg><svg class="ab-chk" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><b>حفظ من يوتيوب</b><code>add_youtube</code><span class="ab-dur">1.1s</span><svg class="ab-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></div>
+</div>
+</div>
+<div class="ab-beat" data-step="2">
+<div class="ab-botrow ab-at" style="--a:.50;--w:.08"><img class="ab-av" src="/favicon.png" alt="" width="48" height="48" decoding="async" /><p class="ab-msg ab-msg--bot">لقد بحثت عن أفضل قوائم تشغيل وشروحات هياكل البيانات (Data Structures) بالعربية، وأضفت كورس <strong>"Data Structures Full Course for Beginners"</strong> إلى «محتواي» بنجاح!</p></div>
+<div class="ab-open ab-open--yt ab-at ab-at--slide" style="--a:.60;--w:.08;--ga:.72"><span class="ab-open-ic"><svg viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="4"/><path d="m10 9.2 4.8 2.8-4.8 2.8z"/></svg></span><span><b>Data Structures Full Course for Beginners</b><small>فيديو</small></span><em>شغّل الفيديو<svg viewBox="0 0 24 24"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg></em></div>
+</div>
+</div>
+<div class="ab-win-list" data-step="3" style="--a:.78;--w:.08">
+    <div class="ab-list-head"><b>محتواي</b><span>فيديو جديد +</span></div>
+    <div class="ab-list-grid">
+        <div class="ab-course ab-course--new ab-course--yt ab-at ab-at--slide" style="--a:.88;--w:.09"><span class="ab-open-ic"><svg viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="4"/><path d="m10 9.2 4.8 2.8-4.8 2.8z"/></svg></span><b>Data Structures Full Course for Beginners</b><small>فيديو</small><em>جديد</em></div>
+        <div class="ab-course"><span class="ab-open-ic"></span><i></i><i></i></div>
+        <div class="ab-course"><span class="ab-open-ic"></span><i></i><i></i></div>
+    </div>
+</div>
+</div>
+<div class="ab-win-input"><span>اسأل الباشمبصمج</span><i>Gemini Flash-Lite</i></div>
+</div>
+</div>
+</div>
+<a class="ab-try" href="/ai-agent" data-step="3">جرّبه الآن<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg></a>
                         </div>
                     </div>
                 </div>

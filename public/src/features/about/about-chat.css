@@ -3,13 +3,11 @@
 /* A pinned chapter (data-fx="pin", data-steps="4"). The engine writes --p (0..1); everything below maps it 1:1:
    .02-.18 the question types itself · .17-.25 thinking · .25-.50 two tool calls (spinner -> drawn check)
    .50-.75 the answer, then the two "open" cards slide in and their buttons glow · .75-1 the new course in the course list. */
-.ab-chat { padding: 0; --ab-edge: color-mix(in srgb, var(--ab-ink) 20%, var(--ab-line)); --ab-edge-ac: color-mix(in srgb, var(--ab-accent) 45%, var(--ab-edge)); }
+.ab-chat { --ab-nb: color-mix(in srgb, var(--ab-warn) 70%, var(--ab-bad)); --ab-yt: var(--ab-bad); padding: 0; --ab-edge: color-mix(in srgb, var(--ab-ink) 20%, var(--ab-line)); --ab-edge-ac: color-mix(in srgb, var(--ab-accent) 45%, var(--ab-edge)); }
 .ab-chat-pin { height: 640vh; }
-.ab-chat-pin.has-shot { height: 170vh; }
 .ab-chat-stage { position: sticky; top: 0; min-height: 100svh; display: grid; align-content: center; padding-block: clamp(1.25rem, 4vh, 3rem); padding-bottom: calc(clamp(1.25rem, 4vh, 3rem) + var(--ab-nav)); overflow-x: clip; }
 .ab-chat-grid { display: grid; gap: clamp(1.25rem, 3vw, 3rem); grid-template-columns: minmax(0, 1fr); align-items: center; }
 @media (max-width: 768px) { .ab { --ab-nav: calc(var(--bottom-nav-height, 54px) + env(safe-area-inset-bottom, 0px)); } }
-@media (max-width: 768px) and (max-height: 720px) { .ab-tour-stage .ab-num { display: none; } }
 @media (min-width: 1000px) { .ab-chat-grid { grid-template-columns: minmax(0, .55fr) minmax(0, 1.45fr); } }
 /* the copy is quick and quiet; the window is the main visual and settles slowly */
 .ab-chat-copy .ab-head { margin: 0; gap: .6rem; opacity: clamp(0, var(--p) * 1.4, 1); translate: 0 calc((1 - clamp(0, var(--p) * 1.4, 1)) * 24px); }
@@ -79,8 +77,18 @@
 .ab-open small { color: var(--ab-mute); font-size: .72rem; }
 .ab-open-ic { width: 2.1rem; height: 2.1rem; flex: none; display: grid; place-items: center; border-radius: 8px; background: var(--ab-tint-2); border: 1px solid var(--ab-edge); color: var(--ab-accent); }
 .ab-open--lesson .ab-open-ic { color: color-mix(in srgb, var(--ab-ok) 70%, var(--ab-ink)); background: color-mix(in srgb, var(--ab-ok) 16%, var(--ab-bg)); }
+.ab-open--nb { --k: var(--ab-nb); }
+.ab-open--yt { --k: var(--ab-yt); }
+.ab-open--nb .ab-open-ic, .ab-open--yt .ab-open-ic, .ab-course--nb .ab-open-ic, .ab-course--yt .ab-open-ic { color: color-mix(in srgb, var(--k) 80%, var(--ab-ink)); background: color-mix(in srgb, var(--k) 16%, var(--ab-bg)); }
+.ab-open--nb em, .ab-open--yt em { border-color: var(--k); color: color-mix(in srgb, var(--k) 75%, var(--ab-ink)); box-shadow: 0 0 calc(var(--g) * 14px) calc(var(--g) * 1px) color-mix(in srgb, var(--k) calc(var(--g) * 40%), transparent); }
+.ab-course--nb { --k: var(--ab-nb); border-color: var(--k); box-shadow: 0 0 0 calc(var(--l) * 3px) color-mix(in srgb, var(--k) calc(var(--l) * 22%), transparent); }
+.ab-course--yt { --k: var(--ab-yt); border-color: var(--k); box-shadow: 0 0 0 calc(var(--l) * 3px) color-mix(in srgb, var(--k) calc(var(--l) * 22%), transparent); }
+.ab-course--nb em, .ab-course--yt em { background: var(--k); color: var(--ab-on-accent); }
+.ab-course--new .ab-open-ic { width: 2.1rem; height: 2.1rem; }
+.ab-course--new .ab-open-ic svg { width: 1.15rem; height: 1.15rem; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .ab-open-ic svg { width: 1.15rem; height: 1.15rem; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
-.ab-open em { font-style: normal; font-weight: 700; font-size: .75rem; padding: .3rem .7rem; border-radius: 8px; border: 1px solid var(--ab-accent); color: var(--ab-accent); white-space: nowrap; box-shadow: 0 0 calc(var(--g) * 14px) calc(var(--g) * 1px) color-mix(in srgb, var(--ab-accent) calc(var(--g) * 40%), transparent); }
+.ab-open em { display: inline-flex; align-items: center; gap: .35rem; font-style: normal; font-weight: 700; font-size: .75rem; padding: .3rem .7rem; border-radius: 8px; border: 1px solid var(--ab-accent); color: var(--ab-accent); white-space: nowrap; box-shadow: 0 0 calc(var(--g) * 14px) calc(var(--g) * 1px) color-mix(in srgb, var(--ab-accent) calc(var(--g) * 40%), transparent); }
+.ab-open em svg { width: .85rem; height: .85rem; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .ab-open--lesson em { border-color: var(--ab-ok); color: color-mix(in srgb, var(--ab-ok) 65%, var(--ab-ink)); box-shadow: 0 0 calc(var(--g) * 14px) calc(var(--g) * 1px) color-mix(in srgb, var(--ab-ok) calc(var(--g) * 40%), transparent); }
 
 /* last step: a small course list where the new course appears */
@@ -97,26 +105,42 @@
 .ab-course--new { border-color: var(--ab-accent); box-shadow: 0 0 0 calc(var(--l) * 3px) color-mix(in srgb, var(--ab-accent) calc(var(--l) * 22%), transparent); }
 .ab-course em { position: absolute; top: .6rem; inset-inline-end: .6rem; font-style: normal; font-weight: 700; font-size: .68rem; padding: .1rem .55rem; border-radius: 999px; background: var(--ab-accent); color: var(--ab-on-accent); }
 
-/* optional real screenshot (as in the tour): replaces the redrawn window only when the file exists */
-.ab-win-shots { position: absolute; inset: 0; pointer-events: none; }
-@media (min-width: 700px) {
-  .ab-win.has-shot { aspect-ratio: 1908 / 913; }
-  .ab-win.has-shot .ab-win-bar, .ab-win.has-shot .ab-win-body { display: none; }
-}
+/* scenes (tabs): one window, three conversations. A scene is transparent to layout (its feed and list sit in .ab-win-main's grid as before);
+   the inactive ones are hidden, so the window never changes size when the tab changes */
+.ab-scene { display: contents; }
+.ab-scene[hidden] { display: none; }
+.ab-chat-tabs { display: flex; gap: .3rem; padding: .25rem; width: min(100%, 27rem); border-radius: 999px; border: 1px solid var(--ab-edge); background: var(--ab-bg2); }
+.ab-chat-tab { appearance: none; flex: 1 1 0; min-width: 0; min-height: 2.4rem; padding: .3rem .8rem; border: 0; border-radius: 999px; background: transparent; color: var(--ab-soft); font: 600 .85rem/1.4 var(--ab-text); white-space: nowrap; cursor: pointer; }
+.ab-chat-tab:not([aria-selected="true"]):hover { background: var(--ab-tint); color: var(--ab-ink); }
+.ab-chat-tab[aria-selected="true"] { background: var(--ab-accent); color: var(--ab-on-accent); }
+/* desktop: the sidebar chats ARE the tabs (real buttons); the tab bar above the window only shows where the sidebar is hidden */
+.ab-win-chats { display: grid; gap: .2rem; margin-top: .7rem; }
+.ab-win-chat { appearance: none; width: 100%; margin-top: 0; font: inherit; font-weight: 600; text-align: start; color: var(--ab-ink); cursor: pointer; }
+.ab-win-chat:not(.is-on) { border-color: transparent; background: transparent; color: var(--ab-soft); }
+.ab-win-chat:not(.is-on):hover { background: var(--ab-tint); color: var(--ab-ink); }
+.ab-chat-visual { container-type: inline-size; }
+@container (min-width: 702px) { .ab-chat-tabs { display: none; } } /* the window's own content box is 2px narrower (border), its sidebar shows from 700px */
+
+/* tool rows of the notebook and YouTube scenes: duration and a collapse chevron, as in the real window */
+.ab-dur { flex: none; font: 500 .7rem/1 ui-monospace, Menlo, Consolas, monospace; color: var(--ab-mute); direction: ltr; }
+.ab-chev { width: 1rem; height: 1rem; flex: none; fill: none; stroke: var(--ab-mute); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* thinking with a label: sparkle, "Endeavoring" and the animated dots (no seconds counter) */
+.ab-think--txt { align-items: center; gap: .5rem; color: var(--ab-soft); font-weight: 600; }
+.ab-think--txt svg { width: 1.05rem; height: 1.05rem; flex: none; fill: none; stroke: var(--ab-accent); stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; rotate: calc(var(--p) * 720deg); }
+.ab-think-dots { display: inline-flex; align-items: flex-end; gap: .2rem; padding-bottom: .35rem; }
 
 /* phones: one tall chat view, no sidebar, no tilt */
 @media (max-width: 699px) {
-  .ab-chat-stage { padding-block: 1rem; padding-bottom: calc(1rem + var(--ab-nav)); }
+  .ab-chat-stage { padding-block: 1.7rem 1rem; padding-bottom: calc(1rem + var(--ab-nav)); } /* top padding clears the pager dots */
   .ab-chat-copy .ab-num, .ab-chat-copy .ab-lead { display: none; }
   .ab-chat .ab-head h2 { font-size: 1.45rem; }
   .ab-chat-lead { display: block; }
   .ab-win-side { display: none; }
-  .ab-win-shots { display: none; }
   .ab-win { transform: scale(calc(.94 + var(--ws) * .06)); }
-  .ab-win-body { height: clamp(20rem, 100svh - 21rem, 36rem); min-height: 0; }
+  .ab-win-body { height: clamp(15rem, 100svh - 25rem, 36rem); min-height: 0; }
   .ab-tool code { display: none; }
   /* on short screens the chat scrolls up as the answer arrives, like a real one */
-  .ab-win-feed { --sh: max(0px, calc(914px - 100svh)); translate: 0 calc(var(--sh) * clamp(0, (var(--p) - .46) / .14, 1) * -1); }
+  .ab-win-feed { --sh: var(--ab-sh, max(0px, calc(914px - 100svh))); /* --ab-sh: overflow of the active scene, measured by the engine */ translate: 0 calc(var(--sh) * clamp(0, (var(--p) - .46) / .14, 1) * -1); }
 }
 
 /* "try it now": appears with the last step, opens the real assistant */
