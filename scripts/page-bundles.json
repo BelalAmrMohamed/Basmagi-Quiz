@@ -11,6 +11,12 @@
       "src/components/side-menu/side-menu.css",
       "src/components/notifications/notifications.css",
       "src/features/about/about.css",
+      "src/features/about/about-story.css",
+      "src/features/about/about-numbers.css",
+      "src/features/about/about-build.css",
+      "src/features/about/about-chat.css",
+      "src/features/about/about-person.css",
+      "src/features/about/about-responsive.css",
       "src/components/telegram-bot-card/telegram-bot-card.css"
     ]
   },

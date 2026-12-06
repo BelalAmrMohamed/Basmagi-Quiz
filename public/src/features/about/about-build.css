@@ -1,0 +1,49 @@
+/* about page · about-build.css (part of the about bundle, loaded after about.css; tokens come from there) */
+/* ── 6 · How it is built: five layers explode out of one stack ────────────── */
+.ab-build { height: 230vh; padding: 0; }
+.ab-build-stage { position: sticky; top: 0; min-height: 100svh; display: grid; align-content: center; gap: 2rem; padding-block: 3rem; padding-bottom: calc(3rem + var(--ab-nav)); }
+.ab-build-stage .ab-head { margin: 0; }
+.ab-layers { display: grid; gap: .8rem; }
+.ab-layer {
+  --e: clamp(0, var(--p) * 2.2 - var(--i) * .15, 1);
+  position: relative; z-index: calc(10 - var(--i));
+  display: grid; gap: .5rem; padding: 1.3rem 1.5rem; border-radius: 18px; border: 1px solid var(--ab-line); background: var(--ab-card);
+  transform: translateY(calc(var(--dy, 0px) * (1 - var(--e)))) scale(calc(.94 + .06 * var(--e)));
+  box-shadow: 0 -10px 28px -14px color-mix(in srgb, var(--ab-ink) calc(40% * (1 - var(--e))), transparent);
+}
+@media (min-width: 860px) { .ab-layer { grid-template-columns: 11rem 1fr auto; align-items: center; column-gap: 1.6rem; } }
+.ab-layer--accent { background: var(--ab-accent); border-color: var(--ab-accent); color: var(--ab-on-accent); }
+.ab-layer.ab-layer--accent h3, .ab-layer.ab-layer--accent p, .ab-layer.ab-layer--accent .ab-idx { color: var(--ab-on-accent); }
+.ab-layer--accent .ab-tags span { border-color: color-mix(in srgb, var(--ab-on-accent) 45%, transparent); color: var(--ab-on-accent); }
+.ab-idx { font: 700 .75rem/1.5 var(--ab-text); letter-spacing: .1em; color: var(--ab-accent); direction: ltr; text-align: start; }
+.ab-layer p { color: var(--ab-soft); font-size: .98rem; line-height: 1.75; }
+.ab-tags { display: flex; flex-wrap: wrap; gap: .4rem; direction: ltr; }
+.ab-tags span { padding: .2rem .65rem; border-radius: 999px; border: 1px solid var(--ab-line); font: 500 .76rem/1.6 var(--ab-text); color: var(--ab-soft); }
+
+/* ── 7 · Open source: the clone command types itself ──────────────────────── */
+.ab-oss-grid { display: grid; gap: 1.2rem; }
+.oss-repo { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 1.2rem; padding: 1.4rem; border-radius: var(--ab-r); border: 1px solid var(--ab-line); background: var(--ab-card); text-decoration: none; translate: calc((1 - var(--p)) * 40px) 0; }
+.oss-repo:hover { border-color: var(--ab-accent); }
+.oss-repo-icon { width: 3.2rem; height: 3.2rem; display: grid; place-items: center; border-radius: 14px; background: var(--ab-ink); color: var(--ab-bg); }
+.oss-repo-icon svg { width: 1.8rem; height: 1.8rem; }
+.oss-repo-body { display: grid; gap: .3rem; min-width: 0; color: var(--ab-soft); font-size: .95rem; line-height: 1.6; }
+.oss-repo-body strong { color: var(--ab-ink); font: 700 1.15rem/1.4 var(--ab-text); overflow-wrap: anywhere; }
+.oss-repo-meta { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .3rem; }
+.oss-badge { padding: .15rem .65rem; border-radius: 999px; background: var(--ab-tint); color: var(--ab-accent); font: 600 .75rem/1.6 var(--ab-text); }
+.oss-badge[hidden] { display: none; }
+.oss-repo-cta { width: 2rem; height: 2rem; color: var(--ab-accent); }
+.oss-repo-cta svg { width: 100%; height: 100%; }
+.oss-actions { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); }
+.oss-action { display: grid; gap: .4rem; align-content: start; padding: 1.2rem; border-radius: 16px; border: 1px solid var(--ab-line); text-decoration: none; background: var(--ab-card); }
+.oss-action:hover { border-color: var(--ab-accent); }
+.oss-action p { color: var(--ab-soft); font-size: .93rem; line-height: 1.7; }
+.oss-action .ab-idx { color: var(--ab-accent); }
+.oss-clone { display: grid; gap: .6rem; padding: 1.2rem; border-radius: 16px; background: var(--ab-ink); color: var(--ab-bg); }
+.oss-clone-label { font: 600 .82rem/1 var(--ab-text); opacity: .75; }
+.oss-clone-row { display: flex; align-items: center; gap: .8rem; flex-wrap: wrap; }
+.oss-clone-row code { flex: 1; min-width: 0; font: 500 .95rem/1.6 ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; overflow-wrap: anywhere; clip-path: inset(0 calc((1 - var(--p)) * 100%) 0 0); }
+.oss-clone-row code::before { content: "$ "; opacity: .55; }
+.oss-copy { min-height: 2.5rem; padding: 0 1rem; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--ab-bg) 40%, transparent); background: transparent; color: inherit; font: 600 .85rem/1 var(--ab-text); cursor: pointer; }
+.oss-copy:hover { background: color-mix(in srgb, var(--ab-bg) 15%, transparent); }
+.oss-copy-status { min-height: 1.2rem; font-size: .8rem; opacity: .85; }
+@media (max-width: 560px) { .oss-repo { grid-template-columns: auto 1fr; } .oss-repo-cta { display: none; } }

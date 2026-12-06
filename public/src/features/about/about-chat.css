@@ -1,0 +1,138 @@
+/* about page · about-chat.css (part of the about bundle, loaded after about.css; tokens come from there) */
+/* ── 8 · Pocket study (Telegram): the conversation plays as you scroll ─────── */
+/* A pinned chapter (data-fx="pin", data-steps="4"). The engine writes --p (0..1); everything below maps it 1:1:
+   .02-.18 the question types itself · .17-.25 thinking · .25-.50 two tool calls (spinner -> drawn check)
+   .50-.75 the answer, then the two "open" cards slide in and their buttons glow · .75-1 the new course in the course list. */
+.ab-chat { padding: 0; --ab-edge: color-mix(in srgb, var(--ab-ink) 20%, var(--ab-line)); --ab-edge-ac: color-mix(in srgb, var(--ab-accent) 45%, var(--ab-edge)); }
+.ab-chat-pin { height: 640vh; }
+.ab-chat-pin.has-shot { height: 170vh; }
+.ab-chat-stage { position: sticky; top: 0; min-height: 100svh; display: grid; align-content: center; padding-block: clamp(1.25rem, 4vh, 3rem); padding-bottom: calc(clamp(1.25rem, 4vh, 3rem) + var(--ab-nav)); overflow-x: clip; }
+.ab-chat-grid { display: grid; gap: clamp(1.25rem, 3vw, 3rem); grid-template-columns: minmax(0, 1fr); align-items: center; }
+@media (max-width: 768px) { .ab { --ab-nav: calc(var(--bottom-nav-height, 54px) + env(safe-area-inset-bottom, 0px)); } }
+@media (max-width: 768px) and (max-height: 720px) { .ab-tour-stage .ab-num { display: none; } }
+@media (min-width: 1000px) { .ab-chat-grid { grid-template-columns: minmax(0, .55fr) minmax(0, 1.45fr); } }
+/* the copy is quick and quiet; the window is the main visual and settles slowly */
+.ab-chat-copy .ab-head { margin: 0; gap: .6rem; opacity: clamp(0, var(--p) * 1.4, 1); translate: 0 calc((1 - clamp(0, var(--p) * 1.4, 1)) * 24px); }
+.ab-chat .ab-head h2 { font-size: clamp(1.5rem, 2.9vw, 2.15rem); line-height: 1.5; }
+.ab-chat .ab-head h2 small { display: block; margin-top: .1rem; font: 600 .62em/1.6 var(--ab-text); color: var(--ab-accent); }
+.ab-chat .ab-lead { font-size: 1rem; line-height: 1.85; }
+
+.ab-chat-visual { display: grid; gap: 1rem; justify-items: center; min-width: 0; perspective: 1800px; perspective-origin: 50% 40%; }
+.ab-win {
+  --ws: clamp(0, var(--p) / .3, 1);
+  container-type: inline-size; position: relative; width: 100%; font-size: .85rem; line-height: 1.7;
+  border-radius: 14px; border: 1px solid var(--ab-edge-ac); background: var(--ab-bg); overflow: hidden;
+  box-shadow: calc(14px + (1 - var(--ws)) * 34px - var(--p) * 10px) 44px 80px -44px color-mix(in srgb, var(--ab-ink) 60%, transparent), 0 0 0 1px color-mix(in srgb, var(--ab-ink) 5%, transparent);
+  transform: rotateY(calc(3.5deg + (1 - var(--ws)) * 13deg)) rotateX(calc(1.2deg + (1 - var(--ws)) * -6deg)) scale(calc(.9 + var(--ws) * .1));
+}
+.ab-win-bar { display: flex; align-items: center; padding: .55rem .9rem; border-bottom: 1px solid var(--ab-edge); background: var(--ab-bg2); }
+.ab-win-dots { display: inline-flex; gap: .4rem; direction: ltr; margin-inline-start: auto; }
+.ab-win-dots b { width: .6rem; height: .6rem; border-radius: 50%; background: var(--ab-warn); }
+.ab-win-dots b:nth-child(2) { background: var(--ab-ok); } .ab-win-dots b:nth-child(3) { background: var(--ab-bad); }
+.ab-win-body { display: grid; grid-template-columns: minmax(0, 1fr); min-height: clamp(26rem, 100svh - 14rem, 30rem); }
+/* sidebar: only when the window is wide enough to give it room (container width, not the viewport) */
+.ab-win-side { display: none; padding: .9rem .7rem; border-inline-end: 1px solid var(--ab-edge); background: var(--ab-bg); align-content: start; gap: .3rem; min-width: 0; }
+@container (min-width: 700px) { .ab-win-body { grid-template-columns: 12.5rem minmax(0, 1fr); } .ab-win-side { display: grid; } }
+.ab-win-side-head { padding: .1rem .4rem .8rem; }
+.ab-win-brand { display: inline-flex; align-items: center; gap: .5rem; font: 700 .95rem/1.2 var(--ab-display); }
+.ab-win-brand img { width: 1.6rem; height: 1.6rem; object-fit: contain; flex: none; }
+.ab-win-item { padding: .4rem .55rem; border-radius: 8px; color: var(--ab-soft); font-weight: 600; }
+.ab-win-item--link { color: var(--ab-accent); }
+.ab-win-chat { margin-top: .7rem; padding: .55rem .65rem; border-radius: 10px; border: 1px solid var(--ab-edge-ac); background: var(--ab-tint); font-weight: 600; line-height: 1.6; text-wrap: balance; }
+.ab-win-main { position: relative; display: grid; grid-template-rows: minmax(0, 1fr) auto; min-width: 0; min-height: 0; overflow: hidden; }
+.ab-win-feed { display: grid; gap: .55rem; align-content: start; padding: .9rem; min-height: 0; opacity: calc(1 - clamp(0, (var(--p) - .76) * 14, 1)); }
+.ab-win-input { position: relative; z-index: 1; background: var(--ab-bg); display: flex; align-items: center; justify-content: space-between; gap: .6rem; margin: 0 .9rem .9rem; padding: .7rem .9rem; border-radius: 14px; border: 1px solid var(--ab-edge); color: var(--ab-mute); opacity: calc(1 - clamp(0, (var(--p) - .76) * 14, 1)); }
+.ab-win-input i { font: 600 .72rem/1 var(--ab-text); font-style: normal; padding: .35rem .7rem; border-radius: 999px; border: 1px solid var(--ab-edge); direction: ltr; }
+.ab-beat { display: grid; gap: .55rem; }
+.ab-beat.is-on > .ab-row .ab-tool, .ab-beat.is-on > .ab-open { outline: 1px solid color-mix(in srgb, var(--ab-accent) 35%, transparent); outline-offset: 2px; }
+
+/* one generic "arrives at --a, takes --w" helper */
+.ab-at { --l: clamp(0, (var(--p) - var(--a)) / var(--w, .06), 1); opacity: var(--l); translate: 0 calc((1 - var(--l)) * 12px); }
+.ab-at--slide { translate: calc((1 - var(--l)) * -44px) 0; }
+.ab-msg { margin: 0; }
+.ab-msg--me { justify-self: start; max-width: 94%; padding: .55rem .85rem; border-radius: 16px; border-end-start-radius: 4px; background: var(--ab-bg2); border: 1px solid var(--ab-edge); }
+.ab-msg--bot { color: var(--ab-ink); }
+.ab-type { --tp: clamp(0, (var(--p) - var(--a)) / var(--w), 1); }
+.ab-type .w { opacity: clamp(0, (var(--tp) * var(--n) - var(--i)) * 6, 1); }
+.ab-type::after { content: ""; display: inline-block; width: 2px; height: 1.05em; margin-inline-start: 3px; vertical-align: text-bottom; background: var(--ab-accent); opacity: calc(clamp(0, var(--tp) * 40, 1) * (1 - clamp(0, (var(--tp) - .96) * 40, 1))); }
+.ab-botrow { display: flex; align-items: flex-start; gap: .6rem; }
+.ab-av { width: 1.75rem; height: 1.75rem; flex: none; padding: 2px; border-radius: 50%; object-fit: contain; background: var(--ab-tint); border: 1px solid var(--ab-edge); }
+
+/* tool rows: thinking dots -> running spinner -> check that draws itself */
+.ab-row { display: grid; --on: clamp(0, (var(--p) - var(--a)) * 30, 1); --run: clamp(0, (var(--p) - var(--a)) / (var(--r) - var(--a)), 1); --done: clamp(0, (var(--p) - var(--r)) / (var(--d) - var(--r)), 1); }
+.ab-row > * { grid-area: 1 / 1; }
+.ab-think { align-self: center; justify-self: start; display: flex; gap: .3rem; padding: .6rem .8rem; border-radius: 12px; border: 1px solid var(--ab-edge); background: var(--ab-bg2); opacity: calc(clamp(0, (var(--p) - var(--ta)) * 30, 1) * (1 - var(--on))); }
+.ab-think i { width: .45rem; height: .45rem; border-radius: 50%; background: var(--ab-mute); translate: 0 calc(sin(calc((var(--p) * 60 + var(--j)) * 1turn)) * -3px); }
+.ab-tool { display: flex; align-items: center; gap: .6rem; padding: .5rem .8rem; border-radius: 10px; min-width: 0; background: var(--ab-bg2); border: 1px solid color-mix(in srgb, var(--ab-ok) calc(var(--done) * 55%), var(--ab-edge)); opacity: var(--on); translate: 0 calc((1 - var(--on)) * 12px); }
+.ab-tool b { flex: 1; min-width: 0; font-weight: 600; text-wrap: balance; }
+.ab-tool code { flex: none; font: 500 .7rem/1 ui-monospace, Menlo, Consolas, monospace; padding: .25rem .45rem; border-radius: 6px; border: 1px solid var(--ab-edge); color: var(--ab-soft); direction: ltr; }
+.ab-stat { display: grid; width: 1.15rem; height: 1.15rem; flex: none; }
+.ab-stat svg { grid-area: 1 / 1; width: 100%; height: 100%; fill: none; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.ab-spin { stroke: var(--ab-accent); stroke-dasharray: 36 18; rotate: calc(var(--p) * 2400deg); opacity: calc(1 - clamp(0, var(--done) * 6, 1)); }
+.ab-chk { stroke: var(--ab-ok); }
+.ab-chk path { stroke-dasharray: 24; stroke-dashoffset: calc(24 * (1 - var(--done))); }
+
+/* "open" cards: real icons, buttons glow once they have arrived */
+.ab-open { --gl: clamp(0, (var(--p) - var(--ga)) / .05, 1); --g: calc(var(--gl) * (.7 + .3 * sin(calc(var(--p) * 40 * 1turn)))); display: flex; align-items: center; gap: .7rem; padding: .55rem .75rem; border-radius: 10px; border: 1px solid var(--ab-edge); background: var(--ab-bg2); }
+.ab-open > span:nth-child(2) { display: grid; flex: 1; min-width: 0; }
+.ab-open b { font-weight: 700; text-wrap: balance; }
+.ab-open small { color: var(--ab-mute); font-size: .72rem; }
+.ab-open-ic { width: 2.1rem; height: 2.1rem; flex: none; display: grid; place-items: center; border-radius: 8px; background: var(--ab-tint-2); border: 1px solid var(--ab-edge); color: var(--ab-accent); }
+.ab-open--lesson .ab-open-ic { color: color-mix(in srgb, var(--ab-ok) 70%, var(--ab-ink)); background: color-mix(in srgb, var(--ab-ok) 16%, var(--ab-bg)); }
+.ab-open-ic svg { width: 1.15rem; height: 1.15rem; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.ab-open em { font-style: normal; font-weight: 700; font-size: .75rem; padding: .3rem .7rem; border-radius: 8px; border: 1px solid var(--ab-accent); color: var(--ab-accent); white-space: nowrap; box-shadow: 0 0 calc(var(--g) * 14px) calc(var(--g) * 1px) color-mix(in srgb, var(--ab-accent) calc(var(--g) * 40%), transparent); }
+.ab-open--lesson em { border-color: var(--ab-ok); color: color-mix(in srgb, var(--ab-ok) 65%, var(--ab-ink)); box-shadow: 0 0 calc(var(--g) * 14px) calc(var(--g) * 1px) color-mix(in srgb, var(--ab-ok) calc(var(--g) * 40%), transparent); }
+
+/* last step: a small course list where the new course appears */
+.ab-win-list { --sw: clamp(0, (var(--p) - var(--a)) / var(--w), 1); position: absolute; inset: 0; z-index: 2; display: grid; align-content: start; gap: .9rem; padding: .9rem; background: var(--ab-bg); opacity: var(--sw); pointer-events: none; }
+.ab-list-head { display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
+.ab-list-head b { font: 700 1rem/1.4 var(--ab-display); }
+.ab-list-head span { padding: .25rem .7rem; border-radius: 999px; border: 1px solid var(--ab-edge); color: var(--ab-soft); font-weight: 600; font-size: .75rem; }
+.ab-list-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: .7rem; }
+.ab-course { position: relative; display: grid; gap: .45rem; align-content: start; min-height: 6.6rem; padding: .8rem; border-radius: 12px; border: 1px solid var(--ab-edge); background: var(--ab-bg2); }
+.ab-course i { display: block; height: .5rem; border-radius: 3px; background: var(--ab-line); }
+.ab-course i + i { width: 60%; }
+.ab-course b { font-weight: 700; }
+.ab-course small { color: var(--ab-mute); font-size: .72rem; }
+.ab-course--new { border-color: var(--ab-accent); box-shadow: 0 0 0 calc(var(--l) * 3px) color-mix(in srgb, var(--ab-accent) calc(var(--l) * 22%), transparent); }
+.ab-course em { position: absolute; top: .6rem; inset-inline-end: .6rem; font-style: normal; font-weight: 700; font-size: .68rem; padding: .1rem .55rem; border-radius: 999px; background: var(--ab-accent); color: var(--ab-on-accent); }
+
+/* optional real screenshot (as in the tour): replaces the redrawn window only when the file exists */
+.ab-win-shots { position: absolute; inset: 0; pointer-events: none; }
+@media (min-width: 700px) {
+  .ab-win.has-shot { aspect-ratio: 1908 / 913; }
+  .ab-win.has-shot .ab-win-bar, .ab-win.has-shot .ab-win-body { display: none; }
+}
+
+/* phones: one tall chat view, no sidebar, no tilt */
+@media (max-width: 699px) {
+  .ab-chat-stage { padding-block: 1rem; padding-bottom: calc(1rem + var(--ab-nav)); }
+  .ab-chat-copy .ab-num, .ab-chat-copy .ab-lead { display: none; }
+  .ab-chat .ab-head h2 { font-size: 1.45rem; }
+  .ab-chat-lead { display: block; }
+  .ab-win-side { display: none; }
+  .ab-win-shots { display: none; }
+  .ab-win { transform: scale(calc(.94 + var(--ws) * .06)); }
+  .ab-win-body { height: clamp(20rem, 100svh - 21rem, 36rem); min-height: 0; }
+  .ab-tool code { display: none; }
+  /* on short screens the chat scrolls up as the answer arrives, like a real one */
+  .ab-win-feed { --sh: max(0px, calc(914px - 100svh)); translate: 0 calc(var(--sh) * clamp(0, (var(--p) - .46) / .14, 1) * -1); }
+}
+
+/* "try it now": appears with the last step, opens the real assistant */
+.ab-try { display: inline-flex; align-items: center; gap: .5rem; padding: .55rem 1.5rem; border-radius: 999px; background: var(--ab-accent); color: var(--ab-on-accent); font: 700 .95rem/1.6 var(--ab-text); text-decoration: none; opacity: clamp(0, (var(--p) - .9) * 20, 1); translate: 0 calc((1 - clamp(0, (var(--p) - .9) * 20, 1)) * 10px); box-shadow: 0 0 0 calc(var(--p) * 3px) color-mix(in srgb, var(--ab-accent) 22%, transparent); }
+.ab-try:not(.is-on):not(.is-done) { visibility: hidden; }
+.ab-try svg { width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* the way in: a short line from the window to a Telegram-style bubble */
+.ab-chat-lead { display: none; max-width: 34rem; margin: 0 auto 1.4rem; text-align: center; font-size: 1rem; line-height: 1.85; }
+.ab-chat-cta { padding-block: clamp(.5rem, 2vw, 1.5rem) clamp(4.5rem, 11vw, 8rem); }
+.ab-start { display: grid; justify-items: center; }
+.ab-start::before, .ab-start::after { content: ""; width: 2px; height: 2.4rem; background: linear-gradient(var(--ab-edge-ac), var(--ab-accent)); transform-origin: top center; transform: scaleY(var(--p)); }
+.ab-start span { padding: .3rem 1.1rem; border-radius: 999px; border: 1px solid var(--ab-accent); background: var(--ab-tint); color: var(--ab-accent); font: 700 .9rem/1.6 var(--ab-text); opacity: clamp(0, (var(--p) - .3) * 4, 1); }
+.ab-tg { --tg: clamp(0, (var(--p) - .35) * 3, 1); max-width: 46rem; margin-inline: auto; opacity: var(--tg); translate: 0 calc((1 - var(--tg)) * 24px); }
+.ab-tg-bubble { position: relative; padding: .4rem; border-radius: 26px; border-end-start-radius: 6px; background: var(--ab-bg2); border: 1px solid var(--ab-edge); }
+.ab-tg-bubble::after { content: ""; position: absolute; bottom: -1px; inset-inline-start: -9px; width: 10px; height: 14px; background: var(--ab-bg2); clip-path: polygon(0 0, 100% 100%, 0 100%); }
+.ab-chat-card { margin: 0; }
+
+@media print { .ab-chat-pin { height: auto; --p: .74 !important; } .ab-chat-stage { position: static; min-height: 0; } .ab-win { transform: none; } }
