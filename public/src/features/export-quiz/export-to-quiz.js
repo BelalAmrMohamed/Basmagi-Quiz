@@ -55,6 +55,7 @@ import {
   ICON_COPY,
   ICON_CHECK,
   COPY_LABEL,
+  COPIED_LABEL,
   ICON_DOWNLOAD,
   ICON_CHEVRON,
   DOWNLOAD_LABEL,
@@ -243,6 +244,7 @@ export async function buildStandaloneQuizHtml(config, questions, exportOptions =
         const ICON_CHECK = ${JSON.stringify(ICON_CHECK)};
         const ICON_COPY = ${JSON.stringify(ICON_COPY)};
         const COPY_LABEL = ${JSON.stringify(COPY_LABEL)};
+        const COPIED_LABEL = ${JSON.stringify(COPIED_LABEL)};
 
         // window.copyCodeBlock is registered here (rather than relying on
         // markdown.js's own module-level \`window.copyCodeBlock = ...\` side
@@ -259,12 +261,14 @@ export async function buildStandaloneQuizHtml(config, questions, exportOptions =
           navigator.clipboard
             .writeText(codeEl.innerText)
             .then(() => {
-              const original = btn.innerHTML;
-              btn.innerHTML = ICON_CHECK;
+              if (btn._cbOriginal === undefined) btn._cbOriginal = btn.innerHTML;
+              btn.innerHTML = ICON_CHECK + '<span class="copy-label">' + COPIED_LABEL + '</span>';
               btn.classList.add("copied");
               btn.setAttribute("aria-label", "Copied!");
-              setTimeout(() => {
-                btn.innerHTML = original;
+              clearTimeout(btn._cbTimer);
+              btn._cbTimer = setTimeout(() => {
+                btn.innerHTML = btn._cbOriginal;
+                btn._cbOriginal = undefined;
                 btn.classList.remove("copied");
                 btn.setAttribute("aria-label", "Copy code");
               }, 2000);

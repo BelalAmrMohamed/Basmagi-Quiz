@@ -738,24 +738,20 @@ body.is-resizing-media .media-container.resizable-media {
   z-index: 1;
 }
 
-/* Language label */
+/* Language label — sits inside the collapse button, next to the chevron
+   (the same way the rich input shows "Collapse"). It inherits the button's
+   colour so the hover state recolours both together. */
 .code-lang-label {
-  grid-column: 2;
-  grid-row: 1;
-  z-index: 2;
-  align-self: center;
-  justify-self: start;
+  padding-inline-end: 2px;
   text-align: left !important;
   direction: ltr !important;
-  padding: 0 8px 0 4px;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 11px;
   font-weight: 500;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: var(--mdcb-muted);
+  color: inherit;
   user-select: none;
-  pointer-events: none;
 }
 
 /* Header buttons — ghost style, always visible (like the rich input).
@@ -840,8 +836,8 @@ body.is-resizing-media .media-container.resizable-media {
   grid-row: 1;
   justify-self: start;
   margin-left: 8px;
-  width: 24px;
-  padding: 0;
+  min-width: 24px;
+  padding: 0 6px;
 }
 
 /* Collapse / expand glyphs (same pair the rich input uses). The button holds

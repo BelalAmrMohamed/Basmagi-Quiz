@@ -28,6 +28,10 @@ export interface ShellHandle {
   getCells(): HostCell[];
   setCells(cells: Array<{ type?: string; source?: string; stdin?: string; challenge?: Challenge }>): void;
   resetToPublished(): void;
+  /** True when the cells differ from the published baseline (what #saveState shows as "Local edits"). Always false in edit mode. */
+  isLocallyEdited(): boolean;
+  /** Make the current cells the new published baseline (host just applied them to the public notebook) and reset #saveState. */
+  markPublished(): void;
   clearCodeCells(): void;
   /** Read-only snapshot for assistants: each cell with its latest printed output and challenge status. */
   describe(): CellDescription[];
@@ -140,7 +144,7 @@ export function mountShell(engine: Engine, opts: MountOptions, extraAr: Record<s
     });
     return cells.length ? cells : [mkCell('code', '')];
   };
-  const publishedHash = hashCells(published());
+  let publishedHash = hashCells(published());
   const hostCells = (): HostCell[] => state.cells.map((c, i) => {
     const challenge = c.type === 'code' && c.challenge ? cleanChallenge(c.challenge) : undefined;
     // Author form -> published form: the author's code becomes the model solution, learners start from the starter.
@@ -227,9 +231,18 @@ export function mountShell(engine: Engine, opts: MountOptions, extraAr: Record<s
   function updateSaveState() {
     const el = q('saveState');
     if (!el || edit()) return;
-    const local = hashCells(state.cells) !== publishedHash;
+    const local = isLocallyEdited();
     el.textContent = local ? t('Local edits') : t('Published version');
     el.dataset.state = local ? 'local' : 'published';
+    // Lets the host (e.g. the admin "Apply to Public" button) follow the edited state.
+    try { root.dispatchEvent(new CustomEvent('mlweb:savestate', { bubbles: true, detail: { local } })); } catch { /* host listener failed */ }
+  }
+  const isLocallyEdited = () => !edit() && hashCells(state.cells) !== publishedHash;
+  /** The host applied the current cells to the public notebook: they are now the baseline. */
+  function markPublished() {
+    if (edit()) return;
+    publishedHash = hashCells(state.cells);
+    save();
   }
   function save() {
     if (edit()) { try { opts.onChange?.(hostCells()); } catch { /* host onChange failed */ } return; }
@@ -779,6 +792,8 @@ export function mountShell(engine: Engine, opts: MountOptions, extraAr: Record<s
     destroy,
     getCells: hostCells,
     resetToPublished,
+    isLocallyEdited,
+    markPublished,
     clearCodeCells,
     describe: () => state.cells.map(describeCell),
     async runCellAt(n) {

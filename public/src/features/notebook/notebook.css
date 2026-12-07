@@ -153,6 +153,12 @@ body.sidebar-expanded {
   color: var(--accent, #3b82f6);
 }
 
+/* Nothing to apply yet: looks inactive until the notebook is edited. */
+.mlweb .toolbar-menu-items button[data-nb-apply-public]:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+}
+
 /* "My files" strip (folder sync + Google Drive feedback); hidden until it has something to show */
 .nb-files-strip {
   display: flex;
