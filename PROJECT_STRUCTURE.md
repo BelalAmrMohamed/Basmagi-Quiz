@@ -121,8 +121,8 @@ Run `npm run map` to regenerate this file.
 │       ├── hub.html
 │       └── legal.html
 │
-├── public/ [230.18 MB, 189173 LOC]
-│   ├── assets/ [222.9 MB, 4095 LOC]
+├── public/ [230.21 MB, 189180 LOC]
+│   ├── assets/ [222.93 MB, 4097 LOC]
 │   │   ├── document-pages/ [918.4 KB, 741 LOC]
 │   │   │   ├── chatGPT/ [370.92 KB, 313 LOC]
 │   │   │   │   ├── step-1.jpeg
@@ -205,7 +205,7 @@ Run `npm run map` to regenerate this file.
 │   │   │   ├── white-icon.png
 │   │   │   └── white-icon.svg
 │   │   │
-│   │   ├── notebook-runtime/ [2.78 MB, 562 LOC]
+│   │   ├── notebook-runtime/ [2.8 MB, 564 LOC]
 │   │   │   ├── assets/ [1.37 MB, 13 LOC]
 │   │   │   │   ├── BinaryImage.png.json
 │   │   │   │   ├── ColorImage.png.json
@@ -247,7 +247,7 @@ Run `npm run map` to regenerate this file.
 │   │   │   ├── runtime.js
 │   │   │   └── worker.js
 │   │   │
-│   │   ├── notebook-runtime-cpp/ [1.36 MB, 486 LOC]
+│   │   ├── notebook-runtime-cpp/ [1.37 MB, 486 LOC]
 │   │   │   ├── fonts/ [253.7 KB, 0 LOC]
 │   │   │   │   ├── KaTeX_AMS-Regular.woff2
 │   │   │   │   ├── KaTeX_Caligraphic-Bold.woff2
@@ -411,7 +411,7 @@ Run `npm run map` to regenerate this file.
 │   │       ├── memfs.gz
 │   │       └── sysroot.tar.gz
 │   │
-│   ├── src/ [6.05 MB, 165215 LOC]
+│   ├── src/ [6.05 MB, 165220 LOC]
 │   │   ├── components/ [1.17 MB, 32094 LOC]
 │   │   │   ├── ai-agent/ [702.4 KB, 17639 LOC]
 │   │   │   │   ├── components/ [10.9 KB, 266 LOC]
@@ -496,7 +496,7 @@ Run `npm run map` to regenerate this file.
 │   │   │       ├── tooltip.css
 │   │   │       └── tooltip.js
 │   │   │
-│   │   ├── features/ [3.91 MB, 108848 LOC]
+│   │   ├── features/ [3.91 MB, 108853 LOC]
 │   │   │   ├── about/ [71.35 KB, 941 LOC]
 │   │   │   │   ├── about-build.css
 │   │   │   │   ├── about-chat.css
@@ -684,7 +684,7 @@ Run `npm run map` to regenerate this file.
 │   │   │   │   ├── lesson-view.js
 │   │   │   │   └── lesson.css
 │   │   │   │
-│   │   │   ├── notebook/ [232.26 KB, 5704 LOC]
+│   │   │   ├── notebook/ [232.4 KB, 5709 LOC]
 │   │   │   │   ├── image-tool-window.css
 │   │   │   │   ├── image-tool-window.js
 │   │   │   │   ├── notebook-agent-tools.js
@@ -885,7 +885,7 @@ Run `npm run map` to regenerate this file.
 │   ├── sitemap.xml
 │   └── terms-of-service.html
 │
-├── runtimes/ [1.61 MB, 21982 LOC]
+├── runtimes/ [1.66 MB, 22890 LOC]
 │   ├── cpp/ [144.8 KB, 2410 LOC]
 │   │   └── src/ [144.8 KB, 2410 LOC]
 │   │       ├── assemble.ts
@@ -898,9 +898,9 @@ Run `npm run map` to regenerate this file.
 │   │       ├── wasm-toolchain.ts
 │   │       └── worker.ts
 │   │
-│   ├── matlab/ [1.01 MB, 9958 LOC]
-│   │   ├── interp/ [978.64 KB, 9078 LOC]
-│   │   │   ├── src/ [361.04 KB, 7275 LOC]
+│   ├── matlab/ [1.03 MB, 10315 LOC]
+│   │   ├── interp/ [993.82 KB, 9366 LOC]
+│   │   │   ├── src/ [372.45 KB, 7493 LOC]
 │   │   │   │   ├── colormaps.ts
 │   │   │   │   ├── cow.ts
 │   │   │   │   ├── docs.ts
@@ -925,7 +925,7 @@ Run `npm run map` to regenerate this file.
 │   │   │   │   ├── scalar.ts
 │   │   │   │   └── values.ts
 │   │   │   │
-│   │   │   ├── test/ [600.12 KB, 1794 LOC]
+│   │   │   ├── test/ [603.89 KB, 1864 LOC]
 │   │   │   │   ├── assets/ [456.4 KB, 75 LOC]
 │   │   │   │   │   └── ... (max depth reached)
 │   │   │   │   │
@@ -944,7 +944,7 @@ Run `npm run map` to regenerate this file.
 │   │   │   ├── package-lock.json
 │   │   │   └── package.json
 │   │   │
-│   │   └── src/ [57.72 KB, 880 LOC]
+│   │   └── src/ [61.62 KB, 949 LOC]
 │   │       ├── completion-data.ts
 │   │       ├── completions.ts
 │   │       ├── engine.ts
@@ -956,12 +956,13 @@ Run `npm run map` to regenerate this file.
 │   │       ├── run-status.ts
 │   │       └── worker.ts
 │   │
-│   ├── shared/ [284.3 KB, 7515 LOC]
-│   │   ├── styles/ [75.53 KB, 3581 LOC]
+│   ├── shared/ [309.02 KB, 7960 LOC]
+│   │   ├── styles/ [81.31 KB, 3681 LOC]
 │   │   │   ├── cells.css
 │   │   │   ├── challenge.css
 │   │   │   ├── dialogs.css
 │   │   │   ├── editor.css
+│   │   │   ├── figure-window.css
 │   │   │   ├── imtool.css
 │   │   │   ├── index.css
 │   │   │   ├── outputs.css
@@ -970,6 +971,7 @@ Run `npm run map` to regenerate this file.
 │   │   │   ├── tokens.css
 │   │   │   └── toolbar.css
 │   │   │
+│   │   ├── camera.ts
 │   │   ├── cell-view.ts
 │   │   ├── challenge-view.ts
 │   │   ├── challenge.ts
@@ -979,6 +981,7 @@ Run `npm run map` to regenerate this file.
 │   │   ├── editor.ts
 │   │   ├── engine.ts
 │   │   ├── export-dialog.ts
+│   │   ├── figure-window.ts
 │   │   ├── i18n.ts
 │   │   ├── image-tool.ts
 │   │   ├── images.ts
@@ -995,7 +998,7 @@ Run `npm run map` to regenerate this file.
 │   │   ├── vscode-search.ts
 │   │   └── wasm-dialog.ts
 │   │
-│   ├── test/ [107.34 KB, 1867 LOC]
+│   ├── test/ [113.99 KB, 1973 LOC]
 │   │   ├── challenge.test.mjs
 │   │   ├── completions.test.mjs
 │   │   ├── cpp-assemble.test.mjs
@@ -1345,13 +1348,13 @@ Run `npm run map` to regenerate this file.
 
 | Directory | Lines of Code |
 |-----------|---------------|
-| `public` | 189173 |
-| `runtimes` | 21982 |
+| `public` | 189180 |
+| `runtimes` | 22890 |
 | `api` | 21950 |
 | `supabase` | 18327 |
 | `tests` | 11622 |
 | `scripts` | 6108 |
-| `(root)` | 2517 |
+| `(root)` | 2529 |
 | `docs-src` | 1761 |
 | `docs` | 1215 |
 
@@ -1374,15 +1377,15 @@ Run `npm run map` to regenerate this file.
 
 | Extension | Files | Lines of Code | Size |
 |-----------|-------|---------------|------------|
-| .js | 549 | 149624 | 9.11 MB |
-| .ts | 93 | 27531 | 4.84 MB |
+| .js | 549 | 149631 | 9.14 MB |
+| .ts | 95 | 28233 | 4.88 MB |
 | .sql | 70 | 4459 | 210.49 KB |
-| .css | 68 | 59087 | 1.66 MB |
+| .css | 69 | 59187 | 1.67 MB |
 | .html | 39 | 21656 | 1.32 MB |
-| .mjs | 38 | 4202 | 229.07 KB |
+| .mjs | 38 | 4308 | 235.73 KB |
 | .json | 26 | 874 | 1.65 MB |
 | .webp | 19 | 2785 | 699.91 KB |
-| .md | 13 | 3416 | 175.83 KB |
+| .md | 13 | 3428 | 176.38 KB |
 | .py | 9 | 266 | 14.65 KB |
 | .txt | 4 | 136 | 9.15 KB |
 | .xml | 2 | 23 | 1.65 KB |
@@ -1392,7 +1395,7 @@ Run `npm run map` to regenerate this file.
 | .sh | 1 | 7 | 486 B |
 | .toml | 1 | 438 | 16.09 KB |
 | .yml | 1 | 41 | 1.02 KB |
-| **Total** | **936** | **274655** | **19.92 MB** |
+| **Total** | **939** | **275582** | **20 MB** |
 
 ### Binary / Media Files (Physical Size)
 
@@ -1412,5 +1415,5 @@ Run `npm run map` to regenerate this file.
 | .gif | 1 | 13.63 KB |
 | **Total** | **214** | **218.72 MB** |
 
-**Grand Total Files:** 1150  
-**Total Repository Size:** 238.64 MB
+**Grand Total Files:** 1153  
+**Total Repository Size:** 238.72 MB

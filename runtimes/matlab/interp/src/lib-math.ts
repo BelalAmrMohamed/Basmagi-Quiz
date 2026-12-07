@@ -442,6 +442,7 @@ export function registerMath(def: Def) {
   // Time and sound
   def('pause', (a, _n, I) => {
     if (a.length >= 1 && isStr(a[0])) return [];
+    if (I.pauseSkip > 0) { I.pauseSkip--; return []; } // runAsync already waited, without blocking the worker
     const req = a.length ? scalarOf(a[0]) : 0.01;
     const ms = Math.min(5000, Math.max(0, req * 1000));
     I.flushFigures();

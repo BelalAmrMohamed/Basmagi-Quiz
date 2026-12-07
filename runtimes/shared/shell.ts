@@ -17,6 +17,7 @@ import { h, store, closeDialog } from './dom';
 import { createDialogs } from './dialogs';
 import { createExportDialog } from './export-dialog';
 import { createImageTool } from './image-tool';
+import { createFigureWindows } from './figure-window';
 import { renderCell } from './cell-view';
 import { renderSide, hasSidePanels } from './side-panel';
 import { renderToolbar, createImportInput } from './toolbar';
@@ -179,8 +180,10 @@ export function mountShell(engine: Engine, opts: MountOptions, extraAr: Record<s
     focusCard: (id) => { focusCardId = id; render(); },
     leaveEditor, jumpToLine, runCell, runFromEditor, runAll, stop, resetWorkspace, resetToPublished, clearCodeCells, resetChallenge, replaceCells,
     openHelp: () => dialogs.help(), openExport: () => exportDialog.open(), openImage: (o) => imageTool?.open(o),
+    get figureWindows() { return figureWindows; },
     addFile, removeFile, renameFile, missingSamples, addSamples, files: () => engine.files ?? new Map(), clearHistory,
   };
+  const figureWindows = createFigureWindows(ctx, () => { if (!destroyed) scheduleRender(); });
   const dialogs = createDialogs(ctx);
   const exportDialog = createExportDialog(ctx);
   const imageTool = engine.caps.images ? createImageTool(ctx) : null;
@@ -339,6 +342,7 @@ export function mountShell(engine: Engine, opts: MountOptions, extraAr: Record<s
       // A figure posted again (image <-> plot, re-plot) replaces its earlier card.
       c.outs = c.outs.filter((x) => !((x.k === 'plot' || (x.k === 'img' && !x.tool)) && x.fig === o.fig));
       c.outs.push(o);
+      ctx.figureWindows.showPlot(c.id, o); // the figure lives in its own window; the cell keeps a small card
       scheduleRender();
       return;
     }
@@ -367,6 +371,14 @@ export function mountShell(engine: Engine, opts: MountOptions, extraAr: Record<s
     };
     return {
       out: (o, i) => { if (run === generation) applyOut(live(i), o); },
+      closeFigure: (fig, i) => {
+        const c = live(i);
+        if (!c || run !== generation) return;
+        c.outs = c.outs.filter((x) => !((x.k === 'plot' || (x.k === 'img' && !x.tool)) && (fig === 'all' || x.fig === fig)));
+        ctx.figureWindows.closeFigure(c.id, fig);
+        scheduleRender();
+      },
+      video: (v) => { if (run === generation) ctx.figureWindows.showVideo(v); },
       clear: (i) => { const c = live(i); if (c && run === generation) { c.outs = c.outs.filter((x) => x.k === 'err'); scheduleRender(); } },
       status: (text, kind) => { if (run === generation) setStatus(text, kind); },
       progress: (p) => { if (run === generation) progress.update(p.percent); },
@@ -623,6 +635,10 @@ export function mountShell(engine: Engine, opts: MountOptions, extraAr: Record<s
   // ---------------- render loop ----------------
   function render() {
     if (destroyed) return;
+    figureWindows.prune((cellId, fig) => {
+      const c = state.cells.find((x) => x.id === cellId);
+      return !!c && (c.running || c.outs.some((o) => o.k === 'plot' && o.fig === fig));
+    });
     const nb = q('nb')!, y = window.scrollY, active = document.activeElement as HTMLElement | null;
     // Keep the reader's place by the CELL at the top of the screen, not by a pixel offset: outputs above the viewport grow and
     // shrink while code runs, and a fixed offset would then slide the page under the reader's eyes.
@@ -778,7 +794,7 @@ export function mountShell(engine: Engine, opts: MountOptions, extraAr: Record<s
     editors.clear();
     try { engine.dispose(); } catch { /* engine already gone */ }
     cleanups.splice(0).forEach((f) => f());
-    dialogs.dispose(); exportDialog.dispose(); imageTool?.dispose();
+    dialogs.dispose(); exportDialog.dispose(); imageTool?.dispose(); figureWindows.dispose();
     tip.remove();
     for (const d of Array.from(root.querySelectorAll('dialog'))) { try { closeDialog(d); } catch { /* not open */ } }
     root.replaceChildren();

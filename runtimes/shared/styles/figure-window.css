@@ -1,0 +1,98 @@
+/* runtimes/shared/styles/figure-window.css - MATLAB-style floating figure windows (figure-window.ts).
+   The windows live on <body>, outside the .mlweb root, so they use the host's global tokens with fallbacks. */
+
+.mlfw {
+  position: fixed;
+  display: flex;
+  flex-direction: column;
+  min-width: 280px;
+  min-height: 200px;
+  background: var(--color-surface, #fff);
+  color: var(--color-text-primary, #1d2433);
+  border: 1px solid var(--color-border, #dce2ed);
+  border-radius: 12px;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.25), 0 2px 8px rgba(0, 0, 0, 0.08);
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  font: 13px/1.4 var(--font, Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif);
+  outline: none;
+}
+html[data-theme="dark"] .mlfw { background: var(--color-surface, #161922); color: var(--color-text-primary, #edf0f7); border-color: var(--color-border, #2d3546); }
+html[data-theme="dark-slate"] .mlfw { background: var(--color-surface, #1a1d27); color: var(--color-text-primary, #f0f3f8); border-color: var(--color-border, #313749); }
+.mlfw.is-focused { border-color: var(--color-primary, #b94a16); box-shadow: 0 24px 64px rgba(0, 0, 0, 0.35), 0 0 0 1px var(--color-primary, #b94a16); }
+
+.mlfw-bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 6px 84px;
+  background: var(--color-background-secondary, #f4f6fb);
+  border-bottom: 1px solid var(--color-border, #dce2ed);
+  cursor: move;
+  flex-shrink: 0;
+  touch-action: none;
+}
+html[data-theme="dark"] .mlfw-bar { background: var(--color-background-secondary, #1d2330); border-bottom-color: var(--color-border, #2d3546); }
+html[data-theme="dark-slate"] .mlfw-bar { background: var(--color-background-secondary, #202534); border-bottom-color: var(--color-border, #313749); }
+.mlfw-title { font-weight: 600; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+.mlfw-ctl { position: absolute; inset-inline-start: 14px; top: 50%; transform: translateY(-50%); display: flex; gap: 8px; }
+.mlfw-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 13px; height: 13px; padding: 0; border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, .12); background: #ff5f57; color: #69201c; cursor: pointer;
+  transition: filter .15s ease, transform .15s ease;
+}
+.mlfw-btn.is-min { background: #febc2e; color: #76530a; }
+.mlfw-btn.is-max { background: #28c840; color: #145a21; }
+.mlfw-btn svg { width: 9px; height: 9px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; opacity: 0; transition: opacity .12s; }
+.mlfw-ctl:hover .mlfw-btn svg, .mlfw-btn:focus-visible svg { opacity: 1; }
+.mlfw-btn:hover { filter: brightness(.92); transform: scale(1.08); }
+
+.mlfw-body { flex: 1 1 auto; min-height: 0; display: flex; align-items: center; justify-content: center; background: #fff; overflow: hidden; }
+.mlfw.is-video .mlfw-body { background: #000; }
+.mlfw-svg { width: 100%; height: 100%; display: block; }
+.mlfw-video { width: 100%; height: 100%; object-fit: contain; display: block; background: #000; }
+.mlfw-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-shrink: 0;
+  padding: 7px 12px; border-top: 1px solid var(--color-border, #dce2ed);
+  background: var(--color-surface, #fff);
+}
+html[data-theme="dark"] .mlfw-foot { background: var(--color-surface, #161922); border-top-color: var(--color-border, #2d3546); }
+html[data-theme="dark-slate"] .mlfw-foot { background: var(--color-surface, #1a1d27); border-top-color: var(--color-border, #313749); }
+.mlfw-meta { color: var(--color-text-secondary, #667085); font-variant-numeric: tabular-nums; }
+.mlfw-act {
+  min-height: 30px; padding: 0 12px; border-radius: 8px; cursor: pointer; font: inherit; font-weight: 600;
+  color: var(--color-text-primary, #1d2433); background: var(--color-background-secondary, #f4f6fb); border: 1px solid var(--color-border, #dce2ed);
+}
+html[data-theme="dark"] .mlfw-act, html[data-theme="dark-slate"] .mlfw-act { color: var(--color-text-primary, #edf0f7); }
+.mlfw-act:hover { border-color: var(--color-primary, #b94a16); }
+
+.mlfw-rz { position: absolute; z-index: 2; touch-action: none; }
+.mlfw-rz.rz-e { top: 40px; right: 0; bottom: 14px; width: 7px; cursor: ew-resize; }
+.mlfw-rz.rz-s { left: 0; right: 14px; bottom: 0; height: 7px; cursor: ns-resize; }
+.mlfw-rz.rz-se { right: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize; }
+.mlfw-rz.rz-se::after { content: ""; position: absolute; right: 3px; bottom: 3px; width: 8px; height: 8px; border-right: 2px solid var(--color-text-secondary, #667085); border-bottom: 2px solid var(--color-text-secondary, #667085); opacity: .6; }
+
+.mlfw.is-max { inset: 0 !important; width: auto !important; height: auto !important; border-radius: 0; border: 0; z-index: 12000 !important; }
+.mlfw.is-max .mlfw-bar { cursor: default; }
+.mlfw.is-max .mlfw-rz { display: none; }
+.mlfw.is-min {
+  inset: auto auto calc(16px + env(safe-area-inset-bottom, 0px) + var(--mlfw-min-offset, 0px)) 16px !important;
+  width: min(280px, calc(100vw - 32px)) !important; height: 44px !important; min-width: 0; min-height: 0;
+}
+.mlfw.is-min .mlfw-body, .mlfw.is-min .mlfw-foot, .mlfw.is-min .mlfw-rz { display: none; }
+.mlfw.is-min .mlfw-bar { cursor: pointer; }
+
+/* The card left in the cell while the figure lives in its window. */
+.mlweb .fig.fig-win .cap { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mlweb .fig.fig-win .cap .fig-state { color: var(--mute); font-weight: 400; }
+
+@media (max-width: 640px) {
+  .mlfw { border-radius: 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mlfw-btn { transition: none; }
+}

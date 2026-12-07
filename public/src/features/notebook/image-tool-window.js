@@ -1590,6 +1590,11 @@ export const ImageToolManager = {
     return new ImageToolWindow(image, options);
   },
 
+  /** Next z-index, so other floating windows (figure windows) stack with the image tool windows. */
+  nextZ() {
+    return ++topZIndex;
+  },
+
   /**
    * Closes all active image tool windows
    */

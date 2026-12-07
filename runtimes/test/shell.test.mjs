@@ -245,6 +245,54 @@ test('MATLAB engine: figure messages become plot outputs, img keeps the interpre
   eng.dispose();
 });
 
+test('MATLAB engine: camera messages open the camera, deliver frames, show the preview window and release everything', async () => {
+  const dom = env(), w = dom.window, sent = [], videos = [], calls = [];
+  const stream = { id: 'stream' };
+  const camera = {
+    open: async (cw, ch) => { calls.push(`open ${cw}x${ch}`); return { w: 4, h: 2, name: 'Fake Cam' }; },
+    grab: async () => ({ w: 4, h: 2, rgb: new Uint8Array(24).fill(9) }),
+    stream: () => stream, info: () => ({ w: 4, h: 2, name: 'Fake Cam' }), close: () => calls.push('close'),
+  };
+  const wait = () => new Promise((r) => w.setTimeout(r, 15));
+  let fakeWorker;
+  fakeWorker = { postMessage(m) {
+    sent.push(m);
+    if (m.t === 'run') setTimeout(async () => {
+      const say = (d) => fakeWorker.onmessage({ data: d });
+      say({ t: 'cam', op: 'open', w: 640, h: 480 }); await wait();
+      say({ t: 'cam', op: 'frame' }); await wait();
+      say({ t: 'cam', op: 'preview', on: true }); await wait();
+      say({ t: 'done', id: m.id, error: null, vars: [] });
+    }, 0);
+  }, terminate() {} };
+  const eng = w.T.createMatlabEngine({ createWorker: () => fakeWorker, createCamera: () => camera, baseUrl: 'https://x.test/' });
+  const sink = { out() {}, clear() {}, status() {}, input: async () => null, video: (v) => videos.push(v) };
+  await eng.run({ cells: [{ id: 1, type: 'code', src: 'x' }], target: 0, signal: new w.AbortController().signal }, sink);
+  assert.deepEqual(calls, ['open 640x480']);
+  assert.deepEqual(sent.filter((m) => m.t === 'camopen').map((m) => [m.ok, m.w, m.h, m.name]), [[true, 4, 2, 'Fake Cam']]);
+  const frame = sent.find((m) => m.t === 'camframe');
+  assert.equal(frame.w, 4); assert.equal(frame.rgb.length, 24);
+  assert.equal(videos.length, 1);
+  assert.equal(videos[0].stream, stream); assert.equal(videos[0].title, 'Video Preview - Fake Cam');
+  eng.dispose();
+  assert.deepEqual(calls, ['open 640x480', 'close']);
+  assert.equal(videos.at(-1), null, 'disposing closes the preview window');
+});
+
+test('MATLAB engine: a refused camera is reported to the worker, which falls back to the demo scene', async () => {
+  const dom = env(), w = dom.window, sent = [];
+  let fakeWorker;
+  fakeWorker = { postMessage(m) {
+    sent.push(m);
+    if (m.t === 'run') setTimeout(() => { fakeWorker.onmessage({ data: { t: 'cam', op: 'open', w: 640, h: 480 } }); setTimeout(() => fakeWorker.onmessage({ data: { t: 'done', id: m.id, error: null, vars: [] } }), 20); }, 0);
+  }, terminate() {} };
+  const camera = { open: async () => { throw new Error('camera permission was denied'); }, grab: async () => { throw new Error('x'); }, stream: () => null, info: () => null, close() {} };
+  const eng = w.T.createMatlabEngine({ createWorker: () => fakeWorker, createCamera: () => camera, baseUrl: 'https://x.test/' });
+  await eng.run({ cells: [{ id: 1, type: 'code', src: 'x' }], target: 0, signal: new w.AbortController().signal }, { out() {}, clear() {}, status() {}, input: async () => null });
+  assert.deepEqual(sent.filter((m) => m.t === 'camopen').map((m) => [m.ok, m.err]), [[false, 'camera permission was denied']]);
+  eng.dispose();
+});
+
 test('shell: a plot output replaces the earlier img/plot card of the same figure, other figures and imtool cards stay', async () => {
   const dom = env(), w = dom.window, root = w.document.getElementById('root');
   const spec = (n) => ({ rows: 1, cols: 1, axes: Array.from({ length: n }, (_, i) => ({ r: 0, c: i, items: [], title: '', xlabel: '', ylabel: '', xlim: null, ylim: null, grid: false, legend: [], hold: false, colormap: null, colorbar: false, equal: false, tight: false, square: false, off: false })) });
@@ -257,8 +305,66 @@ test('shell: a plot output replaces the earlier img/plot card of the same figure
   w.T.mountShell(eng, { root, notebook: nb([{ type: 'code', source: 'a' }]) });
   await w.__mlweb.runCell(w.__mlweb.cells[0]); await tick(w, 60);
   assert.equal(JSON.stringify(w.__mlweb.cells[0].outs.map((o) => [o.k, o.fig])), '[["plot",2],["plot",1]]'); // jsdom arrays: compare as JSON
-  const cards = [...root.querySelectorAll('.fig')];
-  assert.equal(JSON.stringify(cards.map((e) => [e.querySelector('.cap').firstChild.textContent, e.querySelectorAll('svg [data-role="axes"]').length])), '[["Figure 2",1],["Figure 1",2]]');
+  // The figures live in floating windows (one per figure number, updated in place); the cell keeps one small card each.
+  const wins = [...w.document.querySelectorAll('.mlfw')];
+  assert.equal(JSON.stringify(wins.map((e) => [e.querySelector('.mlfw-title').textContent, e.querySelectorAll('.mlfw-svg [data-role="axes"]').length])), '[["Figure 1",2],["Figure 2",1]]');
+  const cards = [...root.querySelectorAll('.fig.fig-win')];
+  assert.equal(cards.length, 2);
+  assert.equal(root.querySelectorAll('.fig svg').length, 0, 'no inline svg while windows are on');
+});
+
+test('figure windows: close button closes it, the card reopens it, rerun updates in place, close(n) and clear output close it', async () => {
+  const dom = env(), w = dom.window, root = w.document.getElementById('root');
+  const ax = (n) => ({ r: 0, c: 0, items: [{ t: 'line', x: [1, 2], y: [3, 4 + n], spec: {} }], title: 'T' + n, xlabel: '', ylabel: '', xlim: null, ylim: null, grid: false, legend: [], hold: false, colormap: null, colorbar: false, equal: false, tight: false, square: false, off: false });
+  let runs = 0;
+  const eng = fakeEngine({ async run(_req, sink) {
+    runs++;
+    sink.out({ k: 'plot', fig: 1, spec: { rows: 1, cols: 1, axes: [ax(runs)] } });
+    if (runs === 3) sink.closeFigure(1);
+  } });
+  w.T.mountShell(eng, { root, notebook: nb([{ type: 'code', source: 'a' }]) });
+  const win = () => [...w.document.querySelectorAll('.mlfw')];
+  await w.__mlweb.runCell(w.__mlweb.cells[0]); await tick(w, 60);
+  assert.equal(win().length, 1);
+  const first = win()[0], oldSvg = first.querySelector('.mlfw-svg');
+  assert.match(root.querySelector('.fig-win .cap').textContent, /open in a window/);
+  await w.__mlweb.runCell(w.__mlweb.cells[0]); await tick(w, 60);
+  assert.equal(win().length, 1);
+  assert.equal(win()[0], first, 'same window, redrawn');
+  assert.notEqual(first.querySelector('.mlfw-svg'), oldSvg, 'figure redrawn');
+  assert.equal(first.querySelectorAll('.mlfw-svg').length, 1);
+  first.querySelector('.mlfw-btn.is-close').click();
+  assert.equal(win().length, 0);
+  await tick(w, 60);
+  assert.match(root.querySelector('.fig-win .cap').textContent, /window closed/);
+  root.querySelector('.fig-win button').click(); await tick(w, 40);
+  assert.equal(win().length, 1, 'card reopens the window');
+  await w.__mlweb.runCell(w.__mlweb.cells[0]); await tick(w, 60); // run 3 closes figure 1 from the program
+  assert.equal(win().length, 0);
+  assert.equal(root.querySelectorAll('.fig').length, 0);
+});
+
+test('figure windows: minimize and maximize toggle classes, Escape closes, the sink video() shows a live preview window', async () => {
+  const dom = env(), w = dom.window, root = w.document.getElementById('root');
+  let sinkRef;
+  const eng = fakeEngine({ async run(_req, sink) { sinkRef = sink; sink.video({ stream: {}, title: 'Video Preview - Test Cam', w: 640, h: 480 }); } });
+  w.HTMLMediaElement.prototype.play = () => Promise.resolve();
+  w.T.mountShell(eng, { root, notebook: nb([{ type: 'code', source: 'a' }]) });
+  await w.__mlweb.runCell(w.__mlweb.cells[0]); await tick(w, 40);
+  const vw = w.document.querySelector('.mlfw.is-video');
+  assert.ok(vw, 'video window opened');
+  assert.equal(vw.querySelector('.mlfw-title').textContent, 'Video Preview - Test Cam');
+  assert.match(vw.querySelector('.mlfw-meta').textContent, /640×480/);
+  vw.querySelector('.mlfw-btn.is-max').click();
+  assert.ok(vw.classList.contains('is-max'));
+  vw.querySelector('.mlfw-btn.is-max').click();
+  assert.ok(!vw.classList.contains('is-max'));
+  vw.querySelector('.mlfw-btn.is-min').click();
+  assert.ok(vw.classList.contains('is-min'));
+  vw.querySelector('.mlfw-btn.is-max').click();
+  assert.ok(!vw.classList.contains('is-min'));
+  sinkRef.video(null);
+  assert.equal(w.document.querySelectorAll('.mlfw').length, 0);
 });
 
 test('export: plot outputs become image/svg+xml in .ipynb and inline SVG in .html', async () => {

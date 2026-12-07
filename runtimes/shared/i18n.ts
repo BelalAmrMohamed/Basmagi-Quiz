@@ -184,6 +184,15 @@ export const AR: Record<string, string> = {
   "Split into cells": "قسّم إلى خلايا",
   "Keep as one cell": "أبقِه خلية واحدة",
   "Imported {name}.": "تم استيراد {name}.",
+  "Minimize": "تصغير",
+  "Maximize": "تكبير",
+  "Restore": "استعادة",
+  "Figure {n} · open in a window": "الشكل {n} · مفتوح في نافذة",
+  "Figure {n} · window closed": "الشكل {n} · أُغلقت النافذة",
+  "Show window": "إظهار النافذة",
+  "Resolution": "الدقة",
+  "Stop Preview": "إيقاف المعاينة",
+  "Start Preview": "بدء المعاينة",
 };
 
 /** Build a translate function. Unknown keys fall back to the English text. */

@@ -10,6 +10,7 @@
 import type { Engine, ImageFile, VarInfo, RunRequest, RunSink } from '../../shared/engine';
 import { createT, type Lang } from '../../shared/i18n';
 import { fileToImage } from '../../shared/images';
+import { createCamera, type CameraService } from '../../shared/camera';
 import { store } from '../../shared/dom';
 import { progressPercent } from '../interp/src/progress';
 import { formatRunStatus } from './run-status';
@@ -36,6 +37,8 @@ export interface MatlabEngineOptions {
   publishedSources?: string[];
   /** Test hook: build the worker. Default loads `<baseUrl>worker.js`. */
   createWorker?: (workerUrl: string) => Worker;
+  /** Test hook: build the camera service. Default is the browser webcam (getUserMedia). */
+  createCamera?: () => CameraService;
 }
 
 type Run = { sink: RunSink; id: number; fig: number; timer: number; settle: () => void };
@@ -58,6 +61,7 @@ export function createMatlabEngine(opts: MatlabEngineOptions = {}): Engine {
   let vars: VarInfo[] = [];
   let worker: Worker | null = null;
   let cur: Run | null = null;
+  let camera: CameraService | null = null, previewSink: RunSink | null = null;
   let disposed = false, epoch = 0;
   let codeSources: () => string[] = () => opts.publishedSources ?? [];
   let notifyHost: ((message: string) => void) | undefined;
@@ -87,6 +91,35 @@ export function createMatlabEngine(opts: MatlabEngineOptions = {}): Engine {
     for (const [name, img] of files) worker.postMessage({ t: 'putFile', name, img });
   }
 
+  /** Turn the camera off and close its preview window (reset, Stop, time limit, `clear cam`, dispose). */
+  function releaseCamera() {
+    try { previewSink?.video?.(null); } catch { /* window host gone */ }
+    previewSink = null;
+    try { camera?.close(); } catch { /* already closed */ }
+    camera = null;
+  }
+  /** Camera requests of the worker: open, next frame, preview window on/off, close. */
+  function onCamera(m: any) {
+    const w = worker;
+    if (!w) return;
+    if (m.op === 'open') {
+      camera ??= (opts.createCamera ?? createCamera)();
+      camera.open(m.w, m.h).then(
+        (info) => { if (worker === w) w.postMessage({ t: 'camopen', ok: true, ...info }); },
+        (e) => { camera?.close(); camera = null; if (worker === w) w.postMessage({ t: 'camopen', ok: false, err: String(e?.message ?? e) }); });
+    } else if (m.op === 'frame') {
+      const c = camera;
+      if (!c) { w.postMessage({ t: 'camframe', rgb: null }); return; }
+      c.grab().then(
+        (f) => { if (worker === w) w.postMessage({ t: 'camframe', w: f.w, h: f.h, rgb: f.rgb }, [f.rgb.buffer]); },
+        () => { if (worker === w) w.postMessage({ t: 'camframe', rgb: null }); });
+    } else if (m.op === 'preview') {
+      const sink = cur?.sink ?? previewSink, info = camera?.info(), stream = camera?.stream();
+      if (!m.on) { sink?.video?.(null); previewSink = null; }
+      else if (sink && info && stream) { previewSink = sink; sink.video?.({ stream, title: `Video Preview - ${info.name}`, w: info.w, h: info.h }); }
+    } else if (m.op === 'close') releaseCamera();
+  }
+
   function finish() {
     const run = cur;
     if (!run) return;
@@ -99,6 +132,7 @@ export function createMatlabEngine(opts: MatlabEngineOptions = {}): Engine {
     if (!cur) return;
     const sink = cur.sink;
     sink.out({ k: 'err', s: message });
+    releaseCamera();
     startWorker();
     vars = [];
     sink.vars?.([]);
@@ -113,6 +147,8 @@ export function createMatlabEngine(opts: MatlabEngineOptions = {}): Engine {
       case 'clc': run?.sink.clear(); break;
       case 'beep': try { const AC = (globalThis as any).AudioContext || (globalThis as any).webkitAudioContext; if (AC) { const ctx = new AC(), o = ctx.createOscillator(); o.frequency.value = 880; o.connect(ctx.destination); o.start(); o.stop(ctx.currentTime + 0.15); o.onended = () => ctx.close?.(); } } catch { /* audio unavailable */ } break;
       case 'fig': if (run) run.fig++; break;
+      case 'cam': onCamera(m); break;
+      case 'closefig': run?.sink.closeFigure?.(m.id); break;
       case 'img':
         if (run) {
           // The interpreter numbers figures itself (m.fig); the run counter is only for hosts that do not.
@@ -222,7 +258,7 @@ export function createMatlabEngine(opts: MatlabEngineOptions = {}): Engine {
       });
     },
 
-    reset() { if (!cur) { worker?.postMessage({ t: 'reset' }); vars = []; } },
+    reset() { if (!cur) { releaseCamera(); worker?.postMessage({ t: 'reset' }); vars = []; } },
 
     async addFile(f: File) {
       const img = await fileToImage(f, { t, notify: (m) => notifyHost?.(m) });
@@ -252,6 +288,7 @@ export function createMatlabEngine(opts: MatlabEngineOptions = {}): Engine {
 
     dispose() {
       disposed = true; epoch++;
+      releaseCamera();
       if (cur) { clearTimeout(cur.timer); const r = cur; cur = null; r.settle(); }
       try { worker?.terminate(); } catch { /* already gone */ }
       worker = null;
