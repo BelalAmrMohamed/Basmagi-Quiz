@@ -1638,11 +1638,13 @@ async function init() {
       if (!codeEl) return;
 
       navigator.clipboard.writeText(codeEl.innerText).then(() => {
-        const originalContent = btn.innerHTML;
-        btn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-check-icon lucide-check"><path d="M20 6 9 17l-5-5"/></svg>`;
+        if (btn._cbOriginal === undefined) btn._cbOriginal = btn.innerHTML;
+        btn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="copy-label">${window.MD_COPIED_LABEL || "Copied"}</span>`;
         btn.classList.add("copied");
-        setTimeout(() => {
-          btn.innerHTML = originalContent;
+        clearTimeout(btn._cbTimer);
+        btn._cbTimer = setTimeout(() => {
+          btn.innerHTML = btn._cbOriginal;
+          btn._cbOriginal = undefined;
           btn.classList.remove("copied");
         }, 2000);
       });

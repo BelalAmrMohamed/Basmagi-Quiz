@@ -186,7 +186,7 @@ async function init() {
   };
   if (!isLocal) {
     addCopyBar({ title: notebook.title, description: notebook.description, source: row.source || "", runtime: notebook.runtime, assets: notebook.assets }, lang, () => (handle?.getCells?.() || notebook.cells).map(cellToPlain), wsKey);
-    addAdminApplyBar({ notebook, lang, wsKey, getCells: () => (handle?.getCells?.() || notebook.cells).map(cellToPlain) });
+    addAdminApplyBar({ notebook, lang, wsKey, getHandle: () => handle, getCells: () => (handle?.getCells?.() || notebook.cells).map(cellToPlain) });
     if (row.course_id) void mountCourseNotebooksDropdown({ courseId: row.course_id, currentId: notebook.id, lang });
   }
   restoreFiles(wsKey, notebook.assets).then((bridge) => {
@@ -265,12 +265,30 @@ function addCopyBar(nb, lang, getCells, wsKey) {
  * Admin-only "Apply to Public" button in the notebook toolbar (#bar).
  * Lets admins push live edits from /notebook/:ref directly to notebook_public via /api/admin.
  */
-function addAdminApplyBar({ notebook, lang, wsKey, getCells }) {
+function addAdminApplyBar({ notebook, lang, wsKey, getHandle, getCells }) {
   const ar = lang === "ar";
   const label = ar ? "تطبيق على الدفتر العام" : "Apply to Public";
   const savingLabel = ar ? "جاري الحفظ…" : "Applying…";
+  const noChangesTip = ar ? "لا توجد تعديلات لتطبيقها" : "No changes to apply";
   let busy = false;
   const root = $("notebookRoot");
+
+  // Enabled only while the notebook differs from the published version (the
+  // runtime's "Local edits" state). An older runtime build without the hook
+  // keeps the button enabled.
+  const isEdited = () => {
+    try {
+      const h = getHandle?.();
+      return typeof h?.isLocallyEdited === "function" ? !!h.isLocallyEdited() : true;
+    } catch { return true; }
+  };
+  const syncButton = (btn) => {
+    const edited = isEdited();
+    btn.disabled = busy || !edited;
+    btn.setAttribute("aria-disabled", String(btn.disabled));
+    if (edited) btn.removeAttribute("title"); else btn.title = noChangesTip;
+  };
+  const syncAll = () => root.querySelectorAll("[data-nb-apply-public]").forEach(syncButton);
 
   const run = async (btn) => {
     if (busy) return;
@@ -282,7 +300,7 @@ function addAdminApplyBar({ notebook, lang, wsKey, getCells }) {
     );
     if (!ok) return;
     busy = true;
-    btn.disabled = true;
+    syncButton(btn);
     btn.textContent = savingLabel;
     let up = { cells, assets: notebook.assets || [], reserved: [] };
     try {
@@ -300,13 +318,16 @@ function addAdminApplyBar({ notebook, lang, wsKey, getCells }) {
       }
       notebook.assets = up.assets;
       notebook.cells = up.cells;
+      // The current cells are now the published version: reset #saveState
+      // ("Local edits" → "Published version") and disable this button again.
+      getHandle?.()?.markPublished?.();
       showNotification(ar ? "تم التحديث" : "Updated", ar ? "تم تطبيق التعديلات على الدفتر العام بنجاح." : "Changes applied to the public notebook.", "success");
     } catch (e) {
       showNotification(ar ? "تعذر الحفظ" : "Update failed", e.message || "Unknown error", "error");
     } finally {
       busy = false;
-      btn.disabled = false;
       btn.textContent = label;
+      syncButton(btn);
     }
   };
 
@@ -317,14 +338,16 @@ function addAdminApplyBar({ notebook, lang, wsKey, getCells }) {
     if (!menu) return;
     const existing = menu.querySelector("[data-nb-apply-public]");
     if (!isAdminAuthenticated()) { existing?.remove(); return; }
-    if (existing) return;
+    if (existing) { syncButton(existing); return; }
     const btn = document.createElement("button");
     btn.type = "button";
     btn.setAttribute("role", "menuitem");
     btn.className = "nb-apply-public-item";
     btn.dataset.nbApplyPublic = "";
     btn.textContent = label;
+    syncButton(btn);
     btn.addEventListener("click", () => {
+      if (btn.disabled) return;
       btn.closest("details")?.removeAttribute("open");
       void run(btn);
     });
@@ -335,6 +358,7 @@ function addAdminApplyBar({ notebook, lang, wsKey, getCells }) {
   new MutationObserver(() => { if (!queued) { queued = true; requestAnimationFrame(inject); } }).observe(root, { childList: true, subtree: true });
   window.addEventListener("storage", inject);
   window.addEventListener("admin:session-changed", inject);
+  root.addEventListener("mlweb:savestate", syncAll);
   inject();
 }
 

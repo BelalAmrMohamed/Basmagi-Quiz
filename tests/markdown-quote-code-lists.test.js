@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import {
   _buildCodeBlockHtml,
   COPY_LABEL,
+  COPIED_LABEL,
   ICON_CHEVRON,
 } from "../public/src/shared/markdown.js";
 import { MARKDOWN_CSS } from "../public/src/shared/markdown-css.js";
@@ -24,12 +25,23 @@ test("code block download button is icon-only and keeps the file-name tooltip", 
   assert.match(html, /class="code-download-btn"[^>]*data-filename="[^"]+"[^>]*title="[^"]+"/s);
 });
 
-test("collapse button carries both glyphs and the language name stays next to it", () => {
+test("copy button label switches to Copied after a successful copy", () => {
+  assert.equal(COPIED_LABEL, "Copied");
+});
+
+test("collapse button carries both glyphs and contains the language label", () => {
   assert.match(ICON_CHEVRON, /cb-ic-collapse/);
   assert.match(ICON_CHEVRON, /cb-ic-expand/);
   const html = _buildCodeBlockHtml("cpp", "cpp", "int x;", "int x;");
-  assert.ok(html.indexOf("code-collapse-btn") < html.indexOf("code-lang-label"));
+  const btn = html.match(/<button[^>]*class="code-collapse-btn"[\s\S]*?<\/button>/)?.[0] ?? "";
+  assert.match(btn, /<span class="code-lang-label">cpp<\/span>/);
+  assert.equal(html.match(/code-lang-label/g).length, 1);
   assert.doesNotMatch(html, />\s*Collapse\s*</);
+});
+
+test("no language tag: the collapse button is icon-only", () => {
+  const html = _buildCodeBlockHtml("", "text", "x", "x");
+  assert.doesNotMatch(html, /code-lang-label/);
 });
 
 for (const [name, css] of [["markdown.css", markdownCss], ["MARKDOWN_CSS", MARKDOWN_CSS]]) {

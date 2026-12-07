@@ -302,6 +302,32 @@ test('text cells use the host renderMarkdown when given, and fall back to the bu
   assert.equal(root2.querySelector('.md-host'), null);
 });
 
+test('isLocallyEdited / markPublished: #saveState follows edits and resets when the host applies them to public', async () => {
+  const dom = env(), w = dom.window, root = w.document.getElementById('root');
+  const h = w.T.mountShell(fakeEngine(), { root, notebook: nb([{ type: 'code', source: 'a=1' }]) });
+  const states = [];
+  root.addEventListener('mlweb:savestate', (e) => states.push(e.detail.local));
+  const bar = () => root.querySelector('#saveState').dataset.state;
+  assert.equal(h.isLocallyEdited(), false);
+  assert.equal(bar(), 'published');
+
+  w.__mlweb.cells[0].src = 'a=2';
+  h.setCells([{ type: 'code', source: 'a=2' }]); await tick(w);
+  assert.equal(h.isLocallyEdited(), true);
+  assert.equal(bar(), 'local');
+  assert.equal(states.at(-1), true);
+
+  h.markPublished(); await tick(w);
+  assert.equal(h.isLocallyEdited(), false);
+  assert.equal(bar(), 'published');
+  assert.equal(states.at(-1), false);
+
+  // Editing again after applying is a new local edit.
+  h.setCells([{ type: 'code', source: 'a=3' }]); await tick(w);
+  assert.equal(bar(), 'local');
+  h.destroy();
+});
+
 test('clear code cells empties code sources and outputs, keeps markdown & challenges, and resetToPublished restores originals', async () => {
   const dom = env(), w = dom.window, root = w.document.getElementById('root');
   const notices = [];

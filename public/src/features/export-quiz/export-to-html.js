@@ -116,12 +116,14 @@ export async function buildQuizHtml(
           navigator.clipboard
             .writeText(codeEl.innerText)
             .then(() => {
-              const original = btn.innerHTML;
-              btn.innerHTML = ICON_CHECK;
+              if (btn._cbOriginal === undefined) btn._cbOriginal = btn.innerHTML;
+              btn.innerHTML = ICON_CHECK + '<span class="copy-label">Copied</span>';
               btn.classList.add("copied");
               btn.setAttribute("aria-label", "Copied!");
-              setTimeout(() => {
-                btn.innerHTML = original;
+              clearTimeout(btn._cbTimer);
+              btn._cbTimer = setTimeout(() => {
+                btn.innerHTML = btn._cbOriginal;
+                btn._cbOriginal = undefined;
                 btn.classList.remove("copied");
                 btn.setAttribute("aria-label", "Copy code");
               }, 2000);

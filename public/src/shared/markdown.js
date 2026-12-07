@@ -468,6 +468,11 @@ export const ICON_CHEVRON = `<svg class="cb-ic-collapse" xmlns="http://www.w3.or
 export const COPY_LABEL =
   (typeof window !== "undefined" && window.MD_COPY_LABEL) || "Copy";
 
+// Shown on the copy button for 2 s after a successful copy ("Copy" → "Copied",
+// same as the rich input). Localise with `window.MD_COPIED_LABEL`.
+export const COPIED_LABEL =
+  (typeof window !== "undefined" && window.MD_COPIED_LABEL) || "Copied";
+
 // The download button is icon-only now (its tooltip names the file), so this
 // label is no longer rendered. It stays exported because export-to-quiz.js
 // still bakes it into exported pages by name.
@@ -488,12 +493,16 @@ if (typeof window !== "undefined") {
     navigator.clipboard
       .writeText(codeEl.innerText)
       .then(() => {
-        const original = btn.innerHTML;
-        btn.innerHTML = `${ICON_CHECK}`;
+        // Keep the very first markup so a second click while "Copied" is
+        // showing can't capture the "Copied" state as the original.
+        if (btn._cbOriginal === undefined) btn._cbOriginal = btn.innerHTML;
+        btn.innerHTML = `${ICON_CHECK}<span class="copy-label">${COPIED_LABEL}</span>`;
         btn.classList.add("copied");
         btn.setAttribute("aria-label", "Copied!");
-        setTimeout(() => {
-          btn.innerHTML = original;
+        clearTimeout(btn._cbTimer);
+        btn._cbTimer = setTimeout(() => {
+          btn.innerHTML = btn._cbOriginal;
+          btn._cbOriginal = undefined;
           btn.classList.remove("copied");
           btn.setAttribute("aria-label", "Copy code");
         }, 2000);
@@ -1862,7 +1871,9 @@ export function detectLang(code) {
 }
 
 // ─── 6b. Fenced code-block markup ─────────────────────────────────────────────
-// Header (left → right): collapse icon · language badge · download (icon only) · copy.
+// Header (left → right): collapse button (chevron + language label) · download (icon only) · copy.
+// The language label lives INSIDE the collapse button, like "Collapse" does in
+// the rich input's code block, so clicking the language name toggles the block.
 // The file name is resolved here, at render time, from the language tag and
 // the code, and stored on the download button (data-filename) — so the click
 // handler (live pages and the HTML/quiz exports alike) needs no language
@@ -1879,7 +1890,8 @@ export function _buildCodeBlockHtml(lang, effectiveLang, code, highlighted) {
       ? ` language-${effectiveLang}`
       : "";
 
-  // Only show the label when the author explicitly wrote a language tag
+  // Only show the label when the author explicitly wrote a language tag.
+  // It is rendered inside the collapse button (see the return below).
   const langLabel = lang
     ? `<span class="code-lang-label">${escHtml(lang)}</span>`
     : "";
@@ -1899,8 +1911,8 @@ export function _buildCodeBlockHtml(lang, effectiveLang, code, highlighted) {
              aria-expanded="true" aria-label="Collapse code"
              title="Collapse code">` +
     ICON_CHEVRON +
-    `</button>` +
     langLabel +
+    `</button>` +
     `<button type="button" class="code-download-btn"
              onclick="window.downloadCodeBlock(this)"
              data-filename="${fileName}"
