@@ -7,6 +7,15 @@ Issues in here have to be studies and tested well, then turned into a plan, befo
 
 ## Patches
 
+### MATLAB Runtime
+![screenshot](image.png)
+* When the notebook is not edited, it still shows the "Apply to Public" as active. It should be dispabled visually until the notebook is edited.
+* When the "Apply to Public" is clicked, the `#saveState` should be reset. 
+
+### `markdown.js`: Code Blocks
+* The `code-lang-label` should be part of the button that collapses the code block (i.e., `code-collapse-btn`). Just like `public\src\shared\rich-input\` component does it with the label "collapse", we should do it with the code lang label itself.
+* When the copy button is clicked, it should change the label from "Copy" to "Copied". Just like the same component above. 
+
 ### AI Agent Chat
 * **Thinking UI:** The way thinking is displayed needs to be improved, it's bad. The AI Agent's Chat might be missing other necessary features in typical AI Chats.
 
