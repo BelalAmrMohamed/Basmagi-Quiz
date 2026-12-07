@@ -7,6 +7,20 @@ Issues in here have to be studies and tested well, then turned into a plan, befo
 
 ## Patches
 
+### Notebook Page
+* The `Clear code cells` doesn't work at all. Pressing it doesn't emtpy all the code cells. What is should do: Delete all the code in all code cells, but keep the cells themselves, so the remaining are the MD cells and emtpy code cells.
+
+### MATLAB Runtime
+![Screenshot](image.png)
+
+When I try to use video code in MATLAB, I see in the browser at the top that the website is accessing the camera, but I'm getting this error in the cell:
+```
+Camera unavailable (Could not start video source). Using a simulated demo scene instead.
+الكاميرا غير متاحة. سيتم استخدام مشهد تجريبي محاكى.
+```
+
+And then the demo starts. I don't know the reason.
+
 ### AI Agent Chat
 * **Thinking UI:** The way thinking is displayed needs to be improved, it's bad. The AI Agent's Chat might be missing other necessary features in typical AI Chats.
 
