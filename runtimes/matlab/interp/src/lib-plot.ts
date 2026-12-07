@@ -235,12 +235,12 @@ export function registerPlot(def: Def) {
   def('clf', (_a, _n, I) => { I.figs.clf(); return []; });
   def('close', (a, nargout, I) => {
     const figs: Figures = I.figs;
-    if (word(a[0]) === 'all') figs.closeAll();
+    if (word(a[0]) === 'all') { figs.closeAll(); I.host.closeFigure?.('all'); }
     else if (a.length) {
       const n = isStr(a[0]) ? Number(toStr(a[0])) : T_(a[0], 'close').data[0];
       if (!figs.figs.has(n)) err('Error using close: Invalid figure handle.');
-      figs.close(n);
-    } else figs.close(figs.curId);
+      figs.close(n); I.host.closeFigure?.(n);
+    } else { const n = figs.curId; figs.close(n); if (n) I.host.closeFigure?.(n); }
     return nargout > 0 ? [num(1)] : [];
   });
   def('subplot', (a, _n, I) => {

@@ -26,6 +26,71 @@ function exec(src: string, stepMs = 5, stopOn = ''): { out: string; I: Interp; e
 }
 const v = (I: Interp, n: string) => Array.from((I.vars.get(n) as any).data) as number[];
 
+/** A fake real camera: frame k is a W x H image whose pixels all equal k (so motion = a jump in k). */
+function fakeCamera(log: string[], moveAt = 3) {
+  let k = 0, opened = false, denied = false;
+  return {
+    denied: () => { denied = true; },
+    cam: {
+      open: async (w: number, h: number) => { log.push(`open ${w}x${h}`); opened = !denied; },
+      next: async () => { k++; log.push('next'); },
+      info: () => (opened ? { w: 4, h: 2, name: 'Fake Cam' } : null),
+      take: () => { const v = k >= moveAt ? 200 : 20; return { w: 4, h: 2, rgb: new Uint8Array(4 * 2 * 3).fill(v) }; },
+      preview: (on: boolean) => { log.push('preview ' + on); },
+      release: () => { log.push('release'); opened = false; },
+      error: () => (denied ? 'camera permission was denied' : ''),
+    },
+  };
+}
+async function execAsync(src: string, fake = fakeCamera([])) {
+  let out = '';
+  const slept: number[] = [];
+  const host: Host = { print: s => { out += s; }, readImage: () => null, writeImage: () => {}, showImage: () => {}, newFigure: () => {}, figure: () => {}, camera: fake.cam, sleep: async ms => { slept.push(ms); } };
+  const I = new Interp(host); let error = '';
+  try { await I.runAsync(src); } catch (e: any) { error = e.message; }
+  return { out, I, error, slept };
+}
+
+export async function runPhase8Async(ok: (name: string, pass: boolean, detail?: string) => void) {
+  console.log('Phase 8b (real camera through runAsync)');
+  {
+    const log: string[] = [], f = fakeCamera(log);
+    const r = await execAsync(`vid = videoinput('winvideo', 1, 'MJPG_1280x720'); preview(vid); n = 0;
+for k = 1:6
+  g = getsnapshot(vid);
+  if mean(g(:)) > 100
+    n = n + 1;
+  end
+  pause(0.1);
+end
+sz = size(g); closepreview(vid); delete(vid);`, f);
+    const n = (r.I.vars.get('n') as any)?.data[0], sz = Array.from((r.I.vars.get('sz') as any)?.data ?? []);
+    ok('videoinput opens at the requested size and uses the real camera', !r.error && log[0] === 'open 1280x720' && JSON.stringify(sz) === '[2,4,3]', r.error + log.join());
+    ok('getsnapshot waits for a fresh frame every iteration (6 next calls)', log.filter(x => x === 'next').length === 6);
+    ok('motion appears from the 3rd frame on', n === 4, 'n=' + n);
+    ok('pause really waits (6 x 100 ms) and does not busy-wait', r.slept.reduce((a, b) => a + b, 0) >= 590 && r.slept.length >= 6);
+    ok('preview / closepreview / delete reach the camera, no simulated notice', log.includes('preview true') && log.includes('preview false') && log.includes('release') && !r.out.includes('simulated'));
+  }
+  {
+    const f = fakeCamera([]); f.denied();
+    const r = await execAsync(`c = webcam; s = snapshot(c); z = size(s);`, f);
+    ok('denied camera falls back to the demo scene and says why', !r.error && /permission was denied/.test(r.out) && JSON.stringify(Array.from((r.I.vars.get('z') as any).data)) === '[480,640,3]', r.error + r.out);
+  }
+  {
+    const log: string[] = [];
+    const r = await execAsync(`c = webcam; a = snapshot(c); clear c;`, fakeCamera(log));
+    ok('clear releases the camera', !r.error && log.includes('release'), r.error + log.join());
+  }
+  {
+    const r = await execAsync(`x = 0; while true\n x = x + 1; pause(0.01); if x >= 3, break; end\nend`.replace(/\\n/g, '\n'));
+    ok('break inside an awaited while works', !r.error && (r.I.vars.get('x') as any).data[0] === 3, r.error);
+  }
+  {
+    const r = await execAsync(`try\n v = webcam; s = snapshot(v); error('boom');\ncatch e\n disp(e.message);\nend`.replace(/\\n/g, '\n'));
+    ok('try/catch around camera calls', !r.error && r.out.includes('boom'), r.error + r.out);
+  }
+}
+
 export function runPhase8(ctx: Ctx) {
   const { run, eq } = ctx;
   console.log('Phase 8 (simulated camera)');

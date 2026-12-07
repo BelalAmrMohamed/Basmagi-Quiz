@@ -6,6 +6,7 @@
 import type { Engine, Out, VarInfo, ImageFile } from './engine';
 import type { T, Lang } from './i18n';
 import type { Challenge, ChallengeResult } from './challenge';
+import type { FigureWindows } from './figure-window';
 
 export interface UiCell {
   id: number; type: 'code' | 'md'; src: string; stdin?: string;
@@ -84,6 +85,8 @@ export interface Ctx {
   openHelp(): void;
   openExport(): void;
   openImage(o: Extract<Out, { k: 'img' }>): void;
+  /** Floating MATLAB-style figure windows (plot outputs, camera preview). */
+  figureWindows: FigureWindows;
   addFile(f: File): Promise<void>;
   removeFile(name: string): void;
   /** Bundled sample files not yet in the folder / add some of them. */

@@ -15,7 +15,24 @@ import { BufferOwners } from './cow';
 // ---------- host interface (browser UI and Node tests each implement this) ----------
 export interface RawImage { width: number; height: number; channels: 1 | 3; data: Uint8Array; /* row-major, interleaved */
   colormap?: number[][]; bitDepth: number; format: string; fileSize: number; fileModDate?: string; colorType: string; filename: string }
+/** A real camera, provided by the host (the browser). Calls that wait are only made by `runAsync`, between statements. */
+export interface CameraHost {
+  /** Ask for camera access. Settles when granted or refused; `info()` tells which. */
+  open(w: number, h: number): Promise<void>;
+  /** Settles when a frame newer than the last one handed out is ready. */
+  next(): Promise<void>;
+  info(): { w: number; h: number; name: string } | null;
+  /** Latest frame, interleaved RGB, row-major. */
+  take(): { w: number; h: number; rgb: Uint8Array } | null;
+  preview(on: boolean): void;
+  release(): void;
+  /** Why `open` failed. */
+  error(): string;
+}
 export interface Host {
+  camera?: CameraHost;
+  /** Real wait that lets the host deliver messages (`runAsync` only). */
+  sleep?(ms: number): Promise<void>;
   print(s: string): void;
   warn?(s: string): void;
   readImage(path: string): RawImage | null;
@@ -25,6 +42,8 @@ export interface Host {
   newFigure(): void;
   /** A figure that is more than one plain image. Posting the same `id` again replaces the previous post. */
   figure?(id: number, spec: FigureSpec): void;
+  /** `close(n)` / `close all`: figure `id` (or every figure) is gone. */
+  closeFigure?(id: number | 'all'): void;
   beep?(): void;
   tick?(info: { line: number; loops: { iter: number; total: number }[]; elapsedMs: number }): void;
   clc?(): void;
@@ -66,6 +85,8 @@ export class Interp {
   readonly buffers = new BufferOwners();
   /** Argument expressions (AST) of the builtin call in progress, so builtins like imtool can read the variable name. */
   curArgs: any[] | undefined;
+  /** `pause` calls already waited for by `runAsync`: the builtin must not wait again. */
+  pauseSkip = 0;
   /** Figures of the current run (reset at the start of every run). */
   figs = new Figures();
   constructor(public host: Host) {}
@@ -87,6 +108,174 @@ export class Interp {
     this.runStartMs = this.lastTickMs = this.clock();
     try { this.exec(ast.filter(s => s.k !== 'func'), this.vars); }
     finally { this.flushFigures(true); }
+  }
+  /** Calls that need the event loop (camera access, a fresh frame, a real wait) when a program runs with `runAsync`. */
+  private static readonly YIELDERS = new Set(['webcam', 'videoinput', 'snapshot', 'getsnapshot', 'pause', 'drawnow']);
+  private yieldMemo = new WeakMap<object, string[]>();
+  private yieldsIn(node: any, deep = true): string[] {
+    if (!node || typeof node !== 'object') return [];
+    const hit = deep ? this.yieldMemo.get(node) : undefined;
+    if (hit) return hit;
+    const out: string[] = [];
+    const walk = (x: any) => {
+      if (!x || typeof x !== 'object') return;
+      if (Array.isArray(x)) { for (const y of x) walk(y); return; }
+      if ((x.k === 'idx' || x.k === 'id') && Interp.YIELDERS.has(x.n)) out.push(x.n);
+      for (const key in x) if (key !== 'k' && typeof x[key] === 'object') walk(x[key]);
+    };
+    if (deep) walk(node);
+    else if (node.k === 'for') walk(node.e);
+    else if (node.k === 'while') walk(node.c);
+    else if (node.k === 'switch') walk(node.value);
+    else walk(node);
+    if (deep) this.yieldMemo.set(node, out);
+    return out;
+  }
+  /** Run a program that may use a real camera. Same semantics as `run`, but between statements it lets the host deliver frames and really waits for `pause`. */
+  async runAsync(src: string) {
+    const ast = parse(src);
+    for (const s of ast) if (s.k === 'func') this.funcs.set(s.name, s);
+    this.curScope = this.vars;
+    this.figs.reset();
+    this.loops.length = 0; this.backEdges = 0; this.curLine = 0; this.pauseSkip = 0;
+    this.runStartMs = this.lastTickMs = this.clock();
+    try { await this.execA(ast.filter(s => s.k !== 'func'), this.vars); }
+    finally { this.flushFigures(true); }
+  }
+  /** What a statement (or a condition) needs before it can run synchronously. */
+  private async before(node: any, sc: Scope, deep = true): Promise<void> {
+    const names = this.yieldsIn(node, deep);
+    if (!names.length) return;
+    const cam = this.host.camera, sleep = this.host.sleep ?? ((ms: number) => new Promise<void>(r => setTimeout(r, ms)));
+    if (cam && (names.includes('webcam') || names.includes('videoinput'))) {
+      let w = 640, h = 480;
+      const find = (x: any): boolean => {
+        if (!x || typeof x !== 'object') return false;
+        if (x.k === 'str') { const m = /(\d+)x(\d+)/i.exec(String(x.v)); if (m) { w = +m[1]; h = +m[2]; return true; } return false; }
+        for (const key in x) if (key !== 'k' && find(x[key])) return true;
+        return false;
+      };
+      find(node);
+      await cam.open(w, h);
+    }
+    if (cam && cam.info() && (names.includes('snapshot') || names.includes('getsnapshot'))) await cam.next();
+    if (names.includes('pause') || names.includes('drawnow')) {
+      this.flushFigures();
+      let ms = 0;
+      if (names.includes('pause')) {
+        const find = (x: any): any => {
+          if (!x || typeof x !== 'object') return null;
+          if (x.k === 'idx' && x.n === 'pause') return x;
+          for (const key in x) { if (key === 'k') continue; const r = find(x[key]); if (r) return r; }
+          return null;
+        };
+        const call = find(node);
+        let secs = 0.01;
+        if (call && call.args.length) { try { const v = this.eval(call.args[0], sc); secs = isT(v) && v.data.length ? Number(v.data[0]) : 0.01; } catch { secs = 0.01; } }
+        else if (call && !call.args.length) secs = 0.01;
+        if (!(secs >= 0)) secs = 0;
+        ms = Math.min(5000, secs * 1000);
+        if (!(call && call.args.length && (call.args[0].k === 'str'))) this.pauseSkip++;
+      }
+      const end = this.clock() + ms;
+      do { this.maybeTick(); await sleep(Math.max(0, Math.min(ms, 50, end - this.clock()))); } while (this.clock() < end);
+      if (ms >= 100) this.flushFigures();
+    }
+  }
+  /** `exec` for programs run by `runAsync`: statements without a camera/pause call run synchronously, the others are awaited. */
+  private async execA(stmts: any[], sc: Scope): Promise<number> {
+    for (const s of stmts) {
+      this.curLine = s.line;
+      if (!this.yieldsIn(s).length) { const r = this.exec([s], sc); if (r) return r; continue; }
+      switch (s.k) {
+        case 'if': {
+          let done = false;
+          for (const c of s.clauses) {
+            await this.before(c.c, sc);
+            if (this.cond(c.c, sc)) { const r = await this.execA(c.body, sc); if (r) return r; done = true; break; }
+          }
+          if (!done && s.els) { const r = await this.execA(s.els, sc); if (r) return r; }
+          break;
+        }
+        case 'while': {
+          let guard = 0, res = 0;
+          const mark = this.loops.length, loop = { iter: 0, total: Infinity };
+          this.loops.push(loop);
+          for (;;) {
+            await this.before(s.c, sc);
+            if (!this.cond(s.c, sc)) break;
+            if (++guard > 5e6) err('Loop iteration limit (5,000,000) exceeded.');
+            loop.iter = guard;
+            if (!(++this.backEdges & this.tickMask)) this.maybeTick(s.line);
+            const r = await this.execA(s.body, sc); if (r === BRK) break; if (r === RET) { res = r; break; }
+          }
+          this.loops.length = mark;
+          if (res) return res;
+          break;
+        }
+        case 'for': {
+          await this.before(s, sc, false);
+          let head = s.e; while (head.k === 'paren') head = head.a;
+          const mark = this.loops.length;
+          let res = 0;
+          if (head.k === 'range') {
+            const { first, step, count } = this.rangeBounds(head, sc), loop = { iter: 0, total: Number.isFinite(count) ? count : Infinity };
+            this.loops.push(loop);
+            for (let j = 0; j < count; j++) {
+              loop.iter = j + 1;
+              if (!(++this.backEdges & this.tickMask)) this.maybeTick(s.line);
+              sc.set(s.v, num(first + j * step));
+              const r = await this.execA(s.body, sc); if (r === BRK) break; if (r === RET) { res = r; break; }
+            }
+          } else {
+            const rng = this.eval(s.e, sc) as T | C, rows = rng.dims[0], cols = rng.data.length / (rows || 1);
+            if (isT(rng)) this.buffers.hold(rng.data);
+            const loop = { iter: 0, total: rng.data.length ? cols : 0 };
+            this.loops.push(loop);
+            for (let j = 0; j < (rng.data.length ? cols : 0); j++) {
+              loop.iter = j + 1;
+              if (!(++this.backEdges & this.tickMask)) this.maybeTick(s.line);
+              this.store(sc, s.v, isC(rng) ? { cls: 'cell', dims: [rows, 1], data: rng.data.slice(j * rows, (j + 1) * rows) } as C
+                : rows === 1 ? num(rng.data[j], rng.cls) : mk(rng.cls, [rows, 1], rng.data.subarray(j * rows, (j + 1) * rows)));
+              const r = await this.execA(s.body, sc); if (r === BRK) break; if (r === RET) { res = r; break; }
+            }
+          }
+          this.loops.length = mark;
+          if (res) return res;
+          break;
+        }
+        case 'switch': {
+          await this.before(s, sc, false);
+          const value = this.eval(s.value, sc);
+          let selected: any[] | null = null;
+          for (const c of s.cases) if (this.sameCase(value, this.eval(c.match, sc))) { selected = c.body; break; }
+          const r = await this.execA(selected ?? s.otherwise ?? [], sc);
+          if (r === BRK) break;
+          if (r) return r;
+          break;
+        }
+        case 'try': {
+          const nLoops = this.loops.length;
+          try {
+            const r = await this.execA(s.body, sc);
+            if (r) return r;
+          } catch (e: any) {
+            if (!(e instanceof MatlabError)) throw e;
+            this.loops.length = nLoops;
+            const me: S = { cls: 'struct', dims: [1, 1], keys: ['message', 'identifier'], data: [{ message: str(e.message), identifier: str((e as any).identifier ?? 'MLWeb:Error') }] };
+            if (s.catchVar) this.store(sc, s.catchVar, me);
+            const r = await this.execA(s.catchBody ?? [], sc);
+            if (r) return r;
+          }
+          break;
+        }
+        default: {
+          await this.before(s, sc);
+          const r = this.exec([s], sc); if (r) return r;
+        }
+      }
+    }
+    return 0;
   }
   private store(sc: Scope, name: string, v: V) {
     if (isT(v)) this.buffers.hold(v.data); // shared, not copied
@@ -895,7 +1084,7 @@ def('disp', (a, _n, I) => {
   return [];
 });
 def('clc', (_a, _n, I) => { I.host.clc?.(); return []; });
-def('clear clearvars', (a, _n, I) => { if (!a.length || toStr(a[0]) === 'all') I.vars.clear(); else a.forEach(x => I.vars.delete(toStr(x))); return []; });
+def('clear clearvars', (a, _n, I) => { for (const n of (!a.length || toStr(a[0]) === 'all') ? [...I.vars.keys()] : a.map(x => toStr(x))) { const v = I.vars.get(n); if (v && isS(v) && (v as any).data[0]?.DeviceID_) I.host.camera?.release(); } if (!a.length || toStr(a[0]) === 'all') I.vars.clear(); else a.forEach(x => I.vars.delete(toStr(x))); return []; });
 def('struct', a => {
   if (a.length === 0) return [mkStruct([], [1, 1])];
   if (a.length === 1 && isT(a[0]) && a[0].data.length === 0) return [mkStruct([], [0, 0])];

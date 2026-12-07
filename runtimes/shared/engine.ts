@@ -54,6 +54,10 @@ export interface RunSink {
   status(text: string, kind?: 'run' | 'error' | 'result'): void;
   /** Share of the run that is done (0..100, null when unknown) while it runs. Drives the cell's progress bar. */
   progress?(p: { percent: number | null; elapsedMs: number }): void;
+  /** The program closed figure `fig` (`close(n)`) or all of them (`close all`): their windows and cards go away. */
+  closeFigure?(fig: number | 'all', cell?: number): void;
+  /** Live camera preview (`preview(cam)`): the stream to show in a window, or null (`closePreview`) to close it. */
+  video?(v: { stream: MediaStream; title: string; w: number; h: number } | null): void;
   /** Replace the workspace variable table (only shown when `caps.workspace`). */
   vars?(v: VarInfo[]): void;
   /** The engine's file list changed (only shown when `caps.files`). */

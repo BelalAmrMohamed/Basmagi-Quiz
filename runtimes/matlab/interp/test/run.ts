@@ -9,7 +9,7 @@ import { runPhase4 } from './phase4';
 import { runPhase5 } from './phase5';
 import { runPhase6 } from './phase6';
 import { runPhase7 } from './phase7';
-import { runPhase8 } from './phase8';
+import { runPhase8, runPhase8Async } from './phase8';
 
 const A = path.join(import.meta.dirname, 'assets');
 const ALIASES: Record<string, string> = { 'peppers.png': 'pepper.png', 'test5.png': 'pepper.png' };
@@ -265,6 +265,11 @@ runPhase6({ run, val, eq });
 runPhase7({ run, val, eq });
 runPhase8({ run, val, eq });
 runLectureTests({ run, todo, val, eq, lecture: { get shown() { return shown; }, get plots() { return plots; } } });
+
+await runPhase8Async((name, okay, detail) => {
+  console.log(okay ? `  ok   ${name}` : `  FAIL ${name}: ${detail ?? ''}`);
+  if (okay) pass++; else fail++;
+});
 
 if ((globalThis as any).__p8f) fail++;
 pass += (globalThis as any).__p8 ?? 0;
