@@ -14,7 +14,9 @@ const bundle = async (entry, globalName) => (await build({
 const entry = `
 import { mountShell } from './shared/shell';
 import { createMatlabEngine } from './matlab/src/engine';
-export { mountShell, createMatlabEngine };
+import { createCamera, listCameras } from './shared/camera';
+import { createVideoSource, createFramePlayer, createRecorder, isVideoFile } from './shared/video-file';
+export { mountShell, createMatlabEngine, createCamera, listCameras, createVideoSource, createFramePlayer, createRecorder, isVideoFile };
 `;
 import { writeFileSync, mkdtempSync } from 'node:fs';
 import os from 'node:os';
@@ -491,4 +493,590 @@ test('clear code cells empties code sources and outputs, keeps markdown & challe
   assert.deepEqual(h.getCells().map((c) => c.source), ['# Keep me', 'a=1', 'x=1']);
   assert.equal(root.querySelector('#saveState').dataset.state, 'published');
   h.destroy();
+});
+
+// ---------------- camera lifecycle (group 1) ----------------
+/** A fake worker that plays `script(say, wait, m)` when it gets the `run` message, and records everything the engine sends. */
+function scriptedWorker(sent, script) {
+  const wk = { postMessage(m) {
+    sent.push(m);
+    if (m.t === 'run') setTimeout(() => script((d) => wk.onmessage({ data: d }), m), 0);
+  }, terminate() {} };
+  return wk;
+}
+const nap = (w, ms = 15) => new Promise((r) => w.setTimeout(r, ms));
+function fakeCam(calls, stream = { id: 's' }) {
+  const cam = { open: async () => ({ w: 4, h: 2, name: 'Fake Cam' }), grab: async () => ({ w: 4, h: 2, rgb: new Uint8Array(24) }), stream: () => stream, info: () => ({ w: 4, h: 2, name: 'Fake Cam' }), close: () => calls.push('close'), dispose: () => calls.push('dispose') };
+  return cam;
+}
+
+test('camera: closing the preview while no run is active turns the camera off and tells the worker', async () => {
+  const dom = env(), w = dom.window, sent = [], videos = [], calls = [];
+  const wk = scriptedWorker(sent, async (say, m) => { say({ t: 'cam', op: 'open', w: 640, h: 480 }); await nap(w); say({ t: 'cam', op: 'preview', on: true }); await nap(w); say({ t: 'done', id: m.id, error: null, vars: [] }); });
+  const eng = w.T.createMatlabEngine({ createWorker: () => wk, createCamera: () => fakeCam(calls), baseUrl: 'https://x.test/' });
+  await eng.run({ cells: [{ id: 1, type: 'code', src: 'x' }], target: 0, signal: new w.AbortController().signal }, { out() {}, clear() {}, status() {}, input: async () => null, video: (v) => videos.push(v) });
+  assert.deepEqual(calls, [], 'the preview window is still open at the end of the run: the camera stays on');
+  assert.equal(sent.filter((m) => m.t === 'camoff').length, 0);
+  videos[0].onClosed('user');
+  assert.deepEqual(calls, ['close']);
+  assert.equal(sent.filter((m) => m.t === 'camoff').length, 1, 'the worker learns the camera is off');
+  eng.dispose();
+});
+
+test('camera: closing the preview during a run keeps the camera for the program and turns it off when the run ends', async () => {
+  const dom = env(), w = dom.window, sent = [], videos = [], calls = [];
+  const wk = scriptedWorker(sent, async (say, m) => {
+    say({ t: 'cam', op: 'open', w: 640, h: 480 }); await nap(w);
+    say({ t: 'cam', op: 'preview', on: true }); await nap(w);
+    videos[0].onClosed('user'); await nap(w);
+    calls.push('still-running'); // the program goes on using the camera
+    say({ t: 'cam', op: 'frame' }); await nap(w);
+    say({ t: 'done', id: m.id, error: null, vars: [] });
+  });
+  const eng = w.T.createMatlabEngine({ createWorker: () => wk, createCamera: () => fakeCam(calls), baseUrl: 'https://x.test/' });
+  await eng.run({ cells: [{ id: 1, type: 'code', src: 'x' }], target: 0, signal: new w.AbortController().signal }, { out() {}, clear() {}, status() {}, input: async () => null, video: (v) => videos.push(v) });
+  assert.deepEqual(calls, ['still-running', 'close'], 'released only after the run');
+  assert.ok(sent.some((m) => m.t === 'camframe' && m.rgb), 'the frame request after the window closed was still served');
+  assert.equal(sent.filter((m) => m.t === 'camoff').length, 1);
+  eng.dispose();
+});
+
+test('camera: Turn camera off releases at once, even while a run is active; closepreview alone does not release', async () => {
+  const dom = env(), w = dom.window, sent = [], videos = [], calls = [];
+  const wk = scriptedWorker(sent, async (say, m) => {
+    say({ t: 'cam', op: 'open', w: 640, h: 480 }); await nap(w);
+    say({ t: 'cam', op: 'preview', on: true }); await nap(w);
+    say({ t: 'cam', op: 'preview', on: false }); await nap(w); // closepreview(cam)
+    calls.push('after-closepreview');
+    say({ t: 'cam', op: 'preview', on: true }); await nap(w);
+    videos[2].onClosed('off'); await nap(w); // videos[1] is the null of closepreview
+    calls.push('after-off');
+    say({ t: 'done', id: m.id, error: null, vars: [] });
+  });
+  const eng = w.T.createMatlabEngine({ createWorker: () => wk, createCamera: () => fakeCam(calls), baseUrl: 'https://x.test/' });
+  await eng.run({ cells: [{ id: 1, type: 'code', src: 'x' }], target: 0, signal: new w.AbortController().signal }, { out() {}, clear() {}, status() {}, input: async () => null, video: (v) => videos.push(v) });
+  assert.deepEqual(calls, ['after-closepreview', 'close', 'after-off'], 'closepreview keeps the camera; Turn camera off closes it immediately');
+  assert.equal(sent.filter((m) => m.t === 'camoff').length, 1);
+  eng.dispose();
+});
+
+test('camera: a device that ends by itself (unplugged, page hidden) turns everything off; a later webcam call opens a fresh service', async () => {
+  const dom = env(), w = dom.window, sent = [], videos = [], calls = [], made = [];
+  const wk = scriptedWorker(sent, async (say, m) => {
+    say({ t: 'cam', op: 'open', w: 640, h: 480 }); await nap(w);
+    say({ t: 'cam', op: 'preview', on: true }); await nap(w);
+    made[0].onEnded(); await nap(w);
+    say({ t: 'cam', op: 'open', w: 640, h: 480 }); await nap(w);
+    say({ t: 'done', id: m.id, error: null, vars: [] });
+  });
+  const eng = w.T.createMatlabEngine({ createWorker: () => wk, createCamera: () => { const c = fakeCam(calls); made.push(c); return c; }, baseUrl: 'https://x.test/' });
+  await eng.run({ cells: [{ id: 1, type: 'code', src: 'x' }], target: 0, signal: new w.AbortController().signal }, { out() {}, clear() {}, status() {}, input: async () => null, video: (v) => videos.push(v) });
+  assert.equal(videos[1], null, 'the preview window closes');
+  assert.equal(sent.filter((m) => m.t === 'camoff').length, 1);
+  assert.equal(made.length, 2, 'the second webcam call built a new camera service');
+  eng.dispose();
+  assert.ok(calls.includes('dispose'), 'engine dispose disposes the service for good');
+});
+
+test('figure windows: the preview has a Turn camera off button; learner closes call onClosed, program and shell closes do not', async () => {
+  const dom = env(), w = dom.window, root = w.document.getElementById('root');
+  w.HTMLMediaElement.prototype.play = () => Promise.resolve();
+  const seen = [];
+  let sinkRef;
+  const eng = fakeEngine({ async run(_req, sink) { sinkRef = sink; sink.video({ stream: {}, title: 'Video Preview - T', w: 640, h: 480, onClosed: (by) => seen.push(by) }); } });
+  const handle = w.T.mountShell(eng, { root, notebook: nb([{ type: 'code', source: 'a' }]) });
+  const vw = () => w.document.querySelector('.mlfw.is-video');
+  await w.__mlweb.runCell(w.__mlweb.cells[0]); await tick(w, 40);
+  const off = vw().querySelector('.mlfw-off');
+  assert.ok(off, 'Turn camera off button'); assert.equal(off.textContent, 'Turn camera off');
+  off.click();
+  assert.equal(vw(), null); assert.deepEqual(seen, ['off']);
+  await w.__mlweb.runCell(w.__mlweb.cells[0]); await tick(w, 40);
+  vw().querySelector('.mlfw-btn.is-close').click();
+  assert.deepEqual(seen, ['off', 'user']);
+  await w.__mlweb.runCell(w.__mlweb.cells[0]); await tick(w, 40);
+  vw().dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  assert.deepEqual(seen, ['off', 'user', 'user'], 'Escape is a learner close');
+  await w.__mlweb.runCell(w.__mlweb.cells[0]); await tick(w, 40);
+  sinkRef.video(null);
+  assert.equal(vw(), null); assert.equal(seen.length, 3, 'closepreview from the program is not a learner close');
+  await w.__mlweb.runCell(w.__mlweb.cells[0]); await tick(w, 40);
+  handle.destroy();
+  assert.equal(seen.length, 3, 'destroying the shell does not report a close either');
+});
+
+test('toolbar: Close all figures closes every figure window (and the preview) but the cards stay and can reopen them', async () => {
+  const dom = env(), w = dom.window, root = w.document.getElementById('root');
+  w.HTMLMediaElement.prototype.play = () => Promise.resolve();
+  const ax = { r: 0, c: 0, items: [{ t: 'line', x: [1, 2], y: [3, 4], spec: {} }], title: 'T', xlabel: '', ylabel: '', xlim: null, ylim: null, grid: false, legend: [], hold: false, colormap: null, colorbar: false, equal: false, tight: false };
+  const closed = [];
+  const eng = fakeEngine({ async run(_req, sink) {
+    sink.out({ k: 'plot', fig: 1, spec: { rows: 1, cols: 1, axes: [ax] } });
+    sink.out({ k: 'plot', fig: 2, spec: { rows: 1, cols: 1, axes: [ax] } });
+    sink.video({ stream: {}, title: 'Video Preview - T', w: 640, h: 480, onClosed: (by) => closed.push(by) });
+  } });
+  w.T.mountShell(eng, { root, notebook: nb([{ type: 'code', source: 'a' }]) });
+  await w.__mlweb.runCell(w.__mlweb.cells[0]); await tick(w, 60);
+  assert.equal(w.document.querySelectorAll('.mlfw').length, 3);
+  const item = [...root.querySelectorAll('.toolbar-menu-items button')].find((b) => b.textContent === 'Close all figures');
+  assert.ok(item, 'menu item exists');
+  item.click(); await tick(w, 60);
+  assert.equal(w.document.querySelectorAll('.mlfw').length, 0);
+  assert.deepEqual(closed, ['user'], 'the preview counts as a learner close, so an idle camera turns off');
+  const cards = [...root.querySelectorAll('.fig-win')];
+  assert.equal(cards.length, 2); assert.ok(cards.every((c) => /window closed/.test(c.textContent)));
+  assert.equal(w.__mlweb.cells[0].outs.length, 2, 'outputs are kept');
+  cards[0].querySelector('button').click(); await tick(w, 40);
+  assert.equal(w.document.querySelectorAll('.mlfw.is-plot').length, 1, 'Show window brings one back');
+});
+
+test('camera service: pagehide, a device that ends and dispose turn the camera off and clean up the hidden <video>', async () => {
+  const dom = env(), w = dom.window;
+  Object.defineProperty(w.HTMLVideoElement.prototype, 'videoWidth', { get: () => 4 });
+  Object.defineProperty(w.HTMLVideoElement.prototype, 'videoHeight', { get: () => 2 });
+  w.HTMLMediaElement.prototype.play = () => Promise.resolve();
+  const mk = () => {
+    const tr = { stopped: 0, label: 'Fake', l: {}, stop() { tr.stopped++; }, addEventListener(n, f) { tr.l[n] = f; }, removeEventListener(n) { delete tr.l[n]; } };
+    return { tr, media: { getTracks: () => [tr], getVideoTracks: () => [tr] } };
+  };
+  let cur = mk();
+  Object.defineProperty(w.navigator, 'mediaDevices', { value: { getUserMedia: async () => (cur = mk()).media }, configurable: true });
+  const svc = w.T.createCamera(); let ended = 0; svc.onEnded = () => ended++;
+  await svc.open(4, 2);
+  assert.equal(w.document.querySelectorAll('video').length, 1);
+  w.dispatchEvent(new w.Event('pagehide'));
+  assert.equal(cur.tr.stopped, 1, 'tracks stopped'); assert.equal(w.document.querySelectorAll('video').length, 0, 'hidden <video> removed'); assert.equal(ended, 1); assert.equal(svc.info(), null);
+  w.dispatchEvent(new w.Event('pagehide')); assert.equal(ended, 1, 'a second pagehide does nothing');
+  await svc.open(4, 2); // reopening after a page-hide works
+  cur.tr.l.ended(); // unplugged
+  assert.equal(ended, 2); assert.equal(w.document.querySelectorAll('video').length, 0);
+  await svc.open(4, 2);
+  svc.close(); assert.equal(ended, 2, 'close() by the owner is not an "ended" event'); assert.equal(cur.tr.stopped, 1);
+  await svc.open(4, 2);
+  svc.dispose(); w.dispatchEvent(new w.Event('pagehide')); assert.equal(ended, 2); assert.equal(w.document.querySelectorAll('video').length, 0);
+  await assert.rejects(svc.open(4, 2), /closed/);
+});
+
+// ---------------- figure windows: geometry, focus, zoom, preview extras (group 2) ----------------
+const AX = { r: 0, c: 0, items: [{ t: 'line', x: [1, 2], y: [3, 4], spec: {} }], title: 'T', xlabel: '', ylabel: '', xlim: null, ylim: null, grid: false, legend: [], hold: false, colormap: null, colorbar: false, equal: false, tight: false };
+const plotOut = (fig) => ({ k: 'plot', fig, spec: { rows: 1, cols: 1, axes: [AX] } });
+/** jsdom has no layout: make offset* read the inline style so drag / resize code can be driven. */
+function fakeLayout(w) {
+  const px = (el, p) => parseFloat(el.style[p]) || 0;
+  for (const [n, p] of [['offsetLeft', 'left'], ['offsetTop', 'top'], ['offsetWidth', 'width'], ['offsetHeight', 'height']]) Object.defineProperty(w.HTMLElement.prototype, n, { get() { return px(this, p); }, configurable: true });
+  w.Element.prototype.setPointerCapture = () => {}; w.Element.prototype.releasePointerCapture = () => {};
+}
+const ptr = (w, type, x, y, extra = {}) => new w.MouseEvent(type, { clientX: x, clientY: y, bubbles: true, cancelable: true, ...extra });
+async function plotShell(w, figs = [1], extra = {}) {
+  const root = w.document.getElementById('root');
+  const eng = fakeEngine({ async run(_r, sink) { for (const f of figs) sink.out(plotOut(f)); if (extra.after) extra.after(sink); } });
+  w.T.mountShell(eng, { root, notebook: nb([{ type: 'code', source: 'a' }]) });
+  await w.__mlweb.runCell(w.__mlweb.cells[0]); await tick(w, 40);
+  return root;
+}
+
+test('figure windows: geometry is remembered per cell and figure, and a broken or blocked storage never breaks opening', async () => {
+  let dom = env(), w = dom.window; fakeLayout(w);
+  await plotShell(w, [1, 2]);
+  const win1 = () => w.document.querySelectorAll('.mlfw.is-plot')[0];
+  // drag the first window by its title bar, then resize it from the corner
+  const bar = win1().querySelector('.mlfw-bar'), l0 = win1().offsetLeft, t0 = win1().offsetTop;
+  bar.dispatchEvent(ptr(w, 'pointerdown', 300, 200)); bar.dispatchEvent(ptr(w, 'pointermove', 340, 230)); bar.dispatchEvent(ptr(w, 'pointerup', 340, 230));
+  assert.equal(win1().offsetLeft, l0 + 40); assert.equal(win1().offsetTop, t0 + 30);
+  const rz = win1().querySelector('.rz-se'), w0 = win1().offsetWidth;
+  rz.dispatchEvent(ptr(w, 'pointerdown', 500, 500)); rz.dispatchEvent(ptr(w, 'pointermove', 560, 530)); rz.dispatchEvent(ptr(w, 'pointerup', 560, 530));
+  const saved = JSON.parse(w.localStorage.getItem('mlweb-figwin-prefs'));
+  const keys = Object.keys(saved);
+  assert.equal(keys.length, 1, 'only the figure the learner moved is stored'); assert.match(keys[0], /^fig:\d+:1$/);
+  assert.deepEqual(saved[keys[0]], { l: l0 + 40, t: t0 + 30, w: w0 + 60, h: saved[keys[0]].h });
+  // a new page (new cell ids restart the same way) opens figure 1 where it was left, figure 2 at its default
+  const store = w.localStorage.getItem('mlweb-figwin-prefs');
+  dom = env(); w = dom.window; fakeLayout(w); w.localStorage.setItem('mlweb-figwin-prefs', store);
+  await plotShell(w, [1, 2]);
+  const [a, b] = [...w.document.querySelectorAll('.mlfw.is-plot')];
+  assert.equal(a.style.left, `${l0 + 40}px`); assert.equal(a.style.width, `${w0 + 60}px`);
+  assert.notEqual(b.style.left, a.style.left, 'figure 2 keeps the cascade default');
+  // garbage, wrong types, and a storage that throws
+  for (const bad of ['{not json', '[1,2]', '{"fig:1:1":{"l":"x","t":1,"w":1,"h":1}}', 'null']) {
+    dom = env(); w = dom.window; fakeLayout(w); w.localStorage.setItem('mlweb-figwin-prefs', bad);
+    await plotShell(w, [1]);
+    assert.equal(w.document.querySelectorAll('.mlfw.is-plot').length, 1, `opens with prefs ${bad}`);
+  }
+  dom = env(); w = dom.window; fakeLayout(w);
+  Object.defineProperty(w, 'localStorage', { get() { throw new Error('blocked'); }, configurable: true });
+  await plotShell(w, [1]);
+  const bar2 = w.document.querySelector('.mlfw-bar');
+  bar2.dispatchEvent(ptr(w, 'pointerdown', 10, 10)); bar2.dispatchEvent(ptr(w, 'pointerup', 20, 20));
+  assert.equal(w.document.querySelectorAll('.mlfw.is-plot').length, 1, 'blocked storage: opens and drags without throwing');
+});
+
+test('figure windows: narrow screens open near full width and ignore the saved size', async () => {
+  const dom = env(), w = dom.window; fakeLayout(w);
+  w.localStorage.setItem('mlweb-figwin-prefs', JSON.stringify({ 'fig:1:1': { l: 300, t: 300, w: 400, h: 300 } }));
+  Object.defineProperty(w, 'innerWidth', { value: 390, configurable: true }); Object.defineProperty(w, 'innerHeight', { value: 800, configurable: true });
+  await plotShell(w, [1]);
+  const win = w.document.querySelector('.mlfw.is-plot');
+  assert.equal(win.style.left, '8px'); assert.equal(win.style.width, '374px');
+  assert.ok(parseInt(win.style.height) > 400, 'tall enough to read');
+  // moving it on a phone does not overwrite the desktop size
+  const bar = win.querySelector('.mlfw-bar'); bar.dispatchEvent(ptr(w, 'pointerdown', 10, 10)); bar.dispatchEvent(ptr(w, 'pointerup', 20, 20));
+  assert.deepEqual(JSON.parse(w.localStorage.getItem('mlweb-figwin-prefs'))['fig:1:1'], { l: 300, t: 300, w: 400, h: 300 });
+});
+
+test('figure windows: focus moves in on open, returns to the opener on close, Escape leaves full screen first, labels are set', async () => {
+  const dom = env(), w = dom.window; fakeLayout(w);
+  const root = w.document.getElementById('root');
+  const opener = w.document.createElement('button'); opener.textContent = 'open'; w.document.body.append(opener); opener.focus();
+  const eng = fakeEngine({ async run(_r, sink) { sink.out(plotOut(1)); } });
+  w.T.mountShell(eng, { root, notebook: nb([{ type: 'code', source: 'a' }]) });
+  opener.focus();
+  await w.__mlweb.runCell(w.__mlweb.cells[0]); await tick(w, 40);
+  const win = w.document.querySelector('.mlfw.is-plot');
+  assert.equal(w.document.activeElement, win, 'focus is on the new window');
+  assert.equal(win.getAttribute('role'), 'dialog'); assert.equal(win.getAttribute('aria-label'), 'Figure 1'); assert.equal(win.getAttribute('aria-modal'), 'false');
+  assert.ok([...win.querySelectorAll('.mlfw-btn')].every((b) => b.getAttribute('aria-label')), 'every window button has a label');
+  assert.ok([...win.querySelectorAll('.mlfw-rz')].every((r) => r.getAttribute('aria-hidden') === 'true'));
+  assert.ok(win.querySelector('svg[role="img"][aria-label]'), 'the picture has a text alternative');
+  // a redraw does not take focus
+  opener.focus(); await w.__mlweb.runCell(w.__mlweb.cells[0]); await tick(w, 40);
+  assert.equal(w.document.activeElement, opener, 'redraw leaves focus alone');
+  win.querySelector('.is-max').click();
+  assert.ok(win.classList.contains('is-max')); assert.equal(win.querySelector('.is-max').getAttribute('aria-label'), 'Restore');
+  win.focus(); win.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  assert.ok(w.document.querySelector('.mlfw.is-plot'), 'first Escape only leaves full screen'); assert.ok(!win.classList.contains('is-max'));
+  win.focus(); win.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  assert.equal(w.document.querySelector('.mlfw.is-plot'), null, 'second Escape closes');
+  assert.equal(w.document.activeElement, opener, 'focus is back on the opener');
+});
+
+test('plot window: wheel zoom, drag pan, reset, keyboard zoom, and the footer actions', async () => {
+  const dom = env(), w = dom.window; fakeLayout(w);
+  await plotShell(w, [1]);
+  const win = w.document.querySelector('.mlfw.is-plot'), svg = win.querySelector('svg.mlfw-svg');
+  svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: 400, height: 300, right: 400, bottom: 300 });
+  const vb = () => svg.getAttribute('viewBox').split(' ').map(Number);
+  const [x0, y0, W, H] = vb();
+  const reset = [...win.querySelectorAll('.mlfw-act')].find((b) => b.textContent === 'Reset zoom');
+  assert.ok(reset.disabled, 'nothing to reset yet');
+  const wheel = (dy, x, y) => { const e = new w.MouseEvent('wheel', { clientX: x, clientY: y, bubbles: true, cancelable: true }); Object.defineProperty(e, 'deltaY', { value: dy }); svg.dispatchEvent(e); return e; };
+  const ev = wheel(-300, 100, 75);
+  assert.ok(ev.defaultPrevented, 'the page does not scroll while zooming');
+  let [x1, y1, w1] = vb();
+  assert.ok(w1 < W, 'zoomed in'); assert.ok(x1 > x0 && x1 < x0 + W / 2, 'zoom is centred on the cursor, not the corner');
+  assert.ok(!reset.disabled && svg.classList.contains('is-zoomed'));
+  wheel(-5000, 0, 0); assert.ok(vb()[2] >= W / 20 - 1e-6, 'zoom is limited');
+  wheel(5000, 200, 150); wheel(5000, 200, 150); assert.equal(vb()[2], W, 'cannot zoom out past the whole figure');
+  assert.ok(reset.disabled);
+  wheel(-400, 200, 150);
+  const before = vb();
+  svg.dispatchEvent(ptr(w, 'pointerdown', 200, 150)); svg.dispatchEvent(ptr(w, 'pointermove', 150, 120)); svg.dispatchEvent(ptr(w, 'pointerup', 150, 120));
+  const after = vb();
+  assert.ok(after[0] > before[0] && after[1] > before[1], 'dragging left/up moves the view right/down');
+  assert.ok(after[0] >= x0 && after[0] + after[2] <= x0 + W + 1e-6, 'the view stays inside the figure');
+  svg.dispatchEvent(ptr(w, 'pointerdown', 0, 0)); svg.dispatchEvent(ptr(w, 'pointermove', 9999, 9999)); svg.dispatchEvent(ptr(w, 'pointerup', 9999, 9999));
+  assert.ok(vb()[0] >= x0 && vb()[1] >= y0, 'a huge drag is clamped');
+  reset.click(); assert.deepEqual(vb(), [x0, y0, W, H]); assert.ok(reset.disabled);
+  win.dispatchEvent(new w.KeyboardEvent('keydown', { key: '+', bubbles: true })); assert.ok(vb()[2] < W, '+ zooms in');
+  win.dispatchEvent(new w.KeyboardEvent('keydown', { key: '0', bubbles: true })); assert.equal(vb()[2], W, '0 resets');
+  const labels = [...win.querySelectorAll('.mlfw-act')].map((b) => b.textContent);
+  assert.deepEqual(labels, ['Reset zoom', 'Copy image', 'Save PNG']);
+  // Copy image without the clipboard API says so instead of failing silently
+  const copy = [...win.querySelectorAll('.mlfw-act')].find((b) => b.textContent === 'Copy image');
+  assert.equal(copy.getAttribute('aria-disabled'), 'true'); copy.click(); await tick(w, 10);
+  assert.match(win.querySelector('.mlfw-status').textContent, /not supported/);
+});
+
+test('plot window: Copy image and Save PNG export the whole figure even while zoomed', async () => {
+  const dom = env(), w = dom.window; fakeLayout(w);
+  const seen = [];
+  w.Image = class { set src(v) { seen.push(decodeURIComponent(v)); setTimeout(() => this.onload(), 0); } get width() { return 10; } get height() { return 10; } };
+  w.HTMLCanvasElement.prototype.getContext = () => ({ drawImage() {} });
+  w.HTMLCanvasElement.prototype.toBlob = function (cb) { cb(new w.Blob(['png'], { type: 'image/png' })); };
+  const written = [];
+  w.ClipboardItem = class { constructor(o) { this.o = o; } };
+  Object.defineProperty(w.navigator, 'clipboard', { value: { write: async (items) => written.push(items) }, configurable: true });
+  await plotShell(w, [1]);
+  const win = w.document.querySelector('.mlfw.is-plot'), svg = win.querySelector('svg.mlfw-svg');
+  svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: 400, height: 300 });
+  const full = svg.getAttribute('viewBox');
+  const e = new w.MouseEvent('wheel', { clientX: 100, clientY: 100, bubbles: true, cancelable: true }); Object.defineProperty(e, 'deltaY', { value: -500 }); svg.dispatchEvent(e);
+  const zoomed = svg.getAttribute('viewBox'); assert.notEqual(zoomed, full);
+  [...win.querySelectorAll('.mlfw-act')].find((b) => b.textContent === 'Copy image').click();
+  await tick(w, 30);
+  assert.equal(written.length, 1); assert.ok(written[0][0].o['image/png'], 'an image/png item was written');
+  assert.ok(seen[0].includes(`viewBox="${full}"`), 'the exported picture is the whole figure');
+  assert.equal(svg.getAttribute('viewBox'), zoomed, 'the zoomed view is put back afterwards');
+  assert.match(win.querySelector('.mlfw-status').textContent, /copied/);
+});
+
+test('preview window: timestamp, live frame rate and a Mirror toggle that starts off', async () => {
+  const dom = env(), w = dom.window; fakeLayout(w);
+  w.HTMLMediaElement.prototype.play = () => Promise.resolve();
+  Object.defineProperty(w.HTMLMediaElement.prototype, 'paused', { get: () => false, configurable: true });
+  const cbs = [];
+  w.HTMLVideoElement.prototype.requestVideoFrameCallback = function (cb) { cbs.push(cb); return cbs.length; };
+  const root = w.document.getElementById('root');
+  const eng = fakeEngine({ async run(_r, sink) { sink.video({ stream: {}, title: 'Video Preview - T', w: 640, h: 480 }); } });
+  w.T.mountShell(eng, { root, notebook: nb([{ type: 'code', source: 'a' }]) });
+  await w.__mlweb.runCell(w.__mlweb.cells[0]); await tick(w, 30);
+  const win = w.document.querySelector('.mlfw.is-video');
+  assert.match(win.querySelector('.mlfw-stamp').textContent, /^\d{2}-[A-Z][a-z]{2}-\d{4} \d{2}:\d{2}:\d{2}$/, 'MATLAB-style timestamp');
+  // 20 frames in the half second before the next readout
+  for (let i = 0; i < 20; i++) { const cb = cbs.shift(); cb(); }
+  await new Promise((r) => w.setTimeout(r, 620));
+  const fps = parseFloat(win.querySelector('.mlfw-fps').textContent);
+  assert.ok(fps > 15 && fps < 45, `frame rate readout ${fps}`);
+  assert.match(win.querySelector('.mlfw-fps').textContent, /fps$/);
+  const mirror = win.querySelector('.mlfw-mirror'), video = win.querySelector('video');
+  assert.equal(mirror.getAttribute('aria-pressed'), 'false'); assert.ok(!video.classList.contains('is-mirrored'), 'off by default');
+  mirror.click(); assert.ok(video.classList.contains('is-mirrored')); assert.equal(mirror.getAttribute('aria-pressed'), 'true');
+  mirror.click(); assert.ok(!video.classList.contains('is-mirrored'));
+  win.querySelector('.is-close').click();
+  const n = cbs.length; await new Promise((r) => w.setTimeout(r, 600)); assert.equal(cbs.length, n, 'no more frame callbacks after the window closed');
+});
+
+// ---------------- camera choice, resolution and listing (group 3) ----------------
+function mediaEnv(w, devices) {
+  Object.defineProperty(w.HTMLVideoElement.prototype, 'videoWidth', { get: () => 4, configurable: true });
+  Object.defineProperty(w.HTMLVideoElement.prototype, 'videoHeight', { get: () => 2, configurable: true });
+  w.HTMLMediaElement.prototype.play = () => Promise.resolve();
+  const asked = [], stopped = [];
+  const md = {
+    asked, stopped,
+    enumerateDevices: async () => devices.map((d) => ({ kind: 'videoinput', deviceId: d.id, label: md.granted ? d.label : '' })).concat([{ kind: 'audioinput', deviceId: 'mic', label: md.granted ? 'Mic' : '' }]),
+    getUserMedia: async (c) => {
+      asked.push(c.video); md.granted = true;
+      const dev = devices.find((d) => d.id === c.video?.deviceId?.exact) ?? devices[0];
+      const tr = { label: dev.label, stop() { stopped.push(dev.id); }, addEventListener() {}, removeEventListener() {} };
+      return { getTracks: () => [tr], getVideoTracks: () => [tr] };
+    },
+    granted: false,
+  };
+  Object.defineProperty(w.navigator, 'mediaDevices', { value: md, configurable: true });
+  return md;
+}
+
+test('camera service: listCameras shows names only once the browser allowed access, and never prompts', async () => {
+  const dom = env(), w = dom.window, md = mediaEnv(w, [{ id: 'a', label: 'Integrated Webcam' }, { id: 'b', label: 'Logitech C920' }]);
+  assert.equal(JSON.stringify(await w.T.listCameras()), JSON.stringify({ names: [], hidden: true }));
+  assert.equal(md.asked.length, 0, 'listing does not ask for the camera');
+  md.granted = true;
+  assert.equal(JSON.stringify(await w.T.listCameras()), JSON.stringify({ names: ['Integrated Webcam', 'Logitech C920'], hidden: false }));
+  Object.defineProperty(w.navigator, 'mediaDevices', { value: undefined, configurable: true });
+  assert.equal(JSON.stringify(await w.T.listCameras()), JSON.stringify({ names: [], hidden: false }));
+});
+
+test('camera service: open(n) and open(name) pick the device, a new size or device switches, the same request is reused', async () => {
+  const dom = env(), w = dom.window, md = mediaEnv(w, [{ id: 'a', label: 'Integrated Webcam' }, { id: 'b', label: 'Logitech C920' }]);
+  const svc = w.T.createCamera();
+  const m1 = await svc.open(640, 480);
+  assert.equal(m1.name, 'Integrated Webcam'); assert.equal(md.asked.length, 1); assert.equal(md.asked[0].deviceId, undefined, 'no device asked for: the browser default');
+  assert.equal(await svc.open(), m1, 'a plain open keeps what is open'); assert.equal(await svc.open(640, 480), m1); assert.equal(md.asked.length, 1);
+  const m2 = await svc.open(640, 480, 2);
+  assert.equal(m2.name, 'Logitech C920'); assert.equal(md.asked.at(-1).deviceId.exact, 'b'); assert.deepEqual(md.stopped, ['a'], 'the first stream was stopped');
+  assert.equal(w.document.querySelectorAll('video').length, 1, 'one hidden <video>');
+  await svc.open(320, 240, 2);
+  assert.equal(md.asked.at(-1).width.ideal, 320); assert.equal(md.asked.at(-1).height.ideal, 240); assert.equal(md.asked.length, 3);
+  const m4 = await svc.open(320, 240, 'integrated');
+  assert.equal(m4.name, 'Integrated Webcam', 'a name or part of it, case-insensitive');
+  await assert.rejects(svc.open(640, 480, 5), /index of the webcam is invalid \(2 found\)/);
+  await assert.rejects(svc.open(640, 480, 'nothing'), /unable to find a webcam named 'nothing'/);
+  svc.close();
+  // names need labels: with access not yet granted the service asks once to learn them
+  const dom2 = env(), w2 = dom2.window, md2 = mediaEnv(w2, [{ id: 'a', label: 'Integrated Webcam' }, { id: 'b', label: 'Logitech C920' }]);
+  const s2 = w2.T.createCamera();
+  const mm = await s2.open(640, 480, 'logitech');
+  assert.equal(mm.name, 'Logitech C920'); assert.equal(md2.asked.length, 2, 'one probe to get the labels, then the real stream');
+  s2.dispose();
+});
+
+test('MATLAB engine: list asks the browser, device and size reach the camera, and an open preview follows a new stream', async () => {
+  const dom = env(), w = dom.window, sent = [], videos = [], opened = [];
+  const stream1 = { id: 's1' }, stream2 = { id: 's2' };
+  let cur = stream1;
+  const cam = { open: async (cw, ch, dev) => { opened.push([cw, ch, dev]); cur = opened.length > 1 ? stream2 : stream1; return { w: cw || 640, h: ch || 480, name: 'Cam' }; }, grab: async () => ({ w: 4, h: 2, rgb: new Uint8Array(24) }), stream: () => cur, info: () => ({ w: 4, h: 2, name: 'Cam' }), close() {}, dispose() {} };
+  const wk = scriptedWorker(sent, async (say, m) => {
+    say({ t: 'cam', op: 'list' }); await nap(w);
+    say({ t: 'cam', op: 'open', w: 640, h: 480, device: 2 }); await nap(w);
+    say({ t: 'cam', op: 'preview', on: true }); await nap(w);
+    say({ t: 'cam', op: 'open', w: 320, h: 240, device: 2 }); await nap(w);
+    say({ t: 'done', id: m.id, error: null, vars: [] });
+  });
+  const eng = w.T.createMatlabEngine({ createWorker: () => wk, createCamera: () => cam, listCameras: async () => ({ names: ['A', 'B'], hidden: false }), baseUrl: 'https://x.test/' });
+  await eng.run({ cells: [{ id: 1, type: 'code', src: 'x' }], target: 0, signal: new w.AbortController().signal }, { out() {}, clear() {}, status() {}, input: async () => null, video: (v) => videos.push(v) });
+  assert.equal(JSON.stringify(sent.find((m) => m.t === 'camlist')), JSON.stringify({ t: 'camlist', names: ['A', 'B'] }));
+  assert.deepEqual(opened, [[640, 480, 2], [320, 240, 2]]);
+  assert.equal(videos.length, 2); assert.equal(videos[0].stream, stream1, 'first preview shows the first stream');
+  assert.equal(videos[1].stream, stream2, 'the preview window got the new stream and size'); assert.equal(videos[1].w, 320);
+  eng.dispose();
+});
+
+// ---------------- video files, player, writer (group 3) ----------------
+/** jsdom cannot decode video: fake the parts of <video> and <canvas> the decoder uses. `bad` makes loading fail. */
+function fakeVideoEnv(w, { bad = false, duration = 0.1 } = {}) {
+  const P = w.HTMLMediaElement.prototype, state = { revoked: [], src: '' };
+  Object.defineProperty(w.HTMLVideoElement.prototype, 'videoWidth', { get: () => 4, configurable: true });
+  Object.defineProperty(w.HTMLVideoElement.prototype, 'videoHeight', { get: () => 2, configurable: true });
+  Object.defineProperty(P, 'duration', { get: () => duration, configurable: true });
+  Object.defineProperty(P, 'src', { get() { return state.src; }, set(v) { state.src = v; w.setTimeout(() => this.dispatchEvent(new w.Event(bad ? 'error' : 'loadeddata')), 0); }, configurable: true });
+  Object.defineProperty(P, 'currentTime', { get() { return this._t || 0; }, set(v) { this._t = v; w.setTimeout(() => this.dispatchEvent(new w.Event('seeked')), 0); }, configurable: true });
+  P.pause = () => {}; P.load = () => {}; P.play = () => Promise.resolve();
+  w.URL.createObjectURL = () => 'blob:fake'; w.URL.revokeObjectURL = (u) => state.revoked.push(u);
+  let lastVideo = null;
+  w.HTMLCanvasElement.prototype.getContext = function () {
+    return { drawImage: (v) => { lastVideo = v; }, getImageData: (_x, _y, cw, ch) => { const d = new Uint8ClampedArray(cw * ch * 4).fill(Math.round((lastVideo._t || 0) * 300)); return { data: d }; },
+      createImageData: (cw, ch) => ({ data: new Uint8ClampedArray(cw * ch * 4) }), putImageData() {} };
+  };
+  return state;
+}
+
+test('video decoder: opens a file, measures it, reads frames by index, and cleans up', async () => {
+  const dom = env(), w = dom.window, st = fakeVideoEnv(w);
+  const src = w.T.createVideoSource();
+  const meta = await src.open(new w.Blob(['x']));
+  assert.equal(meta.w, 4); assert.equal(meta.h, 2); assert.equal(meta.fps, 30, 'no frame callbacks in this browser: 30 fps'); assert.equal(meta.frames, 3);
+  assert.equal(w.document.querySelectorAll('video').length, 1);
+  const f0 = await src.frame(0), f2 = await src.frame(2);
+  assert.equal(f0.w, 4); assert.equal(f0.rgb.length, 24); assert.ok(f2.rgb[0] > f0.rgb[0], 'later frames come from later times');
+  assert.equal(await src.frame(3), null, 'past the end');
+  src.close(); assert.equal(w.document.querySelectorAll('video').length, 0); assert.deepEqual(st.revoked, ['blob:fake']);
+  await assert.rejects(src.frame(0), /closed/);
+});
+
+test('video decoder: a file the browser cannot decode is a readable error, and missing APIs fail cleanly', async () => {
+  let dom = env(), w = dom.window; fakeVideoEnv(w, { bad: true });
+  await assert.rejects(w.T.createVideoSource().open(new w.Blob(['x'])), /cannot decode the video/);
+  assert.equal(w.document.querySelectorAll('video').length, 0, 'nothing is left behind');
+  dom = env(); w = dom.window; fakeVideoEnv(w);
+  assert.throws(() => w.T.createFramePlayer(4, 2), /captureStream/, 'no canvas.captureStream');
+  delete w.MediaRecorder; assert.throws(() => w.T.createRecorder(4, 2, 25), /MediaRecorder/);
+  assert.ok(w.T.isVideoFile({ name: 'a.MP4' })); assert.ok(w.T.isVideoFile({ name: 'a', type: 'video/webm' })); assert.ok(!w.T.isVideoFile({ name: 'a.png', type: 'image/png' }));
+});
+
+test('MATLAB engine: videos are uploaded into the folder; the worker reads frames, shows them in the player window and records a file', async () => {
+  const dom = env(), w = dom.window, sent = [], vids = [], closed = [];
+  const makeSrc = () => ({ open: async () => ({ w: 4, h: 2, duration: 0.1, fps: 30, frames: 3 }), frame: async (i) => (i < 3 ? { w: 4, h: 2, rgb: new Uint8Array(24).fill(i + 1) } : null), close: () => closed.push('src') });
+  const stream = { id: 'canvas-stream' }, drawn = [];
+  const fakePlayer = () => ({ stream, draw: (f) => drawn.push(f.rgb[0]), close: () => closed.push('player') });
+  const recs = [];
+  const fakeRecorder = (cw, ch, fps) => ({ write: async (f) => { recs.push(f.rgb[0]); }, finish: async () => ({ blob: new w.Blob(['webm']), ext: 'webm', frames: recs.length }), cw, ch, fps });
+  const replies = [];
+  let wk;
+  wk = scriptedWorker(sent, async (say, m) => {
+    const ask = async (msg) => { say({ t: 'vid', ...msg }); await nap(w, 10); return sent.filter((x) => x.t === 'vidres').at(-1); };
+    replies.push(await ask({ op: 'open', req: 1, name: 'missing.mp4' }));
+    replies.push(await ask({ op: 'open', req: 2, name: 'CLIP.mp4' }));
+    const id = replies[1].id;
+    replies.push(await ask({ op: 'frame', req: 3, id, index: 0 }));
+    replies.push(await ask({ op: 'frame', req: 4, id, index: 3 }));
+    replies.push(await ask({ op: 'show', req: 5, w: 4, h: 2, rgb: new Uint8Array(24).fill(9) }));
+    replies.push(await ask({ op: 'show', req: 6, w: 4, h: 2, rgb: new Uint8Array(24).fill(8) }));
+    say({ t: 'vid', op: 'closeplayer' }); await nap(w, 10);
+    replies.push(await ask({ op: 'recopen', req: 7, name: 'out.avi', w: 4, h: 2, fps: 25 }));
+    replies.push(await ask({ op: 'recwrite', req: 8, id: replies[6].id, w: 4, h: 2, rgb: new Uint8Array(24).fill(5) }));
+    replies.push(await ask({ op: 'recclose', req: 9, id: replies[6].id }));
+    say({ t: 'vid', op: 'close', id }); await nap(w, 10);
+    say({ t: 'done', id: m.id, error: null, vars: [] });
+  });
+  const eng = w.T.createMatlabEngine({ createWorker: () => wk, createVideoSource: makeSrc, createFramePlayer: fakePlayer, createRecorder: fakeRecorder, baseUrl: 'https://x.test/' });
+  await eng.addFile(Object.assign(new w.File(['v'], 'clip.mp4', { type: 'video/mp4' })));
+  const entry = eng.files.get('clip.mp4');
+  assert.ok(entry.video && entry.video.blob.size === 1, 'the video is kept in the folder entry'); assert.equal(entry.width, 4); assert.equal(entry.data[0], 1, 'the first frame stands for it');
+  assert.equal(entry.video.frames, 3); assert.equal(entry.fileSize, 1);
+  assert.ok(sent.every((m) => m.t !== 'putFile' || m.name === 'clip.mp4' || m.name === 'out.webm'));
+  const videos = [], fileEvents = [];
+  await eng.run({ cells: [{ id: 1, type: 'code', src: 'x' }], target: 0, signal: new w.AbortController().signal }, { out() {}, clear() {}, status() {}, input: async () => null, video: (v) => videos.push(v), files: () => fileEvents.push(1) });
+  assert.equal(replies[0].ok, false); assert.match(replies[0].err, /'missing\.mp4' was not found in the current folder/);
+  assert.equal(replies[1].ok, true); assert.equal(replies[1].frames, 3);
+  assert.equal(replies[2].rgb[0], 1); assert.equal(replies[3].eof, true, 'frame past the end says so');
+  assert.deepEqual(drawn, [9, 8]); assert.equal(videos[0].title, 'Video Player'); assert.equal(videos[0].stream, stream); assert.equal(videos.length, 2, 'window opened once, closed by closeplayer');
+  assert.equal(videos[1], null);
+  assert.equal(replies[7].ok, true); assert.equal(replies[8].name, 'out.webm', 'the browser records WebM: the extension follows');
+  const saved = eng.files.get('out.webm'); assert.ok(saved && saved.video.frames === 1 && saved.data[0] === 5);
+  assert.ok(sent.some((m) => m.t === 'putFile' && m.name === 'out.webm'), 'the worker can read the new file'); assert.equal(fileEvents.length >= 1, true);
+  assert.ok(closed.includes('src'), 'closing a reader closes its decoder');
+  eng.dispose();
+});
+
+test('MATLAB engine: video features that the browser lacks answer with a reason instead of hanging', async () => {
+  const dom = env(), w = dom.window, sent = [];
+  const wk = scriptedWorker(sent, async (say, m) => {
+    say({ t: 'vid', op: 'show', req: 1, w: 4, h: 2, rgb: new Uint8Array(24) }); await nap(w, 10);
+    say({ t: 'vid', op: 'recopen', req: 2, name: 'o.avi', w: 4, h: 2, fps: 25 }); await nap(w, 10);
+    say({ t: 'done', id: m.id, error: null, vars: [] });
+  });
+  const eng = w.T.createMatlabEngine({ createWorker: () => wk, createFramePlayer: () => { throw new Error('this browser cannot turn a canvas into a video stream (canvas.captureStream)'); }, createRecorder: () => { throw new Error('this browser cannot record video (MediaRecorder is missing)'); }, baseUrl: 'https://x.test/' });
+  await eng.run({ cells: [{ id: 1, type: 'code', src: 'x' }], target: 0, signal: new w.AbortController().signal }, { out() {}, clear() {}, status() {}, input: async () => null, video() {} });
+  const res = sent.filter((m) => m.t === 'vidres');
+  assert.equal(res.length, 2); assert.ok(res.every((r) => r.ok === false));
+  assert.match(res[0].err, /captureStream/); assert.match(res[1].err, /MediaRecorder/);
+  eng.dispose();
+});
+
+// ---------------- imshow images in figure windows (opt-in) ----------------
+function canvasStubs(w) {
+  w.ImageData = class { constructor(d, iw, ih) { this.data = d; this.width = iw; this.height = ih; } };
+  w.eval('globalThis.ImageData = window.ImageData');
+  w.HTMLCanvasElement.prototype.getContext = () => ({ createImageData: (cw, ch) => ({ data: new Uint8ClampedArray(cw * ch * 4) }), putImageData() {}, drawImage() {}, getImageData: (_x, _y, cw, ch) => ({ data: new Uint8ClampedArray(cw * ch * 4) }) });
+  w.HTMLCanvasElement.prototype.toDataURL = () => 'data:image/png;base64,AAAA';
+  w.HTMLCanvasElement.prototype.toBlob = function (cb) { cb(new w.Blob(['png'], { type: 'image/png' })); };
+}
+async function imgShell(w, over = {}) {
+  const root = w.document.getElementById('root');
+  const eng = fakeEngine({ async run(_r, sink) { sink.out({ k: 'img', fig: 1, w: 2, h: 2, rgb: new Uint8Array(12), tool: false }); if (over.tool) sink.out({ k: 'img', fig: -2, w: 2, h: 2, rgb: new Uint8Array(12), tool: true, name: 'x' }); } });
+  w.T.mountShell(eng, { root, notebook: nb([{ type: 'code', source: 'a' }]) });
+  await w.__mlweb.runCell(w.__mlweb.cells[0]); await tick(w, 50);
+  return root;
+}
+const menuItemByText = (root, re) => [...root.querySelectorAll('.toolbar-menu-items button')].find((b) => re.test(b.textContent));
+
+test('imshow windows: off by default (inline), opt-in from the menu opens a window, remembered, and turning it off goes back inline', async () => {
+  let dom = env(), w = dom.window; canvasStubs(w);
+  let root = await imgShell(w);
+  assert.equal(w.document.querySelectorAll('.mlfw').length, 0, 'default: no window'); assert.equal(root.querySelectorAll('.o-fig canvas, .fig canvas').length, 1, 'image shown inline');
+  const item = () => menuItemByText(root, /Open images in figure windows/);
+  assert.ok(item()); assert.ok(!item().textContent.startsWith('✓'));
+  item().click(); await tick(w, 40);
+  assert.equal(w.localStorage.getItem('mlweb-imshow-windows'), '1'); assert.ok(item().textContent.startsWith('✓'));
+  // the output card now says the figure lives in a window (existing inline image included)
+  assert.ok(root.querySelector('.fig-win'));
+  await w.__mlweb.runCell(w.__mlweb.cells[0]); await tick(w, 50);
+  const win = w.document.querySelector('.mlfw.is-plot');
+  assert.ok(win, 'the image opened in a figure window'); assert.equal(win.getAttribute('aria-label'), 'Figure 1');
+  assert.ok(win.querySelector('svg.mlfw-svg image'), 'drawn as an image the zoom code can magnify');
+  assert.equal(win.querySelector('svg.mlfw-svg').getAttribute('viewBox'), '0 0 2 2');
+  const labels = [...win.querySelectorAll('.mlfw-act')].map((b) => b.textContent); assert.deepEqual(labels, ['Reset zoom', 'Copy image', 'Save PNG']);
+  // the choice is remembered: a fresh page starts with it on
+  const store = w.localStorage.getItem('mlweb-imshow-windows');
+  dom = env(); w = dom.window; canvasStubs(w); w.localStorage.setItem('mlweb-imshow-windows', store);
+  root = await imgShell(w);
+  assert.equal(w.document.querySelectorAll('.mlfw.is-plot').length, 1, 'remembered on');
+  // turning it off closes the window and shows the image inline again
+  menuItemByText(root, /Open images in figure windows/).click(); await tick(w, 60);
+  assert.equal(w.localStorage.getItem('mlweb-imshow-windows'), '0');
+  assert.equal(w.document.querySelectorAll('.mlfw').length, 0, 'window pruned'); assert.equal(root.querySelectorAll('.fig canvas').length, 1, 'inline again');
+});
+
+test('imshow windows: imtool images stay in the image tool, Close all figures and close(n) cover image windows, blocked storage is harmless', async () => {
+  let dom = env(), w = dom.window; canvasStubs(w); w.localStorage.setItem('mlweb-imshow-windows', '1');
+  const written = [];
+  w.ClipboardItem = class { constructor(o) { this.o = o; } };
+  Object.defineProperty(w.navigator, 'clipboard', { value: { write: async (i) => written.push(i) }, configurable: true });
+  let root = await imgShell(w, { tool: true });
+  assert.equal(w.document.querySelectorAll('.mlfw.is-plot').length, 1, 'only the plain image got a figure window: ' + w.document.body.innerHTML.slice(0, 300));
+  menuItemByText(root, /Close all figures/).click(); await tick(w, 40);
+  assert.equal(w.document.querySelectorAll('.mlfw').length, 0);
+  assert.ok(root.querySelector('.fig-win'), 'card stays, window can be reopened');
+  root.querySelector('.fig-win button').click(); await tick(w, 40);
+  assert.equal(w.document.querySelectorAll('.mlfw.is-plot').length, 1, 'Show window reopens an image window');
+  // Copy image exports the pixels, not the zoomed view
+  [...w.document.querySelectorAll('.mlfw-act')].find((b) => b.textContent === 'Copy image').click(); await tick(w, 30);
+  assert.equal(written.length, 1, 'copied');
+  dom = env(); w = dom.window; canvasStubs(w);
+  Object.defineProperty(w, 'localStorage', { get() { throw new Error('blocked'); }, configurable: true });
+  root = await imgShell(w);
+  assert.equal(w.document.querySelectorAll('.mlfw').length, 0, 'blocked storage: default off');
+  menuItemByText(root, /Open images in figure windows/).click(); await tick(w, 40); // does not throw; works for this session
+  await w.__mlweb.runCell(w.__mlweb.cells[0]); await tick(w, 50);
+  assert.equal(w.document.querySelectorAll('.mlfw.is-plot').length, 1);
 });

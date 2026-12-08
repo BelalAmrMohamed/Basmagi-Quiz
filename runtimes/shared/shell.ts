@@ -17,7 +17,7 @@ import { h, store, closeDialog } from './dom';
 import { createDialogs } from './dialogs';
 import { createExportDialog } from './export-dialog';
 import { createImageTool } from './image-tool';
-import { createFigureWindows } from './figure-window';
+import { createFigureWindows, readImagesInWindows, writeImagesInWindows } from './figure-window';
 import { renderCell } from './cell-view';
 import { renderSide, hasSidePanels } from './side-panel';
 import { renderToolbar, createImportInput } from './toolbar';
@@ -181,8 +181,11 @@ export function mountShell(engine: Engine, opts: MountOptions, extraAr: Record<s
     leaveEditor, jumpToLine, runCell, runFromEditor, runAll, stop, resetWorkspace, resetToPublished, clearCodeCells, resetChallenge, replaceCells,
     openHelp: () => dialogs.help(), openExport: () => exportDialog.open(), openImage: (o) => imageTool?.open(o),
     get figureWindows() { return figureWindows; },
+    imagesInWindows: () => imagesInWindows,
+    setImagesInWindows(on) { imagesInWindows = on; writeImagesInWindows(on); scheduleRender(); },
     addFile, removeFile, renameFile, missingSamples, addSamples, files: () => engine.files ?? new Map(), clearHistory,
   };
+  let imagesInWindows = readImagesInWindows();
   const figureWindows = createFigureWindows(ctx, () => { if (!destroyed) scheduleRender(); });
   const dialogs = createDialogs(ctx);
   const exportDialog = createExportDialog(ctx);
@@ -350,6 +353,7 @@ export function mountShell(engine: Engine, opts: MountOptions, extraAr: Record<s
       // imshow into the same figure replaces the previous image or plot; imtool images always add.
       if (!o.tool) c.outs = c.outs.filter((x) => !((x.k === 'img' || x.k === 'plot') && x.fig === o.fig));
       c.outs.push(o);
+      if (!o.tool && imagesInWindows) ctx.figureWindows.showPlot(c.id, o); // opted in: like a plot, in its own window
       scheduleRender();
       if (o.tool) imageTool?.open(o);
       return;
@@ -637,7 +641,7 @@ export function mountShell(engine: Engine, opts: MountOptions, extraAr: Record<s
     if (destroyed) return;
     figureWindows.prune((cellId, fig) => {
       const c = state.cells.find((x) => x.id === cellId);
-      return !!c && (c.running || c.outs.some((o) => o.k === 'plot' && o.fig === fig));
+      return !!c && (c.running || c.outs.some((o) => (o.k === 'plot' || (o.k === 'img' && !o.tool && imagesInWindows)) && o.fig === fig));
     });
     const nb = q('nb')!, y = window.scrollY, active = document.activeElement as HTMLElement | null;
     // Keep the reader's place by the CELL at the top of the screen, not by a pixel offset: outputs above the viewport grow and

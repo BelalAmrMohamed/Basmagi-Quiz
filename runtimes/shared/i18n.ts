@@ -193,6 +193,20 @@ export const AR: Record<string, string> = {
   "Resolution": "الدقة",
   "Stop Preview": "إيقاف المعاينة",
   "Start Preview": "بدء المعاينة",
+  "Turn camera off": "إيقاف الكاميرا",
+  "Turn the camera off and close this window": "إيقاف الكاميرا وإغلاق هذه النافذة",
+  "Close all figures": "إغلاق كل الأشكال",
+  "Open images in figure windows": "فتح الصور في نوافذ الأشكال",
+  "Reset zoom": "إعادة ضبط التكبير",
+  "Copy image": "نسخ الصورة",
+  "Image copied": "تم نسخ الصورة",
+  "Copying images is not supported by this browser": "نسخ الصور غير مدعوم في هذا المتصفح",
+  "Scroll to zoom, drag to pan": "مرّر للتكبير، واسحب للتحريك",
+  "Figure tools": "أدوات الشكل",
+  "Failed": "فشلت العملية",
+  "Mirror": "عكس",
+  "Flip the preview left to right": "قلب المعاينة أفقيًا",
+  "fps": "إطار/ث",
 };
 
 /** Build a translate function. Unknown keys fall back to the English text. */

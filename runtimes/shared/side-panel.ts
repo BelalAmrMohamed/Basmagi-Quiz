@@ -171,7 +171,8 @@ function fileMenu(ctx: Ctx, anchor: HTMLElement, name: string, file: any) {
     {
       label: t('Download'),
       action: () => {
-        if (isImg) downloadImage(name, file);
+        if (file.video) download(name, file.video.blob);
+        else if (isImg) downloadImage(name, file);
         else download(name, new Blob([file.data || file.text || ''], { type: 'text/plain' }));
       },
     },
@@ -203,7 +204,7 @@ function filesPanel(ctx: Ctx): HTMLElement {
   if (!files.size) {
     body.append(h('div', { class: 'empty' }, isCpp ? t('No files yet. Upload a text file to get started.') : t('No files yet. Upload an image to get started.')));
   }
-  const input = h('input', { type: 'file', accept: isCpp ? '.txt,.csv,.dat,.in,.out,text/*' : 'image/*', multiple: true, style: 'display:none' });
+  const input = h('input', { type: 'file', accept: isCpp ? '.txt,.csv,.dat,.in,.out,text/*' : 'image/*,video/*,.mp4,.m4v,.mov,.webm,.ogv', multiple: true, style: 'display:none' });
   input.onchange = async () => {
     for (const f of Array.from(input.files ?? [])) {
       try { await ctx.addFile(f); }

@@ -8,8 +8,15 @@ export const VIDEO_NOTICE = 'Camera is simulated (demo scene). Real webcams are 
 const FORMATS = ['MJPG_640x360', 'MJPG_640x480', 'MJPG_1280x720'];
 export const STATIC_SECONDS = 2, CYCLE_SECONDS = 12;
 
-interface Dev { w: number; h: number; running: boolean; previewFig: number; /** A real camera (Host.camera), not the demo scene. */ real?: boolean }
+export interface Dev { w: number; h: number; running: boolean; previewFig: number; /** A real camera (Host.camera), not the demo scene. */ real?: boolean }
 const devs = new WeakMap<object, Map<number, Dev>>();
+export const RES_FORMAT = (w: number, h: number) => `${w}x${h}`;
+const RESOLUTIONS = ['320x240', '640x360', '640x480', '1280x720'];
+/** The camera record behind a `webcam` / `videoinput` struct of interpreter `I`, if `v` is one. */
+export function deviceFor(I: object, v: V): Dev | null {
+  const id = isS(v) && v.data[0]?.DeviceID_ ? (v.data[0].DeviceID_ as T).data[0] : 0;
+  return devs.get(I)?.get(id) ?? null;
+}
 const noticed = new WeakSet<object>();
 
 /** One RGB frame (uint8, H x W x 3) of the demo scene at `elapsedSec` since the run started. */
@@ -54,25 +61,51 @@ export function registerVideo(B: Record<string, Builtin>, def: Def) {
   };
   const adaptorCheck = (a: V[], fn: string) => { if (a[0] && isStr(a[0]) && toStr(a[0]).toLowerCase() !== 'winvideo') err(`Error using ${fn}: Unknown adaptor '${toStr(a[0])}'. Only 'winvideo' is available (simulated camera).`); };
 
+  /** Real camera names the browser gave at the last `list()` (the async layer asks before calling), else null. */
+  const names = (I: any): string[] | null => { const n = I.host.camera?.devices?.(); return n && n.length ? n : null; };
   def('imaqhwinfo', (a, _n, I) => {
-    notice(I);
+    const real = names(I);
+    if (!real) notice(I);
+    const list = real ?? ['Simulated Camera'];
     const s = mkStruct([], [1, 1]), r = s.data[0];
     if (!a.length) Object.assign(r, { InstalledAdaptors: cellOf(['winvideo']) });
-    else if (a.length === 1) { adaptorCheck(a, 'imaqhwinfo'); Object.assign(r, { AdaptorName: str('winvideo'), DeviceIDs: { cls: 'cell', dims: [1, 1], data: [num(1)] } as any }); }
-    else { adaptorCheck(a, 'imaqhwinfo'); Object.assign(r, { DeviceName: str('Simulated Camera'), DefaultFormat: str(FORMATS[1]), SupportedFormats: cellOf(FORMATS), DeviceID: num(1) }); }
+    else if (a.length === 1) { adaptorCheck(a, 'imaqhwinfo'); Object.assign(r, { AdaptorName: str('winvideo'), DeviceIDs: { cls: 'cell', dims: [1, list.length], data: list.map((_, i) => num(i + 1)) } as any }); }
+    else {
+      adaptorCheck(a, 'imaqhwinfo');
+      const id = a[1] && isT(a[1]) && a[1].data.length ? Math.round(Number(a[1].data[0])) : 1;
+      if (!(id >= 1 && id <= list.length)) err('Error using imaqhwinfo: Invalid device ID.');
+      Object.assign(r, { DeviceName: str(list[id - 1]), DefaultFormat: str(FORMATS[1]), SupportedFormats: cellOf(FORMATS), DeviceID: num(id) });
+    }
     s.keys = Object.keys(r); return [s];
   });
+  /** webcam(n) / webcam('name') / videoinput('winvideo', n): a camera that is not there is an error, not a silent switch to the demo scene. */
+  const wanted = (I: any, sel: V | undefined, fn: string) => {
+    if (!sel) return;
+    const cam = I.host.camera;
+    if (cam) { // the host already tried to open that camera: its answer decides
+      if (!cam.info()) { const e: string = cam.error(); err(`Error using ${fn}: ${e ? e[0].toUpperCase() + e.slice(1) : 'The camera could not be opened'}.`); }
+      return;
+    }
+    if (isStr(sel)) {
+      const q = toStr(sel).trim().toLowerCase();
+      if (!(q && 'simulated camera'.includes(q))) err(`Error using ${fn}: Unable to find a webcam named '${toStr(sel)}'.`);
+    } else if (isT(sel) && sel.data.length && Math.round(Number(sel.data[0])) !== 1) err(`Error using ${fn}: The index of the webcam is invalid (1 found).`);
+  };
   def('videoinput', (a, _n, I) => {
     adaptorCheck(a, 'videoinput');
+    wanted(I, a[1], 'videoinput');
     const fmt = a[2] && isStr(a[2]) ? toStr(a[2]) : FORMATS[1], [w, h] = parseRes(fmt), cam = real(I);
     if (cam) return [mkObj(I, cam.name, cam.w, cam.h, { VideoFormat: str(`${cam.w}x${cam.h}`) }, true)];
     return [mkObj(I, 'Simulated Camera', w, h, { VideoFormat: str(fmt) })];
   });
-  def('webcam', (_a, _n, I) => {
-    const cam = real(I), o = cam ? mkObj(I, cam.name, cam.w, cam.h, {}, true) : mkObj(I, 'Simulated Camera', 640, 480);
+  def('webcam', (a, _n, I) => {
+    wanted(I, a[0], 'webcam');
+    const cam = real(I);
+    const extra = (w: number, h: number) => ({ Resolution: str(RES_FORMAT(w, h)), AvailableResolutions: cellOf(RESOLUTIONS.includes(RES_FORMAT(w, h)) ? RESOLUTIONS : [...RESOLUTIONS, RES_FORMAT(w, h)]) });
+    const o = cam ? mkObj(I, cam.name, cam.w, cam.h, extra(cam.w, cam.h), true) : mkObj(I, 'Simulated Camera', 640, 480, extra(640, 480));
     table(I).get((o.data[0].DeviceID_ as T).data[0])!.running = true; return [o];
   });
-  def('webcamlist', (_a, _n, I) => { const cam = I.host.camera?.info(); return [cellOf([cam ? cam.name : 'Simulated Camera'])]; });
+  def('webcamlist', (_a, _n, I) => { const real = names(I), cam = I.host.camera?.info(); return [cellOf(real ?? [cam ? cam.name : 'Simulated Camera'])]; });
   /** Interleaved row-major RGB (camera) -> uint8 H x W x 3 array. */
   const fromRgb = (f: { w: number; h: number; rgb: Uint8Array }): T => {
     const out = mk('uint8', [f.h, f.w, 3]), n = f.w * f.h;
@@ -84,7 +117,10 @@ export function registerVideo(B: Record<string, Builtin>, def: Def) {
   };
   const frame = (I: any, v: V | undefined, fn: string): T => {
     const d0 = devOf(I, v, fn);
-    if (d0.real) { const f = I.host.camera?.take(); return f ? fromRgb(f) : err(`Error using ${fn}: No frame is available from the camera.`); }
+    if (d0.real) {
+      if (I.host.camera?.off?.()) err(`Error using ${fn}: The camera was turned off. Call webcam again to turn it back on.`);
+      const f = I.host.camera?.take(); return f ? fromRgb(f) : err(`Error using ${fn}: No frame is available from the camera.`);
+    }
     notice(I);
     const d = d0, img = sceneFrame(d.w, d.h, (I.clock() - I.runStartMs) / 1000);
     if (d.previewFig) {

@@ -7,7 +7,8 @@ import { registerPlot, addImage, drawBars, type ImageSource } from './lib-plot';
 import { Figures, type FigureSpec } from './figures';
 import { T, V, S, C, FuncHandle, Idx, Cls, isT, isC, isS, isF, mkStruct, mk, num, str, toStr, isStr, scalarOf, numel, sat, ew, binop, transpose, index, assign, cat, display, dimStr, PrintOpts, idxList, effDims, outCls, numCls, fltCls, isIntCls, INT_RANGE, CLASS_NAMES, CLASS_BYTES, toUnit, fromUnit, isComplex, cplx } from './values';
 import { FUNCTION_DOCS } from './docs';
-import { registerVideo } from './lib-video';
+import { registerVideo, deviceFor, RES_FORMAT } from './lib-video';
+import { registerVideoFiles, videoIdOf, isPlayer, writerOf, toRgbFrame } from './lib-videofile';
 import { registerComplex, complexBinop, COMPLEX_OK } from './lib-complex';
 import { ScalarEval, isScalarExpr } from './scalar';
 import { BufferOwners } from './cow';
@@ -18,7 +19,15 @@ export interface RawImage { width: number; height: number; channels: 1 | 3; data
 /** A real camera, provided by the host (the browser). Calls that wait are only made by `runAsync`, between statements. */
 export interface CameraHost {
   /** Ask for camera access. Settles when granted or refused; `info()` tells which. */
-  open(w: number, h: number): Promise<void>;
+  /**
+   * Open the camera. `w`/`h` and `device` are only given when the program asked (`webcam(2)`, `webcam('name')`, a `videoinput` format):
+   * a plain `webcam` keeps whatever is open. `device` is a 1-based index or a name (or part of it).
+   */
+  open(w?: number, h?: number, device?: number | string): Promise<void>;
+  /** Ask the browser which cameras exist (names are only known after the learner allowed camera access); see `devices()`. */
+  list?(): Promise<void>;
+  /** Camera names from the last `list()`, or null when the browser did not give any (no permission yet, or no camera). */
+  devices?(): string[] | null;
   /** Settles when a frame newer than the last one handed out is ready. */
   next(): Promise<void>;
   info(): { w: number; h: number; name: string } | null;
@@ -28,9 +37,32 @@ export interface CameraHost {
   release(): void;
   /** Why `open` failed. */
   error(): string;
+  /** True after the host turned the camera off (the learner closed the preview or pressed "Turn camera off") until `open` succeeds again. */
+  off?(): boolean;
+}
+/** Video files, the video player and the video writer. The main thread decodes and shows; the worker reads one frame ahead (like the camera). */
+export interface VideoFileHost {
+  /** Open a video of the notebook folder. Rejects with a readable reason (not found, cannot decode, no browser support). */
+  open(name: string): Promise<{ id: number; w: number; h: number; fps: number; duration: number; frames: number }>;
+  /** Wait until the next frame of reader `id` is decoded, or the end is known. */
+  next(id: number): Promise<void>;
+  /** After `next`: is a frame ready? */
+  has(id: number): boolean;
+  /** Take the ready frame; decoding of the following one starts at once. */
+  take(id: number): { w: number; h: number; rgb: Uint8Array } | null;
+  close(id: number): void;
+  /** Show a frame in the video window. Rejects when the browser cannot (no canvas.captureStream). */
+  show(f: { w: number; h: number; rgb: Uint8Array }): Promise<void>;
+  closePlayer(): void;
+  /** Start recording to `name` (the browser may choose another extension); resolves with a writer id. */
+  recOpen(name: string, w: number, h: number, fps: number): Promise<number>;
+  recWrite(id: number, f: { w: number; h: number; rgb: Uint8Array }): Promise<void>;
+  /** Stop and save into the notebook folder; resolves with the file name that was saved. */
+  recClose(id: number): Promise<string>;
 }
 export interface Host {
   camera?: CameraHost;
+  video?: VideoFileHost;
   /** Real wait that lets the host deliver messages (`runAsync` only). */
   sleep?(ms: number): Promise<void>;
   print(s: string): void;
@@ -85,8 +117,6 @@ export class Interp {
   readonly buffers = new BufferOwners();
   /** Argument expressions (AST) of the builtin call in progress, so builtins like imtool can read the variable name. */
   curArgs: any[] | undefined;
-  /** `pause` calls already waited for by `runAsync`: the builtin must not wait again. */
-  pauseSkip = 0;
   /** Figures of the current run (reset at the start of every run). */
   figs = new Figures();
   constructor(public host: Host) {}
@@ -109,80 +139,316 @@ export class Interp {
     try { this.exec(ast.filter(s => s.k !== 'func'), this.vars); }
     finally { this.flushFigures(true); }
   }
-  /** Calls that need the event loop (camera access, a fresh frame, a real wait) when a program runs with `runAsync`. */
-  private static readonly YIELDERS = new Set(['webcam', 'videoinput', 'snapshot', 'getsnapshot', 'pause', 'drawnow']);
+  /** Builtins that need the event loop (camera access, a fresh frame, a real wait) when a program runs with `runAsync`. */
+  private static readonly YIELDERS = new Set(['webcam', 'videoinput', 'snapshot', 'getsnapshot', 'pause', 'drawnow', 'imaqhwinfo', 'webcamlist', 'VideoReader', 'readFrame', 'hasFrame', 'step', 'writeVideo', 'close', 'open', 'release']);
+  /** `x.Resolution = ...`: on a camera object this reopens the camera, so it has to run in the async layer. */
+  private static isResAssign(x: any): boolean { return x.k === 'assign' && Array.isArray(x.lhs) && x.lhs.some((l: any) => l.k === 'field' && l.n === 'Resolution'); }
   private yieldMemo = new WeakMap<object, string[]>();
-  private yieldsIn(node: any, deep = true): string[] {
+  private fnYieldMemo = new Map<string, boolean>();
+  /** Does a call to `name` have to be awaited? True for a builtin that waits, and for a user function that (directly or through other user functions) calls one. */
+  private yields(name: string): boolean {
+    const f = this.funcs.get(name);
+    if (!f) return Interp.YIELDERS.has(name);
+    let r = this.fnYieldMemo.get(name);
+    if (r === undefined) this.fnYieldMemo.set(name, r = this.reachesYield(name, new Set()));
+    return r;
+  }
+  private reachesYield(name: string, seen: Set<string>): boolean {
+    if (seen.has(name)) return false;
+    seen.add(name);
+    let hit = false;
+    const walk = (x: any) => {
+      if (hit || !x || typeof x !== 'object') return;
+      if (Array.isArray(x)) { for (const y of x) walk(y); return; }
+      if (x.k === 'anon' || x.k === 'fhandle') return; // a handle only runs when it is called, and is checked at that call
+      if (Interp.isResAssign(x)) { hit = true; return; }
+      if (x.k === 'idx' || x.k === 'id') {
+        if (this.funcs.has(x.n)) { if (this.reachesYield(x.n, seen)) { hit = true; return; } }
+        else if (Interp.YIELDERS.has(x.n)) { hit = true; return; }
+      }
+      for (const key in x) if (key !== 'k' && typeof x[key] === 'object') walk(x[key]);
+    };
+    walk(this.funcs.get(name)?.body);
+    return hit;
+  }
+  /** Names of the awaited calls inside `node` (empty: the node can run synchronously). Memoized for the duration of one `runAsync`. */
+  private yieldsIn(node: any): string[] {
     if (!node || typeof node !== 'object') return [];
-    const hit = deep ? this.yieldMemo.get(node) : undefined;
+    const hit = this.yieldMemo.get(node);
     if (hit) return hit;
     const out: string[] = [];
     const walk = (x: any) => {
       if (!x || typeof x !== 'object') return;
       if (Array.isArray(x)) { for (const y of x) walk(y); return; }
-      if ((x.k === 'idx' || x.k === 'id') && Interp.YIELDERS.has(x.n)) out.push(x.n);
+      if (x.k === 'anon' || x.k === 'fhandle') return;
+      if ((x.k === 'idx' || x.k === 'id') && this.yields(x.n)) out.push(x.n);
+      else if (Interp.isResAssign(x)) out.push('Resolution');
       for (const key in x) if (key !== 'k' && typeof x[key] === 'object') walk(x[key]);
     };
-    if (deep) walk(node);
-    else if (node.k === 'for') walk(node.e);
-    else if (node.k === 'while') walk(node.c);
-    else if (node.k === 'switch') walk(node.value);
-    else walk(node);
-    if (deep) this.yieldMemo.set(node, out);
+    walk(node);
+    this.yieldMemo.set(node, out);
     return out;
   }
-  /** Run a program that may use a real camera. Same semantics as `run`, but between statements it lets the host deliver frames and really waits for `pause`. */
+  /** Builtins that talk to the camera. A program that (through user functions, too) calls none of them does not need `runAsync`. */
+  private static readonly CAMERA_CALLS = new Set(['webcam', 'videoinput', 'snapshot', 'getsnapshot', 'imaqhwinfo', 'webcamlist', 'VideoReader', 'readFrame', 'hasFrame', 'vision.VideoPlayer', 'step', 'VideoWriter', 'writeVideo']);
+  /** Names that only need the async layer once a video player or writer exists (`close(v)`, `release(p)`), set by those constructors. */
+  private static readonly VIDEO_FOLLOWUPS = new Set(['close', 'open', 'release']);
+  /** A video reader, player or writer was created: later `close` / `open` / `release` calls may act on it. */
+  videoObjects = false;
+  /** Result of the awaited `VideoReader` open, picked up by the builtin. */
+  vidOpened: { id: number; w: number; h: number; fps: number; duration: number; frames: number } | null = null;
+  /** Does `src` call the camera, directly or through user functions (its own or earlier ones)? Parse errors answer false: `run` reports them. */
+  wantsAsync(src: string): boolean {
+    let ast: any[];
+    try { ast = parse(src); } catch { return false; }
+    const defs = new Map<string, any>(this.funcs);
+    for (const s of ast) if (s.k === 'func') defs.set(s.name, s);
+    const seen = new Set<string>();
+    const walk = (x: any): boolean => {
+      if (!x || typeof x !== 'object') return false;
+      if (Array.isArray(x)) return x.some(walk);
+      if (Interp.isResAssign(x)) return true;
+      if (x.k === 'idx' || x.k === 'id' || x.k === 'fhandle') {
+        const n = x.n ?? x.name;
+        if (defs.has(n)) { if (!seen.has(n)) { seen.add(n); if (walk(defs.get(n).body)) return true; } }
+        else if (Interp.CAMERA_CALLS.has(n) || (this.videoObjects && Interp.VIDEO_FOLLOWUPS.has(n))) return true;
+      }
+      for (const key in x) if (key !== 'k' && typeof x[key] === 'object' && walk(x[key])) return true;
+      return false;
+    };
+    return ast.some(s => s.k !== 'func' && walk(s));
+  }
+  /**
+   * Run a program that may use a real camera. Same semantics as `run`, but calls that wait (camera, `pause`, `drawnow`, and user
+   * functions that call them) are awaited, so the host can deliver frames.
+   * Limitation: a call made through a function handle (`h()`, `cellfun`, `arrayfun`) runs synchronously, because whether `h` waits
+   * is only known at run time. A `snapshot` there reuses the latest frame and a `pause` there waits by polling.
+   */
   async runAsync(src: string) {
     const ast = parse(src);
     for (const s of ast) if (s.k === 'func') this.funcs.set(s.name, s);
     this.curScope = this.vars;
     this.figs.reset();
-    this.loops.length = 0; this.backEdges = 0; this.curLine = 0; this.pauseSkip = 0;
+    this.loops.length = 0; this.backEdges = 0; this.curLine = 0;
+    this.yieldMemo = new WeakMap(); this.fnYieldMemo.clear();
     this.runStartMs = this.lastTickMs = this.clock();
     try { await this.execA(ast.filter(s => s.k !== 'func'), this.vars); }
     finally { this.flushFigures(true); }
   }
-  /** What a statement (or a condition) needs before it can run synchronously. */
-  private async before(node: any, sc: Scope, deep = true): Promise<void> {
-    const names = this.yieldsIn(node, deep);
-    if (!names.length) return;
-    const cam = this.host.camera, sleep = this.host.sleep ?? ((ms: number) => new Promise<void>(r => setTimeout(r, ms)));
-    if (cam && (names.includes('webcam') || names.includes('videoinput'))) {
-      let w = 640, h = 480;
-      const find = (x: any): boolean => {
-        if (!x || typeof x !== 'object') return false;
-        if (x.k === 'str') { const m = /(\d+)x(\d+)/i.exec(String(x.v)); if (m) { w = +m[1]; h = +m[2]; return true; } return false; }
-        for (const key in x) if (key !== 'k' && find(x[key])) return true;
-        return false;
-      };
-      find(node);
-      await cam.open(w, h);
-    }
-    if (cam && cam.info() && (names.includes('snapshot') || names.includes('getsnapshot'))) await cam.next();
-    if (names.includes('pause') || names.includes('drawnow')) {
-      this.flushFigures();
-      let ms = 0;
-      if (names.includes('pause')) {
-        const find = (x: any): any => {
-          if (!x || typeof x !== 'object') return null;
-          if (x.k === 'idx' && x.n === 'pause') return x;
-          for (const key in x) { if (key === 'k') continue; const r = find(x[key]); if (r) return r; }
-          return null;
-        };
-        const call = find(node);
-        let secs = 0.01;
-        if (call && call.args.length) { try { const v = this.eval(call.args[0], sc); secs = isT(v) && v.data.length ? Number(v.data[0]) : 0.01; } catch { secs = 0.01; } }
-        else if (call && !call.args.length) secs = 0.01;
-        if (!(secs >= 0)) secs = 0;
-        ms = Math.min(5000, secs * 1000);
-        if (!(call && call.args.length && (call.args[0].k === 'str'))) this.pauseSkip++;
-      }
-      const end = this.clock() + ms;
-      do { this.maybeTick(); await sleep(Math.max(0, Math.min(ms, 50, end - this.clock()))); } while (this.clock() < end);
-      if (ms >= 100) this.flushFigures();
-    }
+  /** A copy of `e` with some children replaced. The copy must not keep the cached scalar-shape of the original. */
+  private patched(e: any, patch: Record<string, any>): any { const c = { ...e, ...patch }; delete c.scalarShape; return c; }
+  private static pre(n: string, v: V[]): any { return { k: 'preval', n, v }; }
+  private static hasEnd(x: any): boolean {
+    if (!x || typeof x !== 'object') return false;
+    if (Array.isArray(x)) return x.some(Interp.hasEnd);
+    if (x.k === 'end') return true;
+    for (const key in x) if (key !== 'k' && Interp.hasEnd(x[key])) return true;
+    return false;
   }
-  /** `exec` for programs run by `runAsync`: statements without a camera/pause call run synchronously, the others are awaited. */
+  /**
+   * Make an expression ready for the synchronous evaluator: every awaited call that is actually reached is made now, in
+   * evaluation order, and its result put in the tree as a `preval` node. `&&` and `||` only look at their right side when
+   * the left side does not decide the result. Returns `e` itself when nothing had to be done.
+   */
+  private async resolveA(e: any, sc: Scope, nargout = 1, endCtx = false): Promise<any> {
+    if (!e || typeof e !== 'object') return e;
+    if (Array.isArray(e)) {
+      let out: any[] | null = null;
+      for (let i = 0; i < e.length; i++) {
+        const r = await this.resolveA(e[i], sc, 1, endCtx);
+        if (r !== e[i]) { out ??= e.slice(); out[i] = r; }
+      }
+      return out ?? e;
+    }
+    if (!this.yieldsIn(e).length) return e;
+    switch (e.k) {
+      case 'anon': case 'fhandle': return e;
+      case 'id':
+        if (!sc.has(e.n) && this.yields(e.n)) return Interp.pre(e.n, await this.callA(e.n, [], nargout));
+        return e;
+      case 'idx': {
+        const v = sc.get(e.n);
+        if (v) { // a variable: subscripts (a call through a function handle runs synchronously, see the note on runAsync)
+          const args = await this.resolveA(e.args, sc, 1, true);
+          return args === e.args ? e : this.patched(e, { args });
+        }
+        if (this.yields(e.n)) {
+          if (endCtx && Interp.hasEnd(e.args)) return e; // `end` belongs to a subscript outside this call: leave it to the synchronous path
+          const args = await this.resolveA(e.args, sc, 1, endCtx);
+          return Interp.pre(e.n, await this.callA(e.n, this.evalCallArgs(args, sc), nargout, args));
+        }
+        const args = await this.resolveA(e.args, sc, 1, endCtx); // e.g. size(snapshot(c))
+        return args === e.args ? e : this.patched(e, { args });
+      }
+      case 'bin':
+        if (e.op === '&&' || e.op === '||') {
+          const a = await this.resolveA(e.a, sc, 1, endCtx);
+          if (!this.yieldsIn(e.b).length) return a === e.a ? e : this.patched(e, { a });
+          const l = this.cond(a, sc); // the right side is only looked at when the left side does not decide
+          const lv = Interp.pre('', [num(+l, 'logical')]);
+          if (e.op === '&&' ? !l : l) return lv;
+          return this.patched(e, { a: lv, b: await this.resolveA(e.b, sc, 1, endCtx) });
+        }
+        break;
+    }
+    let patch: Record<string, any> | null = null;
+    for (const key in e) {
+      if (key === 'k' || key === 'scalarShape') continue;
+      const c = e[key];
+      if (!c || typeof c !== 'object') continue;
+      const r = await this.resolveA(c, sc, 1, endCtx || e.k === 'apply' || e.k === 'cellidx');
+      if (r !== c) (patch ??= {})[key] = r;
+    }
+    return patch ? this.patched(e, patch) : e;
+  }
+  /** `callFn` for a function that reaches an awaited call: user functions run their body with `execA`, builtins that wait are awaited first. */
+  private async callA(name: string, args: V[], nargout: number, argExprs?: any[]): Promise<V[]> {
+    const f = this.funcs.get(name);
+    if (!f) return this.awaitBuiltin(name, args, nargout, argExprs);
+    // Kept in step with callFn (the synchronous version, which stays as it is so its fast paths are not touched).
+    const hasVarargin = f.params.length > 0 && f.params[f.params.length - 1] === 'varargin';
+    const fixedParams = hasVarargin ? f.params.length - 1 : f.params.length;
+    if (!hasVarargin && args.length > f.params.length) err(`Error using ${name}: Too many input arguments.`);
+    if (++this.depth > 200) { this.depth = 0; err('Maximum recursion limit of 200 reached.'); }
+    const sc: Scope = new Map();
+    for (let i = 0; i < fixedParams && i < args.length; i++) this.store(sc, f.params[i], args[i]);
+    if (hasVarargin) {
+      const rest = args.slice(fixedParams).map(a => this.cloneValue(a));
+      sc.set('varargin', { cls: 'cell', dims: [1, rest.length], data: rest } as C);
+    }
+    const prevScope = this.curScope;
+    this.curScope = sc;
+    this.fnStack.push({ name, nargin: args.length, nargout, f });
+    try { await this.execA(f.body, sc); } finally { this.fnStack.pop(); this.curScope = prevScope; this.depth--; }
+    const out: V[] = [];
+    const hasVarargout = f.outs.length > 0 && f.outs[f.outs.length - 1] === 'varargout';
+    const fixedOuts = hasVarargout ? f.outs.length - 1 : f.outs.length;
+    const want = Math.max(nargout, 1);
+    for (let i = 0; i < want && i < fixedOuts; i++) {
+      const v = sc.get(f.outs[i]);
+      if (!v) { if (i < nargout || (i === 0 && nargout === 1)) err(`Output argument '${f.outs[i]}' (and maybe others) not assigned during call to '${name}'.`); break; }
+      out.push(v);
+    }
+    if (hasVarargout && out.length < want) {
+      const vo = sc.get('varargout');
+      if (vo && isC(vo)) for (let j = 0; out.length < want && j < vo.data.length; j++) out.push(vo.data[j]);
+    }
+    return out;
+  }
+  /** The wait that goes with a builtin, then the builtin itself (or, for `pause` and `drawnow`, nothing more: the wait is the call). */
+  private async awaitBuiltin(name: string, args: V[], nargout: number, argExprs?: any[]): Promise<V[]> {
+    const cam = this.host.camera, sleep = this.host.sleep ?? ((ms: number) => new Promise<void>(r => setTimeout(r, ms)));
+    switch (name) {
+      case 'webcam': case 'videoinput': {
+        if (cam) {
+          // webcam(n) / webcam('name');  videoinput('winvideo', n, 'MJPG_1280x720')
+          let w: number | undefined, h: number | undefined, dev: number | string | undefined;
+          const pick = name === 'webcam' ? args[0] : args[1];
+          if (pick && isStr(pick)) dev = toStr(pick); else if (pick && isT(pick) && pick.data.length) dev = Number(pick.data[0]);
+          if (name === 'videoinput' && args[2] && isStr(args[2])) { const m = /(\d+)x(\d+)/i.exec(toStr(args[2])); if (m) { w = +m[1]; h = +m[2]; } }
+          await cam.open(w, h, dev);
+        }
+        break;
+      }
+      case 'imaqhwinfo': case 'webcamlist':
+        if (cam?.list) await cam.list();
+        break;
+      case 'VideoReader': {
+        const vid = this.host.video;
+        if (vid) {
+          const nm = args[0] && isStr(args[0]) ? toStr(args[0]) : '';
+          try { this.vidOpened = await vid.open(nm); } catch (e: any) { err(`Error using VideoReader: ${e?.message ?? e}`); }
+        }
+        break;
+      }
+      case 'readFrame': case 'hasFrame': {
+        const id = videoIdOf(args[0]);
+        if (this.host.video && id) await this.host.video.next(id);
+        break;
+      }
+      case 'step': {
+        if (!this.host.video || !isPlayer(args[0])) break;
+        const f = toRgbFrame(args[1], 'step');
+        try { await this.host.video.show(f); } catch (e: any) { err(`Error using step: ${e?.message ?? e}`); }
+        return [];
+      }
+      case 'writeVideo': {
+        const w = writerOf(this, args[0]);
+        if (!this.host.video) err('Error using writeVideo: video files are not available here.');
+        if (!w) err('Error using writeVideo: Invalid VideoWriter object.');
+        if (!w.isOpen) err('Error using writeVideo: The VideoWriter object must be opened first. Call open(v).');
+        const f = toRgbFrame(args[1], 'writeVideo');
+        try {
+          if (!w.hostId) { w.w = f.w; w.h = f.h; w.hostId = await this.host.video.recOpen(w.filename, f.w, f.h, w.fps); }
+          else if (f.w !== w.w || f.h !== w.h) err(`Error using writeVideo: Frame must be ${w.w} by ${w.h}.`);
+          await this.host.video.recWrite(w.hostId, f); w.frames++;
+        } catch (e: any) { if (e instanceof MatlabError) throw e; err(`Error using writeVideo: ${e?.message ?? e}`); }
+        return [];
+      }
+      case 'close': {
+        const w = writerOf(this, args[0]);
+        if (!w) break;
+        if (w.hostId && this.host.video) {
+          try { const saved = await this.host.video.recClose(w.hostId); this.host.print(`VideoWriter: saved ${saved} (${w.frames} frames) in the current folder.\n`); }
+          catch (e: any) { err(`Error using close: ${e?.message ?? e}`); }
+        }
+        w.isOpen = false; w.hostId = 0;
+        return [];
+      }
+      case 'snapshot': case 'getsnapshot':
+        if (cam && cam.info()) await cam.next();
+        break;
+      case 'drawnow':
+        this.flushFigures(); this.maybeTick();
+        await sleep(0);
+        return [];
+      case 'pause': {
+        if (args.length >= 1 && isStr(args[0])) break; // pause on / off / query: the builtin handles it
+        let secs = 0.01;
+        if (args.length) { const a = args[0]; secs = isT(a) && a.data.length ? Number(a.data[0]) : 0.01; }
+        if (!(secs >= 0)) secs = 0;
+        const ms = Math.min(5000, secs * 1000);
+        this.flushFigures();
+        const end = this.clock() + ms;
+        do { this.maybeTick(); await sleep(Math.max(0, Math.min(ms, 50, end - this.clock()))); } while (this.clock() < end);
+        if (ms >= 100) this.flushFigures();
+        return [];
+      }
+    }
+    return this.callFn(name, args, nargout, argExprs);
+  }
+  /** `cam.Resolution = '320x240'` on a camera object: the camera has to be reopened, which waits for the host. */
+  private isResolutionSet(s: any, sc: Scope): boolean {
+    if (s.k !== 'assign' || s.lhs.length !== 1) return false;
+    const l = s.lhs[0];
+    if (l.k !== 'field' || l.n !== 'Resolution' || l.a.k !== 'id') return false;
+    const v = sc.get(l.a.n);
+    return !!v && isS(v) && !!deviceFor(this, v);
+  }
+  private async setResolution(s: any, sc: Scope): Promise<number> {
+    const name = s.lhs[0].a.n, obj = sc.get(name) as S, dev = deviceFor(this, obj)!;
+    if (!dev) return this.exec([s], sc);
+    const rhs = this.eval(await this.resolveA(s.rhs, sc), sc);
+    const m = isStr(rhs) ? /^\s*(\d+)\s*x\s*(\d+)\s*$/i.exec(toStr(rhs)) : null;
+    if (!m || +m[1] < 1 || +m[2] < 1) err("Error using webcam: Invalid Resolution. Use a character vector such as '640x480'.");
+    let w = +m[1], h = +m[2];
+    const cam = this.host.camera;
+    if (dev.real && cam) {
+      if (cam.off?.()) err('Error using webcam: The camera was turned off. Call webcam again to turn it back on.');
+      await cam.open(w, h);
+      const info = cam.info();
+      if (!info) err(`Error using webcam: ${cam.error() || 'The camera could not be reopened.'}`);
+      w = info.w; h = info.h; // the camera gives the closest size it has
+    }
+    dev.w = w; dev.h = h;
+    // Run the assignment itself with the size the camera accepted, so display (no semicolon) and copy-on-write behave as for any field.
+    const size = Interp.pre('', [mk('double', [1, 2], Float64Array.of(w, h))]);
+    return this.exec([
+      { k: 'assign', lhs: [{ k: 'field', a: s.lhs[0].a, n: 'VideoResolution' }], rhs: size, show: false, line: s.line },
+      { ...s, rhs: Interp.pre('', [str(RES_FORMAT(w, h))]) },
+    ], sc);
+  }
+  /** `exec` for programs run by `runAsync`: a statement without an awaited call runs synchronously; for the others, the awaited calls that are reached are made first. */
   private async execA(stmts: any[], sc: Scope): Promise<number> {
     for (const s of stmts) {
       this.curLine = s.line;
@@ -191,8 +457,7 @@ export class Interp {
         case 'if': {
           let done = false;
           for (const c of s.clauses) {
-            await this.before(c.c, sc);
-            if (this.cond(c.c, sc)) { const r = await this.execA(c.body, sc); if (r) return r; done = true; break; }
+            if (this.cond(await this.resolveA(c.c, sc), sc)) { const r = await this.execA(c.body, sc); if (r) return r; done = true; break; }
           }
           if (!done && s.els) { const r = await this.execA(s.els, sc); if (r) return r; }
           break;
@@ -202,8 +467,7 @@ export class Interp {
           const mark = this.loops.length, loop = { iter: 0, total: Infinity };
           this.loops.push(loop);
           for (;;) {
-            await this.before(s.c, sc);
-            if (!this.cond(s.c, sc)) break;
+            if (!this.cond(await this.resolveA(s.c, sc), sc)) break;
             if (++guard > 5e6) err('Loop iteration limit (5,000,000) exceeded.');
             loop.iter = guard;
             if (!(++this.backEdges & this.tickMask)) this.maybeTick(s.line);
@@ -214,8 +478,8 @@ export class Interp {
           break;
         }
         case 'for': {
-          await this.before(s, sc, false);
-          let head = s.e; while (head.k === 'paren') head = head.a;
+          const e0 = await this.resolveA(s.e, sc);
+          let head = e0; while (head.k === 'paren') head = head.a;
           const mark = this.loops.length;
           let res = 0;
           if (head.k === 'range') {
@@ -228,7 +492,7 @@ export class Interp {
               const r = await this.execA(s.body, sc); if (r === BRK) break; if (r === RET) { res = r; break; }
             }
           } else {
-            const rng = this.eval(s.e, sc) as T | C, rows = rng.dims[0], cols = rng.data.length / (rows || 1);
+            const rng = this.eval(e0, sc) as T | C, rows = rng.dims[0], cols = rng.data.length / (rows || 1);
             if (isT(rng)) this.buffers.hold(rng.data);
             const loop = { iter: 0, total: rng.data.length ? cols : 0 };
             this.loops.push(loop);
@@ -245,10 +509,9 @@ export class Interp {
           break;
         }
         case 'switch': {
-          await this.before(s, sc, false);
-          const value = this.eval(s.value, sc);
+          const value = this.eval(await this.resolveA(s.value, sc), sc);
           let selected: any[] | null = null;
-          for (const c of s.cases) if (this.sameCase(value, this.eval(c.match, sc))) { selected = c.body; break; }
+          for (const c of s.cases) if (this.sameCase(value, this.eval(await this.resolveA(c.match, sc), sc))) { selected = c.body; break; }
           const r = await this.execA(selected ?? s.otherwise ?? [], sc);
           if (r === BRK) break;
           if (r) return r;
@@ -270,8 +533,14 @@ export class Interp {
           break;
         }
         default: {
-          await this.before(s, sc);
-          const r = this.exec([s], sc); if (r) return r;
+          let st = s;
+          if (s.k === 'assign') { const rhs = await this.resolveA(s.rhs, sc, s.lhs.length); if (rhs !== s.rhs) st = { ...s, rhs }; }
+          else if (s.k === 'expr') { const e = await this.resolveA(s.e, sc, 0); if (e !== s.e) st = { ...s, e }; }
+          if (this.isResolutionSet(st, sc)) {
+            const r = await this.setResolution(st, sc); if (r) return r;
+            continue;
+          }
+          const r = this.exec([st], sc); if (r) return r;
         }
       }
     }
@@ -743,6 +1012,7 @@ export class Interp {
       return [index(T_(base, 'indexing'), this.evalArgs(e.args, isT(base) ? base : null, sc))];
     }
     if (e.k === 'field') return this.evalFieldList(e, sc);
+    if (e.k === 'preval') return e.v;
     return [this.eval(e, sc)];
   }
   eval(e: any, sc: Scope): V {
@@ -756,6 +1026,7 @@ export class Interp {
       case 'cnum': return cplx(mk('double', [1, 1]), Float64Array.of(e.v));
       case 'str': return str(e.v);
       case 'paren': return this.eval(e.a, sc);
+      case 'preval': return e.v[0] ?? err(`Error using ${e.n}: Too many output arguments.`);
       case 'fhandle': return { cls: 'function_handle', name: e.name } as FuncHandle;
       case 'anon': {
         const env: Scope = new Map();
@@ -1601,4 +1872,5 @@ registerString(def);
 registerPlot(def);
 registerComplex(BUILTINS, def);
 registerVideo(BUILTINS, def);
+registerVideoFiles(BUILTINS, def);
 registerIpt(def);

@@ -87,6 +87,9 @@ export interface Ctx {
   openImage(o: Extract<Out, { k: 'img' }>): void;
   /** Floating MATLAB-style figure windows (plot outputs, camera preview). */
   figureWindows: FigureWindows;
+  /** Opt-in: plain `imshow` images open in figure windows like plots (default: inline in the cell). */
+  imagesInWindows(): boolean;
+  setImagesInWindows(on: boolean): void;
   addFile(f: File): Promise<void>;
   removeFile(name: string): void;
   /** Bundled sample files not yet in the folder / add some of them. */
