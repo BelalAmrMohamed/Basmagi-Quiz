@@ -61,15 +61,10 @@ What does Adding `* text=auto eol=lf` in .gitattributes do?
 
 ## New Features
 
-### Advanced Read Aloud
-Implement the [Proper Voice-Over](plans/advanced-read-aloud.md) plan.
-
 ### Download Lessons as Video (MCP Server Export)
 [plan](plans/lesson-video-export-plan.md).
 * Claude sometimes gets confused and doesn't know how to install Manim to render the code, so tell it context on how to do it. Or maybe Manim isn't even the best way to make videos, maybe chromium is.
 * Test the VO That can be downloaded in the Claude Sandbox.
-
-*The plan has been delayed until we implement this plan first: [Proper Voice-Over](plans/advanced-read-aloud.md). Because it's going to be reused for the videos' VO, too.*
 
 ### Documents Pages
 `basmagi-quiz.vercel.app/docs` and the others.
