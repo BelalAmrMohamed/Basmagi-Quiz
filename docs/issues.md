@@ -56,9 +56,6 @@ The `imaqhwinfo` should be updated, since we added actual support of cameras now
 
 Before coding anything, I want you to ask me the questions you need to make sure you understand what I mean and give me recommendations in case you have better ideas that me.
 
-### Question
-What does Adding `* text=auto eol=lf` in .gitattributes do?
-
 ## New Features
 
 ### Download Lessons as Video (MCP Server Export)
