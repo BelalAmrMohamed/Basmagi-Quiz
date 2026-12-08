@@ -90,7 +90,7 @@ Run `npm run map` to regenerate this file.
 │   ├── upload-quiz.js
 │   └── user-profile.js
 │
-├── docs/ [343.16 KB, 1215 LOC]
+├── docs/ [383.76 KB, 1250 LOC]
 │   ├── plans/ [29.61 KB, 230 LOC]
 │   │   ├── advanced-read-aloud.md
 │   │   ├── ai-agent-on-quiz-page-prompt.md
@@ -98,6 +98,7 @@ Run `npm run map` to regenerate this file.
 │   │   └── lesson-video-export-plan.md
 │   │
 │   ├── Database-Schema-Context.md
+│   ├── image-1.png
 │   ├── image.png
 │   ├── issues.md
 │   ├── NOTES.md
@@ -400,8 +401,8 @@ Run `npm run map` to regenerate this file.
 │   │   │   ├── 2024 - 2025 Final.pdf
 │   │   │   └── Mid 2025.pdf
 │   │   │
-│   │   ├── vendor/ [612.49 KB, 155 LOC]
-│   │   │   └── tiptap/ [612.49 KB, 155 LOC]
+│   │   ├── vendor/ [612.34 KB, 155 LOC]
+│   │   │   └── tiptap/ [612.34 KB, 155 LOC]
 │   │   │       ├── hljs-extra.js
 │   │   │       └── tiptap.js
 │   │   │
@@ -1354,9 +1355,9 @@ Run `npm run map` to regenerate this file.
 | `supabase` | 18327 |
 | `tests` | 11622 |
 | `scripts` | 6108 |
-| `(root)` | 2529 |
+| `(root)` | 2532 |
 | `docs-src` | 1761 |
-| `docs` | 1215 |
+| `docs` | 1250 |
 
 ### Top 10 Largest Code Files
 
@@ -1385,7 +1386,7 @@ Run `npm run map` to regenerate this file.
 | .mjs | 38 | 4308 | 235.73 KB |
 | .json | 26 | 874 | 1.65 MB |
 | .webp | 19 | 2785 | 699.91 KB |
-| .md | 13 | 3428 | 176.38 KB |
+| .md | 13 | 3466 | 178.11 KB |
 | .py | 9 | 266 | 14.65 KB |
 | .txt | 4 | 136 | 9.15 KB |
 | .xml | 2 | 23 | 1.65 KB |
@@ -1395,14 +1396,14 @@ Run `npm run map` to regenerate this file.
 | .sh | 1 | 7 | 486 B |
 | .toml | 1 | 438 | 16.09 KB |
 | .yml | 1 | 41 | 1.02 KB |
-| **Total** | **939** | **275582** | **20 MB** |
+| **Total** | **939** | **275620** | **20 MB** |
 
 ### Binary / Media Files (Physical Size)
 
 | Extension | Files | Size |
 |-----------|-------|------------|
 | .jpg | 64 | 8.22 MB |
-| .png | 52 | 7.68 MB |
+| .png | 53 | 7.72 MB |
 | .woff2 | 40 | 507.41 KB |
 | .mp3 | 17 | 103.72 MB |
 | .mp4 | 16 | 72.89 MB |
@@ -1413,7 +1414,7 @@ Run `npm run map` to regenerate this file.
 | .ttf | 1 | 58.58 KB |
 | .ico | 1 | 4.19 KB |
 | .gif | 1 | 13.63 KB |
-| **Total** | **214** | **218.72 MB** |
+| **Total** | **215** | **218.76 MB** |
 
-**Grand Total Files:** 1153  
-**Total Repository Size:** 238.72 MB
+**Grand Total Files:** 1154  
+**Total Repository Size:** 238.76 MB
