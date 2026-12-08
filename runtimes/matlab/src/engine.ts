@@ -10,7 +10,8 @@
 import type { Engine, ImageFile, VarInfo, RunRequest, RunSink } from '../../shared/engine';
 import { createT, type Lang } from '../../shared/i18n';
 import { fileToImage } from '../../shared/images';
-import { createCamera, type CameraService } from '../../shared/camera';
+import { createCamera, listCameras, type CameraService, type CameraList } from '../../shared/camera';
+import { createVideoSource, createFramePlayer, createRecorder, probeVideo, isVideoFile, type VideoSource, type FramePlayer, type Recorder } from '../../shared/video-file';
 import { store } from '../../shared/dom';
 import { progressPercent } from '../interp/src/progress';
 import { formatRunStatus } from './run-status';
@@ -39,6 +40,12 @@ export interface MatlabEngineOptions {
   createWorker?: (workerUrl: string) => Worker;
   /** Test hook: build the camera service. Default is the browser webcam (getUserMedia). */
   createCamera?: () => CameraService;
+  /** Replaces the video decoder / frame player / recorder (tests). */
+  createVideoSource?: () => VideoSource;
+  createFramePlayer?: typeof createFramePlayer;
+  createRecorder?: typeof createRecorder;
+  /** Replaces the browser's camera list (tests). */
+  listCameras?: () => Promise<CameraList>;
 }
 
 type Run = { sink: RunSink; id: number; fig: number; timer: number; settle: () => void };
@@ -62,6 +69,8 @@ export function createMatlabEngine(opts: MatlabEngineOptions = {}): Engine {
   let worker: Worker | null = null;
   let cur: Run | null = null;
   let camera: CameraService | null = null, previewSink: RunSink | null = null;
+  /** The learner closed the preview while a program was running: turn the camera off when that run ends. */
+  let releaseWhenIdle = false;
   let disposed = false, epoch = 0;
   let codeSources: () => string[] = () => opts.publishedSources ?? [];
   let notifyHost: ((message: string) => void) | undefined;
@@ -92,21 +101,45 @@ export function createMatlabEngine(opts: MatlabEngineOptions = {}): Engine {
   }
 
   /** Turn the camera off and close its preview window (reset, Stop, time limit, `clear cam`, dispose). */
-  function releaseCamera() {
+  function releaseCamera(final = false) { dropCamera(final); releaseVideo(); }
+  function dropCamera(final = false) {
     try { previewSink?.video?.(null); } catch { /* window host gone */ }
-    previewSink = null;
-    try { camera?.close(); } catch { /* already closed */ }
+    previewSink = null; releaseWhenIdle = false;
+    const c = camera;
     camera = null;
+    try { if (final && c?.dispose) c.dispose(); else c?.close(); } catch { /* already closed */ }
+  }
+  /** The camera goes off while the program and its `webcam` objects stay: the worker is told, so the next `snapshot` says so instead of reusing an old frame. */
+  function turnCameraOff() {
+    if (!camera) return;
+    dropCamera();
+    worker?.postMessage({ t: 'camoff' });
+  }
+  /** The learner closed the preview window, or pressed Turn camera off in it. */
+  function onPreviewClosed(by: 'user' | 'off') {
+    if (disposed) return;
+    previewSink = null;
+    if (by === 'off' || !cur) turnCameraOff();
+    else releaseWhenIdle = true; // a running program may still use the camera: off when it ends
   }
   /** Camera requests of the worker: open, next frame, preview window on/off, close. */
   function onCamera(m: any) {
     const w = worker;
     if (!w) return;
     if (m.op === 'open') {
-      camera ??= (opts.createCamera ?? createCamera)();
-      camera.open(m.w, m.h).then(
-        (info) => { if (worker === w) w.postMessage({ t: 'camopen', ok: true, ...info }); },
+      if (!camera) { camera = (opts.createCamera ?? createCamera)(); camera.onEnded = () => { if (!disposed) turnCameraOff(); }; }
+      camera.open(m.w, m.h, m.device).then(
+        (info) => {
+          if (worker === w) w.postMessage({ t: 'camopen', ok: true, ...info });
+          // another size or camera is a new stream: an open preview window has to follow it
+          const stream = camera?.stream();
+          if (previewSink && stream) previewSink.video?.({ stream, title: `Video Preview - ${info.name}`, w: info.w, h: info.h, onClosed: onPreviewClosed });
+        },
         (e) => { camera?.close(); camera = null; if (worker === w) w.postMessage({ t: 'camopen', ok: false, err: String(e?.message ?? e) }); });
+    } else if (m.op === 'list') {
+      (opts.listCameras ?? listCameras)().then(
+        (l) => { if (worker === w) w.postMessage({ t: 'camlist', names: l.names }); },
+        () => { if (worker === w) w.postMessage({ t: 'camlist', names: [] }); });
     } else if (m.op === 'frame') {
       const c = camera;
       if (!c) { w.postMessage({ t: 'camframe', rgb: null }); return; }
@@ -116,7 +149,10 @@ export function createMatlabEngine(opts: MatlabEngineOptions = {}): Engine {
     } else if (m.op === 'preview') {
       const sink = cur?.sink ?? previewSink, info = camera?.info(), stream = camera?.stream();
       if (!m.on) { sink?.video?.(null); previewSink = null; }
-      else if (sink && info && stream) { previewSink = sink; sink.video?.({ stream, title: `Video Preview - ${info.name}`, w: info.w, h: info.h }); }
+      else if (sink && info && stream) {
+        previewSink = sink; releaseWhenIdle = false;
+        sink.video?.({ stream, title: `Video Preview - ${info.name}`, w: info.w, h: info.h, onClosed: onPreviewClosed });
+      }
     } else if (m.op === 'close') releaseCamera();
   }
 
@@ -125,6 +161,7 @@ export function createMatlabEngine(opts: MatlabEngineOptions = {}): Engine {
     if (!run) return;
     clearTimeout(run.timer);
     cur = null;
+    if (releaseWhenIdle && !previewSink) turnCameraOff();
     run.settle();
   }
   /** Time limit or Stop: report, throw the worker away (it may be in an endless loop), reset the workspace. */
@@ -166,6 +203,7 @@ export function createMatlabEngine(opts: MatlabEngineOptions = {}): Engine {
         }
         break;
       case 'wrote': files.set(m.name, m.img); run?.sink.files?.(); break;
+      case 'vid': onVideo(m); break;
       case 'vars': vars = m.vars; run?.sink.vars?.(vars); break;
       case 'done':
         if (run && run.id === m.id) {
@@ -176,6 +214,92 @@ export function createMatlabEngine(opts: MatlabEngineOptions = {}): Engine {
         }
         break;
     }
+  }
+
+  // ---------------- video files, player and writer (worker asks, this thread decodes / shows / records) ----------------
+  const sources = new Map<number, VideoSource>();
+  const recorders = new Map<number, { rec: Recorder; name: string; first: { w: number; h: number; rgb: Uint8Array } | null; frames: number; fps: number }>();
+  let player: FramePlayer | null = null, playerShown = false, vidId = 0;
+  function releaseVideo() {
+    for (const s of sources.values()) { try { s.close(); } catch { /* closed */ } }
+    sources.clear(); recorders.clear();
+    if (player) { try { if (playerShown) cur?.sink.video?.(null); } catch { /* window host gone */ } player.close(); player = null; playerShown = false; }
+  }
+  function findVideo(name: string): ImageFile | undefined {
+    const direct = files.get(name);
+    if (direct) return direct.video ? direct : undefined;
+    const q = name.toLowerCase();
+    for (const [k, v] of files) if (k.toLowerCase() === q && v.video) return v;
+    return undefined;
+  }
+  /** Reply to a worker request. */
+  const reply = (w: Worker | null, req: number, body: Record<string, unknown>) => { if (w && worker === w) w.postMessage({ t: 'vidres', req, ...body }); };
+  function onVideo(m: any) {
+    const w = worker, req: number = m.req;
+    const fail = (e: unknown) => reply(w, req, { ok: false, err: e instanceof Error ? e.message : String(e) });
+    try {
+      switch (m.op) {
+        case 'open': {
+          const entry = findVideo(m.name);
+          if (!entry?.video) { fail(new Error(`the file '${m.name}' was not found in the current folder (upload a video in the Files panel)`)); return; }
+          const src = (opts.createVideoSource ?? createVideoSource)();
+          src.open(entry.video.blob).then((meta) => { const id = ++vidId; sources.set(id, src); reply(w, req, { ok: true, id, ...meta }); }, fail);
+          return;
+        }
+        case 'frame': {
+          const src = sources.get(m.id);
+          if (!src) { reply(w, req, { ok: true, eof: true }); return; }
+          src.frame(m.index).then((f) => reply(w, req, f ? { ok: true, w: f.w, h: f.h, rgb: f.rgb } : { ok: true, eof: true }), fail);
+          return;
+        }
+        case 'close': sources.get(m.id)?.close(); sources.delete(m.id); return;
+        case 'show': {
+          const sink = cur?.sink;
+          if (!player) player = (opts.createFramePlayer ?? createFramePlayer)(m.w, m.h);
+          player.draw({ w: m.w, h: m.h, rgb: m.rgb });
+          if (!playerShown && sink?.video) {
+            playerShown = true;
+            sink.video({ stream: player.stream, title: 'Video Player', w: m.w, h: m.h, onClosed: () => { playerShown = false; } });
+          }
+          reply(w, req, { ok: true });
+          return;
+        }
+        case 'closeplayer':
+          if (player) { try { if (playerShown) cur?.sink.video?.(null); } catch { /* gone */ } player.close(); player = null; playerShown = false; }
+          return;
+        case 'recopen': {
+          const rec = (opts.createRecorder ?? createRecorder)(m.w, m.h, m.fps);
+          const id = ++vidId;
+          recorders.set(id, { rec, name: m.name, first: null, frames: 0, fps: m.fps });
+          reply(w, req, { ok: true, id });
+          return;
+        }
+        case 'recwrite': {
+          const r = recorders.get(m.id);
+          if (!r) { fail(new Error('the writer is closed')); return; }
+          const f = { w: m.w, h: m.h, rgb: m.rgb };
+          r.first ??= f; r.frames++;
+          r.rec.write(f).then(() => reply(w, req, { ok: true }), fail);
+          return;
+        }
+        case 'recclose': {
+          const r = recorders.get(m.id);
+          if (!r) { reply(w, req, { ok: true, name: m.name ?? '' }); return; }
+          recorders.delete(m.id);
+          r.rec.finish().then(({ blob, ext, frames }) => {
+            const name = /\.[^.]+$/.test(r.name) ? r.name.replace(/\.[^.]+$/, '.' + ext) : r.name + '.' + ext;
+            const first = r.first ?? { w: 1, h: 1, rgb: new Uint8Array(3) };
+            const img: ImageFile = { width: first.w, height: first.h, channels: 3, data: first.rgb, bitDepth: 24, format: ext, fileSize: blob.size, colorType: 'video', filename: '/vfs/' + name, fileModDate: new Date().toUTCString(),
+              video: { blob, duration: frames / r.fps, fps: r.fps, frames } };
+            files.set(name, img);
+            worker?.postMessage({ t: 'putFile', name, img });
+            cur?.sink.files?.();
+            reply(w, req, { ok: true, name });
+          }, fail);
+          return;
+        }
+      }
+    } catch (e) { fail(e); }
   }
 
   // ---------------- assets (images referenced by code) ----------------
@@ -261,6 +385,16 @@ export function createMatlabEngine(opts: MatlabEngineOptions = {}): Engine {
     reset() { if (!cur) { releaseCamera(); worker?.postMessage({ t: 'reset' }); vars = []; } },
 
     async addFile(f: File) {
+      if (isVideoFile(f)) { // a video: its first frame stands for it in the list, VideoReader decodes the rest
+        let probed;
+        try { probed = await probeVideo(f, opts.createVideoSource ?? createVideoSource); } catch (e) { throw new Error(`${f.name}: ${e instanceof Error ? e.message : e}`); }
+        const ext = (f.name.split('.').pop() || 'mp4').toLowerCase();
+        const vimg: ImageFile = { width: probed.first.w, height: probed.first.h, channels: 3, data: probed.first.rgb, bitDepth: 24, format: ext, fileSize: f.size, colorType: 'video',
+          filename: '/vfs/' + f.name, fileModDate: new Date(f.lastModified).toUTCString(), video: { blob: f, duration: probed.meta.duration, fps: probed.meta.fps, frames: probed.meta.frames } };
+        files.set(f.name, vimg);
+        worker?.postMessage({ t: 'putFile', name: f.name, img: vimg });
+        return;
+      }
       const img = await fileToImage(f, { t, notify: (m) => notifyHost?.(m) });
       files.set(f.name, img);
       worker?.postMessage({ t: 'putFile', name: f.name, img });
@@ -288,7 +422,7 @@ export function createMatlabEngine(opts: MatlabEngineOptions = {}): Engine {
 
     dispose() {
       disposed = true; epoch++;
-      releaseCamera();
+      releaseCamera(true);
       if (cur) { clearTimeout(cur.timer); const r = cur; cur = null; r.settle(); }
       try { worker?.terminate(); } catch { /* already gone */ }
       worker = null;

@@ -22,6 +22,8 @@ export type ImageFile = {
   width: number; height: number; channels: 1 | 3 | number; data: Uint8Array;
   colormap?: number[][]; bitDepth?: number; format?: string; fileSize: number;
   colorType?: string; filename?: string; fileModDate?: string;
+  /** A video file: `data` is its first frame (thumbnail, `imread`), the video itself is kept for VideoReader. */
+  video?: { blob: Blob; duration: number; fps: number; frames: number };
 };
 export type VarInfo = { name: string; size: string; cls: string; bytes: number };
 
@@ -56,8 +58,11 @@ export interface RunSink {
   progress?(p: { percent: number | null; elapsedMs: number }): void;
   /** The program closed figure `fig` (`close(n)`) or all of them (`close all`): their windows and cards go away. */
   closeFigure?(fig: number | 'all', cell?: number): void;
-  /** Live camera preview (`preview(cam)`): the stream to show in a window, or null (`closePreview`) to close it. */
-  video?(v: { stream: MediaStream; title: string; w: number; h: number } | null): void;
+  /**
+   * Live camera preview (`preview(cam)`): the stream to show in a window, or null (`closePreview`) to close it.
+   * `onClosed` is called when the learner closes the window (`'user'`) or presses Turn camera off in it (`'off'`), never when `video(null)` closes it.
+   */
+  video?(v: { stream: MediaStream; title: string; w: number; h: number; onClosed?: (by: 'user' | 'off') => void } | null): void;
   /** Replace the workspace variable table (only shown when `caps.workspace`). */
   vars?(v: VarInfo[]): void;
   /** The engine's file list changed (only shown when `caps.files`). */

@@ -39,7 +39,7 @@ function figure(ctx: Ctx, o: ImgOut): HTMLElement {
 }
 
 /** A `plot` output: the SVG figure and a button that saves it as PNG. */
-function plot(ctx: Ctx, cell: UiCell, o: Extract<Out, { k: 'plot' }>): HTMLElement {
+function plot(ctx: Ctx, cell: UiCell, o: Extract<Out, { k: 'plot' | 'img' }>): HTMLElement {
   // With figure windows the figure is drawn there (MATLAB style); the cell keeps a one-line card to bring the window back.
   const wins = ctx.figureWindows;
   if (wins) {
@@ -47,6 +47,7 @@ function plot(ctx: Ctx, cell: UiCell, o: Extract<Out, { k: 'plot' }>): HTMLEleme
     const show = h('button', { type: 'button', onclick: () => { wins.reopen(cell.id, o); ctx.render(); } }, ctx.t('Show window'));
     return h('div', { class: 'fig fig-win' }, h('div', { class: 'cap' }, state, show));
   }
+  if (o.k !== 'plot') return figure(ctx, o); // images only come here when windows are on
   const svg = renderPlot(o.spec);
   const save = h('button', { onclick: async () => download(`figure${o.fig}.png`, await plotToPng(svg)) }, ctx.t('Save PNG'));
   // the card is as wide as the figure's nominal width plus padding and border
@@ -70,7 +71,7 @@ function diagnostic(ctx: Ctx, cell: UiCell, o: Extract<Out, { k: 'diag' }>): HTM
 
 export function renderOut(ctx: Ctx, cell: UiCell, o: Out): HTMLElement {
   switch (o.k) {
-    case 'img': return figure(ctx, o);
+    case 'img': return !o.tool && ctx.figureWindows && ctx.imagesInWindows() ? plot(ctx, cell, o) : figure(ctx, o);
     case 'plot': return plot(ctx, cell, o);
     case 'html': {
       const box = h('div', { class: 'o o-html' });

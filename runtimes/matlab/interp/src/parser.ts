@@ -260,12 +260,15 @@ export function parse(src: string): any[] {
     let e = primary();
     for (;;) {
       if (isOp("'") || isOp(".'")) { const op = nxt().v; e = { k: 'post', op, a: e }; continue; }
-      if (isOp('(')) { p++; e = { k: 'apply', a: e, args: args(')') }; continue; }
+      if (isOp('(')) { p++; const as = args(')'); e = e.k === 'id' && e.n === 'vision.VideoPlayer' ? { k: 'idx', n: e.n, args: as } : { k: 'apply', a: e, args: as }; continue; }
       if (isOp('{')) { p++; e = { k: 'cellidx', a: e, args: args('}') }; continue; }
       if (isOp('.')) {
         p++;
         if (peek().t !== 'id') err('expected a field name after "."');
-        e = { k: 'field', a: e, n: nxt().v };
+        const fname = nxt().v;
+        // `vision.VideoPlayer(...)`: the one dotted constructor the interpreter knows, read as a function of that name
+        if (e.k === 'id' && e.n === 'vision' && fname === 'VideoPlayer') e = { k: 'id', n: 'vision.VideoPlayer' };
+        else e = { k: 'field', a: e, n: fname };
         continue;
       }
       break;

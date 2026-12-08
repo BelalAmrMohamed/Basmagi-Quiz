@@ -7,3 +7,31 @@ public/assets/quiz-media/ export-ignore
 public/assets/quiz-sources/ export-ignore
 public/assets/videos/ export-ignore
 public/assets/wasm-clang/ export-ignore
+
+# Line endings
+# The project's text files are CRLF. `text=auto` lets git tell text from binary files by itself, and `eol=crlf` keeps
+# CRLF in the working tree on every OS. New text files are stored with LF in the repository and checked out as CRLF.
+# Existing files that are already CRLF in the repository are left alone until someone runs `git add --renormalize .`
+* text=auto eol=crlf
+
+# Shell scripts run on Linux (Vercel, CI, Docker): they must stay LF.
+*.sh text eol=lf
+
+# Binary files: never converted (also listed so a stray byte sequence can never make git treat them as text).
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.gif binary
+*.ico binary
+*.woff2 binary
+*.woff binary
+*.ttf binary
+*.otf binary
+*.wasm binary
+*.zip binary
+*.skill binary
+*.mp4 binary
+*.webm binary
+*.mp3 binary
+*.pdf binary

@@ -5513,3 +5513,34 @@ html[data-motion="reduced"] .ai-att *::before {
   color: var(--color-text-primary);
   border-color: var(--color-text-tertiary);
 }
+
+/* Read-aloud highlight shared with the lesson page (word + sentence). */
+::highlight(tts-sentence) {
+  background-color: rgb(99 102 241 / .16);
+}
+
+::highlight(tts-word) {
+  background-color: rgb(250 204 21 / .55);
+}
+
+.ai-agent-msg-speak-voice {
+  align-self: center;
+  max-width: 14rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-tertiary);
+  font-size: .68rem;
+}
+
+.ai-agent-msg-speak-voice.is-error {
+  max-width: 100%;
+  white-space: normal;
+  color: var(--color-danger, #dc2626);
+}
+
+/* Fallback (browsers without the CSS Custom Highlight API): the whole bubble. */
+.ai-agent-msg.lesson-tts-block--active {
+  outline: 2px solid var(--color-primary-light, rgb(99 102 241 / .35));
+  outline-offset: 2px;
+}

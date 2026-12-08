@@ -56,6 +56,8 @@ export function renderToolbar(ctx: Ctx, importInput: HTMLInputElement, localNote
           if (await ctx.confirm(t('Clear all code cells?'), t('All code cells and their outputs will be cleared so you can rewrite the code yourself. Text cells stay intact, and you can restore the original code anytime with "Reset to published version".'), t('Clear'))) ctx.clearCodeCells();
         }),
       ]),
+      menuItem(t('Close all figures'), () => ctx.figureWindows.closeAll()),
+      menuItem((ctx.imagesInWindows() ? '✓ ' : '') + t('Open images in figure windows'), () => { ctx.setImagesInWindows(!ctx.imagesInWindows()); ctx.renderToolbar(); }),
       menuItem(t('Import…'), () => importInput.click()),
       menuItem(t('Export…'), () => ctx.openExport()),
       menuItem(t('Help and shortcuts'), () => ctx.openHelp())));

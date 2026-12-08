@@ -82,6 +82,9 @@ function renderInfoPrefs(prefs) {
         `<label><span>الخط</span><select data-reader-pref="font">${fontOptions}</select></label>` +
         `<label><span>عرض القراءة</span><select data-reader-pref="width">${widthOptions}</select></label>` +
         `<label><span>حجم النص</span><select data-reader-pref="text-size">${textSizeOptions}</select></label>` +
+        `<label><span>الصوت العربي</span><select data-reader-pref="tts-voice-ar"></select></label>` +
+        `<label><span>الصوت الإنجليزي</span><select data-reader-pref="tts-voice-en"></select></label>` +
+        `<p class="lesson-prefs__voice-note" data-voice-note="ar" role="status" hidden></p>` +
         `</div></section>`
     );
 }
