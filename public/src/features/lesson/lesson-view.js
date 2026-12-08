@@ -566,6 +566,8 @@ export function renderPrefsPopover(prefs, options = {}) {
     font: isEn ? "Font" : "الخط",
     width: isEn ? "Reading Width" : "عرض القراءة",
     textSize: isEn ? "Text Size" : "حجم النص",
+    voiceAr: isEn ? "Arabic voice" : "الصوت العربي",
+    voiceEn: isEn ? "English voice" : "الصوت الإنجليزي",
   };
 
   return (
@@ -578,6 +580,11 @@ export function renderPrefsPopover(prefs, options = {}) {
     `<select class="lesson-prefs__width" data-reader-pref="width">${widthOptions}</select></label>` +
     `<label class="lesson-prefs__row"><span>${escapeHtml(rowLabels.textSize)}</span>` +
     `<select class="lesson-prefs__text-size" data-reader-pref="text-size">${textSizeOptions}</select></label>` +
+    `<label class="lesson-prefs__row"><span>${escapeHtml(rowLabels.voiceAr)}</span>` +
+    `<select class="lesson-prefs__voice" data-reader-pref="tts-voice-ar" aria-label="${escapeHtml(rowLabels.voiceAr)}"></select></label>` +
+    `<p class="lesson-prefs__voice-note" data-voice-note="ar" role="status" hidden></p>` +
+    `<label class="lesson-prefs__row"><span>${escapeHtml(rowLabels.voiceEn)}</span>` +
+    `<select class="lesson-prefs__voice" data-reader-pref="tts-voice-en" aria-label="${escapeHtml(rowLabels.voiceEn)}"></select></label>` +
     `</div></div>`
   );
 }
@@ -1331,15 +1338,8 @@ export async function renderLessonView() {
     container,
     (text) => openLessonAgentWithPrompt(lesson, normalized, `اشرح لي هذا المقطع من الدرس:\n\n"${text}"`),
     (text) => openLessonAgentWithPrompt(lesson, normalized, `بسّط لي هذا المقطع من الدرس بأسلوب أسهل:\n\n"${text}"`),
-    async (text) => {
-      try {
-        await readText(text);
-        return true;
-      } catch (error) {
-        console.error("[lesson-view] Selection read-aloud failed:", error);
-        return false;
-      }
-    },
+    // Errors propagate: the popup shows a specific message (e.g. no Arabic voice).
+    (text, range) => readText(text, range),
   );
 
   // Resolve any initial hash anchor (e.g. #lesson-comments, #comment-..., #lesson-section-...)

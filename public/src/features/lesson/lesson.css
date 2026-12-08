@@ -4924,3 +4924,122 @@ html[data-motion="reduced"] .lesson-question__option.is-correct {
 .complete-blank.is-wrong + .complete-expected { display: inline-block; }
 .complete-score { display: none; margin: 10px 0; text-align: center; font-weight: 700; }
 .complete-score.show { display: block; }
+
+/* ── Read-aloud v2: word + sentence highlight (CSS Custom Highlight API) ─────
+   Also used by the AI Agent (see ai-agent.css). Without API support the
+   paragraph class .lesson-tts-block--active is used instead. */
+::highlight(tts-sentence) {
+  background-color: rgb(99 102 241 / .16);
+}
+
+::highlight(tts-word) {
+  background-color: rgb(250 204 21 / .55);
+}
+
+/* ── Read-aloud v2: voice label in the toolbar ───────────────────────────── */
+.lesson-tts__voice {
+  min-width: 0;
+  max-width: 18rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-secondary);
+  font-size: .76rem;
+  line-height: 1.45;
+}
+
+.lesson-tts__voice:empty {
+  display: none;
+}
+
+.lesson-tts__voice.is-active {
+  color: var(--color-primary);
+  font-weight: 600;
+}
+
+.lesson-tts__voice.is-missing {
+  color: var(--color-danger, #dc2626);
+}
+
+/* ── Read-aloud v2: voice pickers in reader settings ─────────────────────── */
+.lesson-prefs__voice {
+  max-width: 15rem;
+  text-overflow: ellipsis;
+}
+
+.lesson-prefs__voice:disabled {
+  opacity: .6;
+}
+
+.lesson-prefs__voice-note {
+  grid-column: 1 / -1;
+  margin: .1rem 0 .4rem;
+  color: var(--color-danger, #dc2626);
+  font-size: .74rem;
+  line-height: 1.5;
+}
+
+.lesson-prefs__voice-note[hidden] {
+  display: none;
+}
+
+/* ── Read-aloud v2: selection popup "Read" toggle ────────────────────────── */
+.lesson-selection-popup__divider {
+  align-self: stretch;
+  width: 1px;
+  margin-inline: .1rem;
+  background: var(--color-border);
+}
+
+.lesson-selection-popup__btn--read {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  padding: .35rem .75rem;
+  border: 1.5px solid var(--color-primary);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--color-primary);
+}
+
+.lesson-selection-popup__btn--read:hover {
+  background: var(--color-primary-light, rgb(99 102 241 / .12));
+}
+
+.lesson-selection-popup__btn--read.is-playing {
+  border-color: #dc2626;
+  background: #dc2626;
+  color: #fff;
+}
+
+.lesson-selection-popup__btn--read.is-playing:hover {
+  background: #b91c1c;
+}
+
+.lesson-selection-popup__icon {
+  flex: none;
+  display: block;
+}
+
+.lesson-selection-popup__btn--read:not(.is-playing):hover .lesson-selection-popup__wave {
+  animation: lesson-popup-wave .9s ease-in-out infinite alternate;
+}
+
+.lesson-selection-popup__btn--read:not(.is-playing):hover .lesson-selection-popup__wave:last-child {
+  animation-delay: .25s;
+}
+
+@keyframes lesson-popup-wave {
+  from { opacity: .35; }
+  to { opacity: 1; }
+}
+
+html[data-motion="reduced"] .lesson-selection-popup__wave {
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lesson-selection-popup__wave {
+    animation: none !important;
+  }
+}

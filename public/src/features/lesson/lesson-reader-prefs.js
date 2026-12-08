@@ -6,6 +6,7 @@
 // dispatch a dedicated event so every mounted control updates immediately.
 
 import { getFromStorage, setInStorage } from "../../shared/storage-helpers.js";
+import { listVoices, rankedVoices, voiceOptionLabel, NO_ARABIC_VOICE_MESSAGE } from "../../shared/tts/voice-picker.js";
 
 const READER_PREFS_KEY = "lesson_reader_prefs";
 const PREFS_EVENT = "lesson-reader-prefs-change";
@@ -38,6 +39,7 @@ export function buildDefaultReaderPrefs() {
   return {
     fontId: "default",
     ttsVoiceURI: "",
+    ttsVoiceEnURI: "",
     ttsRate: 1,
     widthId: "comfortable",
     textSizeId: "medium",
@@ -52,6 +54,7 @@ function sanitizeReaderPrefs(value) {
   if (WIDTH_CHOICES.some((item) => item.id === raw.widthId)) result.widthId = raw.widthId;
   if (TEXT_SIZE_CHOICES.some((item) => item.id === raw.textSizeId)) result.textSizeId = raw.textSizeId;
   if (typeof raw.ttsVoiceURI === "string") result.ttsVoiceURI = raw.ttsVoiceURI;
+  if (typeof raw.ttsVoiceEnURI === "string") result.ttsVoiceEnURI = raw.ttsVoiceEnURI;
   if (Number.isFinite(Number(raw.ttsRate))) result.ttsRate = Math.min(2, Math.max(0.5, Number(raw.ttsRate)));
 
   return result;
@@ -90,6 +93,37 @@ export function setReaderPrefs(patch, authorDefaults = null) {
   return next;
 }
 
+const VOICE_SELECTS = [
+  { attr: "tts-voice-ar", lang: "ar", key: "ttsVoiceURI", autoLabel: "تلقائي (الأفضل المتاح)" },
+  { attr: "tts-voice-en", lang: "en", key: "ttsVoiceEnURI", autoLabel: "Automatic (best available)" },
+];
+
+/**
+ * Fills a voice <select> with the device's voices for one language, best first.
+ * The first option is always "automatic". Returns true when at least one voice
+ * exists for the language; when none does and the language is Arabic, the
+ * select is disabled and the sibling note shows why.
+ */
+export function fillVoiceSelect(select, { lang, selectedURI = "", autoLabel = "" }, voices = listVoices()) {
+  const ranked = rankedVoices(voices, lang);
+  const opts = [`<option value="">${autoLabel}</option>`];
+  ranked.forEach((v) => {
+    const label = voiceOptionLabel(v).replace(/&/g, "&amp;").replace(/</g, "&lt;");
+    const uri = String(v.voiceURI).replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+    opts.push(`<option value="${uri}">${label}</option>`);
+  });
+  select.innerHTML = opts.join("");
+  select.value = ranked.some((v) => v.voiceURI === selectedURI) ? selectedURI : "";
+  select.disabled = !ranked.length;
+  const note = select.closest("label, .lesson-prefs__row")?.parentElement?.querySelector(`[data-voice-note="${lang}"]`);
+  if (note) {
+    const missing = !ranked.length && lang === "ar" && voices.length > 0;
+    note.hidden = !missing;
+    note.textContent = missing ? NO_ARABIC_VOICE_MESSAGE : "";
+  }
+  return ranked.length > 0;
+}
+
 /**
  * Binds any reader-preference control set to the shared source of truth.
  * Controls use data-reader-pref values so the modal can have completely
@@ -103,7 +137,16 @@ export function setReaderPrefs(patch, authorDefaults = null) {
 export function equipReaderPrefs(root, lessonEl, authorDefaults = null) {
   if (!root || !lessonEl) return () => {};
 
+  const syncVoices = (prefs) => {
+    VOICE_SELECTS.forEach(({ attr, lang, key, autoLabel }) => {
+      root.querySelectorAll(`[data-reader-pref="${attr}"]`).forEach((el) => {
+        fillVoiceSelect(el, { lang, selectedURI: prefs[key], autoLabel });
+      });
+    });
+  };
+
   const sync = (prefs) => {
+    syncVoices(prefs);
     root.querySelectorAll('[data-reader-pref="font"]').forEach((el) => { el.value = prefs.fontId; });
     root.querySelectorAll('[data-reader-pref="width"]').forEach((el) => { el.value = prefs.widthId; });
     root.querySelectorAll('[data-reader-pref="text-size"]').forEach((el) => { el.value = prefs.textSizeId; });
@@ -124,6 +167,15 @@ export function equipReaderPrefs(root, lessonEl, authorDefaults = null) {
   root.querySelectorAll('[data-reader-pref="text-size"]').forEach((el) => {
     el.addEventListener("change", (event) => setReaderPrefs({ textSizeId: event.target.value }, authorDefaults));
   });
+  VOICE_SELECTS.forEach(({ attr, key }) => {
+    root.querySelectorAll(`[data-reader-pref="${attr}"]`).forEach((el) => {
+      el.addEventListener("change", (event) => setReaderPrefs({ [key]: event.target.value }, authorDefaults));
+    });
+  });
+  // Browsers load voices asynchronously: refill the lists when they arrive.
+  const onVoices = () => syncVoices(getReaderPrefs(authorDefaults));
+  const synth = typeof window !== "undefined" ? window.speechSynthesis : null;
+  synth?.addEventListener?.("voiceschanged", onVoices);
 
 
   window.addEventListener(PREFS_EVENT, onPrefEvent);
@@ -133,6 +185,7 @@ export function equipReaderPrefs(root, lessonEl, authorDefaults = null) {
   return () => {
     window.removeEventListener(PREFS_EVENT, onPrefEvent);
     window.removeEventListener("storage", onStorage);
+    synth?.removeEventListener?.("voiceschanged", onVoices);
   };
 }
 

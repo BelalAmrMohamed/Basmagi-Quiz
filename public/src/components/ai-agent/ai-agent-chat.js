@@ -7,6 +7,10 @@
 // =============================================================================
 
 import { apiUrl } from "../../shared/api-base.js";
+import {
+  isTtsSupported, startReading, stopReading, subscribeReading, getReadingState, itemFromElement,
+  itemFromText, whenVoicesReady, hasArabicVoice, NO_ARABIC_VOICE_MESSAGE,
+} from "../../shared/tts/reader.js";
 import { renderMarkdown } from "../../shared/markdown.js";
 import { MARKDOWN_CSS } from "../../shared/markdown-css.js";
 import { getSelectedProvider, getSelectedModel, getModelsForProvider, setSelectedModel, getOwnKey, getSystemPrompt, isAiHelperAvailable, EFFORT_LEVELS, getSelectedEffort, setSelectedEffort } from "./ai-agent-settings.js";
@@ -968,24 +972,12 @@ export function createChatPanel(options = {}) {
   const SPEAK_STOP_ICON_SVG =
     '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/></svg>';
 
-  /** @type {HTMLButtonElement | null} */
-  let activeSpeakBtn = null;
+  let speakSeq = 0;
+  const isAgentOwner = (owner) => typeof owner === "string" && owner.startsWith("agent-");
 
+  /** Stops only speech started from an agent message (never a lesson's). */
   function stopSpeaking() {
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      try {
-        window.speechSynthesis.cancel();
-      } catch (e) {
-        console.error("[ai-agent-chat] speech cancel failed:", e);
-      }
-    }
-    if (activeSpeakBtn) {
-      activeSpeakBtn.innerHTML = SPEAK_ICON_SVG;
-      activeSpeakBtn.classList.remove("ai-agent-msg-speak-btn--speaking");
-      activeSpeakBtn.setAttribute("aria-label", "قراءة الرسالة صوتياً");
-      activeSpeakBtn.title = "قراءة صوتية";
-      activeSpeakBtn = null;
-    }
+    if (isAgentOwner(getReadingState().owner)) stopReading();
   }
 
   function cleanMarkdownForSpeech(text) {
@@ -1003,72 +995,83 @@ export function createChatPanel(options = {}) {
   }
 
   /**
-   * Adds a Read Aloud (TTS) button to assistant messages only.
+   * Adds a Read Aloud (TTS) button to assistant messages only. Reads the
+   * rendered bubble (formulas from their TeX, code blocks announced and
+   * skipped, Arabic/English voices switched per run) and highlights the word
+   * and sentence being spoken; shows which voice is playing next to the button.
    * @param {HTMLElement} controlsEl - the controls row below the bubble
-   * @param {string} rawText - raw message text to speak
+   * @param {string} rawText - raw message markdown (fallback when the bubble is missing)
    */
   function addSpeakButton(controlsEl, rawText) {
-    if (typeof window === "undefined" || !("speechSynthesis" in window) || !rawText) return;
+    if (!isTtsSupported() || !rawText) return;
 
+    const owner = `agent-${++speakSeq}`;
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "ai-agent-msg-speak-btn";
     btn.setAttribute("aria-label", "قراءة الرسالة صوتياً");
     btn.title = "قراءة صوتية";
     btn.innerHTML = SPEAK_ICON_SVG;
+    const voiceEl = document.createElement("span");
+    voiceEl.className = "ai-agent-msg-speak-voice";
+    voiceEl.hidden = true;
 
-    btn.addEventListener("click", (e) => {
+    const showVoice = (text, isError = false) => {
+      voiceEl.textContent = text || "";
+      voiceEl.hidden = !text;
+      voiceEl.classList.toggle("is-error", isError);
+    };
+    const paint = (state) => {
+      if (!btn.isConnected && btn.dataset.mounted) { unsubscribe(); return; }
+      const playing = state.active && state.owner === owner;
+      btn.innerHTML = playing ? SPEAK_STOP_ICON_SVG : SPEAK_ICON_SVG;
+      btn.classList.toggle("ai-agent-msg-speak-btn--speaking", playing);
+      btn.setAttribute("aria-label", playing ? "إيقاف القراءة الصوتية" : "قراءة الرسالة صوتياً");
+      btn.title = playing ? "إيقاف القراءة" : "قراءة صوتية";
+      if (playing && state.voiceName) showVoice(`${state.lang === "ar" ? "العربية" : "English"}: ${state.voiceName}`);
+      else if (!playing && !voiceEl.classList.contains("is-error")) showVoice("");
+    };
+    const unsubscribe = subscribeReading(paint);
+
+    btn.addEventListener("click", async (e) => {
       e.stopPropagation();
-
-      if (activeSpeakBtn === btn) {
-        stopSpeaking();
+      const st = getReadingState();
+      if (st.active && st.owner === owner) { stopReading(); return; }
+      stopReading();
+      showVoice("");
+      const bubble = controlsEl.previousElementSibling?.classList?.contains("ai-agent-msg")
+        ? controlsEl.previousElementSibling
+        : controlsEl.parentElement?.querySelector(".ai-agent-msg--assistant");
+      await whenVoicesReady();
+      let item = null;
+      try { item = bubble ? itemFromElement(bubble) : null; } catch (err) { console.error("[ai-agent-chat] speech plan failed:", err); }
+      if (!item || !item.units.length) {
+        const fallback = cleanMarkdownForSpeech(rawText);
+        if (!fallback) return;
+        item = itemFromText(fallback);
+      }
+      if (!item.units.length) return;
+      if (item.units.some((u) => u.lang === "ar") && !hasArabicVoice()) {
+        showVoice(NO_ARABIC_VOICE_MESSAGE, true);
         return;
       }
-
-      stopSpeaking();
-
-      const textToSpeak = cleanMarkdownForSpeech(rawText);
-      if (!textToSpeak) return;
-
-      const utterance = new SpeechSynthesisUtterance(textToSpeak);
-      const isArabic = /[\u0600-\u06FF]/.test(textToSpeak);
-      utterance.lang = isArabic ? "ar-SA" : "en-US";
-      utterance.rate = 1.0;
-      utterance.pitch = 1.0;
-
-      const voices = window.speechSynthesis.getVoices?.() || [];
-      if (isArabic) {
-        const arVoice = voices.find((v) => v.lang && (v.lang.startsWith("ar-") || v.lang === "ar"));
-        if (arVoice) utterance.voice = arVoice;
-      } else {
-        const enVoice = voices.find((v) => v.lang && (v.lang.startsWith("en-") || v.lang === "en"));
-        if (enVoice) utterance.voice = enVoice;
+      try {
+        startReading({ length: 1, get: () => item }, {
+          owner,
+          onError: (code) => showVoice(
+            code === "no_arabic_voice" ? NO_ARABIC_VOICE_MESSAGE : "حدث خطأ أثناء القراءة الصوتية.",
+            true,
+          ),
+        });
+      } catch (err) {
+        console.error("[ai-agent-chat] read-aloud failed:", err);
+        showVoice("تعذر بدء القراءة الصوتية.", true);
       }
-
-      utterance.onstart = () => {
-        activeSpeakBtn = btn;
-        btn.innerHTML = SPEAK_STOP_ICON_SVG;
-        btn.classList.add("ai-agent-msg-speak-btn--speaking");
-        btn.setAttribute("aria-label", "إيقاف القراءة الصوتية");
-        btn.title = "إيقاف القراءة";
-      };
-
-      utterance.onend = () => {
-        if (activeSpeakBtn === btn) {
-          stopSpeaking();
-        }
-      };
-
-      utterance.onerror = () => {
-        if (activeSpeakBtn === btn) {
-          stopSpeaking();
-        }
-      };
-
-      window.speechSynthesis.speak(utterance);
     });
 
     controlsEl.appendChild(btn);
+    controlsEl.appendChild(voiceEl);
+    btn.dataset.mounted = "1";
   }
 
   /**

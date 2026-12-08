@@ -764,7 +764,6 @@ export function openAIAgentModal(options, fab) {
         activeChat.stopSpeaking?.();
         if (!activeChat.isGenerating?.()) activeChat.clearTyping?.();
       }
-      try { window.speechSynthesis?.cancel(); } catch { /* ignore */ }
       stopBusySync?.();
       activeWindow = null;
       if (fab) fab.style.display = "";
