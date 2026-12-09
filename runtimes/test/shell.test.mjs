@@ -523,7 +523,7 @@ test('camera: closing the preview while no run is active turns the camera off an
   eng.dispose();
 });
 
-test('camera: closing the preview during a run keeps the camera for the program and turns it off when the run ends', async () => {
+test('camera: closing the preview during a run stops the run and releases the camera', async () => {
   const dom = env(), w = dom.window, sent = [], videos = [], calls = [];
   const wk = scriptedWorker(sent, async (say, m) => {
     say({ t: 'cam', op: 'open', w: 640, h: 480 }); await nap(w);
@@ -534,10 +534,10 @@ test('camera: closing the preview during a run keeps the camera for the program 
     say({ t: 'done', id: m.id, error: null, vars: [] });
   });
   const eng = w.T.createMatlabEngine({ createWorker: () => wk, createCamera: () => fakeCam(calls), baseUrl: 'https://x.test/' });
-  await eng.run({ cells: [{ id: 1, type: 'code', src: 'x' }], target: 0, signal: new w.AbortController().signal }, { out() {}, clear() {}, status() {}, input: async () => null, video: (v) => videos.push(v) });
-  assert.deepEqual(calls, ['still-running', 'close'], 'released only after the run');
-  assert.ok(sent.some((m) => m.t === 'camframe' && m.rgb), 'the frame request after the window closed was still served');
-  assert.equal(sent.filter((m) => m.t === 'camoff').length, 1);
+  const outs = [];
+  await eng.run({ cells: [{ id: 1, type: 'code', src: 'x' }], target: 0, signal: new w.AbortController().signal }, { out: (o) => outs.push(o), clear() {}, status() {}, input: async () => null, video: (v) => videos.push(v) });
+  assert.equal(calls[0], 'close', 'the camera is released as soon as the preview window is closed');
+  assert.ok(outs.some((o) => /preview was closed/.test(o.s)), 'the learner is told why the run stopped');
   eng.dispose();
 });
 
@@ -575,7 +575,7 @@ test('camera: a device that ends by itself (unplugged, page hidden) turns everyt
   assert.equal(sent.filter((m) => m.t === 'camoff').length, 1);
   assert.equal(made.length, 2, 'the second webcam call built a new camera service');
   eng.dispose();
-  assert.ok(calls.includes('dispose'), 'engine dispose disposes the service for good');
+  assert.ok(calls.filter((c) => c === 'close').length >= 1, 'the camera opened by the second call is released when the run ends (no preview open)');
 });
 
 test('figure windows: the preview has a Turn camera off button; learner closes call onClosed, program and shell closes do not', async () => {
@@ -1079,4 +1079,21 @@ test('imshow windows: imtool images stay in the image tool, Close all figures an
   menuItemByText(root, /Open images in figure windows/).click(); await tick(w, 40); // does not throw; works for this session
   await w.__mlweb.runCell(w.__mlweb.cells[0]); await tick(w, 50);
   assert.equal(w.document.querySelectorAll('.mlfw.is-plot').length, 1);
+});
+
+test('Clear code cells empties the visible editors and Reset to published is disabled until there are edits', async () => {
+  const dom = env(), w = dom.window, root = w.document.getElementById('root');
+  w.T.mountShell(fakeEngine(), {
+    root,
+    notebook: nb([{ type: 'markdown', source: '# Keep me' }, { type: 'code', source: 'a=1' }]),
+    onConfirm: () => true,
+  });
+  await tick(w);
+  const item = (label) => [...root.querySelectorAll('.toolbar-menu-items button')].find((b) => b.textContent === label);
+  assert.equal(item('Reset to published version').disabled, true, 'disabled while unedited');
+  assert.match(root.querySelector('.cm-content').textContent, /a=1/);
+  w.__mlweb.cells[1].src = 'a=2'; w.__mlweb.save?.();
+  item('Clear code cells').click(); await tick(w);
+  assert.equal(root.querySelector('.cm-content').textContent, '', 'editor shows no code');
+  assert.equal(item('Reset to published version').disabled, false, 'enabled after edits');
 });

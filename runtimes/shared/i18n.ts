@@ -50,6 +50,7 @@ export const AR: Record<string, string> = {
   "Per-pixel loops are slow in the browser. Vectorized code such as `b = a + 50;` runs the same operation in one step.": "الحلقات على مستوى البكسل بطيئة في المتصفح. الكود المتجه مثل `b = a + 50;` ينفذ العملية نفسها في خطوة واحدة.",
   "Local edits": "تعديلات محلية · محفوظة في هذا المتصفح فقط",
   "Published version": "النسخة المنشورة",
+  "Already the published version": "هذه هي النسخة المنشورة بالفعل",
   "Notebook could not be saved in this browser. Export a copy to avoid losing changes.": "تعذر حفظ دفتر العمل في هذا المتصفح. صدّر نسخة لتجنب فقدان التغييرات.",
   "This notebook was updated by the author. Your local edits were kept; use \"Reset to published version\" to see the new one.": "حدّث المؤلف هذا الدفتر. تم الاحتفاظ بتعديلاتك المحلية؛ استخدم «العودة إلى النسخة المنشورة» لعرض الجديد.",
   "MLWeb help": "مساعدة MLWeb",

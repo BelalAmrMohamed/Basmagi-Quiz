@@ -1144,7 +1144,7 @@ export const FUNCTION_DOCS: Record<string, [signature: string, description: stri
   ],
   "imaqhwinfo": [
     "imaqhwinfo('winvideo', 1)",
-    "Simulated camera information: installed adaptors, device IDs, supported formats. Differences from MATLAB: only the simulated 'winvideo' adaptor exists; no real webcam is available."
+    "Camera information: installed adaptors, device IDs, supported formats. Lists the cameras of this browser (names appear once camera access is allowed). Differences from MATLAB: only the 'winvideo' adaptor exists, and the formats are the sizes the browser is asked for, not a hardware list."
   ],
   "videoinput": [
     "vid = videoinput('winvideo', 1, 'MJPG_640x480')",

@@ -106,7 +106,7 @@ Notebooks support MATLAB-style browser execution and C++17. C++ cells are sent t
 | Area | Functions |
 |---|---|
 | Frequency domain | `fft ifft fft2 ifft2 fftshift ifftshift abs angle real imag conj isreal`, literals `1i`/`1j` |
-| Video (simulated) | `imaqhwinfo videoinput preview closepreview getsnapshot start stop isrunning delete webcam snapshot` |
+| Video (real camera, demo scene fallback) | `imaqhwinfo videoinput preview closepreview getsnapshot start stop isrunning delete webcam snapshot` |
 | Help | `help name`, `doc name`, `lookfor keyword` |
 
 Differences from MATLAB: complex values work only with the frequency-domain functions, `+ - .* ./ *`, `exp`, `sum`, `mean`, indexing and `disp`; the camera is simulated (a deterministic demo scene, no real webcam); `fft` accepts integer input and converts it to double.

@@ -76,6 +76,8 @@ export interface Ctx {
   resetWorkspace(): void;
   /** Discard local edits and show the published cells again. */
   resetToPublished(): void;
+  /** True when the cells differ from the published baseline (always false in edit mode). */
+  isLocallyEdited(): boolean;
   /** Empty all code cells and their outputs while keeping markdown cells and challenges intact. */
   clearCodeCells(): void;
   /** Put a challenge cell back to its starter code and clear its result. */
