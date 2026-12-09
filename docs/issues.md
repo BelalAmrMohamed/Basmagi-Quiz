@@ -14,7 +14,7 @@ Issues in here have to be studies and tested well, then turned into a plan, befo
 ### Download Lessons as Video (MCP Server Export)
 [plan](plans/lesson-video-export-plan.md).
 * Claude sometimes gets confused and doesn't know how to install Manim to render the code, so tell it context on how to do it. Or maybe Manim isn't even the best way to make videos, maybe chromium is.
-* Test the VO That can be downloaded in the Claude Sandbox.
+* The VO Is the most important part in the video, specially how it pronounces English, Arabic, & KaTeX math and wich VO says each.
 
 ### Documents Pages
 `basmagi-quiz.vercel.app/docs` and the others.

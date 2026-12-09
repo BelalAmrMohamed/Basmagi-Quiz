@@ -1,0 +1,241 @@
+// node --experimental-strip-types --test scripts/video-engine.test.mjs
+import test from "node:test";
+import assert from "node:assert/strict";
+import katex from "katex";
+import { mathToSpeech, narrate, buildStoryboard, markdownToRaw, numWords, detectLang, detectType, PART_WORDS } from "../supabase/functions/mcp/video-engine.ts";
+
+const parse = katex.__parse;
+const en = (t) => mathToSpeech(t, "en", parse);
+const ar = (t) => mathToSpeech(t, "ar", parse);
+
+test("spoken math (English): golden cases", () => {
+  const cases = {
+    "f(x)=x^2": "f of x equals x squared",
+    "x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}": "x equals the fraction with numerator minus b plus or minus the square root of b squared minus four ay c. end root. and denominator two ay. end fraction",
+    "\\frac{d}{dx}x^2 = 2x": "the derivative with respect to x of x squared equals two x",
+    "\\int_0^1 x\\,dx = \\frac{1}{2}": "the integral from zero to one of x d x equals one over two",
+    "Z = 3x_1 + 5x_2": "z equals three x sub one plus five x sub two",
+    "2x_1 + x_2 \\le 8": "two x sub one plus x sub two is less than or equal to eight",
+    "\\sum_{i=1}^{n} i": "the sum from i equals one to n of i",
+    "\\sqrt[3]{27}=3": "the cube root of twenty seven equals three",
+    "e^{i\\pi}+1=0": "e to the power i pi plus one equals zero",
+    "\\alpha+\\beta=\\theta": "alpha plus beta equals theta",
+    "\\text{Ratio} = \\frac{RHS}{\\text{Pivot Column}}": "Ratio equals the fraction with numerator r h s. and denominator Pivot Column. end fraction",
+    "\\frac{a}{b}": "ay over b",
+    "x^3": "x cubed",
+    "\\lim_{x \\to 0} \\frac{\\sin x}{x} = 1": "the limit as x approaches zero of sine of x over x equals one",
+  };
+  for (const [tex, want] of Object.entries(cases)) assert.equal(en(tex), want, tex);
+});
+
+test("spoken math: \\text is one word, matrices, cases, nested fractions", () => {
+  assert.match(en("\\text{else}"), /^else$/);
+  assert.match(en("\\begin{pmatrix}a&b\\\\c&d\\end{pmatrix}"), /^the matrix\. row one: ay, b\. row two: c, d\. end matrix$/);
+  assert.match(en("\\begin{cases}x&x>0\\\\0&\\text{else}\\end{cases}"), /^a piecewise function\. x when x is greater than zero\. and zero when else$/);
+  assert.match(en("\\frac{1}{\\frac{x}{y}}"), /the fraction with numerator one/);
+  assert.match(en("\\int_0^1 x\\,dx"), /^the integral from zero to one of x d x$/);
+  assert.match(en("\\sum_{i=1}^{n} i^2"), /^the sum from i equals one to n of i squared$/);
+  assert.match(en("\\left|x\\right|"), /absolute value of x/);
+  assert.match(en("\\vec{v}"), /^v vector$/);
+  assert.match(en("a \\cdot b"), /^ay times b$/);
+  assert.match(en("n!"), /^n factorial$/);
+  assert.match(en("\\pi r^2"), /^pi r squared$/);
+  assert.match(en("x \\neq 0"), /^x is not equal to zero$/);
+  assert.match(en("\\sin x + \\cos x"), /^sine of x plus cosine of x$/);
+  assert.match(en("\\ln x"), /^natural log of x$/);
+  assert.match(en("\\sqrt{x}"), /^the square root of x$/);
+});
+
+test("spoken math (Arabic variant)", () => {
+  assert.match(ar("f(x)=x^2"), /^إف إكس يساوي إكس تربيع$/);
+  assert.match(ar("\\frac{1}{2}"), /^واحد على اثنان$/);
+  assert.match(ar("\\alpha"), /^ألفا$/);
+  assert.match(ar("\\int_0^1 x\\,dx"), /^التكامل من صفر إلى واحد للمقدار/);
+  assert.match(ar("\\sin x"), /^جا إكس$/);
+});
+
+test("numbers", () => {
+  assert.equal(numWords("42", "en"), "forty two");
+  assert.equal(numWords("42", "ar"), "اثنان وأربعون");
+  assert.equal(numWords("-3.5", "en"), "minus three point five");
+  assert.equal(numWords("٢٠", "ar"), "عشرون");
+  assert.equal(numWords("1500", "en"), "one thousand five hundred");
+});
+
+test("language and type detection", () => {
+  assert.equal(detectLang("طريقة السمبلكس لحل مسائل البرمجة الخطية (Simplex Method)"), "ar");
+  assert.equal(detectLang("Introduction to linear programming"), "en");
+  assert.equal(detectType("نص بدون رياضيات", "رياضيات 2", 3, 0), "math");
+  assert.equal(detectType("نص", "لغة عربية", 100, 0), "arabic");
+  assert.equal(detectType("text", "English 101", 100, 0), "english");
+  assert.equal(detectType("text", "", 100, 0), "general");
+  assert.equal(detectType("a $x$ b", "", 30, 1), "math");
+});
+
+const nar = (md, lang = "ar", opts = {}) => narrate(md, lang, opts, parse);
+const flat = (runs) => runs.map((r) => `${r.lang}:${r.text}`);
+
+test("mixed narration: runs split by language, Arabic keeps no diacritics, math is English", () => {
+  const r = nar("في مسألة التعظيم (Maximization) نكتب دالة الهدف $Z = 3x_1 + 5x_2$ مع القيد");
+  assert.deepEqual(r.map((x) => x.lang), ["ar", "en", "ar", "en", "ar"]);
+  assert.equal(r[1].text, "Maximization ،");
+  assert.match(r[3].text, /^z equals three x sub one plus five x sub two$/);
+  assert.equal(r[3].role, "math");
+  assert.ok(!/[ً-ٟ]/.test(r.map((x) => x.text).join(" ")));
+});
+
+test("mixed narration: bare Arabic article before a Latin word is dropped", () => {
+  const r = nar("حيث الـ discriminant يساوي $b^2 - 4ac$");
+  assert.ok(!r.some((x) => /(^|\s)الـ?(\s|$)/.test(x.text)), JSON.stringify(r));
+  assert.deepEqual(r.map((x) => x.lang), ["ar", "en", "ar", "en"]);
+});
+
+test("mixed narration: math language switch (mathLang ar keeps Arabic)", () => {
+  const r = nar("القيمة $x^2$ هنا", "ar", { mathLang: "ar" });
+  assert.ok(r.every((x) => x.lang === "ar"));
+  assert.match(r[1].text, /إكس تربيع/);
+});
+
+test("mixed narration: plain-text formulas read aloud", () => {
+  const r = nar("New Z = Old Z - (Pivot Key Coefficient * New Entering Row)", "ar");
+  assert.equal(r.length, 1);
+  assert.match(r[0].text, /New Z equals Old Z minus/);
+  assert.match(r[0].text, /Coefficient times New Entering Row/);
+  const r2 = nar("x_i = Old Row / Pivot Key", "en");
+  assert.match(r2[0].text, /^x i equals Old Row divided by Pivot Key$/);
+});
+
+test("mixed narration: numbers in the surrounding language", () => {
+  assert.match(nar("إذن قيمة الـ variable تساوي 4")[2].text, /^تساوي أربعة$/);
+  assert.match(nar("There are 3 apples")[0].text, /three apples/);
+  assert.match(nar("نسبة 50% من الطلاب")[0].text, /خمسون بالمائة/);
+  assert.match(nar("In 2024 we had the 3rd test", "en")[0].text, /twenty twenty four.*third/);
+  assert.match(nar("version 2.5 released", "en")[0].text, /two point five/);
+});
+
+test("mixed narration: abbreviations, acronyms, symbols", () => {
+  assert.match(nar("use a table, e.g. a list vs. a set", "en")[0].text, /for example.*versus/);
+  assert.match(nar("the RHS column", "en")[0].text, /R H S/);
+  assert.match(nar("the NASA team", "en")[0].text, /NASA/);
+  assert.match(nar("variables x1 and S1", "en")[0].text, /x one and S one/);
+  assert.match(nar("كما في المثال e.g. هذا")[0].text, /على سبيل المثال/);
+  assert.match(nar("see [the docs](https://example.com) now", "en")[0].text, /^see the docs now$/);
+  assert.ok(!/\*\*|`/.test(nar("this is **bold** and `code`", "en")[0].text));
+  assert.deepEqual(nar("", "en"), []);
+});
+
+test("mixed narration: 30 sentences never throw and never emit empty runs", () => {
+  const sents = [
+    "نقسم الـ RHS على عمود الارتكاز", "هذا هو عمود الارتكاز (Pivot Column)", "نبحث في صف Z عن أقل قيمة سالبة", "Basic variables وعمود الـ RHS",
+    "الـ Simplex Method طريقة تكرارية", "حل المعادلة $2x+3=11$ يعطي $x=4$", "The answer is 42.", "ثم نضرب الصف في 3", "المشتقة $\\frac{d}{dx}x^2 = 2x$",
+    "SQL query: SELECT * FROM t", "اكتب الـ code التالي", "نسبة 12.5% تقريبًا", "قسم 1: المقدمة", "In Python, use print(x)", "المتغير x_1 أكبر من 0",
+    "يساوي ٣٫١٤", "the 1st, 2nd and 21st", "الـ matrix A", "Hello", "مرحبا", "123", "x = y + z", "a / b", "a - b", "f(x)",
+    "نص عربي طويل جدا يتكرر عدة مرات لاختبار عدم وجود أي خطأ في الأداء", "mix مع english كلمات", "الجدول (Table 1)", "الـ API", "end.",
+  ];
+  for (const s of sents) {
+    const r = nar(s);
+    for (const x of r) { assert.ok(x.text.trim().length > 0, s); assert.ok(x.lang === "ar" || x.lang === "en"); }
+  }
+});
+
+test("markdown -> items: paragraphs, display math, aligned rows, lists, tables, code, passage, formula line", () => {
+  const skipped = [];
+  const md = [
+    "# عنوان", "", "فقرة عادية مع $x$.", "", "$$", "\\begin{aligned}2x+3&=11\\\\2x&=8\\\\x&=4\\end{aligned}", "$$", "",
+    "- أولا", "- ثانيا", "", "| a | b |", "|---|---|", "| 1 | 2 |", "", "```py", "print(1)", "```", "", "```passage", "نص قراءة", "```", "",
+    "New Z = Old Z - Pivot", "", "![صورة](http://x/y.png)", "", "\\[ a^2+b^2=c^2 \\]",
+  ].join("\n");
+  const raw = markdownToRaw(md, skipped);
+  assert.deepEqual(raw.map((r) => r.k), ["text", "text", "math", "math", "math", "list", "table", "code", "text", "line", "math"]);
+  assert.deepEqual(raw[2].tex, "2x+3=11");
+  assert.equal(raw[5].items.length, 2);
+  assert.deepEqual(raw[6].rows, [["a", "b"], ["1", "2"]]);
+  assert.equal(skipped[0].type, "image");
+});
+
+const lesson = (sections, extra = {}) => ({ id: "L1", slug: "s", title: "طريقة السمبلكس", description: "", content: { sections }, ...extra });
+const md = (body) => ({ type: "markdown", body });
+
+test("storyboard: shape, styles cycle, say runs, skipped blocks", () => {
+  const sb = buildStoryboard(lesson([
+    { id: "a", title: "المقدمة", blocks: [md("نص أول مع $x^2$"), { type: "media", kind: "image", url: "http://x/1.png" }, { type: "quizRef", quizId: "q" }, { type: "course-reference", courseId: "c" }] },
+    { id: "b", title: "الثاني", blocks: [md("- نقطة"), md("$$x=1$$")] },
+    { id: "c", title: "الثالث", blocks: [md("نص")] },
+  ]), { part: 1 }, parse).storyboard;
+  assert.equal(sb.v, 2);
+  assert.equal(sb.lesson.lang, "ar");
+  assert.equal(sb.backend, "chromium");
+  assert.equal(sb.voice, "offline");
+  assert.deepEqual(sb.video, { w: 1280, h: 720, fps: 30 });
+  assert.deepEqual(sb.scenes.map((s) => s.style), ["chalk", "whiteboard", "notebook"]);
+  assert.equal(sb.scenes[0].items[0].k, "title");
+  assert.ok(sb.scenes[0].items.every((i) => Array.isArray(i.say)));
+  assert.deepEqual(sb.skipped.map((s) => s.type), ["media", "quizRef", "course-reference"]);
+  assert.equal(sb.audio, null);
+});
+
+test("storyboard: protected, empty, bad part, hidden sections", () => {
+  assert.equal(buildStoryboard(lesson([{ blocks: [md("x")] }], { password_protected: true }), {}, parse).error, "protected");
+  assert.equal(buildStoryboard(lesson([]), {}, parse).error, "empty");
+  assert.match(buildStoryboard(lesson([{ title: "a", blocks: [md("نص")] }]), { part: 5 }, parse).error, /part 5 does not exist/);
+  const hid = buildStoryboard(lesson([{ id: "h", title: "x", defaultHidden: true, blocks: [md("نص")] }, { id: "v", title: "y", blocks: [md("نص")] }]), { includeHidden: false }, parse).storyboard;
+  assert.equal(hid.scenes.length, 1);
+  assert.equal(hid.skipped[0].type, "section");
+});
+
+test("storyboard: questions read prompt, options, pause, answer, explanation", () => {
+  const sb = buildStoryboard(lesson([{ id: "q", title: "أسئلة", blocks: [{ type: "question", questionKind: "mcq", prompt: "كم 2+2؟", options: ["3", "4"], correctIndex: 1, explanation: "لأن الجمع" }] }]), {}, parse).storyboard;
+  const it = sb.scenes[0].items;
+  assert.deepEqual(it.map((i) => i.k), ["title", "text", "list", "text", "text"]);
+  assert.equal(it[3].pauseBefore, 3);
+  assert.match(it[3].md, /الإجابة الصحيحة: 4/);
+});
+
+test("storyboard: long lessons split into parts and oversized sections into scenes", () => {
+  const para = Array.from({ length: 200 }, () => "كلمة").join(" ");
+  const secs = Array.from({ length: 10 }, (_, i) => ({ id: "s" + i, title: "قسم " + i, blocks: [md(para)] }));
+  const p1 = buildStoryboard(lesson(secs), { part: 1 }, parse).storyboard;
+  assert.ok(p1.part.n >= 3, "n=" + p1.part.n);
+  const words = (sb) => sb.scenes.reduce((n, s) => n + s.items.reduce((m, i) => m + i.say.reduce((k, r) => k + r.text.split(/\s+/).length, 0), 0), 0);
+  assert.ok(words(p1) <= PART_WORDS + 200);
+  const big = buildStoryboard(lesson([{ id: "big", title: "كبير", blocks: Array.from({ length: 6 }, () => md(para)) }]), { part: 1 }, parse).storyboard;
+  assert.ok(big.part.n >= 2 || big.scenes.length >= 2);
+  assert.ok(big.scenes.every((s) => s.items[0].k === "title"));
+  // style cycle continues in later parts
+  const p2 = buildStoryboard(lesson(secs), { part: 2 }, parse).storyboard;
+  assert.notEqual(p2.scenes[0].style, undefined);
+});
+
+test("storyboard: table is read row by row with header names", () => {
+  const sb = buildStoryboard(lesson([{ title: "t", blocks: [md("| Basic | x1 | RHS |\n|---|---|---|\n| S1 | 2 | 8 |\n| Z | -3 | 0 |")] }]), {}, parse).storyboard;
+  const t = sb.scenes[0].items.find((i) => i.k === "table");
+  const say = t.say.map((r) => r.text).join(" ");
+  assert.match(say, /S one/);
+  assert.match(say, /x one two/);
+  assert.match(say, /minus three/);
+});
+
+test("storyboard: english lesson, mathLang option and invalid TeX do not crash", () => {
+  const sb = buildStoryboard({ id: "e", title: "Intro to limits", description: "A short intro", content: { sections: [{ title: "Limits", blocks: [md("We write $\\lim_{x\\to 0} x$ and $\\frac{$ here."), md("$$\\badcommand{x}$$")] }] } }, { mathLang: "ar" }, parse).storyboard;
+  assert.equal(sb.lesson.lang, "en");
+  assert.equal(sb.mathLang, "ar");
+  assert.equal(sb.scenes[0].id, "intro");
+  assert.ok(sb.scenes.length >= 2);
+});
+
+import { formatVideoResult } from "../supabase/functions/mcp/video-engine.ts";
+import { KIT_FILES } from "../supabase/functions/mcp/video-kit.ts";
+test("tool output: kit rule, install block, parts loop, include_kit=false drops the kit", () => {
+  const sb = buildStoryboard(lesson([{ id: "a", title: "ا", blocks: [md("نص")] }]), {}, parse).storyboard;
+  const full = formatVideoResult(sb, KIT_FILES, ["w"]);
+  assert.match(full, /Do not conclude that something cannot be installed/);
+  assert.match(full, /cat > board\.mjs <<'KIT_EOF'/);
+  assert.match(full, /cat > storyboard\.json <<'KIT_EOF'/);
+  assert.match(full, /bash ~\/lessonvideo\/run\.sh lesson_part_1\.mp4/);
+  assert.match(full, /WARNING: w/);
+  assert.match(full, /voice-over is the most important/);
+  for (const body of Object.values(KIT_FILES)) assert.ok(!body.split("\n").includes("KIT_EOF"));
+  const slim = formatVideoResult(sb, null, []);
+  assert.ok(!/cat > board\.mjs/.test(slim));
+  assert.match(slim, /cat > storyboard\.json/);
+});

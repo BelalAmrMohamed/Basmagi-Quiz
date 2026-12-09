@@ -90,8 +90,8 @@ Run `npm run map` to regenerate this file.
 │   ├── upload-quiz.js
 │   └── user-profile.js
 │
-├── docs/ [69.54 KB, 1189 LOC]
-│   ├── plans/ [30.26 KB, 224 LOC]
+├── docs/ [73.81 KB, 1210 LOC]
+│   ├── plans/ [34.46 KB, 245 LOC]
 │   │   ├── ai-agent-on-quiz-page-prompt.md
 │   │   ├── Cpp-runtime-PLAN_remaining.md
 │   │   ├── figure-windows-and-camera-follow-ups.md
@@ -1035,7 +1035,7 @@ Run `npm run map` to regenerate this file.
 │   ├── package.json
 │   └── tsconfig.json
 │
-├── scripts/ [300.48 KB, 6108 LOC]
+├── scripts/ [352.76 KB, 6860 LOC]
 │   ├── lib/ [83.7 KB, 1774 LOC]
 │   │   ├── complete-question.js
 │   │   ├── content-rules.js
@@ -1047,6 +1047,18 @@ Run `npm run map` to regenerate this file.
 │   │
 │   ├── partials/ [39.5 KB, 660 LOC]
 │   │   └── sidebar.html
+│   │
+│   ├── video-fixtures/ [2.47 KB, 10 LOC]
+│   │   └── simplex-lesson.json
+│   │
+│   ├── video-kit/ [34.29 KB, 490 LOC]
+│   │   ├── audio.py
+│   │   ├── board.mjs
+│   │   ├── browser.mjs
+│   │   ├── layout.mjs
+│   │   ├── render.mjs
+│   │   ├── run.sh
+│   │   └── setup.sh
 │   │
 │   ├── video-prototype/ [62.87 KB, 871 LOC]
 │   │   ├── bk_chromium.mjs
@@ -1077,6 +1089,7 @@ Run `npm run map` to regenerate this file.
 │   ├── build-docs.mjs
 │   ├── build-edge-functions.mjs
 │   ├── build-sidebar.mjs
+│   ├── build-video-kit.mjs
 │   ├── build-web.mjs
 │   ├── commit.js
 │   ├── cpp-run-probe.mjs
@@ -1092,10 +1105,11 @@ Run `npm run map` to regenerate this file.
 │   ├── release.js
 │   ├── seed-notebooks.mjs
 │   ├── seo-check.mjs
-│   └── sync-mcp-rules.js
+│   ├── sync-mcp-rules.js
+│   └── video-engine.test.mjs
 │
-├── supabase/ [4.27 MB, 18327 LOC]
-│   ├── functions/ [4.05 MB, 13430 LOC]
+├── supabase/ [4.34 MB, 18969 LOC]
+│   ├── functions/ [4.12 MB, 14072 LOC]
 │   │   ├── _shared/ [5.17 KB, 137 LOC]
 │   │   │   ├── env-shim.ts
 │   │   │   └── node-adapter.ts
@@ -1119,12 +1133,14 @@ Run `npm run map` to regenerate this file.
 │   │   │   ├── providers.ts
 │   │   │   └── ratelimit.ts
 │   │   │
-│   │   ├── mcp/ [253.82 KB, 4519 LOC]
+│   │   ├── mcp/ [331.28 KB, 5161 LOC]
 │   │   │   ├── complete-question.js
 │   │   │   ├── content-rules.js
 │   │   │   ├── draft-assets-lib.ts
 │   │   │   ├── index.ts
 │   │   │   ├── lib.ts
+│   │   │   ├── video-engine.ts
+│   │   │   ├── video-kit.ts
 │   │   │   ├── youtube-mcp-model.js
 │   │   │   └── youtube-rules.js
 │   │   │
@@ -1215,7 +1231,7 @@ Run `npm run map` to regenerate this file.
 │   │
 │   └── config.toml
 │
-└── tests/ [623.54 KB, 12141 LOC]
+└── tests/ [623.55 KB, 12141 LOC]
     ├── helpers/ [18.76 KB, 414 LOC]
     │   ├── dom-stub.js
     │   ├── fake-admin-server.js
@@ -1367,12 +1383,12 @@ Run `npm run map` to regenerate this file.
 | `public` | 190316 |
 | `runtimes` | 24996 |
 | `api` | 21979 |
-| `supabase` | 18327 |
+| `supabase` | 18969 |
 | `tests` | 12141 |
-| `scripts` | 6108 |
-| `(root)` | 2540 |
+| `scripts` | 6860 |
+| `(root)` | 2562 |
 | `docs-src` | 1761 |
-| `docs` | 1189 |
+| `docs` | 1210 |
 
 ### Top 10 Largest Code Files
 
@@ -1394,24 +1410,24 @@ Run `npm run map` to regenerate this file.
 | Extension | Files | Lines of Code | Size |
 |-----------|-------|---------------|------------|
 | .js | 561 | 151144 | 9.25 MB |
-| .ts | 97 | 29610 | 4.96 MB |
+| .ts | 99 | 30252 | 5.04 MB |
 | .sql | 70 | 4459 | 210.49 KB |
 | .css | 69 | 59387 | 1.68 MB |
+| .mjs | 45 | 5569 | 327.29 KB |
 | .html | 39 | 21656 | 1.32 MB |
-| .mjs | 39 | 5008 | 287.53 KB |
-| .json | 26 | 875 | 1.65 MB |
+| .json | 27 | 885 | 1.65 MB |
 | .webp | 19 | 2785 | 699.91 KB |
-| .md | 13 | 3412 | 176.7 KB |
-| .py | 9 | 266 | 14.65 KB |
+| .md | 13 | 3455 | 182.91 KB |
+| .py | 10 | 410 | 22.27 KB |
 | .txt | 4 | 136 | 9.15 KB |
+| .sh | 3 | 44 | 2.89 KB |
 | .xml | 2 | 23 | 1.65 KB |
 | (no extension) | 1 | 22 | 1.06 KB |
 | .skill | 1 | 13 | 2.63 KB |
 | .m | 1 | 75 | 3.37 KB |
-| .sh | 1 | 7 | 486 B |
 | .toml | 1 | 438 | 16.09 KB |
 | .yml | 1 | 41 | 1.02 KB |
-| **Total** | **954** | **279357** | **20.26 MB** |
+| **Total** | **966** | **280794** | **20.39 MB** |
 
 ### Binary / Media Files (Physical Size)
 
@@ -1431,5 +1447,5 @@ Run `npm run map` to regenerate this file.
 | .gif | 1 | 13.63 KB |
 | **Total** | **213** | **218.45 MB** |
 
-**Grand Total Files:** 1167  
-**Total Repository Size:** 238.71 MB
+**Grand Total Files:** 1179  
+**Total Repository Size:** 238.85 MB

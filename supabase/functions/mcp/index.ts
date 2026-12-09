@@ -3,6 +3,9 @@
 // Model Context Protocol (MCP) Server for Basmagi Quiz (منصة إمتحانات بصمجي)
 // Connects Claude.ai and ChatGPT.com to Basmagi Quiz tools, prompts, and catalog.
 //
+// Version 3.4.0: create_lesson_video — turns a public lesson into an explainer-video storyboard plus a render kit
+//   (Chromium + KaTeX board renderer, offline Arabic/English voice-over). Claude only runs the kit. Plan: docs/plans/lesson-video-export-plan.md
+//
 // Version 3.2.0: folder/file conversion support — get_authoring_guide(topic='convert') (how to
 //   classify files into quiz / lesson / MATLAB notebook, when to confirm with the user, how to report),
 //   `instructions` returned on initialize, and the convert_folder prompt.
@@ -32,6 +35,7 @@
 // =============================================================================
 
 import { createClient } from "npm:@supabase/supabase-js@2";
+import katex from "npm:katex@0.16.9";
 import {
   AUTHORING_GUIDE, CREATOR_INFO, DRAFT_CODE_RE, DRAFT_TTL_HOURS, SITE,
   draftUrl, makeDraftCode, validateLesson, validateQuiz, validateNotebook,
@@ -45,6 +49,8 @@ import {
   sanitizeAssetName, sniffImageMime, signUploadToken, verifyUploadToken, safeFetchUrl, driveDirectUrl,
 } from "./draft-assets-lib.ts";
 
+import { buildStoryboard, formatVideoResult } from "./video-engine.ts";
+import { KIT_FILES } from "./video-kit.ts";
 import { parseYoutubeInput, YOUTUBE_LIMITS, isValidVideoId, parseIsoDuration } from "./youtube-rules.js";
 import { formatPublishedDetail, formatPublishedList, pickThumbnail, playlistImportPayload, videoImportPayload } from "./youtube-mcp-model.js";
 
@@ -56,7 +62,7 @@ const SUPABASE_KEY =
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 
-const SERVER_VERSION = "3.3.0";
+const SERVER_VERSION = "3.4.0";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -238,6 +244,27 @@ const TOOLS = [
         format: { type: "string", enum: ["text", "json", "outline"], description: "'text' (default) readable questions & answers · 'json' exact quiz JSON · 'outline' compact numbered list + folder path — cheapest way to inspect a quiz." },
       },
       required: ["quizId"],
+    },
+  },
+  {
+    name: "create_lesson_video",
+    annotations: { title: "Create lesson explainer video", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    description: "Turn a PUBLIC, non-protected lesson into an explainer video (teacher writing on a board, voice-over, KaTeX math shown and spoken, Arabic/English voices). Returns a storyboard + a render kit that you run in your sandbox with bash; follow the output exactly (never conclude something cannot be installed). Long lessons are split into parts of ~5 min: loop over `part` until the last one; pass include_kit=false after the first call in a conversation.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        lessonId: { type: "string", description: "UUID or slug of the lesson." },
+        part: { type: "integer", minimum: 1, description: "Part number (default 1)." },
+        lessonType: { type: "string", enum: ["auto", "math", "english", "arabic", "general"], description: "Default auto." },
+        language: { type: "string", enum: ["auto", "ar", "en"], description: "Narration language; default auto." },
+        mathLang: { type: "string", enum: ["en", "ar"], description: "Language used to speak math; default en (the English voice reads math best)." },
+        includeHidden: { type: "boolean", description: "Include sections that are hidden by default (default true)." },
+        quality: { type: "string", enum: ["480p30", "720p30", "720p24"], description: "Default 720p30." },
+        backend: { type: "string", enum: ["auto", "chromium", "manim"], description: "Default auto = chromium." },
+        voice: { type: "string", description: "Voice provider id; default 'offline'. Unknown providers fall back to offline." },
+        include_kit: { type: "boolean", description: "Include the render kit (default true; set false after the first call)." },
+      },
+      required: ["lessonId"],
     },
   },
   {
@@ -511,7 +538,7 @@ const TOOLS = [
     inputSchema: {
       type: "object",
       properties: {
-        topic: { type: "string", enum: ["all", "workflow", "convert", "quiz", "lesson", "notebook", "markdown"], description: "Defaults to 'all'. Use 'convert' when the user wants existing files / a Drive folder converted." },
+        topic: { type: "string", enum: ["all", "workflow", "convert", "quiz", "lesson", "notebook", "markdown", "video"], description: "Defaults to 'all'. Use 'convert' when the user wants existing files / a Drive folder converted; 'video' before create_lesson_video." },
       },
       required: [],
     },
@@ -1454,6 +1481,32 @@ async function handleGetLessonContent(args: { lessonId: string; format?: string 
   return `# 📖 ${data.title}\n\n${data.description ? data.description + "\n\n" : ""}المصدر: ${data.source || "منصة بصمجي"}\nرابط الدرس: ${lessonUrl}\n\n${body}`;
 }
 
+async function handleCreateLessonVideo(args: any) {
+  const lessonId = String(args?.lessonId || "").trim();
+  if (!lessonId) return "الرجاء تحديد معرف الدرس (lessonId).";
+  const { data, error } = await fetchLessonRow(lessonId, "id, slug, title, description, content, password_protected, course_id");
+  if (error || !data) return `لم يتم العثور على الدرس بالمعرف "${lessonId}".`;
+  const url = `https://basmagi-quiz.vercel.app/lesson/${data.slug || data.id}`;
+  if (data.password_protected) return `# ${data.title}\n\n⚠️ هذا الدرس محمي بكلمة مرور ولا يمكن إنشاء فيديو منه.\nرابط الدرس: ${url}`;
+  if (!data.content) return `# ${data.title}\n\nلا يوجد محتوى متاح لهذا الدرس.\nرابط الدرس: ${url}`;
+  let courseName = "";
+  if (data.course_id) {
+    const { data: c } = await supabase.from("courses").select("name").eq("id", data.course_id).maybeSingle();
+    courseName = c?.name || "";
+  }
+  const warnings: string[] = [];
+  const voice = String(args?.voice || "offline");
+  if (voice !== "offline") warnings.push(`voice "${voice}" is not available yet; the offline voice is used.`);
+  const r = buildStoryboard(data, {
+    part: Number(args?.part) || 1, lessonType: args?.lessonType, language: args?.language, mathLang: args?.mathLang,
+    includeHidden: args?.includeHidden, quality: args?.quality, backend: args?.backend === "manim" ? "manim" : "chromium",
+    voice: "offline", courseName, url,
+  }, (katex as any).__parse);
+  if (r.error === "empty") return `# ${data.title}\n\nلا توجد أقسام في هذا الدرس.\nرابط الدرس: ${url}`;
+  if (r.error) return `تعذر إنشاء الفيديو: ${r.error}`;
+  return formatVideoResult(r.storyboard, args?.include_kit === false ? null : KIT_FILES, warnings);
+}
+
 async function handleListRecentContent(args: { limit?: number; type?: string }) {
   const cap = Math.min(Math.max(1, args?.limit || 15), 50);
   const type = args?.type || "all";
@@ -2162,6 +2215,7 @@ async function handleRpcRequest(reqBody: any, clientIp = "unknown"): Promise<any
           case "get_quiz_by_url":           resultText = await handleGetQuizByUrl(toolArgs);                break;
           case "get_lesson":                resultText = await handleGetLesson(toolArgs, "text");           break;
           case "get_lesson_content":        resultText = await handleGetLessonContent(toolArgs);            break;
+          case "create_lesson_video":       resultText = await handleCreateLessonVideo(toolArgs);           break;
           case "list_recent_content":       resultText = await handleListRecentContent(toolArgs);           break;
           case "get_platform_stats":        resultText = await handleGetPlatformStats();                    break;
           case "get_prompts":               resultText = handleGetPrompts(toolArgs);                        break;

@@ -3,7 +3,28 @@
 > **Executor instructions:** Facts under Verified are checked; treat them as true. Read a file only if you are about to edit it or a Read-only entry lists it. Do not scan or read the whole repo. If something contradicts the plan on contact, fix it and continue; do not stop to re-audit.
 > Working prototype code is in `prototype.zip` (unzip into `scripts/video-prototype/`). Its `README.md` marks every file as tested / partial / untested. Start from it; do not rewrite it from scratch.
 
-**Status (2026-11-01):** Paused by the owner until the new AI voice-over feature exists. Everything that does not depend on the voice (steps 1-5, 7-8) can be built now; step 6 plugs the AI voice in later through the interface defined below, so nothing else waits for it. The offline voice (steps 2 and 4) is a working default and the permanent fallback.
+**Status (2026-12-09):** Resumed. Steps 1, 3, 4 (engine) and 2 (kit) are being built; step 6 (AI voice) is still blocked because no server-side TTS exists in the repo (checked 2026-12-09). Everything that does not depend on the AI voice can be built now; step 6 plugs it in later through the interface defined below. The offline voice is a working default and the permanent fallback. **The voice-over is the most important part of the video** (owner, 2026-12-09): how it pronounces English, Arabic and KaTeX math, and which voice says each. So voice routing, spoken math and the provider interface are built and tested before any visual polish (step 5), and step 6 is the critical path to a good result.
+
+## Implementation status (2026-12-09)
+
+- **Done and tested:** step 1 (engine + tool `create_lesson_video`, MCP 3.4.0), step 3 (spoken math incl. matrices, cases, `\text`, logic symbols), step 4 (language runs, article dropping, plain-text formulas, numbers/years/ordinals/percent/acronyms), step 2 (kit: `scripts/video-kit/`, generated into `video-kit.ts`), step 8 (guide topic `video`, changelog). `node --experimental-strip-types --test scripts/video-engine.test.mjs` passes (21 tests). Fixture lesson: `scripts/video-fixtures/simplex-lesson.json`.
+- **Verified end to end** in a clean HOME using only the tool output: setup ~45 s, 7 scenes / 3.4 min render ~2 min (0.6x real time, so a 5-minute part is ~3 min; the 20 fps rule is built in as `WRITE_STEP=2`), mp4 duration = audio + 0.6 s, five styles cycle, pen sits at the writing edge, erase sweep works, nothing leaves the frame after the table/math margin fix.
+- **Not done:** step 6 (AI voice; blocked), step 7 (Manim fallback; `backend:"manim"` currently only sets the flag and still renders with Chromium), ASR round-trip check of Arabic runs (needs the 640 MB Whisper model), `bgImage`, deploy of the `mcp` function (no Deno here; `index.ts` was only syntax-checked with esbuild).
+
+## Review 2026-12-09 (what changed since v3; these override the older text below)
+
+- **Line numbers are stale; find things by name.** `index.ts` is now ~2,200 lines: `const SERVER_VERSION = "3.3.0"` (:59; the header comment stops at 3.2.0), `switch (toolName)` :2154, `TOOLS` :142, `handleGetLessonContent` :1368. In `lib.ts`: `AUTHORING_GUIDE` :406, `outlineLesson` :550. New tool version: **3.4.0**.
+- **`get_lesson_content` is no longer a tool.** It was merged into `get_lesson` (`format: text|metadata|json|outline`); `handleGetLessonContent` is still used internally and keeps a legacy `case`. `create_lesson_video` must copy its protected-lesson handling (`password_protected` → refuse).
+- **More block types exist** and are skipped with a reason: `notebook-reference`, `folder-reference`, `course-reference` (besides `media`, `quizRef`, `lesson-reference`).
+- **The site has its own read-aloud code**: `public/src/shared/tts/` (`math-speech.js` = KaTeX AST → English, math is always English there; `speech-text.js` = Arabic/English run segmentation; unit-tested in `tests/tts-*.test.js`). It uses browser `speechSynthesis`, so it cannot make video audio, but its rules are the reference for what a lesson should sound like. Keep the video engine's spoken-math rules consistent with it (same default: math in English). The engine keeps its own copy (the edge function cannot import from `public/`).
+- **No AI voice feature exists yet** (no server TTS, no audio provider anywhere in `api/` or `supabase/`). Step 6 stays blocked.
+- **Packages:** `sherpa-onnx` 1.12.40 still installs; newer 1.13.x and 2.0.3 exist (only 2.0.1 was tested and failed). Keep the pin. `manim` 0.22.1 is still the latest. The `kareem` model URL still resolves; `vits-mms-ara` still 404.
+- **Prototype is already unzipped** at `scripts/video-prototype/`; the plan's "unzip prototype.zip" steps are done.
+- Sandbox network and Chromium path claims could not be re-verified outside a Claude sandbox; the kit's probe step checks them at run time.
+
+## Why Chromium and not Manim (for Claude, who gets confused here)
+
+Chromium + KaTeX is the primary renderer: it needs only `npm` packages (a browser is preinstalled, or `@sparticuz/chromium` supplies one in 3 s), renders in ~23 s, does Arabic/RTL natively and draws the same KaTeX as the website. Manim is **only** an opt-in fallback (`backend:"manim"`): `pip install manim` fails in the sandbox, the working route is micromamba (~2 min, recipe step 6), and Arabic needs three workarounds. Do not try to install Manim unless `backend:"manim"` was requested or Chromium cannot start.
 
 Goal: a Claude on the free tier calls one MCP tool and gets an `.mp4` explainer of a Basmagi lesson that looks like a teacher writing on a board, with voice-over, correct math (shown and spoken), and correct Arabic/English mixed speech. The server engine converts the lesson; Claude only runs the kit.
 Done when: (1) `create_lesson_video` returns storyboard + kit for any public, non-protected lesson; (2) running the kit in a Claude-style sandbox gives one mp4 per part whose duration matches its audio, with no element outside the frame; (3) a math lesson shows KaTeX equations and speaks them correctly; (4) an Arabic lesson with English terms is spoken with the right voice per word; (5) consecutive sections use different board styles and transitions; (6) a provider other than the offline one can be selected without changing the storyboard or the renderer (step 6).
@@ -60,7 +81,7 @@ Architecture (unchanged from v2)
 - One tool: `create_lesson_video(lessonId, part=1, lessonType="auto"|math|english|arabic|general, language="auto"|ar|en, mathLang="en"|"ar", includeHidden=true, quality="720p30", backend="auto"|"chromium"|"manim", voice="offline"|<provider id>, include_kit=true)`; `readOnlyHint:true`; rejects password-protected lessons like `get_lesson_content`.
 - `supabase/functions/mcp/video-engine.ts`: pure TS, no Deno globals, no `npm:` imports; KaTeX `__parse` injected. Kit text in `video-kit.ts` string constants; `include_kit=false` after the first call per conversation.
 - Language: Arabic letters >50% → `ar`, else `en`. Type auto: ≥1 math span per 60 words → `math`; course name matching `رياضيات|جبر|تفاضل|فيزياء|math|calculus|algebra|physics` → `math`; `لغة عربية|نحو|بلاغة|أدب|Arabic` → `arabic`; `English|إنجليزي|انجليزي` → `english`; else `general`.
-- Parts of ≤ ~750 spoken words (~5 min). Skipped (listed in output): `media`, `quizRef`, `lesson-reference`. Questions: read prompt, pause, reveal correct answer, then explanation. `defaultHidden` sections included.
+- Parts of ≤ ~750 spoken words (~5 min). Skipped (listed in output): `media`, `quizRef`, `lesson-reference`, `notebook-reference`, `folder-reference`, `course-reference`. Questions: read prompt, pause, reveal correct answer, then explanation. `defaultHidden` sections included.
 
 Layout (fixes the off-screen bug)
 - Each scene is a sequence of **board pages**. In the browser, measure every item's height, then fill pages greedily (title repeated at the top of each page). When the next item does not fit, the board is **erased** (sponge sweep right→left, 0.9 s) and a new page starts. An item taller than a page is scaled down (min 0.5). Prototype: `paginate.mjs` (tested on `fixture2.json`: three scenes split into two pages, nothing overflows).
@@ -126,8 +147,8 @@ In `remote` mode `audio` is the manifest described above. Page breaks and per-it
 
 ## Steps (each leaves the project working; stop anywhere)
 
-1. **Engine + tool returning a storyboard (no audio).** Unzip the prototype to `scripts/video-prototype/`. Port markdown → items (title, paragraphs with inline math kept, lists, tables, code, questions), language/type detection, style assignment per scene, `say` runs per item (with `mathLang`), parts, `skipped`.
-   Edit: `supabase/functions/mcp/video-engine.ts` (new), `supabase/functions/mcp/index.ts` (import, TOOLS entry, switch case, header comment, version → 3.2.0), `scripts/video-engine.test.mjs` (new).
+1. **Engine + tool returning a storyboard (no audio).** (Prototype already in `scripts/video-prototype/`.) Port markdown → items (title, paragraphs with inline math kept, lists, tables, code, questions), language/type detection, style assignment per scene, `say` runs per item (with `mathLang`), parts, `skipped`.
+   Edit: `supabase/functions/mcp/video-engine.ts` (new), `supabase/functions/mcp/index.ts` (import, TOOLS entry, switch case, header comment, `SERVER_VERSION` → 3.4.0), `scripts/video-engine.test.mjs` (new).
    Read only: `supabase/functions/mcp/lib.ts` (copy `outlineLesson` style), `scripts/video-prototype/speech.mjs`, `sb_build.mjs`.
    Check: `node --experimental-strip-types scripts/video-engine.test.mjs` passes on `fixture2.json` and on the Simplex lesson JSON; deploy the `mcp` function (Supabase connector or `supabase functions deploy mcp`); the tool returns valid JSON.
 

@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## MCP: create_lesson_video (lesson → explainer video)
+- New tool `create_lesson_video(lessonId, part, lessonType, language, mathLang, includeHidden, quality, backend, voice, include_kit)` (MCP 3.4.0). Public, non-protected lessons only. It returns a storyboard plus a render kit that Claude runs in its sandbox: Chromium + KaTeX board renderer (chalk / whiteboard / notebook / blueprint / blackboard styles that change per scene, write-on animation, page erase, xfade transitions) and an offline voice-over (English male Kokoro, Arabic Piper kareem + diacritics; math spoken in English by default; each Arabic/English run is spoken by its own voice).
+- Engine: `supabase/functions/mcp/video-engine.ts` (pure TS, KaTeX parser injected); kit sources in `scripts/video-kit/`, generated into `video-kit.ts` with `node scripts/build-video-kit.mjs`. Tests: `node --experimental-strip-types --test scripts/video-engine.test.mjs`.
+- `get_authoring_guide(topic="video")`. Plan: `docs/plans/lesson-video-export-plan.md` (updated 2026-12-09). The AI voice provider (step 6) and the Manim fallback (step 7) are not built yet; `voice` other than `offline` falls back to offline with a warning.
+- Deploy: `supabase functions deploy mcp`.
+
 ## Notebook page and camera fixes
 - `Clear code cells` now really empties the editors (the old text used to come back on render); same fix for challenge reset and `Reset to published version`.
 - `Reset to published version` is disabled (with a tooltip) while the notebook already is the published version.
