@@ -4,7 +4,7 @@ import { V, S, T, mk, num, str, toStr, isT, isS, isStr, mkStruct, scalarOf } fro
 import { Def, err } from './lib-common';
 import type { Builtin } from './lib-common';
 
-export const VIDEO_NOTICE = 'Camera is simulated (demo scene). Real webcams are not available in MLWeb.\nالكاميرا محاكاة (مشهد تجريبي). كاميرات الويب الحقيقية غير متاحة في MLWeb.\n';
+export const VIDEO_NOTICE = 'Camera is simulated (demo scene). This environment has no camera access.\nالكاميرا محاكاة (مشهد تجريبي). لا تتوفر كاميرا في هذه البيئة.\n';
 const FORMATS = ['MJPG_640x360', 'MJPG_640x480', 'MJPG_1280x720'];
 export const STATIC_SECONDS = 2, CYCLE_SECONDS = 12;
 
@@ -64,9 +64,10 @@ export function registerVideo(B: Record<string, Builtin>, def: Def) {
   /** Real camera names the browser gave at the last `list()` (the async layer asks before calling), else null. */
   const names = (I: any): string[] | null => { const n = I.host.camera?.devices?.(); return n && n.length ? n : null; };
   def('imaqhwinfo', (a, _n, I) => {
-    const real = names(I);
-    if (!real) notice(I);
-    const list = real ?? ['Simulated Camera'];
+    const found = names(I), cam = I.host.camera;
+    // With camera support the browser's own device names are used (it hides them until camera access is allowed); the demo scene is only announced when the host has no camera at all.
+    if (!cam) notice(I);
+    const list = found ?? (cam ? [cam.info()?.name ?? 'Default Camera'] : ['Simulated Camera']);
     const s = mkStruct([], [1, 1]), r = s.data[0];
     if (!a.length) Object.assign(r, { InstalledAdaptors: cellOf(['winvideo']) });
     else if (a.length === 1) { adaptorCheck(a, 'imaqhwinfo'); Object.assign(r, { AdaptorName: str('winvideo'), DeviceIDs: { cls: 'cell', dims: [1, list.length], data: list.map((_, i) => num(i + 1)) } as any }); }

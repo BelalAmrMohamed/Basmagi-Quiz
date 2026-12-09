@@ -221,7 +221,7 @@ nid = numel(h1.DeviceIDs); dn = h2.DeviceName;`, fakeCamera(log, 3, 0, names));
   {
     const log: string[] = [];
     const r = await execAsync(`l = webcamlist; n = numel(l); h = imaqhwinfo('winvideo', 1);`, fakeCamera(log, 3, 0, null));
-    ok('without camera names (no permission) webcamlist and imaqhwinfo keep the simulated device', !r.error && num(r, 'n') === 1 && /Simulated Camera/.test(String.fromCharCode(...Array.from((r.I.vars.get('h') as any).data[0]?.DeviceName?.data ?? []) as number[])), r.error);
+    ok('without camera names (no permission) webcamlist and imaqhwinfo use a generic device name', !r.error && num(r, 'n') === 1 && /Default Camera/.test(String.fromCharCode(...Array.from((r.I.vars.get('h') as any).data[0]?.DeviceName?.data ?? []) as number[])), r.error);
   }
   {
     const log: string[] = [], names = ['Integrated Webcam', 'Logitech C920'];

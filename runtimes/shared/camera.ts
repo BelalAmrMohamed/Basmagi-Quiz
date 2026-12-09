@@ -47,7 +47,7 @@ export function createCamera(): CameraService {
   let media: MediaStream | null = null, video: HTMLVideoElement | null = null;
   let canvas: HTMLCanvasElement | null = null, g: CanvasRenderingContext2D | null = null, meta: { w: number; h: number; name: string } | null = null;
   let opening: Promise<{ w: number; h: number; name: string }> | null = null;
-  let disposed = false, reqKey = '';
+  let disposed = false, reqKey = '', gen = 0; // `gen` changes on every close(): an open() that was still in flight then knows it must give its stream back
 
   /** The page is going away (or going into the back/forward cache): turn the camera off instead of leaving its light on. */
   const onPageHide = () => { if (!media) return; close(); svc.onEnded?.(); };
@@ -55,6 +55,7 @@ export function createCamera(): CameraService {
   const onTrackEnded = () => { if (!media) return; close(); svc.onEnded?.(); };
 
   function close() {
+    gen++;
     try { window.removeEventListener('pagehide', onPageHide); } catch { /* no window */ }
     try { media?.getTracks().forEach((t) => { t.removeEventListener('ended', onTrackEnded); t.stop(); }); } catch { /* already stopped */ }
     if (video) { try { video.pause(); video.srcObject = null; } catch { /* detached */ } video.remove(); }
@@ -78,15 +79,25 @@ export function createCamera(): CameraService {
     if (!hit) throw new Error(`unable to find a webcam named '${device}'`);
     return hit.deviceId || undefined;
   }
+  const stopStream = (m: MediaStream | null) => { try { m?.getTracks().forEach((t) => t.stop()); } catch { /* already stopped */ } };
   async function start(w: number, h: number, device?: number | string) {
     if (!navigator.mediaDevices?.getUserMedia) throw new Error('this browser has no camera API (a secure https page is required)');
+    const my = gen;
     const id = await pick(device);
-    try { media = await navigator.mediaDevices.getUserMedia({ video: { ...(id ? { deviceId: { exact: id } } : {}), width: { ideal: w }, height: { ideal: h } }, audio: false }); }
-    catch (e) {
-      const name = (e as DOMException)?.name;
-      throw new Error(name === 'NotAllowedError' || name === 'SecurityError' ? 'camera permission was denied' : name === 'NotFoundError' || name === 'OverconstrainedError' ? 'no camera was found' : (e as Error)?.message || 'the camera could not be opened');
+    if (my !== gen || disposed) throw new Error('the camera service was closed');
+    let got: MediaStream | null = null;
+    // A camera that was just released (by this page or another app) can need a moment before it can be opened again: one retry.
+    for (let attempt = 0; !got; attempt++) {
+      try { got = await navigator.mediaDevices.getUserMedia({ video: { ...(id ? { deviceId: { exact: id } } : {}), width: { ideal: w }, height: { ideal: h } }, audio: false }); }
+      catch (e) {
+        const name = (e as DOMException)?.name;
+        if (attempt === 0 && (name === 'NotReadableError' || name === 'AbortError') && my === gen && !disposed) { await new Promise((r) => setTimeout(r, 400)); if (my !== gen || disposed) throw new Error('the camera service was closed'); continue; }
+        throw new Error(name === 'NotAllowedError' || name === 'SecurityError' ? 'camera permission was denied' : name === 'NotFoundError' || name === 'OverconstrainedError' ? 'no camera was found' : name === 'NotReadableError' || name === 'AbortError' ? 'the camera is in use by another app or browser tab' : (e as Error)?.message || 'the camera could not be opened');
+      }
     }
-    if (disposed) { try { media.getTracks().forEach((t) => t.stop()); } catch { /* already stopped */ } media = null; throw new Error('the camera service was closed'); }
+    // close() ran while the browser was asking: nobody wants this stream any more, so it must not keep the camera on.
+    if (my !== gen || disposed) { stopStream(got); throw new Error('the camera service was closed'); }
+    media = got;
     window.addEventListener('pagehide', onPageHide);
     for (const t of media.getVideoTracks()) t.addEventListener('ended', onTrackEnded);
     const v = document.createElement('video');
@@ -96,7 +107,8 @@ export function createCamera(): CameraService {
     document.body.append(v);
     video = v;
     await v.play().catch(() => { /* autoplay refused: frames still arrive once playing */ });
-    for (let i = 0; i < 100 && !v.videoWidth; i++) await new Promise((r) => setTimeout(r, 50));
+    for (let i = 0; i < 100 && !v.videoWidth && my === gen; i++) await new Promise((r) => setTimeout(r, 50));
+    if (my !== gen) throw new Error('the camera service was closed'); // close() already stopped the stream and removed the <video>
     if (!v.videoWidth) { close(); throw new Error('the camera produced no video'); }
     canvas = document.createElement('canvas'); canvas.width = v.videoWidth; canvas.height = v.videoHeight;
     g = canvas.getContext('2d', { willReadFrequently: true });

@@ -20,7 +20,7 @@ import { createImageTool } from './image-tool';
 import { createFigureWindows, readImagesInWindows, writeImagesInWindows } from './figure-window';
 import { renderCell } from './cell-view';
 import { renderSide, hasSidePanels } from './side-panel';
-import { renderToolbar, createImportInput } from './toolbar';
+import { renderToolbar, createImportInput, setResetState } from './toolbar';
 import { hasError } from './outputs';
 import { RunProgress, formatElapsed, type TipSession } from './run-progress';
 import { fileToImage } from './images';
@@ -178,7 +178,7 @@ export function mountShell(engine: Engine, opts: MountOptions, extraAr: Record<s
     notify, confirm: (...a) => dialogs.confirm(...a), prompt: (...a) => dialogs.prompt(...a), answerInput,
     focusEditor: (id) => { focusEditorId = id; render(); },
     focusCard: (id) => { focusCardId = id; render(); },
-    leaveEditor, jumpToLine, runCell, runFromEditor, runAll, stop, resetWorkspace, resetToPublished, clearCodeCells, resetChallenge, replaceCells,
+    leaveEditor, jumpToLine, runCell, runFromEditor, runAll, stop, resetWorkspace, resetToPublished, isLocallyEdited: () => isLocallyEdited(), clearCodeCells, resetChallenge, replaceCells,
     openHelp: () => dialogs.help(), openExport: () => exportDialog.open(), openImage: (o) => imageTool?.open(o),
     get figureWindows() { return figureWindows; },
     imagesInWindows: () => imagesInWindows,
@@ -240,6 +240,8 @@ export function mountShell(engine: Engine, opts: MountOptions, extraAr: Record<s
     const local = isLocallyEdited();
     el.textContent = local ? t('Local edits') : t('Published version');
     el.dataset.state = local ? 'local' : 'published';
+    // "Reset to published version" has nothing to do while the notebook is already the published one.
+    root.querySelectorAll<HTMLButtonElement>('[data-reset-published]').forEach((b) => setResetState(b, local, t));
     // Lets the host (e.g. the admin "Apply to Public" button) follow the edited state.
     try { root.dispatchEvent(new CustomEvent('mlweb:savestate', { bubbles: true, detail: { local } })); } catch { /* host listener failed */ }
   }
@@ -499,24 +501,31 @@ export function mountShell(engine: Engine, opts: MountOptions, extraAr: Record<s
   // ---------------- cells / files ----------------
   function replaceCells(cells: UiCell[]) {
     if (cur) stop();
-    editorStates.clear(); editorScroll.clear();
+    dropAllEditors();
     state.cells = cells.length ? cells : [mkCell('code', '')];
     state.sel = 0;
     save(); render(); ctx.renderSide();
     prepare();
   }
+  /** Forget a cell's editor completely. render() saves every live editor's state back into `editorStates`, so deleting the saved state alone is not enough: the live view must be destroyed too, or the old text comes back. */
+  function dropEditor(id: number) {
+    const view = editors.get(id);
+    if (view) { try { view.destroy(); } catch { /* already gone */ } editors.delete(id); }
+    editorStates.delete(id); editorScroll.delete(id);
+  }
+  function dropAllEditors() { for (const id of [...editors.keys()]) dropEditor(id); editorStates.clear(); editorScroll.clear(); }
   function resetChallenge(c: UiCell) {
     if (cur || c.starter === undefined) return;
     c.src = c.starter; c.outs = []; c.count = null; c.result = undefined; c.hintShown = false; c.solutionShown = false;
     if (c.challenge?.testStdin === undefined) delete c.stdin;
-    editorStates.delete(c.id); editorScroll.delete(c.id);
+    dropEditor(c.id);
     save(); render();
     ctx.focusEditor(c.id);
   }
   function resetToPublished() {
     if (cur) stop();
     store.set(nbKey(), '');
-    editorStates.clear(); editorScroll.clear();
+    dropAllEditors();
     state.cells = published(); state.sel = 0; state.vars = [];
     save(); void engine.reset(); render(); ctx.renderSide();
     prepare();
@@ -533,8 +542,7 @@ export function mountShell(engine: Engine, opts: MountOptions, extraAr: Record<s
       c.solutionShown = false;
       delete c.splitOffer;
       if (c.challenge?.testStdin === undefined) delete c.stdin;
-      editorStates.delete(c.id);
-      editorScroll.delete(c.id);
+      dropEditor(c.id);
     }
     state.vars = [];
     save(); void engine.reset(); render(); ctx.renderSide();

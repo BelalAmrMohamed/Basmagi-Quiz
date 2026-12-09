@@ -25,6 +25,13 @@ function moreDotsIcon(): SVGSVGElement {
   return s;
 }
 
+/** "Reset to published version" is disabled (and says why) while the notebook already is the published one. */
+export function setResetState(b: HTMLButtonElement, local: boolean, t: (s: string) => string) {
+  b.disabled = !local;
+  b.setAttribute('aria-disabled', String(!local));
+  if (local) b.removeAttribute('title'); else b.title = t('Already the published version');
+}
+
 export function renderToolbar(ctx: Ctx, importInput: HTMLInputElement, localNote?: HTMLElement) {
   const { t, state, engine } = ctx;
   const actions = ctx.q('actions');
@@ -43,14 +50,18 @@ export function renderToolbar(ctx: Ctx, importInput: HTMLInputElement, localNote
     if (c.type === 'code') ctx.focusEditor(c.id);
   };
 
+  const resetItem = menuItem(t('Reset to published version'), async () => {
+    if (state.busy) { ctx.notify(t('Stop execution before resetting the notebook.')); return; }
+    if (await ctx.confirm(t('Reset to the published version?'), t('Your local edits in this browser will be discarded. Export them first if you want to keep a copy.'), t('Reset'))) ctx.resetToPublished();
+  });
+  resetItem.setAttribute('data-reset-published', '');
+  setResetState(resetItem as HTMLButtonElement, ctx.isLocallyEdited(), t);
+
   const menu = h('details', { class: 'toolbar-menu' },
     h('summary', { title: t('More'), 'aria-label': t('Notebook menu') }, moreDotsIcon()),
     h('div', { class: 'toolbar-menu-items', role: 'menu' },
       ...(ctx.isEdit() ? [] : [
-        menuItem(t('Reset to published version'), async () => {
-          if (state.busy) { ctx.notify(t('Stop execution before resetting the notebook.')); return; }
-          if (await ctx.confirm(t('Reset to the published version?'), t('Your local edits in this browser will be discarded. Export them first if you want to keep a copy.'), t('Reset'))) ctx.resetToPublished();
-        }),
+        resetItem,
         menuItem(t('Clear code cells'), async () => {
           if (state.busy) { ctx.notify(t('Stop execution before clearing code cells.')); return; }
           if (await ctx.confirm(t('Clear all code cells?'), t('All code cells and their outputs will be cleared so you can rewrite the code yourself. Text cells stay intact, and you can restore the original code anytime with "Reset to published version".'), t('Clear'))) ctx.clearCodeCells();

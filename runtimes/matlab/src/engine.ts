@@ -119,8 +119,15 @@ export function createMatlabEngine(opts: MatlabEngineOptions = {}): Engine {
   function onPreviewClosed(by: 'user' | 'off') {
     if (disposed) return;
     previewSink = null;
-    if (by === 'off' || !cur) turnCameraOff();
-    else releaseWhenIdle = true; // a running program may still use the camera: off when it ends
+    if (by === 'user' && cur) abortRun(t('Execution stopped: the camera preview was closed.\n')); // closing the preview window ends the running cell, like Stop
+    else if (by === 'off' || !cur) turnCameraOff();
+    else releaseWhenIdle = true;
+  }
+  /** A run ended and no preview window is open: nothing needs the camera, so give it back. The program's `videoinput` / `webcam` objects stay and reopen it on their next use. */
+  function idleCamera() {
+    if (!camera) return;
+    dropCamera();
+    worker?.postMessage({ t: 'camidle' });
   }
   /** Camera requests of the worker: open, next frame, preview window on/off, close. */
   function onCamera(m: any) {
@@ -162,6 +169,7 @@ export function createMatlabEngine(opts: MatlabEngineOptions = {}): Engine {
     clearTimeout(run.timer);
     cur = null;
     if (releaseWhenIdle && !previewSink) turnCameraOff();
+    else if (!previewSink) idleCamera();
     run.settle();
   }
   /** Time limit or Stop: report, throw the worker away (it may be in an endless loop), reset the workspace. */

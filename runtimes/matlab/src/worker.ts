@@ -2,7 +2,7 @@
 // runtimes/matlab/src/worker.ts
 // Web Worker: runs the MATLAB-subset interpreter off the main thread.
 // Built to public/assets/notebook-runtime/worker.js and loaded by engine.ts.
-// Messages in : putFile | delFile | reset | run | camopen | camframe | camoff | camlist | vidres
+// Messages in : putFile | delFile | reset | run | camopen | camframe | camoff | camidle | camlist | vidres
 // Messages out: ready | print | warn | img | figure | fig | clc | wrote | vars | progress | done
 // =============================================================================
 import { Interp, MatlabError } from '../interp/src/index';
@@ -21,7 +21,7 @@ const lookupFile = (p: string): RawImage | null =>
 
 // ---- real camera: the main thread owns getUserMedia; frames come in as messages between statements (Interp.runAsync) ----
 type Frame = { w: number; h: number; rgb: Uint8Array };
-const cam = { ok: false, failed: false, off: false, w: 0, h: 0, name: '', err: '', frame: null as Frame | null, reqW: 0, reqH: 0, reqDev: undefined as number | string | undefined, names: null as string[] | null };
+const cam = { ok: false, failed: false, off: false, idle: false, w: 0, h: 0, name: '', err: '', frame: null as Frame | null, reqW: 0, reqH: 0, reqDev: undefined as number | string | undefined, names: null as string[] | null };
 let openWaiters: Array<() => void> = [], frameWaiters: Array<() => void> = [], listWaiters: Array<() => void> = [];
 const wake = (list: Array<() => void>) => list.splice(0).forEach((f) => f());
 const camera: CameraHost = {
@@ -43,9 +43,10 @@ const camera: CameraHost = {
   info: () => (cam.ok ? { w: cam.w, h: cam.h, name: cam.name } : null),
   take: () => cam.frame,
   preview: (on) => post({ t: 'cam', op: 'preview', on }),
-  release() { cam.ok = false; cam.failed = false; cam.off = false; cam.frame = null; cam.reqW = 0; cam.reqH = 0; cam.reqDev = undefined; post({ t: 'cam', op: 'close' }); wake(frameWaiters); },
+  release() { cam.ok = false; cam.failed = false; cam.off = false; cam.idle = false; cam.frame = null; cam.reqW = 0; cam.reqH = 0; cam.reqDev = undefined; post({ t: 'cam', op: 'close' }); wake(frameWaiters); },
   error: () => cam.err,
   off: () => cam.off,
+  idle: () => cam.idle,
 };
 
 // ---- video files, player and writer: the main thread decodes / shows / records; this side prefetches one frame ahead ----
@@ -144,7 +145,7 @@ self.onmessage = (e: MessageEvent) => {
   else if (m.t === 'delFile') files.delete(m.name);
   else if (m.t === 'reset') { camera.release(); interp = new Interp(host); post({ t: 'vars', vars: [] }); }
   else if (m.t === 'camopen') {
-    cam.ok = !!m.ok; cam.failed = !m.ok; cam.err = m.err || ''; cam.off = false;
+    cam.ok = !!m.ok; cam.failed = !m.ok; cam.err = m.err || ''; cam.off = false; cam.idle = false;
     if (m.ok) { cam.w = m.w; cam.h = m.h; cam.name = m.name; }
     wake(openWaiters);
   }
@@ -152,6 +153,10 @@ self.onmessage = (e: MessageEvent) => {
   else if (m.t === 'camlist') { cam.names = m.names?.length ? m.names : null; wake(listWaiters); }
   else if (m.t === 'camoff') { // the main thread turned the camera off (preview closed, Turn camera off, page hidden, device unplugged)
     cam.ok = false; cam.failed = false; cam.off = true; cam.frame = null;
+    wake(frameWaiters);
+  }
+  else if (m.t === 'camidle') { // the run ended and the main thread gave the camera back: the next use reopens it with the same request
+    cam.ok = false; cam.failed = false; cam.off = false; cam.idle = true; cam.frame = null;
     wake(frameWaiters);
   }
   else if (m.t === 'camframe') { if (m.rgb) cam.frame = { w: m.w, h: m.h, rgb: m.rgb }; wake(frameWaiters); }

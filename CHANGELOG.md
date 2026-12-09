@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## Notebook page and camera fixes
+- `Clear code cells` now really empties the editors (the old text used to come back on render); same fix for challenge reset and `Reset to published version`.
+- `Reset to published version` is disabled (with a tooltip) while the notebook already is the published version.
+- Notebook size limit is measured the same way when saving and opening, so a notebook near 300KB can no longer save and then fail to open.
+- Camera: closing the preview window stops the running cell; the camera is released when a run ends with no preview open (`videoinput` / `webcam` objects reopen it on their next `getsnapshot` / `snapshot` / `preview`); a camera request cancelled while the browser was asking no longer leaves the stream running; one retry and a clearer message when the camera is busy.
+- `imaqhwinfo` lists the browser's real cameras and no longer says real webcams are unavailable.
+
 ## Result-page videos
 - The result page shows one themed video card chosen by the final score (`actualPercentage`): قرآن, دعوية إسلامية, ميمز تشجيع إيجابية, ميمز تشجيع سلبية. Default ranges: positive memes 70-100, قرآن 70-89, دعوية 50-69, negative memes 0-49; each video has its own range, editable in `/control`.
 - Tap-to-play: only the poster loads until the student taps; nothing autoplays. The pick is stable per attempt (a refresh shows the same video). Any failure, embed mode, or an opt-out renders nothing. Logic in `shared/result-video-pick.js` (unit-tested); card in `features/result/result-video.js` + `result-video.css`.

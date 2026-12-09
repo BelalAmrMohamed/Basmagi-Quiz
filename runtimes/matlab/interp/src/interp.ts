@@ -39,6 +39,8 @@ export interface CameraHost {
   error(): string;
   /** True after the host turned the camera off (the learner closed the preview or pressed "Turn camera off") until `open` succeeds again. */
   off?(): boolean;
+  /** True while the host has given the camera back after a run: `open()` with no arguments turns it on again with the earlier request. */
+  idle?(): boolean;
 }
 /** Video files, the video player and the video writer. The main thread decodes and shows; the worker reads one frame ahead (like the camera). */
 export interface VideoFileHost {
@@ -190,7 +192,7 @@ export class Interp {
     return out;
   }
   /** Builtins that talk to the camera. A program that (through user functions, too) calls none of them does not need `runAsync`. */
-  private static readonly CAMERA_CALLS = new Set(['webcam', 'videoinput', 'snapshot', 'getsnapshot', 'imaqhwinfo', 'webcamlist', 'VideoReader', 'readFrame', 'hasFrame', 'vision.VideoPlayer', 'step', 'VideoWriter', 'writeVideo']);
+  private static readonly CAMERA_CALLS = new Set(['webcam', 'videoinput', 'snapshot', 'getsnapshot', 'preview', 'imaqhwinfo', 'webcamlist', 'VideoReader', 'readFrame', 'hasFrame', 'vision.VideoPlayer', 'step', 'VideoWriter', 'writeVideo']);
   /** Names that only need the async layer once a video player or writer exists (`close(v)`, `release(p)`), set by those constructors. */
   private static readonly VIDEO_FOLLOWUPS = new Set(['close', 'open', 'release']);
   /** A video reader, player or writer was created: later `close` / `open` / `release` calls may act on it. */
@@ -395,7 +397,11 @@ export class Interp {
         w.isOpen = false; w.hostId = 0;
         return [];
       }
+      case 'preview':
+        if (cam && !cam.info() && cam.idle?.()) await cam.open();
+        break;
       case 'snapshot': case 'getsnapshot':
+        if (cam && !cam.info() && cam.idle?.()) await cam.open();
         if (cam && cam.info()) await cam.next();
         break;
       case 'drawnow':

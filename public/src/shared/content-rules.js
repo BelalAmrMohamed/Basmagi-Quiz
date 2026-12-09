@@ -726,7 +726,7 @@ export function checkNotebook(input, opts = {}) {
   if (!codeCells) c.warn("NO_CODE_CELLS", "cells", "لا توجد أي خلية كود — الدفتر يحتوي نصاً فقط.");
 
   try {
-    const bytes = new TextEncoder().encode(JSON.stringify({ cells: rawCells })).length;
+    const bytes = new TextEncoder().encode(JSON.stringify({ cells: rawCells.map((x) => (x && typeof x === "object" ? { ...x, id: undefined } : x)) })).length;
     if (bytes > LIMITS.notebookBytes) {
       c.err("NOTEBOOK_TOO_LARGE", "cells", `حجم الدفتر ${Math.round(bytes / 1000)}KB يتجاوز ${LIMITS.notebookBytes / 1000}KB — قسّمه إلى دفاتر.`);
     }
