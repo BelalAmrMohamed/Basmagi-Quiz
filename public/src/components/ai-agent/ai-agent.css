@@ -4948,11 +4948,13 @@ html[data-motion="reduced"] .ai-att *::before {
   color: var(--color-error);
 }
 
-/* Thinking block */
+/* Thinking block — direction comes from the element's own dir attribute
+   (set per message from the answer's language), so it aligns to its start edge. */
 .ai-agent-thinking {
   margin: 0 0 6px;
   font-size: 0.82rem;
   color: var(--color-text-tertiary);
+  text-align: start;
 }
 
 .ai-agent-thinking-summary {
@@ -4963,7 +4965,6 @@ html[data-motion="reduced"] .ai-att *::before {
   list-style: none;
   user-select: none;
   padding: 2px 0;
-  direction: ltr;
 }
 
 .ai-agent-thinking-summary::-webkit-details-marker {
@@ -4982,13 +4983,32 @@ html[data-motion="reduced"] .ai-att *::before {
   transform: rotate(180deg);
 }
 
+.ai-agent-thinking--live .ai-agent-thinking-label {
+  background: linear-gradient(90deg, currentColor 35%, var(--color-text-secondary) 50%, currentColor 65%);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: aiAgentShimmer 1.6s linear infinite;
+}
+
 .ai-agent-thinking-body {
-  margin-top: 4px;
-  padding-inline-start: 12px;
-  border-inline-start: 2px solid var(--color-border);
-  max-height: 260px;
+  margin-top: 6px;
+  padding-block: 2px;
+  padding-inline-start: 18px;
+  border-inline-start: 2px solid color-mix(in srgb, var(--color-border) 65%, transparent);
+  max-height: 360px;
   overflow-y: auto;
-  line-height: 1.65;
+  font-size: 0.8rem;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ai-agent-thinking--live .ai-agent-thinking-label {
+    animation: none;
+    -webkit-text-fill-color: currentColor;
+  }
 }
 
 /* Typing indicator: plain shimmering text + small Stop button */

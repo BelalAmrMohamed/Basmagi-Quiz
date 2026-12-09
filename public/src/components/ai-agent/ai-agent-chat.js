@@ -11,7 +11,7 @@ import {
   isTtsSupported, startReading, stopReading, subscribeReading, getReadingState, itemFromElement,
   itemFromText, whenVoicesReady, hasArabicVoice, NO_ARABIC_VOICE_MESSAGE,
 } from "../../shared/tts/reader.js";
-import { renderMarkdown } from "../../shared/markdown.js";
+import { renderMarkdown, detectDirection } from "../../shared/markdown.js";
 import { MARKDOWN_CSS } from "../../shared/markdown-css.js";
 import { getSelectedProvider, getSelectedModel, getModelsForProvider, setSelectedModel, getOwnKey, getSystemPrompt, isAiHelperAvailable, EFFORT_LEVELS, getSelectedEffort, setSelectedEffort } from "./ai-agent-settings.js";
 import { getUserToken } from "../../shared/userLevel.js";
@@ -207,7 +207,10 @@ export function createChatPanel(options = {}) {
   const MAX_TOTAL_FILE_ATTACHMENT_BYTES = 3 * 1024 * 1024; // combined ceiling across all FILE attachments on one message; keep in sync with api/ai-agent/chat.js's MAX_TOTAL_ATTACHMENT_BYTES
   const ACCEPTED_ATTACHMENT_TYPES =
     "image/jpeg,image/png,image/gif,image/webp,application/pdf,.docx," +
-    "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document," +
+    // Text and code: the backend accepts any file whose content is text.
+    "text/*,application/json,application/xml,application/javascript,.txt,.md,.csv,.tsv,.json,.xml,.yaml,.yml,.toml,.ini,.log,.sql," +
+    ".m,.mlx,.py,.js,.mjs,.cjs,.jsx,.ts,.tsx,.html,.css,.scss,.java,.kt,.c,.h,.cpp,.hpp,.cs,.go,.rs,.rb,.php,.swift,.sh,.bat,.ps1,.r,.lua,.dart,.vue,.svelte,.ipynb";
   // v2: the backend (api/ai-agent/chat.js's MAX_ATTACHMENTS_PER_MESSAGE) now
   // allows up to 10 files per message, gated by a COMBINED size budget
   // rather than an equal per-file split — one attachment can be 4MB and
@@ -1248,7 +1251,7 @@ export function createChatPanel(options = {}) {
     textarea.setSelectionRange(textarea.value.length, textarea.value.length);
   }
 
-  const { appendMessage, buildThinkingBlock, appendThinkingBlock } = createMessageRenderer({
+  const { appendMessage, buildThinkingBlock, appendThinkingBlock, updateThinkingBlock } = createMessageRenderer({
     document, messagesEl, renderMarkdown, decorateMessageTokens, getPageActions, getQuickAccessMentionDefinitions,
     pageKey, options, openAttachmentPreviewModal, iconForAttachment, addCopyButton, addSpeakButton, addEditButton,
     onBranchConversation, resetErrorDedup,
@@ -1627,8 +1630,26 @@ export function createChatPanel(options = {}) {
     // Tracks the current tool-call group wrapper for this turn (reset each agent step).
     let currentToolGroup = null;
     let streamingMessage = null;
-    let streamingThinkingBody = null;
+    // Thinking block of the current agent step (live while streaming) and the
+    // last finished one, whose direction is fixed once the answer text exists.
+    let thinkingBlock = null;
+    let thinkingStart = 0;
+    let lastThinkingRender = 0;
+    let pendingThinkingBlock = null;
     let lastStreamRender = 0;
+    // Until the answer arrives, the label/direction follow the user's message.
+    const lastUserMsg = [...history].reverse().find((m) => m.role === "user");
+    const turnDir = detectDirection(typeof lastUserMsg?.content === "string" ? lastUserMsg.content : "");
+    const finishThinking = (dir, text) => {
+      if (!thinkingBlock) return;
+      updateThinkingBlock(thinkingBlock, {
+        text, dir, live: false, collapse: true,
+        ...(thinkingStart ? { durationMs: Date.now() - thinkingStart } : {}),
+      });
+      pendingThinkingBlock = thinkingBlock;
+      thinkingBlock = null;
+      thinkingStart = 0;
+    };
 
     const { key: ownKey, hasKey: hasOwnKey } = getOwnKey();
     const provider = getSelectedProvider();
@@ -1670,10 +1691,12 @@ export function createChatPanel(options = {}) {
       },
       ui: {
         onThinking: (thinking) => {
-          if (streamingThinkingBody) {
-            streamingThinkingBody.innerHTML = renderMarkdown(thinking);
-            streamingThinkingBody = null;
-          } else appendThinkingBlock(thinking);
+          if (thinkingBlock) finishThinking(turnDir, thinking);
+          else {
+            // Non-streamed reply: build the finished block directly.
+            pendingThinkingBlock = appendThinkingBlock(thinking, { dir: turnDir });
+            updateThinkingBlock(pendingThinkingBlock, { collapse: true });
+          }
         },
         onAssistantMessage: (text, thinking) => {
           let msgEl = streamingMessage;
@@ -1692,23 +1715,27 @@ export function createChatPanel(options = {}) {
             }
             streamingMessage = null;
           } else msgEl = appendMessage("assistant", text);
-          if (thinking) {
-            const w = msgEl.parentElement;
-            w.insertBefore(buildThinkingBlock(thinking), msgEl);
+          // The thinking block was already rendered by onThinking (it fires first);
+          // only align it with the answer's direction.
+          if (pendingThinkingBlock) {
+            updateThinkingBlock(pendingThinkingBlock, { dir: detectDirection(text) });
+            pendingThinkingBlock = null;
           }
           typingController.moveToBottom();
         },
         onAssistantStream: ({ text, thinking }) => {
+          const dir = text ? detectDirection(text) : turnDir;
           if (thinking) {
-            if (!streamingThinkingBody) {
-              const wrap = document.createElement("div");
-              wrap.className = "ai-agent-msg-wrap ai-agent-msg-wrap--assistant";
-              const block = buildThinkingBlock(thinking);
-              streamingThinkingBody = block.querySelector(".ai-agent-thinking-body");
-              wrap.appendChild(block);
-              messagesEl.appendChild(wrap);
-            } else streamingThinkingBody.innerHTML = renderMarkdown(thinking);
+            if (!thinkingBlock) {
+              thinkingStart = Date.now();
+              thinkingBlock = appendThinkingBlock(thinking, { dir, live: true });
+            } else if (performance.now() - lastThinkingRender >= 50) {
+              lastThinkingRender = performance.now();
+              updateThinkingBlock(thinkingBlock, { text: thinking, dir, live: !text });
+            }
           }
+          // The answer started: thinking is over, so fix duration, direction and collapse.
+          if (text && thinkingBlock) finishThinking(dir, thinking);
           if (!text) return;
           if (!streamingMessage) streamingMessage = appendMessage("assistant", "");
           const now = performance.now();
@@ -1724,6 +1751,7 @@ export function createChatPanel(options = {}) {
         setStep: ({ label, kind, step }) => typingController.show({ label, kind, step }),
         resetToolGroup: () => {
           currentToolGroup = null;
+          pendingThinkingBlock = null;
         },
         addToolCard: (tc) => {
           const card = createToolCallCard({
@@ -1748,6 +1776,7 @@ export function createChatPanel(options = {}) {
         flushResultCards: (cards) => appendResultCardsGroup(cards),
         showError: (msg, debug) => appendError(msg, debug),
         finish: () => {
+          if (thinkingBlock) finishThinking(turnDir);
           typingController.clear();
           currentAbortController = null;
           setGenerating(false);
@@ -2226,7 +2255,7 @@ export function createChatPanel(options = {}) {
           if (m.role === "user") flushPendingCards();
           const msgEl = appendMessage(m.role, m.content, m.attachments, i);
           if (m.thinking && m.role === "assistant") {
-            msgEl.parentElement.insertBefore(buildThinkingBlock(m.thinking), msgEl);
+            msgEl.parentElement.insertBefore(buildThinkingBlock(m.thinking, { dir: detectDirection(m.content) }), msgEl);
           }
         }
       });

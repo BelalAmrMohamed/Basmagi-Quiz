@@ -162,14 +162,36 @@ function base64ByteLength(base64) {
  * @returns {Promise<string>} extracted plain text
  */
 async function extractAttachmentText(attachment) {
+  const buffer = Buffer.from(attachment.base64, "base64");
   if (attachment.mimeType === DOCX_MIME_TYPE) {
-    const buffer = Buffer.from(attachment.base64, "base64");
     const { value } = await mammoth.extractRawText({ buffer });
     return value || "";
   }
+  // Any other file is accepted if its CONTENT is text. The browser's mime type
+  // is unreliable for code (.ts is reported as video/mp2t, .m/.cs as
+  // octet-stream or empty), so content decides, not the type or extension.
+  const text = decodeTextBuffer(buffer);
+  if (text !== null) return text;
   const err = new Error(`Unsupported attachment type for extraction: ${attachment.mimeType}`);
   err.userFacing = true;
+  err.userMessage = UNSUPPORTED_ATTACHMENT_MESSAGE;
   throw err;
+}
+
+const UNSUPPORTED_ATTACHMENT_MESSAGE =
+  "لا يمكن معالجة نوع هذا الملف حاليًا. الأنواع المدعومة: صور، PDF، Word (.docx)، وكل ملفات النصوص والأكواد.";
+
+/** Decodes a text/code file (UTF-8, or UTF-16 with BOM); returns null for binary data. */
+function decodeTextBuffer(buffer) {
+  if (!buffer.length) return "";
+  try {
+    if (buffer[0] === 0xff && buffer[1] === 0xfe) return new TextDecoder("utf-16le").decode(buffer.subarray(2));
+    if (buffer[0] === 0xfe && buffer[1] === 0xff) return new TextDecoder("utf-16be").decode(buffer.subarray(2));
+    if (buffer.includes(0)) return null; // NUL bytes => binary
+    return new TextDecoder("utf-8", { fatal: true }).decode(buffer).replace(/^\uFEFF/, "");
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -234,7 +256,7 @@ async function processAttachments(messages) {
         if (extractErr.userFacing) throw extractErr;
         const err = new Error(`Attachment extraction failed: ${extractErr.message}`);
         err.userFacing = true;
-        err.userMessage = "لا يمكن معالجة نوع هذا الملف حاليًا. الأنواع المدعومة: صور، PDF، Word (.docx).";
+        err.userMessage = UNSUPPORTED_ATTACHMENT_MESSAGE;
         throw err;
       }
     }
@@ -562,6 +584,12 @@ export default async function handler(req, res) {
   // fully anonymous — is identified via their user_profiles JWT (minted at
   // /api/user-profile identify/sync-progress; see getRegularUserProfileId)
   // and charged atomically against AI_AGENT_DAILY_LIMIT (once per user message).
+  // Checked before charging the daily quota so a user isn't charged a message
+  // for a request that can never be served.
+  if (!hasPlatformKeys(provider)) {
+    return res.status(503).json({ error: "لا توجد مفاتيح منصة متاحة لهذا المزوّد حاليًا" });
+  }
+
   let quotaInfo = null;
   const streamState = streamingOptions(req, res, stream === true);
   try {
@@ -595,10 +623,6 @@ export default async function handler(req, res) {
     quotaInfo = { used: usageCount, limit: AI_AGENT_DAILY_LIMIT };
   }
 
-  if (!hasPlatformKeys(provider)) {
-    return res.status(503).json({ error: "لا توجد مفاتيح منصة متاحة لهذا المزوّد حاليًا" });
-  }
-
   const picked = getNextKey(provider);
   if (!picked) {
     return res.status(503).json({ error: "لا توجد مفاتيح منصة متاحة لهذا المزوّد حاليًا" });
@@ -621,9 +645,11 @@ export default async function handler(req, res) {
     if (streamState) { streamState.finish(quotaInfo ? { ...result, quota: quotaInfo } : result); return res; }
     return res.status(200).json(quotaInfo ? { ...result, quota: quotaInfo } : result);
   } catch (err) {
+    const platformCtx = { provider, model: platformModel, ownKey: false };
     if (streamState?.opened) {
-      const friendly = describeProviderError(err, { provider, model: platformModel, ownKey: false });
-      if (err?.name !== "AbortError") streamState.fail(friendly?.message || "فشل الاتصال بمزوّد الذكاء الاصطناعي", friendly ? { code: friendly.code } : undefined);
+      const friendly = describeProviderError(err, platformCtx);
+      const debug = friendly?.debug || buildDebugInfo(err, platformCtx);
+      if (err?.name !== "AbortError") streamState.fail(friendly?.message || "فشل الاتصال بمزوّد الذكاء الاصطناعي", { code: friendly?.code, debug });
       return res;
     }
     console.error(
@@ -631,24 +657,27 @@ export default async function handler(req, res) {
       err,
       err?.cause ? `(cause: ${err.cause.code || err.cause})` : "",
     );
-    // Platform keys are shared: never expose upstream details (no `debug`) here.
-    const friendly = describeProviderError(err, { provider, model: platformModel, ownKey: false });
+    // `debug` is redacted (API keys masked) by buildDebugInfo, so it is safe to return.
+    const friendly = describeProviderError(err, platformCtx);
+    const debug = friendly?.debug || buildDebugInfo(err, platformCtx);
     if (friendly) {
       return res.status(isTransientUpstreamStatus(friendly.status) ? friendly.status : 502).json({
         error: friendly.message,
         code: friendly.code,
+        debug,
         transient: isTransientUpstreamStatus(friendly.status) || undefined,
       });
     }
     if (isTransientUpstreamStatus(err.upstreamStatus)) {
       return res.status(err.upstreamStatus).json({
         error: transientMessageFor(err.upstreamStatus),
+        debug,
         transient: true,
       });
     }
     if (isNetworkLevelFailure(err)) {
-      return res.status(502).json({ error: networkFailureMessage(), networkLevel: true });
+      return res.status(502).json({ error: networkFailureMessage(), debug, networkLevel: true });
     }
-    return res.status(502).json({ error: "فشل الاتصال بمزوّد الذكاء الاصطناعي" });
+    return res.status(502).json({ error: "فشل الاتصال بمزوّد الذكاء الاصطناعي", debug });
   }
 }
