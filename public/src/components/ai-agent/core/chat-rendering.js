@@ -103,25 +103,72 @@ function appendMessage(role, content, attachmentsForDisplay, historyIndex) {
   return el;
 }
 
-function buildThinkingBlock(text) {
+const THINKING_LABELS = {
+  ar: { live: "يفكر…", idle: "تفكير", done: (sec) => `فكّر لمدة ${sec.toLocaleString("ar-EG")} ث` },
+  en: { live: "Thinking…", idle: "Thinking", done: (sec) => `Thought for ${sec}s` },
+};
+
+const THINKING_CHEVRON =
+  '<svg class="ai-agent-thinking-chevron" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+
+/**
+ * Updates a thinking block in place. Direction and label language follow the
+ * same `dir` (rtl -> Arabic label, ltr -> English label).
+ * @param {HTMLDetailsElement} block
+ * @param {{text?: string, dir?: "rtl"|"ltr", live?: boolean, durationMs?: number, collapse?: boolean}} patch
+ */
+function updateThinkingBlock(block, patch = {}) {
+  if (!block) return;
+  const body = block.querySelector(".ai-agent-thinking-body");
+  const label = block.querySelector(".ai-agent-thinking-label");
+  if (patch.dir) block.dir = patch.dir;
+  if (typeof patch.live === "boolean") block.classList.toggle("ai-agent-thinking--live", patch.live);
+  if (typeof patch.durationMs === "number") block.dataset.durationMs = String(patch.durationMs);
+  if (typeof patch.text === "string" && body) {
+    // Only auto-follow the stream when the reader hasn't scrolled up.
+    const stick = body.scrollHeight - body.scrollTop - body.clientHeight < 24;
+    body.innerHTML = renderMarkdown(patch.text);
+    if (stick) body.scrollTop = body.scrollHeight;
+  }
+  if (label) {
+    const t = THINKING_LABELS[block.dir === "rtl" ? "ar" : "en"];
+    const ms = Number(block.dataset.durationMs);
+    if (block.classList.contains("ai-agent-thinking--live")) label.textContent = t.live;
+    else if (ms > 0) label.textContent = t.done(Math.max(1, Math.round(ms / 1000)));
+    else label.textContent = t.idle;
+  }
+  // Auto-collapse once thinking is over, unless the reader toggled it by hand.
+  if (patch.collapse && !block.dataset.userToggled) block.open = false;
+}
+
+/**
+ * @param {string} text
+ * @param {{dir?: "rtl"|"ltr", live?: boolean, durationMs?: number}} [opts]
+ */
+function buildThinkingBlock(text, opts = {}) {
   const d = document.createElement("details");
   d.className = "ai-agent-thinking";
   const sum = document.createElement("summary");
   sum.className = "ai-agent-thinking-summary";
-  sum.innerHTML = '<span>Thought process</span><svg class="ai-agent-thinking-chevron" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+  sum.innerHTML = `<span class="ai-agent-thinking-label"></span>${THINKING_CHEVRON}`;
+  // A real click means the reader took control; stop auto-collapsing.
+  sum.addEventListener("click", () => { d.dataset.userToggled = "1"; });
   const body = document.createElement("div");
   body.className = "ai-agent-thinking-body";
-  body.innerHTML = renderMarkdown(text);
   d.append(sum, body);
+  if (opts.live) d.open = true;
+  updateThinkingBlock(d, { text, dir: opts.dir || "ltr", live: !!opts.live, durationMs: opts.durationMs });
   return d;
 }
 
-function appendThinkingBlock(text) {
+function appendThinkingBlock(text, opts) {
   const wrap = document.createElement("div");
   wrap.className = "ai-agent-msg-wrap ai-agent-msg-wrap--assistant";
-  wrap.appendChild(buildThinkingBlock(text));
+  const block = buildThinkingBlock(text, opts);
+  wrap.appendChild(block);
   messagesEl.appendChild(wrap);
+  return block;
 }
 
-  return { appendMessage, buildThinkingBlock, appendThinkingBlock };
+  return { appendMessage, buildThinkingBlock, appendThinkingBlock, updateThinkingBlock };
 }

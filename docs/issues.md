@@ -7,17 +7,7 @@ Issues in here have to be studies and tested well, then turned into a plan, befo
 
 ## Patches
 
-### AI Agent
-![Screemshot](image-1.png)
-
-Support all text and code files.
-
-### AI Agent Chat
-* **Thinking UI:** The way thinking is displayed needs to be improved, it's bad. The AI Agent's Chat might be missing other necessary features in typical AI Chats:
-  * The Collapsible "thinking" is always aligned to the right. It should be dynamic depending on the main text direction, i.e., Arabic -> "تفكير" & RTL, English -> "Thinking" & LTR.
-  * The text inside of it has a vertical line on the left that is too close to the text itself.
-
-Before coding anything, I want you to ask me the questions you need to make sure you understand what I mean and give me recommendations in case you have better ideas that me.
+[all fine]
 
 ## New Features
 
