@@ -1,0 +1,579 @@
+// =============================================================================
+// supabase/functions/mcp/video-engine.ts
+// Lesson -> explainer-video storyboard. Pure TypeScript: no Deno globals, no npm: imports.
+// The KaTeX parser is INJECTED (katex.__parse), so the same code runs in the edge function
+// and in Node tests.
+//
+// The storyboard never contains audio. Every item carries `say: [{lang, text, role?}]`:
+// narration runs already split by language, numbers spelled out, math already spoken,
+// Arabic WITHOUT diacritics. A voice provider (offline, or the future AI voice) turns runs
+// into audio; diacritics / SSML / dialect hints are the provider's business.
+// Voice routing rule: lang "ar" -> Arabic voice, lang "en" -> English (male) voice.
+// Math is spoken in English by default (mathLang "en"), same as the site's read-aloud.
+// =============================================================================
+
+export type Lang = "ar" | "en";
+export type Run = { lang: Lang; text: string; role?: string };
+export type KatexParse = (tex: string, opts?: any) => any[];
+export type Item = {
+  k: "title" | "text" | "math" | "line" | "list" | "table" | "code";
+  md?: string; tex?: string; items?: string[]; rows?: string[][];
+  say: Run[]; pauseBefore?: number;
+};
+export type Scene = { id: string; style: string; bgImage: string | null; items: Item[] };
+export type VideoOpts = {
+  part?: number; lessonType?: string; language?: string; mathLang?: Lang;
+  includeHidden?: boolean; quality?: string; backend?: string; voice?: string;
+  courseName?: string; url?: string;
+  bgImages?: Record<string, string>;   // optional board background per style (cleanBgImages output)
+};
+
+export const STYLE_ORDER = ["chalk", "whiteboard", "notebook", "blueprint", "blackboard"];
+
+// Optional image backgrounds: {style: url}. Only public GitHub raw images are allowed (the render sandbox cannot reach anything else).
+const BG_URL = /^https:\/\/raw\.githubusercontent\.com\/[\w.-]+\/[\w.-]+\/[^\s"'<>()\\]+\.(png|jpe?g|webp)$/i;
+export function cleanBgImages(raw: unknown): { map: Record<string, string>; dropped: string[] } {
+  const map: Record<string, string> = {}, dropped: string[] = [];
+  if (raw && typeof raw === "object") for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (STYLE_ORDER.includes(k) && typeof v === "string" && BG_URL.test(v)) map[k] = v; else dropped.push(k);
+  }
+  return { map, dropped };
+}
+export const PART_WORDS = 750;
+export const QUALITIES: Record<string, { w: number; h: number; fps: number }> = {
+  "480p30": { w: 854, h: 480, fps: 30 }, "720p30": { w: 1280, h: 720, fps: 30 }, "720p24": { w: 1280, h: 720, fps: 24 },
+};
+
+// ---------------------------------------------------------------- numbers
+const AR_ONES = ["صفر", "واحد", "اثنان", "ثلاثة", "أربعة", "خمسة", "ستة", "سبعة", "ثمانية", "تسعة", "عشرة", "أحد عشر", "اثنا عشر", "ثلاثة عشر", "أربعة عشر", "خمسة عشر", "ستة عشر", "سبعة عشر", "ثمانية عشر", "تسعة عشر"];
+const AR_TENS = ["", "", "عشرون", "ثلاثون", "أربعون", "خمسون", "ستون", "سبعون", "ثمانون", "تسعون"];
+const AR_HUND = ["", "مائة", "مائتان", "ثلاثمائة", "أربعمائة", "خمسمائة", "ستمائة", "سبعمائة", "ثمانمائة", "تسعمائة"];
+function arInt(n: number): string {
+  if (n < 20) return AR_ONES[n];
+  if (n < 100) { const o = n % 10, t = Math.floor(n / 10); return o ? `${AR_ONES[o]} و${AR_TENS[t]}` : AR_TENS[t]; }
+  if (n < 1000) { const r = n % 100, h = Math.floor(n / 100); return r ? `${AR_HUND[h]} و${arInt(r)}` : AR_HUND[h]; }
+  if (n < 1e6) { const r = n % 1000, k = Math.floor(n / 1000); const kw = k === 1 ? "ألف" : k === 2 ? "ألفان" : k < 11 ? `${arInt(k)} آلاف` : `${arInt(k)} ألف`; return r ? `${kw} و${arInt(r)}` : kw; }
+  return String(n).split("").map((d) => AR_ONES[+d]).join(" ");
+}
+const EN_ONES = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
+const EN_TENS = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
+function enInt(n: number): string {
+  if (n < 20) return EN_ONES[n];
+  if (n < 100) return EN_TENS[Math.floor(n / 10)] + (n % 10 ? " " + EN_ONES[n % 10] : "");
+  if (n < 1000) return EN_ONES[Math.floor(n / 100)] + " hundred" + (n % 100 ? " " + enInt(n % 100) : "");
+  if (n < 1e6) return enInt(Math.floor(n / 1000)) + " thousand" + (n % 1000 ? " " + enInt(n % 1000) : "");
+  return String(n).split("").map((d) => EN_ONES[+d]).join(" ");
+}
+const AD: Record<string, string> = { "٠": "0", "١": "1", "٢": "2", "٣": "3", "٤": "4", "٥": "5", "٦": "6", "٧": "7", "٨": "8", "٩": "9" };
+const EN_ORD: Record<string, string> = { one: "first", two: "second", three: "third", five: "fifth", eight: "eighth", nine: "ninth", twelve: "twelfth" };
+/** "12.5" -> "twelve point five"; "-3" -> "minus three"; Arabic-Indic digits accepted. */
+export function numWords(raw: string, lang: Lang): string {
+  let s = String(raw).replace(/[٠-٩]/g, (c) => AD[c]).replace(/٫/g, ".");
+  const neg = /^[-−]/.test(s);
+  s = s.replace(/^[-−]/, "");
+  const [i, f] = s.split(".");
+  const out = (lang === "ar" ? arInt(+i || 0) : enInt(+i || 0)) +
+    (f ? (lang === "ar" ? " فاصلة " : " point ") + f.split("").map((d) => (lang === "ar" ? AR_ONES[+d] : EN_ONES[+d])).join(" ") : "");
+  return (neg ? (lang === "ar" ? "سالب " : "minus ") : "") + out;
+}
+function yearWords(y: number): string {
+  if (y >= 2000 && y < 2010) return y === 2000 ? "two thousand" : "two thousand " + enInt(y - 2000);
+  const a = Math.floor(y / 100), b = y % 100;
+  return enInt(a) + " " + (b === 0 ? "hundred" : b < 10 ? "oh " + enInt(b) : enInt(b));
+}
+function ordinalWords(n: number): string {
+  const w = enInt(n).split(" ");
+  const last = w[w.length - 1];
+  w[w.length - 1] = EN_ORD[last] ?? (last.endsWith("y") ? last.slice(0, -1) + "ieth" : last + "th");
+  return w.join(" ");
+}
+
+// ---------------------------------------------------------------- math -> speech
+const AR_LET: Record<string, string> = { a: "إيه", b: "بي", c: "سي", d: "دي", e: "إي", f: "إف", g: "جي", h: "إتش", i: "آي", j: "جيه", k: "كيه", l: "إل", m: "إم", n: "إن", o: "أو", p: "بي", q: "كيو", r: "آر", s: "إس", t: "تي", u: "يو", v: "في", w: "دابليو", x: "إكس", y: "واي", z: "زد" };
+const GREEK: Record<string, [string, string]> = { "α": ["ألفا", "alpha"], "β": ["بيتا", "beta"], "γ": ["جاما", "gamma"], "δ": ["دلتا", "delta"], "ε": ["إبسيلون", "epsilon"], "θ": ["ثيتا", "theta"], "λ": ["لامدا", "lambda"], "μ": ["ميو", "mu"], "π": ["باي", "pi"], "σ": ["سيجما", "sigma"], "φ": ["فاي", "phi"], "ω": ["أوميجا", "omega"], "Δ": ["دلتا", "delta"], "Σ": ["سيجما", "sigma"], "Ω": ["أوميجا", "omega"] };
+const SYM: Record<string, [string, string]> = {
+  "+": ["زائد", "plus"], "−": ["ناقص", "minus"], "-": ["ناقص", "minus"], "±": ["زائد أو ناقص", "plus or minus"], "×": ["ضرب في", "times"], "⋅": ["ضرب", "times"], "·": ["ضرب", "times"], "÷": ["قسمة", "divided by"],
+  "=": ["يساوي", "equals"], "≠": ["لا يساوي", "is not equal to"], "≤": ["أصغر من أو يساوي", "is less than or equal to"], "≥": ["أكبر من أو يساوي", "is greater than or equal to"],
+  "<": ["أصغر من", "is less than"], ">": ["أكبر من", "is greater than"], "≈": ["يساوي تقريبًا", "is approximately"], "→": ["تؤول إلى", "approaches"], "∞": ["ما لا نهاية", "infinity"], "∈": ["ينتمي إلى", "belongs to"],
+  "\\forall": ["لكل", "for all"], "\\exists": ["يوجد", "there exists"], "\\Rightarrow": ["إذن", "implies"], "\\implies": ["إذن", "implies"], "\\leftrightarrow": ["إذا وفقط إذا", "if and only if"], "\\Leftrightarrow": ["إذا وفقط إذا", "if and only if"],
+  "\\subset": ["مجموعة جزئية من", "is a subset of"], "\\cup": ["اتحاد", "union"], "\\cap": ["تقاطع", "intersection"], "\\emptyset": ["المجموعة الخالية", "the empty set"], "\\ldots": ["إلى آخره", "and so on"], "\\cdots": ["إلى آخره", "and so on"],
+  ",": ["،", ","], ";": ["؛", ";"], "!": ["مضروب", "factorial"], "∂": ["الجزئي", "partial"], "/": ["على", "divided by"], "|": ["القيمة المطلقة", "absolute value"], ":": [":", ":"], "%": ["بالمائة", "percent"],
+};
+const CMD: Record<string, string> = { "\\alpha": "α", "\\beta": "β", "\\gamma": "γ", "\\delta": "δ", "\\epsilon": "ε", "\\varepsilon": "ε", "\\theta": "θ", "\\lambda": "λ", "\\mu": "μ", "\\pi": "π", "\\sigma": "σ", "\\phi": "φ", "\\varphi": "φ", "\\omega": "ω", "\\Delta": "Δ", "\\Sigma": "Σ", "\\Omega": "Ω", "\\pm": "±", "\\times": "×", "\\cdot": "⋅", "\\div": "÷", "\\neq": "≠", "\\ne": "≠", "\\le": "≤", "\\leq": "≤", "\\ge": "≥", "\\geq": "≥", "\\approx": "≈", "\\to": "→", "\\rightarrow": "→", "\\infty": "∞", "\\in": "∈", "\\partial": "∂" };
+const FUN: Record<string, [string, string]> = { "\\sin": ["جا", "sine of"], "\\cos": ["جتا", "cosine of"], "\\tan": ["ظا", "tangent of"], "\\ln": ["لو الطبيعي", "natural log of"], "\\log": ["لو", "log of"], "\\lim": ["النهاية", "the limit"], "\\int": ["التكامل", "the integral"], "\\sum": ["المجموع", "the sum"], "\\prod": ["حاصل الضرب", "the product"], "\\max": ["القيمة العظمى", "max"], "\\min": ["القيمة الصغرى", "min"] };
+
+type Ctx = { L: 0 | 1 };
+const isSimple = (n: any): boolean => {
+  if (!n) return true;
+  const arr = Array.isArray(n) ? n : n.type === "ordgroup" ? n.body : [n];
+  const one = (x: any): boolean => ["mathord", "textord", "atom", "op", "operatorname"].includes(x.type) ||
+    (x.type === "supsub" && one(x.base) && (!x.sup || one(x.sup)) && (!x.sub || one(x.sub)));
+  return arr.length <= 3 && arr.every(one);
+};
+const cleanSpeech = (s: string) => s.replace(/\s+/g, " ").replace(/\s+([،,.؛;])/g, "$1").trim();
+
+/** TeX -> spoken text in `lang`. `parse` is katex.__parse. Throws on invalid TeX. */
+export function mathToSpeech(tex: string, lang: Lang, parse: KatexParse): string {
+  const tree = parse(tex, { throwOnError: true });
+  return cleanSpeech(seq(tree, { L: lang === "ar" ? 0 : 1 }));
+}
+function seq(nodes: any[], c: Ctx): string {
+  const out: string[] = [];
+  for (let i = 0; i < nodes.length; i++) {
+    const n = nodes[i];
+    if (n.type === "textord" && /^[0-9]$/.test(n.text)) {
+      let j = i, s = "";
+      while (j < nodes.length && nodes[j].type === "textord" && /^[0-9.]$/.test(nodes[j].text)) { s += nodes[j].text; j++; }
+      out.push(numWords(s, c.L === 0 ? "ar" : "en")); i = j - 1; continue;
+    }
+    if (n.type === "atom" && n.family === "open") {
+      let depth = 0, j = i;
+      for (; j < nodes.length; j++) {
+        if (nodes[j].type === "atom" && nodes[j].family === "open") depth++;
+        if (nodes[j].type === "atom" && nodes[j].family === "close" && nodes[j].text !== "!") { depth--; if (depth === 0) break; }
+      }
+      const inner = nodes.slice(i + 1, j);
+      const hasOp = inner.some((x: any) => x.type === "atom" && ["bin", "rel"].includes(x.family));
+      if (j < nodes.length && inner.length <= 3 && !hasOp) {
+        const prev = nodes[i - 1];
+        if (c.L === 1 && prev && prev.type === "mathord" && /^[fgh]$/i.test(prev.text)) out.push("of");
+        out.push(seq(inner, c)); i = j; continue;
+      }
+    }
+    out.push(node(n, c));
+  }
+  return out.filter(Boolean).join(" ");
+}
+const sub = (n: any, c: Ctx): string => (!n ? "" : n.type === "ordgroup" ? seq(n.body, c) : seq([n], c));
+function textOf(nodes: any[]): string {
+  return nodes.map((x: any) => (x.type === "spacing" ? " " : typeof x.text === "string" ? x.text : Array.isArray(x.body) ? textOf(x.body) : "")).join("").replace(/\s+/g, " ").trim();
+}
+function node(n: any, c: Ctx): string {
+  const L = c.L;
+  switch (n.type) {
+    case "ordgroup": return seq(n.body, c);
+    case "styling": case "font": return n.body ? (Array.isArray(n.body) ? seq(n.body, c) : sub(n.body, c)) : "";
+    case "mathord": case "textord": {
+      const t = CMD[n.text] ?? n.text;
+      if (GREEK[t]) return GREEK[t][L];
+      if (/^[a-zA-Z]$/.test(t)) return L === 0 ? AR_LET[t.toLowerCase()] : t.toLowerCase() === "a" ? "ay" : t.toLowerCase();
+      if (/^[0-9]$/.test(t)) return numWords(t, L === 0 ? "ar" : "en");
+      if (SYM[t]) return SYM[t][L];
+      return "";
+    }
+    case "atom": {
+      if (n.text === "!") return SYM["!"][L];
+      if (n.family === "open") return L === 0 ? "فتح قوس" : "open paren";
+      if (n.family === "close") return L === 0 ? "غلق قوس" : "close paren";
+      return SYM[CMD[n.text] ?? n.text]?.[L] ?? "";
+    }
+    case "htmlmathml": return seq(n.mathml?.length ? n.mathml : n.html || [], c);
+    case "spacing": case "kern": case "internal": return "";
+    case "color": return seq(n.body, c);
+    case "text": return textOf(n.body); // \text{Ratio} is one word, not letters
+    case "accent": {
+      const b = sub(n.base, c);
+      const m = ({ "\\bar": ["بار", "bar"], "\\hat": ["هات", "hat"], "\\vec": ["متجه", "vector"], "\\dot": ["نقطة", "dot"], "\\tilde": ["تيلدا", "tilde"] } as Record<string, string[]>)[n.label];
+      return m ? (L === 0 ? `${m[0]} ${b}` : `${b} ${m[1]}`) : b;
+    }
+    case "leftright": {
+      const only = n.body.length === 1 && n.body[0].type === "array" ? n.body[0] : null;
+      if (only) {
+        if (n.left === "\\{" && n.right === ".") return arrayCases(only, c);
+        if (n.left === "(" || n.left === "[" || n.left === "\\vert") return arrayMatrix(only, c, n.left === "\\vert");
+      }
+      if (n.left === "|" && n.right === "|") return L === 0 ? `القيمة المطلقة للمقدار ${seq(n.body, c)}` : `the absolute value of ${seq(n.body, c)}`;
+      return `${L === 0 ? "فتح قوس" : "open paren"} ${seq(n.body, c)} ${L === 0 ? "غلق قوس" : "close paren"}`;
+    }
+    case "genfrac": {
+      const a = sub(n.numer, c), b = sub(n.denom, c);
+      const nn = n.numer.type === "ordgroup" ? n.numer.body : [n.numer], dd = n.denom.type === "ordgroup" ? n.denom.body : [n.denom];
+      const isD = (x: any) => x && /^(d|\\partial|∂)$/.test(x.text || "");
+      if (nn.length === 1 && isD(nn[0]) && dd.length === 2 && isD(dd[0])) {
+        const v = node(dd[1], c);
+        return L === 0 ? `المشتقة بالنسبة إلى ${v} للمقدار` : `the derivative with respect to ${v} of`;
+      }
+      if (!n.hasBarLine) return L === 0 ? `توافيق ${a} من ${b}` : `${a} choose ${b}`;
+      if (isSimple(n.numer) && isSimple(n.denom)) return L === 0 ? `${a} على ${b}` : `${a} over ${b}`;
+      return L === 0 ? `الكسر الذي بسطه ${a}. ومقامه ${b}. نهاية الكسر` : `the fraction with numerator ${a}. and denominator ${b}. end fraction`;
+    }
+    case "sqrt": {
+      const b = sub(n.body, c);
+      const idx = n.index ? sub(n.index, c) : "";
+      if (idx === (L === 0 ? "ثلاثة" : "three")) return L === 0 ? `الجذر التكعيبي للمقدار ${b}` : `the cube root of ${b}`;
+      if (idx) return L === 0 ? `الجذر ${idx} للمقدار ${b}` : `the ${idx}-th root of ${b}`;
+      const simple = isSimple(n.body);
+      return L === 0 ? `الجذر التربيعي للمقدار ${b}${simple ? "" : ". نهاية الجذر"}` : `the square root of ${b}${simple ? "" : ". end root"}`;
+    }
+    case "supsub": {
+      const base = n.base, sup = n.sup, sb = n.sub;
+      if (base?.type === "op" || base?.type === "operatorname") return opWithLimits(base, sb, sup, c);
+      let out = base ? sub(base, c) : "";
+      if (sb) out += L === 0 ? ` ${sub(sb, c)}` : ` sub ${sub(sb, c)}`;
+      if (sup) {
+        const s = sub(sup, c);
+        if (s === (L === 0 ? "اثنان" : "two")) out += L === 0 ? " تربيع" : " squared";
+        else if (s === (L === 0 ? "ثلاثة" : "three")) out += L === 0 ? " تكعيب" : " cubed";
+        else out += L === 0 ? ` أس ${s}` : ` to the power ${s}`;
+      }
+      return out;
+    }
+    case "op": return opWithLimits(n, null, null, c);
+    case "operatorname": return sub({ type: "ordgroup", body: n.body }, c);
+    case "array": return arrayRows(n, c).join(L === 0 ? ". ثم " : ". then ");
+    case "delimsizing": return "";
+    case "mclass": case "lap": case "phantom": case "hphantom": return n.body ? (Array.isArray(n.body) ? seq(n.body, c) : sub(n.body, c)) : "";
+    default: return n.body ? (Array.isArray(n.body) ? seq(n.body, c) : sub(n.body, c)) : "";
+  }
+}
+const arrayRows = (n: any, c: Ctx): string[] => n.body.map((r: any[]) => r.map((cell) => sub(cell, c)).filter(Boolean).join(c.L === 0 ? "، " : ", "));
+function arrayMatrix(n: any, c: Ctx, det: boolean): string {
+  const rows = arrayRows(n, c);
+  const head = c.L === 0 ? (det ? "المحدد" : "المصفوفة") : det ? "the determinant" : "the matrix";
+  const r = c.L === 0 ? "الصف" : "row";
+  return `${head}. ` + rows.map((x, i) => `${r} ${numWords(String(i + 1), c.L === 0 ? "ar" : "en")}: ${x}`).join(". ") + (c.L === 0 ? ". نهاية المصفوفة" : ". end matrix");
+}
+function arrayCases(n: any, c: Ctx): string {
+  const rows = n.body.map((r: any[]) => {
+    const [v, cond] = [sub(r[0], c), r[1] ? sub(r[1], c) : ""];
+    return cond ? (c.L === 0 ? `${v} عندما ${cond}` : `${v} when ${cond}`) : v;
+  });
+  return (c.L === 0 ? "دالة متعددة الأجزاء. " : "a piecewise function. ") + rows.join(c.L === 0 ? ". و " : ". and ");
+}
+function opWithLimits(op: any, lo: any, hi: any, c: Ctx): string {
+  const L = c.L;
+  const name = op.name || "";
+  const f = FUN[name]?.[L] ?? name.replace("\\", "");
+  const fmt = L === 0 ? { from: "من", to: "إلى", of: "للمقدار" } : { from: "from", to: "to", of: "of" };
+  const j = (s: string) => s.replace(/\s+/g, " ").trim();
+  if (name === "\\int" || name === "\\sum" || name === "\\prod") return j(`${f} ${lo ? `${fmt.from} ${sub(lo, c)}` : ""} ${hi ? `${fmt.to} ${sub(hi, c)}` : ""} ${fmt.of}`);
+  if (name === "\\lim") return j(`${f} ${lo ? `${L === 0 ? "عندما" : "as"} ${sub(lo, c)}` : ""} ${L === 0 ? "للمقدار" : "of"}`);
+  return f;
+}
+
+// ---------------------------------------------------------------- text -> runs
+const AR_RE = /[؀-ۿ]/;
+const LAT_RE = /[A-Za-z]/;
+const SAY_AS_WORD = new Set(["NASA", "RAM", "ROM", "BIOS", "SQL", "JSON", "SIMPLEX", "LAN", "WAN", "PDF", "GUI", "API"]);
+const RUN_PUNCT = /^[،,.؛;:؟?!]+$/;
+
+/** Split text containing $..$ / $$..$$ / \(..\) / \[..\] into text and math parts. */
+export function splitMath(md: string): { t: "text" | "math"; v: string; display?: boolean }[] {
+  const parts: { t: "text" | "math"; v: string; display?: boolean }[] = [];
+  const re = /\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\$([^$\n]+?)\$|\\\(([\s\S]+?)\\\)/g;
+  let last = 0, m: RegExpExecArray | null;
+  while ((m = re.exec(md))) {
+    if (m.index > last) parts.push({ t: "text", v: md.slice(last, m.index) });
+    parts.push({ t: "math", v: (m[1] ?? m[2] ?? m[3] ?? m[4]).trim(), display: m[1] != null || m[2] != null });
+    last = re.lastIndex;
+  }
+  if (last < md.length) parts.push({ t: "text", v: md.slice(last) });
+  return parts;
+}
+
+function prepText(s: string, lessonLang: Lang): string {
+  const ar = lessonLang === "ar";
+  return s
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/https?:\/\/\S+/g, " ")
+    .replace(/\be\.g\.,?/gi, ar ? "على سبيل المثال،" : "for example,")
+    .replace(/\bi\.e\.,?/gi, ar ? "أي" : "that is,")
+    .replace(/\bvs\.?(?=\s)/gi, "versus")
+    .replace(/\betc\.?/gi, ar ? "وهكذا" : "et cetera")
+    .replace(/^#{1,6}\s*/gm, "").replace(/^\s*>+\s?/gm, "")
+    .replace(/^\s*[-•*]\s+/gm, "").replace(/^\s*\d+[.)]\s+/gm, "")
+    // plain-text formulas in Latin text (real platform lessons write formulas this way); before emphasis stripping
+    .replace(/\s=\s/g, " equals ").replace(/\s-\s/g, " minus ").replace(/\s\*\s/g, " times ").replace(/\s\/\s/g, " divided by ").replace(/\s\+\s/g, " plus ")
+    .replace(/[*`~]+/g, " ").replace(/(^|\s)_+|_+(\s|$)/g, " ")
+    .replace(/(?<=[A-Za-z])_(?=[A-Za-z0-9])/g, " ")
+    .replace(/[()\[\]{}]/g, " ، ");
+}
+function tokenWords(tok: string, cur: Lang): string {
+  // 4-digit year / ordinal / percent / decimal
+  return tok
+    .replace(/^[-−](?=\d)/, cur === "ar" ? "سالب " : "minus ")
+    .replace(/\b(\d+)(st|nd|rd|th)\b/g, (_m, d) => ordinalWords(+d))
+    .replace(/\b(19|20)\d{2}\b/g, (y) => (cur === "en" ? yearWords(+y) : numWords(y, "ar")))
+    .replace(/[0-9٠-٩]+(?:[.٫][0-9٠-٩]+)?%?/g, (x) => {
+      const pct = x.endsWith("%");
+      const w = numWords(pct ? x.slice(0, -1) : x, cur);
+      return pct ? w + (cur === "ar" ? " بالمائة" : " percent") : w;
+    });
+}
+
+/** Markdown/plain text (with inline math) -> narration runs. */
+export function narrate(md: string, lessonLang: Lang, opts: { mathLang?: Lang }, parse: KatexParse): Run[] {
+  const mathLang: Lang = opts.mathLang || "en";
+  const runs: Run[] = [];
+  const push = (lang: Lang, text: string, role?: string) => {
+    text = text.replace(/\s+/g, " ").trim();
+    if (!text) return;
+    const prev = runs[runs.length - 1];
+    if (prev && prev.lang === lang && prev.role === role) prev.text += " " + text; else runs.push({ lang, text, ...(role ? { role } : {}) });
+  };
+  let ctx: Lang = lessonLang;
+  for (const p of splitMath(md)) {
+    if (p.t === "math") {
+      let sp = "";
+      try { sp = mathToSpeech(p.v, mathLang, parse); } catch { sp = ""; }
+      if (sp) push(mathLang, (p.display ? (mathLang === "ar" ? "، " : ", ") : "") + sp + (p.display ? " ." : ""), "math");
+      continue;
+    }
+    const toks = prepText(p.v, lessonLang).split(/\s+/).filter(Boolean);
+    let cur = ctx;
+    for (let ti = 0; ti < toks.length; ti++) {
+      let tok = toks[ti];
+      // bare Arabic article/prefix before a Latin word ("الـ discriminant"): a lone "ال" is garbled by TTS, so drop it
+      if (/^[وفبلك]?ال[ـ]?$/.test(tok) && LAT_RE.test(toks[ti + 1] || "")) continue;
+      tok = tok.replace(/ـ/g, "");
+      if (RUN_PUNCT.test(tok)) { push(runs.length ? runs[runs.length - 1].lang : cur, tok); continue; }
+      if (AR_RE.test(tok)) { cur = "ar"; push("ar", tokenWords(tok, "ar")); continue; }
+      if (LAT_RE.test(tok)) {
+        cur = "en";
+        const core = tok.replace(/[^A-Za-z0-9]/g, "");
+        if (/^[A-Z]{2,5}$/.test(core) && !SAY_AS_WORD.has(core)) tok = tok.replace(core, core.split("").join(" "));
+        else if (/^[A-Za-z]\d+$/.test(core)) tok = tok.replace(core, core[0] + " " + core.slice(1));
+        push("en", tokenWords(tok, "en"));
+        continue;
+      }
+      if (/[0-9٠-٩]/.test(tok)) { push(cur, tokenWords(tok, cur)); continue; }
+      push(cur, tok);
+    }
+    ctx = cur;
+  }
+  return runs;
+}
+
+// ---------------------------------------------------------------- language / type
+export function detectLang(text: string): Lang {
+  let ar = 0, other = 0;
+  for (const ch of text) { if (/[ء-يٮ-ۓۺ-ۿ]/.test(ch)) ar++; else if (/[A-Za-z]/.test(ch)) other++; }
+  return ar + other === 0 || ar / (ar + other) > 0.5 ? "ar" : "en";
+}
+export function detectType(text: string, courseName: string, wordCount: number, mathSpans: number): string {
+  if (wordCount > 0 && mathSpans / wordCount >= 1 / 60) return "math";
+  const c = courseName || "";
+  if (/رياضيات|جبر|تفاضل|فيزياء|math|calculus|algebra|physics/i.test(c)) return "math";
+  if (/لغة عربية|نحو|بلاغة|أدب|arabic/i.test(c)) return "arabic";
+  if (/english|إنجليزي|انجليزي/i.test(c)) return "english";
+  return "general";
+}
+
+// ---------------------------------------------------------------- markdown -> items
+const stripMd = (s: string) => s.replace(/[*_`#>]+/g, "").replace(/\s+/g, " ").trim();
+const countWords = (runs: Run[]) => runs.reduce((n, r) => n + r.text.split(/\s+/).filter(Boolean).length, 0);
+const countMath = (s: string) => splitMath(s).filter((p) => p.t === "math").length;
+const isTableSep = (l: string) => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(l);
+const cells = (l: string) => l.trim().replace(/^\||\|$/g, "").split("|").map((x) => x.trim());
+
+type RawItem = { k: Item["k"]; md?: string; tex?: string; items?: string[]; rows?: string[][] };
+
+/** Block-level markdown -> raw items (no narration yet). */
+export function markdownToRaw(md: string, skipped: { type: string; why: string }[]): RawItem[] {
+  const out: RawItem[] = [];
+  const lines = md.replace(/\r/g, "").split("\n");
+  let para: string[] = [];
+  const flush = () => {
+    const t = para.join(" ").trim(); para = [];
+    if (!t) return;
+    if (/^[A-Za-z][A-Za-z0-9 _]*\s=\s.+/.test(t) && !AR_RE.test(t) && /[-+*/]/.test(t)) out.push({ k: "line", md: t });
+    else out.push({ k: "text", md: t });
+  };
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    if (!l.trim()) { flush(); continue; }
+    const fence = l.match(/^\s*```\s*([\w-]*)/);
+    if (fence) {
+      flush(); const body: string[] = []; i++;
+      while (i < lines.length && !/^\s*```/.test(lines[i])) body.push(lines[i++]);
+      if (fence[1] === "passage") out.push({ k: "text", md: body.join(" ").trim() });
+      else out.push({ k: "code", md: body.join("\n") });
+      continue;
+    }
+    if (/^\s*\$\$/.test(l) || /^\s*\\\[/.test(l)) {
+      flush(); let buf = l;
+      const closer = /^\s*\$\$/.test(l) ? "$$" : "\\]";
+      const opened = l.trim().length;
+      if (!(opened > 2 && l.trim().endsWith(closer))) { while (++i < lines.length) { buf += "\n" + lines[i]; if (lines[i].includes(closer)) break; } }
+      const tex = buf.replace(/^\s*(\$\$|\\\[)/, "").replace(/(\$\$|\\\])\s*$/, "").trim();
+      const aligned = tex.match(/^\\begin\{(aligned|align\*?|split|gathered)\}([\s\S]*)\\end\{\1\}$/);
+      if (aligned) {
+        for (const row of aligned[2].split(/\\\\/).map((x) => x.replace(/&/g, "").trim()).filter(Boolean)) out.push({ k: "math", tex: row });
+      } else out.push({ k: "math", tex });
+      continue;
+    }
+    if (/^\s*\|/.test(l) && i + 1 < lines.length && isTableSep(lines[i + 1])) {
+      flush(); const rows = [cells(l)]; i += 2;
+      while (i < lines.length && /^\s*\|/.test(lines[i])) rows.push(cells(lines[i++]));
+      i--; out.push({ k: "table", rows }); continue;
+    }
+    if (/^\s*([-*•]|\d+[.)])\s+/.test(l)) {
+      flush(); const items: string[] = [];
+      while (i < lines.length && /^\s*([-*•]|\d+[.)])\s+/.test(lines[i])) items.push(lines[i++].replace(/^\s*([-*•]|\d+[.)])\s+/, "").trim());
+      i--; out.push({ k: "list", items }); continue;
+    }
+    if (/^\s*!\[/.test(l)) { flush(); skipped.push({ type: "image", why: "images are not shown in the video" }); continue; }
+    const h = l.match(/^\s*#{1,6}\s+(.*)$/);
+    if (h) { flush(); out.push({ k: "text", md: h[1].trim() }); continue; }
+    para.push(l.replace(/^\s*>\s?/, "").trim());
+  }
+  flush();
+  return out;
+}
+
+// ---------------------------------------------------------------- storyboard
+export type LessonRow = { id: string; slug?: string | null; title: string; description?: string | null; content: any; password_protected?: boolean };
+
+export function buildStoryboard(lesson: LessonRow, o: VideoOpts, parse: KatexParse): { error?: string; storyboard?: any } {
+  if (lesson.password_protected) return { error: "protected" };
+  const sections: any[] = Array.isArray(lesson.content?.sections) ? lesson.content.sections : [];
+  if (!sections.length) return { error: "empty" };
+  const includeHidden = o.includeHidden !== false;
+  const skipped: any[] = [];
+  const allText = sections.map((s) => (Array.isArray(s.blocks) ? s.blocks.filter((b: any) => b?.type === "markdown").map((b: any) => b.body || "").join(" ") : String(s.content || ""))).join(" ");
+  const lang: Lang = o.language === "ar" || o.language === "en" ? (o.language as Lang) : detectLang(lesson.title + " " + allText);
+  const mathLang: Lang = o.mathLang === "ar" ? "ar" : "en";
+  const type = o.lessonType && o.lessonType !== "auto" ? o.lessonType : detectType(allText, o.courseName || "", allText.split(/\s+/).filter(Boolean).length, countMath(allText));
+  const say = (md: string, role?: string) => narrate(md, lang, { mathLang }, parse).map((r) => (role && !r.role ? { ...r, role } : r));
+
+  const mk = (r: RawItem): Item | null => {
+    switch (r.k) {
+      case "text": return { k: "text", md: r.md, say: say(r.md || "") };
+      case "line": return { k: "line", md: r.md, say: say(r.md || "") };
+      case "math": {
+        let sp = ""; try { sp = mathToSpeech(r.tex!, mathLang, parse); } catch { /* invalid TeX: shown as text by the kit, spoken as-is */ sp = ""; }
+        return { k: "math", tex: r.tex, say: sp ? [{ lang: mathLang, text: sp, role: "math" }] : [] };
+      }
+      case "list": return { k: "list", items: r.items, say: say(r.items!.join(" . ")) };
+      case "table": {
+        const [head, ...body] = r.rows!;
+        const spoken = body.map((row) => row.map((cell, ci) => (ci === 0 || !head[ci] ? cell : `${head[ci]} ${cell}`)).join(" ، ")).join(" . ");
+        return { k: "table", rows: r.rows, say: say(spoken) };
+      }
+      case "code": return { k: "code", md: r.md, say: [{ lang, text: lang === "ar" ? "كما في المثال البرمجي الظاهر" : "as shown in the code example" }] };
+    }
+    return null;
+  };
+
+  const scenes: Scene[] = [];
+  const titleItem = (t: string): Item => ({ k: "title", md: stripMd(t), say: say(stripMd(t)) });
+
+  // intro scene (title + description), only when the lesson has a description
+  if (lesson.title && lesson.description) {
+    scenes.push({ id: "intro", style: "", bgImage: null, items: [titleItem(lesson.title), { k: "text", md: lesson.description, say: say(lesson.description) }] });
+  }
+
+  sections.forEach((s, si) => {
+    if (s.defaultHidden && !includeHidden) { skipped.push({ section: s.id || String(si + 1), type: "section", why: "hidden section (includeHidden=false)" }); return; }
+    const all: Item[] = [];
+    const add = (r: RawItem, pauseBefore?: number) => { const it = mk(r); if (it) { if (pauseBefore) it.pauseBefore = pauseBefore; all.push(it); } };
+    const blocks: any[] = Array.isArray(s.blocks) ? s.blocks : typeof s.content === "string" ? [{ type: "markdown", body: s.content }] : [];
+    for (const b of blocks) {
+      if (!b) continue;
+      if (b.type === "markdown") { markdownToRaw(String(b.body || ""), skipped).forEach((r) => add(r)); continue; }
+      if (b.type === "question") {
+        const prompt = String(b.prompt ?? b.q ?? "");
+        const opts: string[] = Array.isArray(b.options) ? b.options : [];
+        const letters = lang === "ar" ? ["أ", "ب", "ج", "د", "هـ", "و"] : ["A", "B", "C", "D", "E", "F"];
+        add({ k: "text", md: (lang === "ar" ? "سؤال: " : "Question: ") + prompt });
+        if (opts.length) add({ k: "list", items: opts.map((x, i) => `${letters[i] || i + 1}) ${x}`) });
+        const idx: number[] = Array.isArray(b.correctIndexes) ? b.correctIndexes : b.correctIndex != null ? [b.correctIndex] : [];
+        const ans = opts.length && idx.length ? idx.map((i) => opts[i]).filter(Boolean).join(" ، ") : String(b.modelAnswer || "");
+        // read the prompt, pause, reveal the correct answer, then the explanation
+        if (ans) add({ k: "text", md: (lang === "ar" ? "الإجابة الصحيحة: " : "Correct answer: ") + ans }, 3);
+        if (b.explanation) add({ k: "text", md: String(b.explanation) });
+        continue;
+      }
+      skipped.push({ section: s.id || String(si + 1), type: b.type, why: b.type === "media" ? `${b.kind || "media"} is not rendered in the video` : "reference blocks are not rendered in the video" });
+    }
+    const title = s.title || (lang === "ar" ? `قسم ${si + 1}` : `Section ${si + 1}`);
+    // an oversized section becomes several scenes (title repeated)
+    let chunk: Item[] = [], words = 0, n = 0;
+    const flushScene = () => {
+      if (!chunk.length) return;
+      scenes.push({ id: `s${si + 1}${n ? "-" + (n + 1) : ""}`, style: "", bgImage: null, items: [titleItem(title), ...chunk] });
+      n++; chunk = []; words = 0;
+    };
+    for (const it of all) {
+      const w = countWords(it.say);
+      if (chunk.length && words + w > PART_WORDS / 2) flushScene();
+      chunk.push(it); words += w;
+    }
+    flushScene();
+  });
+
+  scenes.forEach((sc, i) => { sc.style = STYLE_ORDER[i % STYLE_ORDER.length]; sc.bgImage = o.bgImages?.[sc.style] || null; });
+
+  // parts of <= PART_WORDS spoken words, split on scene boundaries
+  const parts: Scene[][] = [[]];
+  let pw = 0;
+  for (const sc of scenes) {
+    const w = sc.items.reduce((n, it) => n + countWords(it.say), 0);
+    if (parts[parts.length - 1].length && pw + w > PART_WORDS) { parts.push([]); pw = 0; }
+    parts[parts.length - 1].push(sc); pw += w;
+  }
+  const part = Math.max(1, o.part || 1);
+  if (part > parts.length) return { error: `part ${part} does not exist; the lesson has ${parts.length} part(s)` };
+  const q = QUALITIES[o.quality || "720p30"] || QUALITIES["720p30"];
+  const voice = o.voice || "offline";
+  const storyboard = {
+    v: 2,
+    lesson: { id: lesson.id, title: lesson.title, lang, type, url: o.url || "" },
+    part: { i: part, n: parts.length },
+    video: q,
+    backend: o.backend === "manim" ? "manim" : "chromium",
+    voice,
+    mathLang,
+    scenes: parts[part - 1],
+    audio: null,
+    skipped,
+  };
+  return { storyboard };
+}
+
+// ---------------------------------------------------------------- tool output (pure; the kit is passed in)
+export const KIT_RULE = "Do not conclude that something cannot be installed. Follow this recipe exactly; a failed `pip install manim` or a missing browser is expected and has a fix (see FIXES).";
+export const KIT_FIXES = [
+  "`pip install manim` fails (manimpango build) -> do NOT use it. Chromium is the renderer; Manim is only for backend=\"manim\" (micromamba: download github.com/mamba-org/micromamba-releases/releases/latest/download/micromamba-linux-64, `MAMBA_ROOT_PREFIX=~/mamba ./micromamba create -y -n m -c conda-forge manim`, ~2 min).",
+  "Remotion/Playwright try to download a browser and hang (blocked) -> use the preinstalled Chromium or @sparticuz/chromium (browser.mjs does this).",
+  "sherpa-onnx \"Failed to convert text to token IDs\" -> version 2.x; pin sherpa-onnx==1.12.40.",
+  "Chromium launch fails with missing libs -> `npm i @sparticuz/chromium` (browser.mjs falls back to it automatically).",
+  "Only npm, PyPI, conda-forge and github.com release/raw URLs are reachable; Google fonts, Hugging Face, CDNs are blocked. Do not retry blocked hosts.",
+];
+
+export function formatVideoResult(sb: any, kit: Record<string, string> | null, warnings: string[]): string {
+  const E = "KIT_EOF";
+  const heredoc = (name: string, body: string) => `cat > ${name} <<'${E}'\n${body.replace(/\n$/, "")}\n${E}\n`;
+  let sh = "mkdir -p ~/lessonvideo && cd ~/lessonvideo\n";
+  if (kit) for (const [name, body] of Object.entries(kit)) sh += heredoc(name, body);
+  sh += heredoc("storyboard.json", JSON.stringify(sb));
+  const n = sb.part.n, i = sb.part.i;
+  const words = sb.scenes.reduce((a: number, s: any) => a + s.items.reduce((b: number, it: any) => b + it.say.reduce((c: number, r: any) => c + r.text.split(/\s+/).length, 0), 0), 0);
+  const lines = [
+    `# Lesson video: ${sb.lesson.title} — part ${i} of ${n}`,
+    `Language: ${sb.lesson.lang}, type: ${sb.lesson.type}, ${sb.scenes.length} scenes, ~${words} spoken words (~${Math.round(words / 150 * 10) / 10} min). Voice: ${sb.voice}. Renderer: ${sb.backend}.`,
+    "",
+    `RULE: ${KIT_RULE}`,
+    "",
+    "## What to do (run these in your sandbox, in order)",
+    kit ? "1. Run the install block below (writes the kit and this part's storyboard into ~/lessonvideo)." : "1. Run the block below (writes this part's storyboard into ~/lessonvideo; the kit from the first call is reused).",
+    ...(kit ? ["2. `bash ~/lessonvideo/setup.sh` (installs fonts/KaTeX/voice models, ~1-3 min the first time, then instant)."] : []),
+    `${kit ? 3 : 2}. \`bash ~/lessonvideo/run.sh lesson_part_${i}.mp4\` (prints one REPORT line; the mp4 is ~/lessonvideo/lesson_part_${i}.mp4).`,
+    `${kit ? 4 : 3}. Give the mp4 to the user as a file.${n > i ? ` Then call create_lesson_video again with part=${i + 1}, include_kit=false (parts 1..${n}).` : " This was the last part."}`,
+    "",
+    "Do not edit the storyboard or the kit, do not summarize or re-render by hand, and do not replace the voices: the voice-over is the most important part of the video.",
+    "",
+    "## FIXES (known failures)",
+    ...KIT_FIXES.map((f) => `- ${f}`),
+    ...(sb.skipped.length ? ["", "## Skipped in the video", ...sb.skipped.map((s: any) => `- ${s.section ? "section " + s.section + ": " : ""}${s.type} — ${s.why}`)] : []),
+    ...(warnings.length ? ["", ...warnings.map((w) => `WARNING: ${w}`)] : []),
+    "",
+    "## Install block",
+    "```bash",
+    sh.trimEnd(),
+    "```",
+  ];
+  return lines.join("\n");
+}
