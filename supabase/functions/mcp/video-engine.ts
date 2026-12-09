@@ -25,9 +25,20 @@ export type VideoOpts = {
   part?: number; lessonType?: string; language?: string; mathLang?: Lang;
   includeHidden?: boolean; quality?: string; backend?: string; voice?: string;
   courseName?: string; url?: string;
+  bgImages?: Record<string, string>;   // optional board background per style (cleanBgImages output)
 };
 
 export const STYLE_ORDER = ["chalk", "whiteboard", "notebook", "blueprint", "blackboard"];
+
+// Optional image backgrounds: {style: url}. Only public GitHub raw images are allowed (the render sandbox cannot reach anything else).
+const BG_URL = /^https:\/\/raw\.githubusercontent\.com\/[\w.-]+\/[\w.-]+\/[^\s"'<>()\\]+\.(png|jpe?g|webp)$/i;
+export function cleanBgImages(raw: unknown): { map: Record<string, string>; dropped: string[] } {
+  const map: Record<string, string> = {}, dropped: string[] = [];
+  if (raw && typeof raw === "object") for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (STYLE_ORDER.includes(k) && typeof v === "string" && BG_URL.test(v)) map[k] = v; else dropped.push(k);
+  }
+  return { map, dropped };
+}
 export const PART_WORDS = 750;
 export const QUALITIES: Record<string, { w: number; h: number; fps: number }> = {
   "480p30": { w: 854, h: 480, fps: 30 }, "720p30": { w: 1280, h: 720, fps: 30 }, "720p24": { w: 1280, h: 720, fps: 24 },
@@ -493,7 +504,7 @@ export function buildStoryboard(lesson: LessonRow, o: VideoOpts, parse: KatexPar
     flushScene();
   });
 
-  scenes.forEach((sc, i) => { sc.style = STYLE_ORDER[i % STYLE_ORDER.length]; });
+  scenes.forEach((sc, i) => { sc.style = STYLE_ORDER[i % STYLE_ORDER.length]; sc.bgImage = o.bgImages?.[sc.style] || null; });
 
   // parts of <= PART_WORDS spoken words, split on scene boundaries
   const parts: Scene[][] = [[]];

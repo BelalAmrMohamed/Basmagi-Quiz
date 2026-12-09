@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import katex from "katex";
-import { mathToSpeech, narrate, buildStoryboard, markdownToRaw, numWords, detectLang, detectType, PART_WORDS } from "../supabase/functions/mcp/video-engine.ts";
+import { cleanBgImages, mathToSpeech, narrate, buildStoryboard, markdownToRaw, numWords, detectLang, detectType, PART_WORDS } from "../supabase/functions/mcp/video-engine.ts";
 
 const parse = katex.__parse;
 const en = (t) => mathToSpeech(t, "en", parse);
@@ -238,4 +238,23 @@ test("tool output: kit rule, install block, parts loop, include_kit=false drops 
   const slim = formatVideoResult(sb, null, []);
   assert.ok(!/cat > board\.mjs/.test(slim));
   assert.match(slim, /cat > storyboard\.json/);
+});
+
+test("bgImages: only raw.githubusercontent.com images keyed by a style reach the storyboard", () => {
+  const ok = "https://raw.githubusercontent.com/owner/repo/main/bg/chalk.png";
+  const { map, dropped } = cleanBgImages({ chalk: ok, whiteboard: "https://evil.example/x.png", notebook: "https://raw.githubusercontent.com/o/r/main/a.svg", nope: ok, blueprint: 'https://raw.githubusercontent.com/o/r/main/a".png' });
+  assert.deepEqual(map, { chalk: ok });
+  assert.deepEqual(dropped.sort(), ["blueprint", "nope", "notebook", "whiteboard"]);
+  assert.deepEqual(cleanBgImages(undefined), { map: {}, dropped: [] });
+  const L = lesson([{ id: "a", title: "ا", blocks: [md("نص")] }, { id: "b", title: "ب", blocks: [md("نص")] }]);
+  const sb = buildStoryboard(L, { bgImages: map }, parse).storyboard;
+  assert.deepEqual(sb.scenes.map((x) => x.bgImage), [ok, null, null].slice(0, sb.scenes.length));
+  assert.ok(buildStoryboard(L, {}, parse).storyboard.scenes.every((x) => x.bgImage === null));
+});
+
+test("kit: every file the Manim backend needs is delivered, and backend:manim is only a flag in the storyboard", () => {
+  for (const f of ["join.mjs", "prep_manim.mjs", "mkfont.py", "manim_lib.py", "layout_manim.py", "render_manim.py"]) assert.ok(KIT_FILES[f] && KIT_FILES[f].length > 100, f);
+  assert.match(KIT_FILES["run.sh"], /Chromium could not start -> using the Manim backend/);
+  assert.match(KIT_FILES["manim_lib.py"], /EMPTY Text/);
+  assert.equal(buildStoryboard(lesson([{ id: "a", title: "ا", blocks: [md("نص")] }]), { backend: "manim" }, parse).storyboard.backend, "manim");
 });

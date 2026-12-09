@@ -49,7 +49,7 @@ import {
   sanitizeAssetName, sniffImageMime, signUploadToken, verifyUploadToken, safeFetchUrl, driveDirectUrl,
 } from "./draft-assets-lib.ts";
 
-import { buildStoryboard, formatVideoResult } from "./video-engine.ts";
+import { buildStoryboard, cleanBgImages, formatVideoResult } from "./video-engine.ts";
 import { KIT_FILES } from "./video-kit.ts";
 import { parseYoutubeInput, YOUTUBE_LIMITS, isValidVideoId, parseIsoDuration } from "./youtube-rules.js";
 import { formatPublishedDetail, formatPublishedList, pickThumbnail, playlistImportPayload, videoImportPayload } from "./youtube-mcp-model.js";
@@ -262,6 +262,7 @@ const TOOLS = [
         quality: { type: "string", enum: ["480p30", "720p30", "720p24"], description: "Default 720p30." },
         backend: { type: "string", enum: ["auto", "chromium", "manim"], description: "Default auto = chromium." },
         voice: { type: "string", description: "Voice provider id; default 'offline'. Unknown providers fall back to offline." },
+        bgImages: { type: "object", description: "Optional board background image per style, {chalk|whiteboard|notebook|blueprint|blackboard: URL}. URLs must be public https://raw.githubusercontent.com/... .png/.jpg/.webp files (16:9, 1280x720, no text); other URLs are ignored. Default: procedural backgrounds." },
         include_kit: { type: "boolean", description: "Include the render kit (default true; set false after the first call)." },
       },
       required: ["lessonId"],
@@ -1497,8 +1498,10 @@ async function handleCreateLessonVideo(args: any) {
   const warnings: string[] = [];
   const voice = String(args?.voice || "offline");
   if (voice !== "offline") warnings.push(`voice "${voice}" is not available yet; the offline voice is used.`);
+  const bg = cleanBgImages(args?.bgImages);
+  if (bg.dropped.length) warnings.push(`bgImages ignored for: ${bg.dropped.join(", ")} (only raw.githubusercontent.com png/jpg/webp URLs keyed by a style name are allowed).`);
   const r = buildStoryboard(data, {
-    part: Number(args?.part) || 1, lessonType: args?.lessonType, language: args?.language, mathLang: args?.mathLang,
+    bgImages: bg.map, part: Number(args?.part) || 1, lessonType: args?.lessonType, language: args?.language, mathLang: args?.mathLang,
     includeHidden: args?.includeHidden, quality: args?.quality, backend: args?.backend === "manim" ? "manim" : "chromium",
     voice: "offline", courseName, url,
   }, (katex as any).__parse);

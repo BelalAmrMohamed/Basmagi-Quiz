@@ -24,4 +24,17 @@ if [ "${VOICE:-offline}" = "offline" ] && ! ok voice; then
   done; cd ..
   [ -d models/kokoro-en-v0_19 ] && [ -d models/vits-piper-ar_JO-kareem-medium ] && done_ voice || echo "[setup] FAILED: voice models (is github.com reachable?)"
 fi
+# Manim backend only (backend="manim" in storyboard.json, or run.sh fell back because Chromium cannot start). ~2 min the first time.
+BK=$(grep -o '"backend":"[a-z]*"' storyboard.json 2>/dev/null | head -1 | cut -d'"' -f4)
+if [ "${BACKEND:-$BK}" = manim ] && ! ok manim; then
+  npm i --no-audit --no-fund mathjax-full@3.2.2 @fontsource/cairo 2>&1 | tail -1
+  pip install --break-system-packages -q fonttools brotli 2>&1 | tail -1
+  python3 mkfont.py
+  if [ ! -x ~/mamba/envs/m/bin/manim ]; then
+    # `pip install manim` fails (manimpango build error): use micromamba. It may print "unknown MAMBA_EXE" - the env is still created.
+    [ -x micromamba ] || { curl -sL --retry 3 -o micromamba https://github.com/mamba-org/micromamba-releases/releases/latest/download/micromamba-linux-64 && chmod +x micromamba; }
+    MAMBA_ROOT_PREFIX=~/mamba ./micromamba create -y -n m -c conda-forge manim 2>&1 | tail -2
+  fi
+  [ -x ~/mamba/envs/m/bin/manim ] && [ -f Cairo-400.ttf ] && done_ manim || echo "[setup] FAILED: manim env (check ~/mamba/envs/m/bin/manim and that conda.anaconda.org is reachable)"
+fi
 echo "[setup] finished"

@@ -488,10 +488,11 @@ Authoring tips:
 
   video: `# Lesson → explainer video (create_lesson_video)
 When the user asks to download / turn a lesson into a video: call create_lesson_video(lessonId). Only PUBLIC, non-protected lessons work.
-- The result is a storyboard + a render kit (bash heredocs). Run it in YOUR sandbox exactly as written: install block → setup.sh → run.sh. Do NOT conclude something cannot be installed: follow the FIXES list in the result. Chromium + KaTeX is the renderer (no Manim needed).
-- Lessons are cut into parts of ~5 minutes. Loop part=1,2,… until the last part; pass include_kit=false after the first call in a conversation. Give the user each mp4 as a file.
+- The result is a storyboard + a render kit (bash heredocs). Run it in YOUR sandbox exactly as written: install block → setup.sh → run.sh. Do NOT conclude something cannot be installed: follow the FIXES list in the result. Chromium + KaTeX is the renderer; Manim is only an opt-in (backend="manim") and run.sh switches to it by itself if Chromium cannot start (it installs it, ~2 min), so never install Manim by hand.
+- Lessons are cut into parts of about 5–7 minutes of video (~750 spoken words). Loop part=1,2,… until the last part; pass include_kit=false after the first call in a conversation. Give the user each mp4 as a file.
 - The voice-over is the most important part: Arabic runs use the Arabic voice, English words use the English male voice, math is spoken in English (mathLang="en" default; "ar" speaks math in Arabic). Never replace the voices or skip the audio step.
 - Needs a sandbox with bash, Python 3, Node and internet to npm / PyPI / github.com. voice defaults to "offline"; other provider ids fall back to offline with a warning.
+- Optional: bgImages={chalk|whiteboard|notebook|blueprint|blackboard: URL} replaces a style's drawn background with a 16:9 image; URLs must be public https://raw.githubusercontent.com/... png/jpg/webp (anything else is ignored). Default is the built-in procedural look.
 - media / quiz / lesson / notebook / folder / course blocks are skipped (listed in the result). Questions are read, paused, then the answer and explanation are revealed.`,
 
   convert: `# Converting existing files / a whole folder (Google Drive, uploads, links)

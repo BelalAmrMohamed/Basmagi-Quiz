@@ -59,7 +59,7 @@ html,body{margin:0;width:1280px;height:720px;overflow:hidden;background:#000}
 #content{position:absolute;left:96px;right:96px;top:36px;bottom:60px;direction:rtl}
 body[data-style=notebook] #content{left:70px;right:132px}
 .page{position:absolute;inset:0;visibility:hidden}
-.title{font-family:Ruqaa,Hand,serif;font-weight:700;font-size:58px;line-height:1.25;color:var(--title);margin:0 0 6px;padding-bottom:8px;border-bottom:3px dashed color-mix(in srgb,var(--title) 55%,transparent);display:block}
+.title{font-family:Ruqaa,Hand,serif;font-weight:700;font-size:64px;line-height:1.25;color:var(--title);margin:0 0 6px;padding-bottom:8px;border-bottom:3px dashed color-mix(in srgb,var(--title) 55%,transparent);display:block}
 .it{margin:0 0 14px;font-size:40px;line-height:1.55;position:relative}
 .it.math{direction:ltr;text-align:center;color:var(--math);font-size:50px;line-height:1.3;padding:6px 0}
 .it.line{direction:ltr;text-align:left;color:var(--accent);font-size:36px}
@@ -73,16 +73,17 @@ body[data-style=notebook] #content{left:70px;right:132px}
 .it td,.it th{border:2.5px solid color-mix(in srgb,var(--ink) 70%,transparent);padding:4px 22px;text-align:center}
 .it th{color:var(--accent)}
 .w{display:inline-block;white-space:pre}
-.w.en{color:var(--accent)} .w.hi{color:var(--hi)}
+.w.en{color:var(--accent);margin:0 .28em} .w.mi{margin:0 .22em} .w.hi{color:var(--hi)}
 .w .katex{font-size:1.02em;color:var(--math)}
-.chalk-text{filter:url(#rough)}
+.chalk-text{filter:url(#rough)} .title.chalk-text{filter:url(#rough2)}
 #pen{position:absolute;left:0;top:0;width:52px;height:52px;visibility:hidden;pointer-events:none;filter:drop-shadow(2px 3px 2px rgba(0,0,0,.35))}
 #sponge{position:absolute;top:30px;bottom:50px;width:70px;border-radius:10px;background:linear-gradient(90deg,#e8d38b,#caa96a);box-shadow:0 0 18px rgba(0,0,0,.45);visibility:hidden}
 #sponge::after{content:"";position:absolute;inset:6px 0;border-radius:6px;background:repeating-linear-gradient(0deg,rgba(0,0,0,.07) 0 4px,transparent 4px 9px)}
 `;
 }
 
-export function sceneHTML(scene, style, fontBase, katexBase) {
+// bgUrl (optional file:// image from bgFile()) replaces the procedural background AND the drawn frame (the image carries its own).
+export function sceneHTML(scene, style, fontBase, katexBase, bgUrl = null) {
   const S = STYLES[style];
   const esc = (x) => String(x).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const norm = (md) => String(md).replace(/\$\$([\s\S]+?)\$\$/g, "$$$1$$").replace(/\\\(([\s\S]+?)\\\)/g, "$$$1$$").replace(/\\\[([\s\S]+?)\\\]/g, "$$$1$$");
@@ -96,12 +97,12 @@ export function sceneHTML(scene, style, fontBase, katexBase) {
     const out = [];
     for (let i = 0; i < toks.length; i++) {
       const k = toks[i];
-      if (k.math != null) { out.push(`<span class="w" data-wt="${Math.max(3, Math.round(k.math.length * 0.7))}" dir="ltr" style="unicode-bidi:isolate">${tex(k.math)}</span>`); continue; }
+      if (k.math != null) { out.push(`<span class="w mi" data-wt="${Math.max(3, Math.round(k.math.length * 0.7))}" dir="ltr" style="unicode-bidi:isolate">${tex(k.math)}</span>`); continue; }
       if (isLat(k.t)) {
         let j = i, g = [];
         while (j < toks.length && toks[j].t != null && isLat(toks[j].t)) g.push(toks[j++].t);
         i = j - 1; const txt = g.join(" ");
-        out.push(`<span class="w en" data-wt="${Math.max(1, txt.length)}" dir="ltr" style="unicode-bidi:isolate">${esc(txt)} </span>`); continue;
+        out.push(`<span class="w en" data-wt="${Math.max(1, txt.length)}" dir="ltr" style="unicode-bidi:isolate">${esc(txt)}</span>`); continue;
       }
       out.push(`<span class="w" data-wt="${Math.max(1, k.t.length)}">${esc(k.t)} </span>`);
     }
@@ -121,10 +122,10 @@ export function sceneHTML(scene, style, fontBase, katexBase) {
   }).join("");
   return `<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="${katexBase}/katex.min.css"><style>${boardCSS(fontBase)}
 body{--ink:${S.ink};--accent:${S.accent};--title:${S.title};--math:${S.math};--hi:${S.hi}}
-#board{${BG[S.bg]}}
+#board{${bgUrl ? `background:#000 url("${bgUrl}") center/cover no-repeat;` : BG[S.bg]}}
 </style></head><body data-style="${style}">
-<svg width="0" height="0" style="position:absolute"><filter id="rough"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="2" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="2.2"/></filter></svg>
-<div id="board">${FRAME[S.frame]}<div id="content"><div id="measure" style="position:absolute;visibility:hidden;left:0;right:0;top:0">${items}</div><div id="pages"></div></div><div id="sponge"></div><div id="pen">${PEN[S.pen]}</div></div>
+<svg width="0" height="0" style="position:absolute"><filter id="rough"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="2" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="2.2"/></filter><filter id="rough2"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="2" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="1.1"/></filter></svg>
+<div id="board">${bgUrl ? "" : FRAME[S.frame]}<div id="content"><div id="measure" style="position:absolute;visibility:hidden;left:0;right:0;top:0">${items}</div><div id="pages"></div></div><div id="sponge"></div><div id="pen">${PEN[S.pen]}</div></div>
 <script>
 const CFG=${JSON.stringify({ pen: S.pen, chalk: S.pen === "chalk" })};
 window.measure=()=>{const out=[];document.querySelectorAll('#measure > .it').forEach(e=>out.push(e.getBoundingClientRect().height+14));return {heights:out,avail:document.getElementById('content').getBoundingClientRect().height}};
