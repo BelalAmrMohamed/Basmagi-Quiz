@@ -1,0 +1,124 @@
+{
+ "id": "q0000000-0000-0000-0000-000000000000",
+ "slug": "questions-fixture",
+ "title": "Question types: Histograms quiz",
+ "description": "Every question type a lesson can contain: fill in the blanks, single and multiple answer choice, true or false, and essay.",
+ "password_protected": false,
+ "content": {
+  "sections": [
+   {
+    "id": "s1",
+    "title": "1. Fill in the blanks and single answer",
+    "blocks": [
+     {
+      "type": "markdown",
+      "body": "The **histogram** of an 8-bit image has one bin per grey level."
+     },
+     {
+      "type": "question",
+      "questionKind": "complete",
+      "prompt": "The histogram of an 8-bit grayscale image has {{256}} bins, indexed from 0 to {{255}}.",
+      "explanation": "An 8-bit image has $2^8=256$ possible grey levels, $0$ to $255$."
+     },
+     {
+      "type": "question",
+      "questionKind": "mcq",
+      "prompt": "Most of the bars of a histogram are near the left end (close to 0). The image is probably:",
+      "options": [
+       "very bright",
+       "dark",
+       "a perfect negative",
+       "high contrast"
+      ],
+      "correctIndex": 1,
+      "explanation": "Low grey levels are dark."
+     },
+     {
+      "type": "question",
+      "questionKind": "mcq",
+      "prompt": "Which assignment rotates a grayscale image $A$ ($M\\times N$) by 180°?",
+      "options": [
+       "$B(i,j)=A(M+1-i,\\,j)$",
+       "$B(i,j)=A(i,\\,N+1-j)$",
+       "$B(i,j)=A(M+1-i,\\,N+1-j)$"
+      ],
+      "correctIndex": 2,
+      "explanation": "A 180° rotation reverses both the row order and the column order."
+     }
+    ]
+   },
+   {
+    "id": "s2",
+    "title": "2. True or false, and several correct answers",
+    "blocks": [
+     {
+      "type": "question",
+      "questionKind": "mcq",
+      "prompt": "Adding a positive constant to every pixel shifts the histogram to the right.",
+      "options": [
+       "True",
+       "False"
+      ],
+      "correctIndex": 0,
+      "explanation": "Every grey level increases, so every bar moves right."
+     },
+     {
+      "type": "question",
+      "questionKind": "mcq",
+      "multiSelect": true,
+      "prompt": "Which operations change the contrast of an image?",
+      "options": [
+       "Multiplying by $C>1$",
+       "Histogram equalization",
+       "Adding a constant $B$",
+       "Transposing the image"
+      ],
+      "correctIndexes": [
+       0,
+       1
+      ],
+      "explanation": "Adding a constant only shifts the histogram; a transpose moves pixels."
+     },
+     {
+      "type": "question",
+      "questionKind": "mcq",
+      "multiSelect": true,
+      "prompt": "Select every flip or rotation that reverses the column order.",
+      "options": [
+       "Horizontal flip",
+       "Vertical flip",
+       "Rotate 180°",
+       "Transpose",
+       "Negation"
+      ],
+      "correctIndexes": [
+       0,
+       2,
+       3
+      ],
+      "explanation": "A vertical flip reverses only the rows."
+     }
+    ]
+   },
+   {
+    "id": "s3",
+    "title": "3. Essay and a blank with alternatives",
+    "blocks": [
+     {
+      "type": "question",
+      "questionKind": "essay",
+      "prompt": "Explain how **histogram equalization** improves the contrast of a dark image.",
+      "modelAnswer": "It remaps the grey levels so that the histogram becomes as flat as possible.\n\n- dark images use only low levels\n- equalization spreads them over $0$ to $255$\n\nIn MATLAB: `g1 = histeq(g);`",
+      "explanation": "More distinct grey levels means more contrast."
+     },
+     {
+      "type": "question",
+      "questionKind": "complete",
+      "prompt": "In MATLAB the function that equalizes a histogram is {{histeq|histeq()}}.",
+      "explanation": "It works on one channel at a time."
+     }
+    ]
+   }
+  ]
+ }
+}

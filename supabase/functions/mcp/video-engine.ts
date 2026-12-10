@@ -413,7 +413,7 @@ const countMath = (s: string) => splitMath(s).filter((p) => p.t === "math").leng
 const isTableSep = (l: string) => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(l);
 const cells = (l: string) => l.trim().replace(/^\||\|$/g, "").split("|").map((x) => x.trim());
 
-type RawItem = { k: Item["k"]; md?: string; tex?: string; items?: string[]; rows?: string[][] };
+type RawItem = { k: Item["k"]; md?: string; tex?: string; items?: string[]; rows?: string[][]; spoken?: string; spokenItems?: string[] };
 
 /** Block-level markdown -> raw items (no narration yet). */
 export function markdownToRaw(md: string, skipped: { type: string; why: string }[]): RawItem[] {
@@ -468,6 +468,87 @@ export function markdownToRaw(md: string, skipped: { type: string; why: string }
   return out;
 }
 
+// ---------------------------------------------------------------- questions
+// Every lesson question kind is shown and read the same way: question -> (options) -> pause -> answer -> explanation.
+//  complete (fill in the blanks): blanks are drawn as ______ (numbered when there are several) and spoken "blank" / "blank two"; the answers are revealed after the pause
+//  mcq, one correct option (2 or more options, true/false too): lettered options, then "Correct answer: B) text"
+//  mcq, several correct options (multiSelect): "Choose all the correct answers", then every correct option is listed
+//  essay: the model answer (markdown: paragraphs, lists, code, math) is revealed after a longer pause
+export type QuestionKind = "complete" | "mcq" | "multi" | "essay";
+const BLANK_RE = /\{\{([^{}]+?)\}\}/g;
+const HAS_BLANK = /\{\{[^{}]+?\}\}/;
+const optText = (x: any): string => (typeof x === "string" ? x : x && typeof x === "object" ? String(x.text ?? x.label ?? x.value ?? "") : x == null ? "" : String(x));
+const optionsOf = (b: any): string[] => (Array.isArray(b.options) ? b.options.map(optText).filter((x: string) => x.trim()) : []);
+function correctIdx(b: any): number[] {
+  const raw = Array.isArray(b.correctIndexes) ? b.correctIndexes : b.correctIndex != null ? [b.correctIndex] : Array.isArray(b.correct) ? b.correct : b.correct != null ? [b.correct] : [];
+  return [...new Set(raw.map((n: any) => +n).filter((n: number) => Number.isInteger(n) && n >= 0))].sort((x: any, y: any) => x - y) as number[];
+}
+export function questionKind(b: any): QuestionKind {
+  const opts = optionsOf(b);
+  if (b.questionKind === "complete" || (!opts.length && HAS_BLANK.test(String(b.prompt ?? b.q ?? "")))) return "complete";
+  if (b.questionKind === "essay" || !opts.length) return "essay";
+  return b.multiSelect === true || correctIdx(b).length > 1 ? "multi" : "mcq";
+}
+const AR_LETTERS = ["أ", "ب", "ج", "د", "هـ", "و", "ز", "ح", "ط", "ي"];
+const EN_LETTERS = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"];
+
+/** A lesson question block -> board items (+ pause in seconds before an item). */
+export function questionItems(b: any, lang: Lang): { r: RawItem; pause?: number }[] {
+  const ar = lang === "ar";
+  const out: { r: RawItem; pause?: number }[] = [];
+  const push = (r: RawItem, pause?: number) => { out.push({ r, ...(pause ? { pause } : {}) }); };
+  const kind = questionKind(b);
+  const prompt = String(b.prompt ?? b.q ?? "").trim();
+  const L = ar ? AR_LETTERS : EN_LETTERS;
+  // markdown -> items; `prefix` goes in front of the first paragraph (or is its own line when the text starts with a list / code); `spoken` = same text as it should be read
+  const md = (text: string, prefix = "", pause?: number, spoken?: string) => {
+    if (!text.trim()) return;
+    const raw = markdownToRaw(text, []);
+    const sp = spoken != null ? markdownToRaw(spoken, []) : null;
+    const same = !!sp && sp.length === raw.length;
+    raw.forEach((r0, i) => {
+      let r: RawItem = r0;
+      if (same && sp![i].k === r.k) {
+        if (r.k === "text") r = { ...r, spoken: sp![i].md };
+        else if (r.k === "list") r = { ...r, spokenItems: sp![i].items };
+      }
+      if (i === 0 && prefix) {
+        if (r.k === "text") r = { ...r, md: prefix + r.md, ...(r.spoken != null ? { spoken: prefix + r.spoken } : {}) };
+        else { push({ k: "text", md: prefix.trim() }, pause); push(r); return; }
+      }
+      push(r, i === 0 ? pause : undefined);
+    });
+  };
+  const qLabel = ar ? "سؤال: " : "Question: ";
+  const correct1 = ar ? "الإجابة الصحيحة: " : "Correct answer: ";
+  const correctN = ar ? "الإجابات الصحيحة:" : "Correct answers:";
+
+  if (kind === "complete") {
+    const answers = [...prompt.matchAll(BLANK_RE)].map((m) => m[1].split("|").map((x) => x.trim()).filter(Boolean));
+    let n = 0;
+    const shown = prompt.replace(BLANK_RE, () => (answers.length > 1 ? `(${++n})______` : "______"));
+    n = 0;
+    const spoken = prompt.replace(BLANK_RE, () => ` ${ar ? "فراغ" : "blank"}${answers.length > 1 ? " " + ++n : ""} `);
+    md(shown, qLabel, undefined, spoken);
+    const first = answers.map((a) => a[0] ?? "");
+    if (first.length === 1) push({ k: "text", md: correct1 + first[0] }, 4);
+    else if (first.length) { push({ k: "text", md: correctN }, 4); push({ k: "list", items: first.map((a, i) => `${i + 1}: ${a}`) }); }
+  } else if (kind === "essay") {
+    md(prompt, qLabel);
+    md(String(b.modelAnswer ?? b.answer ?? ""), ar ? "الإجابة النموذجية: " : "Model answer: ", 6);
+  } else {
+    const opts = optionsOf(b);
+    md(prompt, qLabel);
+    if (kind === "multi") push({ k: "text", md: ar ? "اختر كل الإجابات الصحيحة." : "Choose all the correct answers." });
+    push({ k: "list", items: opts.map((x, i) => `${L[i] ?? i + 1}) ${x}`) });
+    const idx = correctIdx(b).filter((i) => i < opts.length);
+    if (idx.length === 1) push({ k: "text", md: `${correct1}${L[idx[0]] ?? idx[0] + 1}) ${opts[idx[0]]}` }, 3);
+    else if (idx.length) { push({ k: "text", md: correctN }, 3); push({ k: "list", items: idx.map((i) => `${L[i] ?? i + 1}) ${opts[i]}`) }); }
+  }
+  md(String(b.explanation ?? ""), ar ? "التوضيح: " : "Explanation: ");
+  return out;
+}
+
 // ---------------------------------------------------------------- storyboard
 export type LessonRow = { id: string; slug?: string | null; title: string; description?: string | null; content: any; password_protected?: boolean };
 
@@ -486,13 +567,13 @@ export function buildStoryboard(lesson: LessonRow, o: VideoOpts, parse: KatexPar
 
   const mk = (r: RawItem): Item | null => {
     switch (r.k) {
-      case "text": return { k: "text", md: r.md, say: say(r.md || "") };
+      case "text": return { k: "text", md: r.md, say: say(r.spoken ?? r.md ?? "") };
       case "line": return { k: "line", md: r.md, say: say(r.md || "") };
       case "math": {
         let sp = ""; try { sp = mathToSpeech(r.tex!, mathLang, parse); } catch { /* invalid TeX: shown as text by the kit, spoken as-is */ sp = ""; }
         return { k: "math", tex: r.tex, say: sp ? [{ lang: mathLang, text: sp, role: "math" }] : [] };
       }
-      case "list": return { k: "list", items: r.items, say: say(r.items!.join(" . ")) };
+      case "list": return { k: "list", items: r.items, say: say((r.spokenItems ?? r.items!).join(" . ")) };
       case "table": {
         const [head, ...body] = r.rows!;
         const spoken = body.map((row) => row.map((cell, ci) => (ci === 0 || !head[ci] ? cell : `${head[ci]} ${cell}`)).join(" ، ")).join(" . ");
@@ -519,19 +600,7 @@ export function buildStoryboard(lesson: LessonRow, o: VideoOpts, parse: KatexPar
     for (const b of blocks) {
       if (!b) continue;
       if (b.type === "markdown") { markdownToRaw(String(b.body || ""), skipped).forEach((r) => add(r)); continue; }
-      if (b.type === "question") {
-        const prompt = String(b.prompt ?? b.q ?? "");
-        const opts: string[] = Array.isArray(b.options) ? b.options : [];
-        const letters = lang === "ar" ? ["أ", "ب", "ج", "د", "هـ", "و"] : ["A", "B", "C", "D", "E", "F"];
-        add({ k: "text", md: (lang === "ar" ? "سؤال: " : "Question: ") + prompt });
-        if (opts.length) add({ k: "list", items: opts.map((x, i) => `${letters[i] || i + 1}) ${x}`) });
-        const idx: number[] = Array.isArray(b.correctIndexes) ? b.correctIndexes : b.correctIndex != null ? [b.correctIndex] : [];
-        const ans = opts.length && idx.length ? idx.map((i) => opts[i]).filter(Boolean).join(" ، ") : String(b.modelAnswer || "");
-        // read the prompt, pause, reveal the correct answer, then the explanation
-        if (ans) add({ k: "text", md: (lang === "ar" ? "الإجابة الصحيحة: " : "Correct answer: ") + ans }, 3);
-        if (b.explanation) add({ k: "text", md: String(b.explanation) });
-        continue;
-      }
+      if (b.type === "question") { for (const q of questionItems(b, lang)) add(q.r, q.pause); continue; }
       skipped.push({ section: s.id || String(si + 1), type: b.type, why: b.type === "media" ? `${b.kind || "media"} is not rendered in the video` : "reference blocks are not rendered in the video" });
     }
     const title = s.title || (lang === "ar" ? `قسم ${si + 1}` : `Section ${si + 1}`);

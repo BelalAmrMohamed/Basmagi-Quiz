@@ -103,11 +103,13 @@ export function sceneHTML(scene, style, fontBase, katexBase, bgUrl = null, lang 
   const esc = (x) => String(x).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const norm = (md) => String(md).replace(/\$\$([\s\S]+?)\$\$/g, "$$$1$$").replace(/\\\(([\s\S]+?)\\\)/g, "$$$1$$").replace(/\\\[([\s\S]+?)\\\]/g, "$$$1$$");
   const tex = (t, display) => katex.renderToString(t, { displayMode: !!display, throwOnError: false });
-  const clean = (x) => norm(x).replace(/[*_`#>]+/g, (m) => (m.includes("_") ? m : "")).replace(/\s+/g, " ").trim();
+  // markdown marks are stripped OUTSIDE $..$ only: "C>1" inside math must keep its ">"
+  const clean = (x) => norm(x).split(/(\$[^$]+\$)/).map((p) => (p.length > 1 && p.startsWith("$") && p.endsWith("$") ? p : p.replace(/[*_`#>]+/g, (m) => (m.includes("_") ? m : "")))).join("").replace(/\s+/g, " ").trim();
   const isLat = (t) => /[A-Za-z]/.test(t) && !/[\u0600-\u06FF]/.test(t);
   const wordsHTML = (md) => {
-    const toks = []; const re = /\$([^$]+)\$|(\S+)/g; let m;
-    while ((m = re.exec(clean(md)))) toks.push(m[1] != null ? { math: m[1] } : { t: m[2] });
+    // a word never swallows a following $..$ ("($M\times N$)" is "(" + math + ")"); `gap` = whitespace before the token
+    const toks = []; const re = /\$([^$]+)\$|([^\s$]+)|(\$)/g; let m, end = -1; const src = clean(md);
+    while ((m = re.exec(src))) { const gap = m.index > end; end = m.index + m[0].length; toks.push(m[1] != null ? { math: m[1], gap } : { t: m[2] ?? m[3], gap }); }
     // consecutive Latin words form ONE left-to-right chunk, so "Simplex Method" is not reversed inside Arabic text
     const out = [];
     if (EN) {
@@ -115,7 +117,7 @@ export function sceneHTML(scene, style, fontBase, katexBase, bgUrl = null, lang 
       const parts = toks.map((k) => (k.math != null
         ? `<span class="w mi" data-wt="${Math.max(3, Math.round(k.math.length * 0.7))}" dir="ltr" style="unicode-bidi:isolate">${tex(k.math)}</span>`
         : `<span class="w" data-wt="${Math.max(1, k.t.length)}" dir="ltr">${esc(k.t)}</span>`));
-      return parts.join(" ");
+      return parts.map((p, i) => (i && toks[i].gap ? " " : "") + p).join("");
     }
     for (let i = 0; i < toks.length; i++) {
       const k = toks[i];

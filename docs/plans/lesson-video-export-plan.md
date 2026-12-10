@@ -23,6 +23,8 @@
 
 - **Fourth pass 2026-12-10 (MCP 3.5.1):** rendering the English lesson `a0329185…` (Lec 8, part 1 of 8) found three bugs, fixed: (1) `board.mjs` only knew the Arabic RTL layout; `sceneHTML` now takes the lesson language (`render.mjs` / `layout.mjs` pass `storyboard.lesson.lang`) and for `en` lays out left-to-right (per-word wrappable chunks, left titles/bullets, mirrored reveal, eraser, pen and notebook margin); Arabic output is unchanged. (2) Narration of letter+digit tokens: `ACS352` → "A C S three five two", `rgb2gray` → "r g b two gray". (3) Length estimate and part size per language: English 0.46 s per word (measured 324 words = 148 s) and `PART_WORDS_EN` 700; Arabic/mixed stay 0.6 s and 550.
 
+- **Fifth pass 2026-12-10 (MCP 3.5.2):** questions are first-class in the video. `questionItems` (engine) turns every lesson question kind into board items: fill-in-the-blank (`{{a|b}}` blanks drawn as `______`, spoken "blank", answers revealed after a 4 s pause), single-answer MCQ (any option count, true/false), multiple-answer MCQ ("Choose all the correct answers", every correct option listed), essay (6 s pause, model answer as markdown). Fixture `scripts/video-fixtures/questions-lesson.json` (all kinds, rendered and checked frame by frame). Board: `>` kept inside math, words next to inline math no longer show raw `$`.
+
 ## Review 2026-12-09 (what changed since v3; these override the older text below)
 
 - **Line numbers are stale; find things by name.** `index.ts` is now ~2,200 lines: `const SERVER_VERSION = "3.3.0"` (:59; the header comment stops at 3.2.0), `switch (toolName)` :2154, `TOOLS` :142, `handleGetLessonContent` :1368. In `lib.ts`: `AUTHORING_GUIDE` :406, `outlineLesson` :550. New tool version: **3.4.0**.

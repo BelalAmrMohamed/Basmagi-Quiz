@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import katex from "katex";
 import { spawnSync } from "node:child_process";
 import crypto from "node:crypto";
-import { cleanBgImages, mathToSpeech, narrate, buildStoryboard, markdownToRaw, numWords, detectLang, detectType, PART_WORDS, PART_WORDS_EN, partWords, SEC_PER_WORD, SEC_PER_WORD_EN, secPerWord, tidyPunct, parseVoice, cleanAudioBase } from "../supabase/functions/mcp/video-engine.ts";
+import { cleanBgImages, mathToSpeech, narrate, buildStoryboard, markdownToRaw, numWords, detectLang, detectType, questionKind, questionItems, PART_WORDS, PART_WORDS_EN, partWords, SEC_PER_WORD, SEC_PER_WORD_EN, secPerWord, tidyPunct, parseVoice, cleanAudioBase } from "../supabase/functions/mcp/video-engine.ts";
 
 const parse = katex.__parse;
 const en = (t) => mathToSpeech(t, "en", parse);
@@ -190,7 +190,7 @@ test("storyboard: questions read prompt, options, pause, answer, explanation", (
   const it = sb.scenes[0].items;
   assert.deepEqual(it.map((i) => i.k), ["title", "text", "list", "text", "text"]);
   assert.equal(it[3].pauseBefore, 3);
-  assert.match(it[3].md, /الإجابة الصحيحة: 4/);
+  assert.match(it[3].md, /الإجابة الصحيحة: ب\) 4/);   // the answer names the option letter shown on the board
 });
 
 test("storyboard: long lessons split into parts and oversized sections into scenes", () => {
@@ -353,4 +353,87 @@ test("narration: letters+digits codes and identifiers are spelled, plain numbers
   assert.equal(say("the 3rd and 21st"), "the third and twenty first");
   assert.equal(say("50%"), "fifty percent");
   assert.equal(say("3.5"), "three point five");
+});
+
+// ---- lesson questions: every kind is shown, paused on and answered
+const qsb = (blocks, language = "en") => buildStoryboard(lesson([{ id: "q", title: "Quiz", blocks }]), { language }, parse).storyboard.scenes[0].items.slice(1);
+const saidOf = (it) => it.say.map((r) => r.text).join(" ");
+
+test("questions: kind detection", () => {
+  assert.equal(questionKind({ questionKind: "complete", prompt: "a {{b}}" }), "complete");
+  assert.equal(questionKind({ prompt: "a {{b}}" }), "complete");
+  assert.equal(questionKind({ questionKind: "mcq", prompt: "q", options: ["a", "b"], correctIndex: 0 }), "mcq");
+  assert.equal(questionKind({ prompt: "q", options: ["a", "b", "c"], correctIndexes: [0, 2] }), "multi");
+  assert.equal(questionKind({ prompt: "q", options: ["a", "b", "c"], correctIndexes: [1], multiSelect: true }), "multi");
+  assert.equal(questionKind({ questionKind: "essay", prompt: "q", modelAnswer: "m" }), "essay");
+  assert.equal(questionKind({ prompt: "q", answer: "m" }), "essay");
+});
+
+test("questions: fill in the blanks (one blank, several blanks, alternatives, math)", () => {
+  const one = qsb([{ type: "question", questionKind: "complete", prompt: "The histogram has {{256}} bins, from 0 to {{255}}.", explanation: "Because $2^8=256$." }]);
+  assert.equal(one[0].md, "Question: The histogram has (1)______ bins, from 0 to (2)______.");
+  assert.doesNotMatch(saidOf(one[0]), /two hundred|_/);          // the answer is not read before the pause
+  assert.match(saidOf(one[0]), /blank one bins.*blank two/);
+  assert.equal(one[1].md, "Correct answers:"); assert.equal(one[1].pauseBefore, 4);
+  assert.deepEqual(one[2].items, ["1: 256", "2: 255"]);
+  assert.match(saidOf(one[2]), /one: two hundred fifty six \. two: two hundred fifty five/);
+  assert.match(one[3].md, /^Explanation: /);
+  const single = qsb([{ type: "question", questionKind: "complete", prompt: "Capital of Egypt: {{Cairo|cairo}}" }]);
+  assert.equal(single[0].md, "Question: Capital of Egypt: ______");
+  assert.equal(single[1].md, "Correct answer: Cairo"); assert.equal(single[1].pauseBefore, 4);
+  const arq = qsb([{ type: "question", questionKind: "complete", prompt: "عاصمة مصر {{القاهرة|Cairo}}" }], "ar");
+  assert.match(arq[0].md, /^سؤال: عاصمة مصر ______$/);
+  assert.match(saidOf(arq[0]), /فراغ/);
+  assert.equal(arq[1].md, "الإجابة الصحيحة: القاهرة");
+});
+
+test("questions: single-answer MCQ with 2, 3, 4 and 6 options (and true/false)", () => {
+  for (const n of [2, 3, 4, 6]) {
+    const opts = Array.from({ length: n }, (_, i) => "opt" + (i + 1));
+    const it = qsb([{ type: "question", questionKind: "mcq", prompt: "Pick one?", options: opts, correctIndex: n - 1, explanation: "Because." }]);
+    assert.deepEqual(it.map((i) => i.k), ["text", "list", "text", "text"], "n=" + n);
+    assert.equal(it[1].items.length, n);
+    assert.equal(it[1].items[0], "A) opt1");
+    assert.equal(it[2].md, `Correct answer: ${"ABCDEF"[n - 1]}) opt${n}`); assert.equal(it[2].pauseBefore, 3);
+    assert.doesNotMatch(it[0].md, /Choose all/);
+  }
+  const tf = qsb([{ type: "question", prompt: "Water boils at 100 C.", options: ["True", "False"], correctIndex: 0 }]);
+  assert.equal(tf[2].md, "Correct answer: A) True");
+  const ar3 = qsb([{ type: "question", prompt: "كم 2+2؟", options: ["3", "4", "5"], correctIndex: 1 }], "ar");
+  assert.equal(ar3[2].md, "الإجابة الصحيحة: ب) 4");
+  // math inside prompt and options is spoken
+  const m = qsb([{ type: "question", prompt: "Which is $B(i,j)=A(j,i)$?", options: ["$B=A^2$", "transpose"], correctIndex: 1 }]);
+  assert.match(saidOf(m[0]), /b i, j equals ay j, i/);
+});
+
+test("questions: multiple-correct MCQ lists every correct option", () => {
+  for (const [n, correct] of [[2, [0, 1]], [3, [0, 2]], [4, [1, 2, 3]], [5, [0, 1, 3]]]) {
+    const opts = Array.from({ length: n }, (_, i) => "opt" + (i + 1));
+    const it = qsb([{ type: "question", questionKind: "mcq", prompt: "Pick all?", options: opts, correctIndexes: correct, multiSelect: true, explanation: "Because." }]);
+    assert.deepEqual(it.map((i) => i.k), ["text", "text", "list", "text", "list", "text"], "n=" + n);
+    assert.match(it[1].md, /Choose all the correct answers/);
+    assert.equal(it[2].items.length, n);
+    assert.equal(it[3].md, "Correct answers:"); assert.equal(it[3].pauseBefore, 3);
+    assert.deepEqual(it[4].items, correct.map((i) => `${"ABCDE"[i]}) opt${i + 1}`));
+  }
+  // multiSelect with a single correct option still says "choose all", the answer is singular
+  const one = qsb([{ type: "question", prompt: "q", options: ["a", "b", "c"], correctIndexes: [1], multiSelect: true }]);
+  assert.match(one[1].md, /Choose all/); assert.equal(one[3].md, "Correct answer: B) b");
+  const ar = qsb([{ type: "question", prompt: "اختر", options: ["أ1", "ب1", "ج1"], correctIndexes: [0, 2] }], "ar");
+  assert.equal(ar[1].md, "اختر كل الإجابات الصحيحة."); assert.equal(ar[3].md, "الإجابات الصحيحة:");
+});
+
+test("questions: essay shows the model answer after a long pause (markdown, lists, math, code)", () => {
+  const it = qsb([{ type: "question", questionKind: "essay", prompt: "Explain **histogram equalization**.", modelAnswer: "It spreads the grey levels, so $0$ to $255$ is used evenly.\n\n- step one\n- step two\n\n```matlab\ng1 = histeq(g);\n```", explanation: "See slide 4." }]);
+  assert.deepEqual(it.map((i) => i.k), ["text", "text", "list", "code", "text"]);
+  assert.match(it[0].md, /^Question: Explain/);
+  assert.match(it[1].md, /^Model answer: It spreads/); assert.equal(it[1].pauseBefore, 6);
+  assert.match(saidOf(it[1]), /^Model answer: It spreads the grey levels, so zero to two hundred fifty five/);
+  assert.match(it[4].md, /^Explanation: See slide 4/);
+  // legacy "answer" field, list-first answers, Arabic label
+  const leg = qsb([{ type: "question", prompt: "اشرح", answer: "- أ\n- ب" }], "ar");
+  assert.deepEqual(leg.map((i) => i.k), ["text", "text", "list"]);
+  assert.equal(leg[1].md, "الإجابة النموذجية:"); assert.equal(leg[1].pauseBefore, 6);
+  // an essay without a model answer just shows the question
+  assert.equal(qsb([{ type: "question", questionKind: "essay", prompt: "Discuss." }]).length, 1);
 });
