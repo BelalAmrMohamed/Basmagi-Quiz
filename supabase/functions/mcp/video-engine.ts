@@ -26,7 +26,23 @@ export type VideoOpts = {
   includeHidden?: boolean; quality?: string; backend?: string; voice?: string;
   courseName?: string; url?: string;
   bgImages?: Record<string, string>;   // optional board background per style (cleanBgImages output)
+  audioBase?: string;                  // server config: public raw.githubusercontent.com folder holding pre-made AI-voice audio (see parseVoice / audio manifest)
+  audioExt?: string;                   // file extension of those audio files (default mp3)
 };
+
+// ---------------------------------------------------------------- AI voice (remote mode)
+// The storyboard never holds audio. In remote mode it carries `audio` = {provider, voice, base, ext}; the kit computes, for every
+// narration run, key = sha256(provider|voice|lang|text) (hex) and downloads `${base}/${key}.${ext}`; a missing/failed file falls back to the offline voice.
+const VOICE_ID = /^([a-z0-9][a-z0-9_.-]{0,30})(?::([a-z0-9][a-z0-9_.-]{0,40}))?$/i;
+export function parseVoice(v: string): { provider: string; voice: string } | null {
+  const m = VOICE_ID.exec(String(v || "").trim());
+  return m && m[1].toLowerCase() !== "offline" ? { provider: m[1].toLowerCase(), voice: (m[2] || "default").toLowerCase() } : null;
+}
+const AUDIO_BASE = /^https:\/\/raw\.githubusercontent\.com\/[\w.-]+\/[\w.-]+\/[\w.-]+(?:\/[\w.-]+)*$/;
+export function cleanAudioBase(b: unknown): string | null {
+  const x = String(b || "").trim().replace(/\/+$/, "");
+  return AUDIO_BASE.test(x) ? x : null;
+}
 
 export const STYLE_ORDER = ["chalk", "whiteboard", "notebook", "blueprint", "blackboard"];
 
@@ -39,7 +55,7 @@ export function cleanBgImages(raw: unknown): { map: Record<string, string>; drop
   }
   return { map, dropped };
 }
-export const PART_WORDS = 750;
+export const PART_WORDS = 550;   // ~5.5 min of video at ~0.6 s per spoken word (measured 2026-12-09); keeps one part within a few run.sh calls
 export const QUALITIES: Record<string, { w: number; h: number; fps: number }> = {
   "480p30": { w: 854, h: 480, fps: 30 }, "720p30": { w: 1280, h: 720, fps: 30 }, "720p24": { w: 1280, h: 720, fps: 24 },
 };
@@ -273,6 +289,7 @@ export function splitMath(md: string): { t: "text" | "math"; v: string; display?
 
 function prepText(s: string, lessonLang: Lang): string {
   const ar = lessonLang === "ar";
+  const isFormula = /\s=\s/.test(s);   // "A / B" is a division inside a formula, but an alternative ("Pivot Key / Pivot Element") in prose
   return s
     .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
     .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
@@ -285,7 +302,7 @@ function prepText(s: string, lessonLang: Lang): string {
     .replace(/^#{1,6}\s*/gm, "").replace(/^\s*>+\s?/gm, "")
     .replace(/^\s*[-•*]\s+/gm, "").replace(/^\s*\d+[.)]\s+/gm, "")
     // plain-text formulas in Latin text (real platform lessons write formulas this way); before emphasis stripping
-    .replace(/\s=\s/g, " equals ").replace(/\s-\s/g, " minus ").replace(/\s\*\s/g, " times ").replace(/\s\/\s/g, " divided by ").replace(/\s\+\s/g, " plus ")
+    .replace(/\s=\s/g, " equals ").replace(/\s-\s/g, " minus ").replace(/\s\*\s/g, " times ").replace(/(\S+)\s\/\s(\S+)/g, (_m, a, b) => (!isFormula && /^[A-Za-z]{2,}$/.test(a.replace(/[^A-Za-z]/g, "")) && /^[A-Za-z]{2,}/.test(b) ? `${a} or ${b}` : `${a} divided by ${b}`)).replace(/\s\+\s/g, " plus ")
     .replace(/[*`~]+/g, " ").replace(/(^|\s)_+|_+(\s|$)/g, " ")
     .replace(/(?<=[A-Za-z])_(?=[A-Za-z0-9])/g, " ")
     .replace(/[()\[\]{}]/g, " ، ");
@@ -343,7 +360,15 @@ export function narrate(md: string, lessonLang: Lang, opts: { mathLang?: Lang },
     }
     ctx = cur;
   }
-  return runs;
+  return runs.map((r) => ({ ...r, text: tidyPunct(r.text) }));
+}
+
+/** "Z ، . ." -> "Z ." : stand-alone punctuation marks that follow each other collapse to one (a sentence mark wins over a comma). */
+export function tidyPunct(t: string): string {
+  return t.replace(/(?:\s+[،,.؛;:؟?!]+){2,}(?=\s|$)/g, (m) => {
+    const toks = m.trim().split(/\s+/);
+    return " " + (toks.find((x) => /[.:؟?!]/.test(x)) || toks[0]);
+  }).replace(/^(?:[،,.؛;:]\s+){2,}/, (m) => m.trim().split(/\s+/)[0] + " ");
 }
 
 // ---------------------------------------------------------------- language / type
@@ -426,7 +451,7 @@ export function markdownToRaw(md: string, skipped: { type: string; why: string }
 // ---------------------------------------------------------------- storyboard
 export type LessonRow = { id: string; slug?: string | null; title: string; description?: string | null; content: any; password_protected?: boolean };
 
-export function buildStoryboard(lesson: LessonRow, o: VideoOpts, parse: KatexParse): { error?: string; storyboard?: any } {
+export function buildStoryboard(lesson: LessonRow, o: VideoOpts, parse: KatexParse): { error?: string; storyboard?: any; warnings?: string[] } {
   if (lesson.password_protected) return { error: "protected" };
   const sections: any[] = Array.isArray(lesson.content?.sections) ? lesson.content.sections : [];
   if (!sections.length) return { error: "empty" };
@@ -517,7 +542,18 @@ export function buildStoryboard(lesson: LessonRow, o: VideoOpts, parse: KatexPar
   const part = Math.max(1, o.part || 1);
   if (part > parts.length) return { error: `part ${part} does not exist; the lesson has ${parts.length} part(s)` };
   const q = QUALITIES[o.quality || "720p30"] || QUALITIES["720p30"];
-  const voice = o.voice || "offline";
+  const warnings: string[] = [];
+  let voice = "offline", audio: any = null;
+  const want = String(o.voice || "offline").trim() || "offline";
+  if (want.toLowerCase() !== "offline") {
+    const pv = parseVoice(want), base = cleanAudioBase(o.audioBase);
+    if (!pv) warnings.push(`voice "${want}" is not a valid id (use "provider" or "provider:voice"); the offline voice is used.`);
+    else if (!base) warnings.push(`voice "${want}" is not available yet (the server has no AI-voice audio library configured); the offline voice is used.`);
+    else {
+      voice = `${pv.provider}:${pv.voice}`;
+      audio = { v: 1, provider: pv.provider, voice: pv.voice, base, ext: /^[a-z0-9]{2,4}$/i.test(o.audioExt || "") ? String(o.audioExt).toLowerCase() : "mp3", key: "sha256(provider|voice|lang|text)", fallback: "offline" };
+    }
+  }
   const storyboard = {
     v: 2,
     lesson: { id: lesson.id, title: lesson.title, lang, type, url: o.url || "" },
@@ -527,13 +563,14 @@ export function buildStoryboard(lesson: LessonRow, o: VideoOpts, parse: KatexPar
     voice,
     mathLang,
     scenes: parts[part - 1],
-    audio: null,
+    audio,
     skipped,
   };
-  return { storyboard };
+  return { storyboard, warnings };
 }
 
 // ---------------------------------------------------------------- tool output (pure; the kit is passed in)
+export const SEC_PER_WORD = 0.6;   // measured: 539 words = 332 s, 736 words = 403 s (pauses, math pacing, 3 s before answers included)
 export const KIT_RULE = "Do not conclude that something cannot be installed. Follow this recipe exactly; a failed `pip install manim` or a missing browser is expected and has a fix (see FIXES).";
 export const KIT_FIXES = [
   "`pip install manim` fails (manimpango build) -> do NOT use it. Chromium is the renderer; Manim is only for backend=\"manim\" (micromamba: download github.com/mamba-org/micromamba-releases/releases/latest/download/micromamba-linux-64, `MAMBA_ROOT_PREFIX=~/mamba ./micromamba create -y -n m -c conda-forge manim`, ~2 min).",
@@ -553,14 +590,14 @@ export function formatVideoResult(sb: any, kit: Record<string, string> | null, w
   const words = sb.scenes.reduce((a: number, s: any) => a + s.items.reduce((b: number, it: any) => b + it.say.reduce((c: number, r: any) => c + r.text.split(/\s+/).length, 0), 0), 0);
   const lines = [
     `# Lesson video: ${sb.lesson.title} — part ${i} of ${n}`,
-    `Language: ${sb.lesson.lang}, type: ${sb.lesson.type}, ${sb.scenes.length} scenes, ~${words} spoken words (~${Math.round(words / 150 * 10) / 10} min). Voice: ${sb.voice}. Renderer: ${sb.backend}.`,
+    `Language: ${sb.lesson.lang}, type: ${sb.lesson.type}, ${sb.scenes.length} scenes, ~${words} spoken words (~${Math.round(words * SEC_PER_WORD / 6) / 10} min of video; rendering takes about as long as the video, in several run.sh calls). Voice: ${sb.voice}. Renderer: ${sb.backend}.`,
     "",
     `RULE: ${KIT_RULE}`,
     "",
     "## What to do (run these in your sandbox, in order)",
     kit ? "1. Run the install block below (writes the kit and this part's storyboard into ~/lessonvideo)." : "1. Run the block below (writes this part's storyboard into ~/lessonvideo; the kit from the first call is reused).",
     ...(kit ? ["2. `bash ~/lessonvideo/setup.sh` (installs fonts/KaTeX/voice models, ~1-3 min the first time, then instant)."] : []),
-    `${kit ? 3 : 2}. \`bash ~/lessonvideo/run.sh lesson_part_${i}.mp4\` (prints one REPORT line; the mp4 is ~/lessonvideo/lesson_part_${i}.mp4).`,
+    `${kit ? 3 : 2}. \`bash ~/lessonvideo/run.sh lesson_part_${i}.mp4\` (prints one REPORT line; the mp4 is ~/lessonvideo/lesson_part_${i}.mp4). **One call stops after ~4 min and prints \`CONTINUE\` when the part is not finished: run the exact same command again (it resumes from its cache) until the REPORT line appears. This is normal, not an error.**`,
     `${kit ? 4 : 3}. Give the mp4 to the user as a file.${n > i ? ` Then call create_lesson_video again with part=${i + 1}, include_kit=false (parts 1..${n}).` : " This was the last part."}`,
     "",
     "Do not edit the storyboard or the kit, do not summarize or re-render by hand, and do not replace the voices: the voice-over is the most important part of the video.",

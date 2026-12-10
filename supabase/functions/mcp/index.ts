@@ -3,6 +3,8 @@
 // Model Context Protocol (MCP) Server for Basmagi Quiz (منصة إمتحانات بصمجي)
 // Connects Claude.ai and ChatGPT.com to Basmagi Quiz tools, prompts, and catalog.
 //
+// Version 3.5.0: create_lesson_video — resumable render (run.sh stops after ~4 min with CONTINUE and is run again), AI-voice remote mode
+//   (voice="provider[:voice]" + server secret VIDEO_AUDIO_BASE, audio looked up by sha256, offline fallback), slash/punctuation narration fixes.
 // Version 3.4.0: create_lesson_video — turns a public lesson into an explainer-video storyboard plus a render kit
 //   (Chromium + KaTeX board renderer, offline Arabic/English voice-over). Claude only runs the kit. Plan: docs/plans/lesson-video-export-plan.md
 //
@@ -62,7 +64,7 @@ const SUPABASE_KEY =
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 
-const SERVER_VERSION = "3.4.0";
+const SERVER_VERSION = "3.5.0";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -261,7 +263,7 @@ const TOOLS = [
         includeHidden: { type: "boolean", description: "Include sections that are hidden by default (default true)." },
         quality: { type: "string", enum: ["480p30", "720p30", "720p24"], description: "Default 720p30." },
         backend: { type: "string", enum: ["auto", "chromium", "manim"], description: "Default auto = chromium." },
-        voice: { type: "string", description: "Voice provider id; default 'offline'. Unknown providers fall back to offline." },
+        voice: { type: "string", description: "Voice id: 'offline' (default) or 'provider[:voice]' for the AI voice when the server has an audio library configured; anything unavailable falls back to offline with a warning." },
         bgImages: { type: "object", description: "Optional board background image per style, {chalk|whiteboard|notebook|blueprint|blackboard: URL}. URLs must be public https://raw.githubusercontent.com/... .png/.jpg/.webp files (16:9, 1280x720, no text); other URLs are ignored. Default: procedural backgrounds." },
         include_kit: { type: "boolean", description: "Include the render kit (default true; set false after the first call)." },
       },
@@ -1496,18 +1498,17 @@ async function handleCreateLessonVideo(args: any) {
     courseName = c?.name || "";
   }
   const warnings: string[] = [];
-  const voice = String(args?.voice || "offline");
-  if (voice !== "offline") warnings.push(`voice "${voice}" is not available yet; the offline voice is used.`);
   const bg = cleanBgImages(args?.bgImages);
   if (bg.dropped.length) warnings.push(`bgImages ignored for: ${bg.dropped.join(", ")} (only raw.githubusercontent.com png/jpg/webp URLs keyed by a style name are allowed).`);
   const r = buildStoryboard(data, {
     bgImages: bg.map, part: Number(args?.part) || 1, lessonType: args?.lessonType, language: args?.language, mathLang: args?.mathLang,
     includeHidden: args?.includeHidden, quality: args?.quality, backend: args?.backend === "manim" ? "manim" : "chromium",
-    voice: "offline", courseName, url,
+    voice: String(args?.voice || "offline"), audioBase: Deno.env.get("VIDEO_AUDIO_BASE") || "", audioExt: Deno.env.get("VIDEO_AUDIO_EXT") || "mp3",
+    courseName, url,
   }, (katex as any).__parse);
   if (r.error === "empty") return `# ${data.title}\n\nلا توجد أقسام في هذا الدرس.\nرابط الدرس: ${url}`;
   if (r.error) return `تعذر إنشاء الفيديو: ${r.error}`;
-  return formatVideoResult(r.storyboard, args?.include_kit === false ? null : KIT_FILES, warnings);
+  return formatVideoResult(r.storyboard, args?.include_kit === false ? null : KIT_FILES, [...warnings, ...(r.warnings || [])]);
 }
 
 async function handleListRecentContent(args: { limit?: number; type?: string }) {

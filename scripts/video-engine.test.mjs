@@ -2,7 +2,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import katex from "katex";
-import { cleanBgImages, mathToSpeech, narrate, buildStoryboard, markdownToRaw, numWords, detectLang, detectType, PART_WORDS } from "../supabase/functions/mcp/video-engine.ts";
+import { spawnSync } from "node:child_process";
+import crypto from "node:crypto";
+import { cleanBgImages, mathToSpeech, narrate, buildStoryboard, markdownToRaw, numWords, detectLang, detectType, PART_WORDS, tidyPunct, parseVoice, cleanAudioBase } from "../supabase/functions/mcp/video-engine.ts";
 
 const parse = katex.__parse;
 const en = (t) => mathToSpeech(t, "en", parse);
@@ -257,4 +259,46 @@ test("kit: every file the Manim backend needs is delivered, and backend:manim is
   assert.match(KIT_FILES["run.sh"], /Chromium could not start -> using the Manim backend/);
   assert.match(KIT_FILES["manim_lib.py"], /EMPTY Text/);
   assert.equal(buildStoryboard(lesson([{ id: "a", title: "ا", blocks: [md("نص")] }]), { backend: "manim" }, parse).storyboard.backend, "manim");
+});
+
+test("3.5.0: slash between plain words is 'or', in formulas and numbers it stays 'divided by'", () => {
+  const say = (t) => narrate(t, "en", {}, parse).map((r) => r.text).join(" ");
+  assert.match(say("Pivot Key / Pivot Element"), /Pivot Key or Pivot Element/);
+  assert.match(say("New Row = Old Row / Pivot Key"), /Old Row divided by Pivot Key/);
+  assert.match(say("3 / 4"), /three divided by four/);
+});
+
+test("3.5.0: stand-alone punctuation runs collapse", () => {
+  assert.equal(tidyPunct("Z ، . ."), "Z .");
+  assert.equal(tidyPunct("Dual Model ، ."), "Dual Model .");
+  assert.equal(tidyPunct("a ، b . c"), "a ، b . c");
+  assert.equal(tidyPunct("3.5 and 4.0"), "3.5 and 4.0");
+});
+
+test("3.5.0: AI voice ids and audio manifest", () => {
+  assert.deepEqual(parseVoice("Acme:Nour"), { provider: "acme", voice: "nour" });
+  assert.deepEqual(parseVoice("acme"), { provider: "acme", voice: "default" });
+  assert.equal(parseVoice("offline"), null);
+  assert.equal(parseVoice("bad id!"), null);
+  assert.equal(cleanAudioBase("https://raw.githubusercontent.com/o/r/main/audio/"), "https://raw.githubusercontent.com/o/r/main/audio");
+  assert.equal(cleanAudioBase("https://example.com/a"), null);
+  const L = lesson([{ blocks: [md("Hello world. This is a test.")] }]);
+  const ok = buildStoryboard(L, { voice: "acme:nour", audioBase: "https://raw.githubusercontent.com/o/r/main/audio", audioExt: "mp3" }, parse);
+  assert.equal(ok.storyboard.voice, "acme:nour");
+  assert.deepEqual(ok.storyboard.audio, { v: 1, provider: "acme", voice: "nour", base: "https://raw.githubusercontent.com/o/r/main/audio", ext: "mp3", key: "sha256(provider|voice|lang|text)", fallback: "offline" });
+  assert.deepEqual(ok.warnings, []);
+  const noBase = buildStoryboard(L, { voice: "acme:nour" }, parse);
+  assert.equal(noBase.storyboard.voice, "offline"); assert.equal(noBase.storyboard.audio, null); assert.match(noBase.warnings[0], /not available yet/);
+  const badBase = buildStoryboard(L, { voice: "acme", audioBase: "https://evil.example/x" }, parse);
+  assert.equal(badBase.storyboard.voice, "offline");
+  const bad = buildStoryboard(L, { voice: "no way" }, parse);
+  assert.match(bad.warnings[0], /not a valid id/);
+  assert.deepEqual(buildStoryboard(L, {}, parse).warnings, []);
+});
+
+test("3.5.0: audio key matches the kit's Python (sha256 of provider|voice|lang|text, UTF-8)", () => {
+  const text = "الارتكاز Pivot ، ";
+  const js = crypto.createHash("sha256").update(`acme|nour|ar|${text}`, "utf8").digest("hex");
+  const py = spawnSync("python3", ["-c", "import hashlib,sys;print(hashlib.sha256(('acme|nour|ar|'+sys.argv[1]).encode('utf-8')).hexdigest())", text], { encoding: "utf-8" });
+  assert.equal(py.stdout.trim(), js);
 });
