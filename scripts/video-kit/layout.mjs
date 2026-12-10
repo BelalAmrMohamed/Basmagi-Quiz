@@ -4,11 +4,12 @@ import fs from "fs";
 import { sceneHTML } from "./board.mjs";
 import { launch, FONTS, KATEX } from "./browser.mjs";
 const SB = JSON.parse(fs.readFileSync("storyboard.json", "utf8"));
+const LANG = SB.lesson?.lang === "en" ? "en" : "ar";   // "en" = left-to-right board
 const b = await launch();
 const p = await b.newPage({ viewport: { width: 1280, height: 720 } });
 const out = { scenes: {} };
 for (const s of SB.scenes) {
-  fs.writeFileSync("_m.html", sceneHTML(s, s.style, FONTS, KATEX));
+  fs.writeFileSync("_m.html", sceneHTML(s, s.style, FONTS, KATEX, null, LANG));
   await p.goto("file://" + process.cwd() + "/_m.html");
   await p.evaluate(() => document.fonts.ready);
   await p.waitForTimeout(150);

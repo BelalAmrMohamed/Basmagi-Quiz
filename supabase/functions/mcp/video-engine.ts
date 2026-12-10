@@ -55,7 +55,9 @@ export function cleanBgImages(raw: unknown): { map: Record<string, string>; drop
   }
   return { map, dropped };
 }
-export const PART_WORDS = 550;   // ~5.5 min of video at ~0.6 s per spoken word (measured 2026-12-09); keeps one part within a few run.sh calls
+export const PART_WORDS = 550;      // Arabic/mixed: ~5.5 min of video at ~0.6 s per spoken word (measured 2026-12-09); keeps one part within a few run.sh calls
+export const PART_WORDS_EN = 700;   // English: ~5.4 min of video at ~0.46 s per spoken word (measured 2026-12-10)
+export const partWords = (lang: Lang): number => (lang === "en" ? PART_WORDS_EN : PART_WORDS);
 export const QUALITIES: Record<string, { w: number; h: number; fps: number }> = {
   "480p30": { w: 854, h: 480, fps: 30 }, "720p30": { w: 1280, h: 720, fps: 30 }, "720p24": { w: 1280, h: 720, fps: 24 },
 };
@@ -307,6 +309,20 @@ function prepText(s: string, lessonLang: Lang): string {
     .replace(/(?<=[A-Za-z])_(?=[A-Za-z0-9])/g, " ")
     .replace(/[()\[\]{}]/g, " ، ");
 }
+const EN_VOWEL = /[aeiouy]/i;
+const spellDigits = (d: string) => d.split("").map((x) => EN_ONES[+x]).join(" ");
+/** A token chunk that mixes letters and digits ("ACS352", "rgb2gray", "H2O"): letters that are an acronym / have no vowel are spelled,
+ *  other letter runs stay words; digit runs become number words, or digits one by one after 2+ letters when they are 3 or more ("ACS352" -> "A C S three five two"). */
+function mixedWords(chunk: string): string {
+  const runs = chunk.match(/[A-Za-z]+|[0-9]+/g) || [];
+  return runs.map((r, i) => {
+    if (/^[0-9]/.test(r)) return i > 0 && runs[i - 1].length >= 2 && r.length >= 3 ? spellDigits(r) : numWords(r, "en");
+    if (r.length === 1) return r;
+    if (/^[A-Z]{2,5}$/.test(r) && !SAY_AS_WORD.has(r)) return r.split("").join(" ");
+    if (/^[a-z]{2,4}$/.test(r) && !EN_VOWEL.test(r)) return r.split("").join(" ");
+    return r;
+  }).join(" ");
+}
 function tokenWords(tok: string, cur: Lang): string {
   // 4-digit year / ordinal / percent / decimal
   return tok
@@ -349,9 +365,13 @@ export function narrate(md: string, lessonLang: Lang, opts: { mathLang?: Lang },
       if (AR_RE.test(tok)) { cur = "ar"; push("ar", tokenWords(tok, "ar")); continue; }
       if (LAT_RE.test(tok)) {
         cur = "en";
+        let mixed = false;
+        tok = tok.replace(/[A-Za-z0-9]+/g, (ch) => {
+          if (!/[A-Za-z]/.test(ch) || !/[0-9]/.test(ch) || /^[0-9]+(st|nd|rd|th)$/i.test(ch)) return ch;
+          mixed = true; return mixedWords(ch);
+        });
         const core = tok.replace(/[^A-Za-z0-9]/g, "");
-        if (/^[A-Z]{2,5}$/.test(core) && !SAY_AS_WORD.has(core)) tok = tok.replace(core, core.split("").join(" "));
-        else if (/^[A-Za-z]\d+$/.test(core)) tok = tok.replace(core, core[0] + " " + core.slice(1));
+        if (!mixed && /^[A-Z]{2,5}$/.test(core) && !SAY_AS_WORD.has(core)) tok = tok.replace(core, core.split("").join(" "));
         push("en", tokenWords(tok, "en"));
         continue;
       }
@@ -460,6 +480,7 @@ export function buildStoryboard(lesson: LessonRow, o: VideoOpts, parse: KatexPar
   const allText = sections.map((s) => (Array.isArray(s.blocks) ? s.blocks.filter((b: any) => b?.type === "markdown").map((b: any) => b.body || "").join(" ") : String(s.content || ""))).join(" ");
   const lang: Lang = o.language === "ar" || o.language === "en" ? (o.language as Lang) : detectLang(lesson.title + " " + allText);
   const mathLang: Lang = o.mathLang === "ar" ? "ar" : "en";
+  const PART_WORDS_LANG = partWords(lang);
   const type = o.lessonType && o.lessonType !== "auto" ? o.lessonType : detectType(allText, o.courseName || "", allText.split(/\s+/).filter(Boolean).length, countMath(allText));
   const say = (md: string, role?: string) => narrate(md, lang, { mathLang }, parse).map((r) => (role && !r.role ? { ...r, role } : r));
 
@@ -523,7 +544,7 @@ export function buildStoryboard(lesson: LessonRow, o: VideoOpts, parse: KatexPar
     };
     for (const it of all) {
       const w = countWords(it.say);
-      if (chunk.length && words + w > PART_WORDS / 2) flushScene();
+      if (chunk.length && words + w > PART_WORDS_LANG / 2) flushScene();
       chunk.push(it); words += w;
     }
     flushScene();
@@ -531,12 +552,12 @@ export function buildStoryboard(lesson: LessonRow, o: VideoOpts, parse: KatexPar
 
   scenes.forEach((sc, i) => { sc.style = STYLE_ORDER[i % STYLE_ORDER.length]; sc.bgImage = o.bgImages?.[sc.style] || null; });
 
-  // parts of <= PART_WORDS spoken words, split on scene boundaries
+  // parts of <= partWords(lang) spoken words, split on scene boundaries
   const parts: Scene[][] = [[]];
   let pw = 0;
   for (const sc of scenes) {
     const w = sc.items.reduce((n, it) => n + countWords(it.say), 0);
-    if (parts[parts.length - 1].length && pw + w > PART_WORDS) { parts.push([]); pw = 0; }
+    if (parts[parts.length - 1].length && pw + w > PART_WORDS_LANG) { parts.push([]); pw = 0; }
     parts[parts.length - 1].push(sc); pw += w;
   }
   const part = Math.max(1, o.part || 1);
@@ -570,7 +591,9 @@ export function buildStoryboard(lesson: LessonRow, o: VideoOpts, parse: KatexPar
 }
 
 // ---------------------------------------------------------------- tool output (pure; the kit is passed in)
-export const SEC_PER_WORD = 0.6;   // measured: 539 words = 332 s, 736 words = 403 s (pauses, math pacing, 3 s before answers included)
+export const SEC_PER_WORD = 0.6;      // Arabic/mixed; measured: 539 words = 332 s, 736 words = 403 s (pauses, math pacing, 3 s before answers included)
+export const SEC_PER_WORD_EN = 0.46;  // English (math lesson); measured 2026-12-10: 324 words = 148 s
+export const secPerWord = (lang: Lang): number => (lang === "en" ? SEC_PER_WORD_EN : SEC_PER_WORD);
 export const KIT_RULE = "Do not conclude that something cannot be installed. Follow this recipe exactly; a failed `pip install manim` or a missing browser is expected and has a fix (see FIXES).";
 export const KIT_FIXES = [
   "`pip install manim` fails (manimpango build) -> do NOT use it. Chromium is the renderer; Manim is only for backend=\"manim\" (micromamba: download github.com/mamba-org/micromamba-releases/releases/latest/download/micromamba-linux-64, `MAMBA_ROOT_PREFIX=~/mamba ./micromamba create -y -n m -c conda-forge manim`, ~2 min).",
@@ -590,7 +613,7 @@ export function formatVideoResult(sb: any, kit: Record<string, string> | null, w
   const words = sb.scenes.reduce((a: number, s: any) => a + s.items.reduce((b: number, it: any) => b + it.say.reduce((c: number, r: any) => c + r.text.split(/\s+/).length, 0), 0), 0);
   const lines = [
     `# Lesson video: ${sb.lesson.title} — part ${i} of ${n}`,
-    `Language: ${sb.lesson.lang}, type: ${sb.lesson.type}, ${sb.scenes.length} scenes, ~${words} spoken words (~${Math.round(words * SEC_PER_WORD / 6) / 10} min of video; rendering takes about as long as the video, in several run.sh calls). Voice: ${sb.voice}. Renderer: ${sb.backend}.`,
+    `Language: ${sb.lesson.lang}, type: ${sb.lesson.type}, ${sb.scenes.length} scenes, ~${words} spoken words (~${Math.round(words * secPerWord(sb.lesson.lang) / 6) / 10} min of video; rendering takes about as long as the video, in several run.sh calls). Voice: ${sb.voice}. Renderer: ${sb.backend}.`,
     "",
     `RULE: ${KIT_RULE}`,
     "",

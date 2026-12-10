@@ -3,6 +3,7 @@
 // Model Context Protocol (MCP) Server for Basmagi Quiz (منصة إمتحانات بصمجي)
 // Connects Claude.ai and ChatGPT.com to Basmagi Quiz tools, prompts, and catalog.
 //
+// Version 3.5.1: create_lesson_video — English lessons render left-to-right (board.mjs gets the lesson language), "ACS352" / "rgb2gray" are spelled, length estimate and part size depend on the language (en: 0.46 s per word, 700 words per part)
 // Version 3.5.0: create_lesson_video — resumable render (run.sh stops after ~4 min with CONTINUE and is run again), AI-voice remote mode
 //   (voice="provider[:voice]" + server secret VIDEO_AUDIO_BASE, audio looked up by sha256, offline fallback), slash/punctuation narration fixes.
 // Version 3.4.0: create_lesson_video — turns a public lesson into an explainer-video storyboard plus a render kit
@@ -64,7 +65,7 @@ const SUPABASE_KEY =
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 
-const SERVER_VERSION = "3.5.0";
+const SERVER_VERSION = "3.5.1";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",

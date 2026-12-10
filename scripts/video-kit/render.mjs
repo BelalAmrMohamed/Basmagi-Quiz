@@ -11,6 +11,7 @@ import { join } from "./join.mjs";
 const SB = JSON.parse(fs.readFileSync("storyboard.json", "utf8"));
 const LAY = JSON.parse(fs.readFileSync("layout.json", "utf8"));
 const TL = JSON.parse(fs.readFileSync("timeline.json", "utf8"));
+const LANG = SB.lesson?.lang === "en" ? "en" : "ar";   // "en" = left-to-right board
 const out = process.argv[2] || "lesson_part.mp4";
 const FPS = SB.video.fps || 30, W = SB.video.w || 1280, H = SB.video.h || 720;
 const STEP = Math.max(1, +(process.env.WRITE_STEP || 2)); // animation is re-drawn every STEP frames; static phases are not re-drawn at all
@@ -28,7 +29,7 @@ for (const s of SB.scenes) {
   const tl = TL.scenes.find((x) => x.id === s.id), lay = LAY.scenes[s.id];
   const clipPath = `clips/${s.id}.mp4`, keyPath = `clips/${s.id}.key`;
   clips.push({ path: clipPath, dur: tl.clip });
-  const key = crypto.createHash("sha1").update(JSON.stringify([s, tl, lay, FPS, W, H, STEP, bgFile(s) || "", kitSig])).digest("hex").slice(0, 16);
+  const key = crypto.createHash("sha1").update(JSON.stringify([s, tl, lay, FPS, W, H, STEP, bgFile(s) || "", kitSig, LANG])).digest("hex").slice(0, 16);
   if (fs.existsSync(clipPath) && fs.existsSync(keyPath) && fs.readFileSync(keyPath, "utf8") === key) { console.log(`scene ${s.id}: cached`); continue; }
   const dir = `clips/${s.id}.${key}`;
   for (const d of fs.readdirSync("clips")) if (d.startsWith(s.id + ".") && d !== `${s.id}.${key}` && fs.statSync("clips/" + d).isDirectory()) fs.rmSync("clips/" + d, { recursive: true });
@@ -41,7 +42,7 @@ for (const s of SB.scenes) {
     if (didWork && left() < SEG_SEC + 8) await stop();
     if (!b) { b = await launch(); page = await b.newPage({ viewport: { width: 1280, height: 720 } }); }
     if (!sceneReady) {
-      fs.writeFileSync("_scene.html", sceneHTML(s, s.style, FONTS, KATEX, bgFile(s)));
+      fs.writeFileSync("_scene.html", sceneHTML(s, s.style, FONTS, KATEX, bgFile(s), LANG));
       await page.goto("file://" + process.cwd() + "/_scene.html");
       await page.evaluate(() => document.fonts.ready);
       const plan = {

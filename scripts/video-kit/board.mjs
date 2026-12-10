@@ -34,6 +34,19 @@ const PEN = {
   pencil: `<svg width="52" height="52" viewBox="0 0 52 52"><g transform="rotate(38 26 26)"><rect x="21" y="3" width="11" height="32" fill="#f4c542"/><rect x="21" y="3" width="11" height="5" fill="#e57373"/><path d="M21 35h11l-5.5 10z" fill="#f2d3a6"/><path d="M24.5 41h4l-2 4z" fill="#333"/></g></svg>`,
 };
 
+// Left-to-right layout (lesson language "en"): appended AFTER boardCSS only for English, so Arabic/mixed lessons are unchanged.
+export const EN_CSS = `
+body[data-lang=en] #content{direction:ltr}
+body[data-lang=en][data-style=notebook] #content{left:132px;right:70px}
+body[data-lang=en] .spiral{right:auto;left:14px}
+body[data-lang=en] .margin{right:auto;left:104px}
+body[data-lang=en] .title{text-align:left}
+body[data-lang=en] .it.list .li{padding-right:0;padding-left:46px}
+body[data-lang=en] .it.list .li::before{right:auto;left:8px}
+body[data-lang=en] .w{margin:0}
+body[data-lang=en] .w.mi{margin:0 .12em}
+`;
+
 export function boardCSS(fontBase) {
   return `
 @font-face{font-family:Hand;font-weight:400;src:url(${fontBase}/playpen-sans-arabic-arabic-400-normal.woff2);unicode-range:U+0600-06FF,U+0750-077F,U+FB50-FDFF,U+FE70-FEFF,U+200C-200E}
@@ -83,8 +96,10 @@ body[data-style=notebook] #content{left:70px;right:132px}
 }
 
 // bgUrl (optional file:// image from bgFile()) replaces the procedural background AND the drawn frame (the image carries its own).
-export function sceneHTML(scene, style, fontBase, katexBase, bgUrl = null) {
+// lang: the lesson language (storyboard lesson.lang). "en" lays the board out left-to-right; anything else keeps the Arabic (RTL) layout.
+export function sceneHTML(scene, style, fontBase, katexBase, bgUrl = null, lang = "ar") {
   const S = STYLES[style];
+  const EN = lang === "en";
   const esc = (x) => String(x).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const norm = (md) => String(md).replace(/\$\$([\s\S]+?)\$\$/g, "$$$1$$").replace(/\\\(([\s\S]+?)\\\)/g, "$$$1$$").replace(/\\\[([\s\S]+?)\\\]/g, "$$$1$$");
   const tex = (t, display) => katex.renderToString(t, { displayMode: !!display, throwOnError: false });
@@ -95,6 +110,13 @@ export function sceneHTML(scene, style, fontBase, katexBase, bgUrl = null) {
     while ((m = re.exec(clean(md)))) toks.push(m[1] != null ? { math: m[1] } : { t: m[2] });
     // consecutive Latin words form ONE left-to-right chunk, so "Simplex Method" is not reversed inside Arabic text
     const out = [];
+    if (EN) {
+      // English: every word is its own wrappable chunk (an inline-block per word, normal spaces between them), so sentences wrap inside the frame
+      const parts = toks.map((k) => (k.math != null
+        ? `<span class="w mi" data-wt="${Math.max(3, Math.round(k.math.length * 0.7))}" dir="ltr" style="unicode-bidi:isolate">${tex(k.math)}</span>`
+        : `<span class="w" data-wt="${Math.max(1, k.t.length)}" dir="ltr">${esc(k.t)}</span>`));
+      return parts.join(" ");
+    }
     for (let i = 0; i < toks.length; i++) {
       const k = toks[i];
       if (k.math != null) { out.push(`<span class="w mi" data-wt="${Math.max(3, Math.round(k.math.length * 0.7))}" dir="ltr" style="unicode-bidi:isolate">${tex(k.math)}</span>`); continue; }
@@ -120,14 +142,14 @@ export function sceneHTML(scene, style, fontBase, katexBase, bgUrl = null) {
     if (it.k === "table") return `<div class="${cls}" ${attr}><table dir="${it.rows.some((r) => r.some((c) => /[\u0600-\u06FF]/.test(c))) ? "rtl" : "ltr"}">${it.rows.map((r, ri) => `<tr data-chunk="1">${r.map((c) => (ri === 0 ? `<th dir="auto">${inlineHTML(c)}</th>` : `<td dir="auto">${inlineHTML(c)}</td>`)).join("")}</tr>`).join("")}</table></div>`;
     return "";
   }).join("");
-  return `<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="${katexBase}/katex.min.css"><style>${boardCSS(fontBase)}
+  return `<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="${katexBase}/katex.min.css"><style>${boardCSS(fontBase)}${EN ? EN_CSS : ""}
 body{--ink:${S.ink};--accent:${S.accent};--title:${S.title};--math:${S.math};--hi:${S.hi}}
 #board{${bgUrl ? `background:#000 url("${bgUrl}") center/cover no-repeat;` : BG[S.bg]}}
-</style></head><body data-style="${style}">
+</style></head><body data-style="${style}"${EN ? ' data-lang="en"' : ""}>
 <svg width="0" height="0" style="position:absolute"><filter id="rough"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="2" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="2.2"/></filter><filter id="rough2"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="2" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="1.1"/></filter></svg>
 <div id="board">${bgUrl ? "" : FRAME[S.frame]}<div id="content"><div id="measure" style="position:absolute;visibility:hidden;left:0;right:0;top:0">${items}</div><div id="pages"></div></div><div id="sponge"></div><div id="pen">${PEN[S.pen]}</div></div>
 <script>
-const CFG=${JSON.stringify({ pen: S.pen, chalk: S.pen === "chalk" })};
+const CFG=${JSON.stringify({ pen: S.pen, chalk: S.pen === "chalk", ...(EN ? { en: true } : {}) })};
 window.measure=()=>{const out=[];document.querySelectorAll('#measure > .it').forEach(e=>out.push(e.getBoundingClientRect().height+14));return {heights:out,avail:document.getElementById('content').getBoundingClientRect().height}};
 // timeline injected by renderer: window.plan = {items:[{t0,dur,page,scale}], pages:[{start,eraseAt}], erase:0.9}
 window.build=(plan)=>{window.plan=plan;const pagesEl=document.getElementById('pages');const src=[...document.querySelectorAll('#measure > .it')];
@@ -148,18 +170,18 @@ window.setT=(t)=>{const P=window.plan;let sig=[];const penEl=pen();let penPos=nu
   // which page
   let cur=0;for(let i=0;i<P.pages.length;i++){if(t>=P.pages[i].start)cur=i}
   const pg=P.pages[cur];const eraseP=(cur<P.pages.length-1||P.final)?clamp((t-(cur<P.pages.length-1?P.pages[cur+1].start-P.erase:P.endErase))/P.erase):0;
-  document.querySelectorAll('.page').forEach(el=>{el.style.visibility=(+el.dataset.p===cur)?'visible':'hidden'});
+  document.querySelectorAll('.page').forEach(el=>{const on=+el.dataset.p===cur;el.style.visibility=on?'visible':'hidden';if(!on)el.querySelectorAll('.it').forEach(x=>{x.style.visibility='hidden'})});  // items of other pages must not stay visible (their own visibility:visible beats the hidden page)
   const pageEl=document.querySelector('.page[data-p="'+cur+'"]');
-  // erase sweep (right -> left)
+  // erase sweep (right -> left; left -> right for English)
   const W=pageEl.parentElement.getBoundingClientRect().width;
-  pageEl.style.clipPath=eraseP>0?'inset(-20px '+(eraseP*100).toFixed(2)+'% -20px -20px)':'none';
+  pageEl.style.clipPath=eraseP>0?(CFG.en?'inset(-20px -20px -20px '+(eraseP*100).toFixed(2)+'%)':'inset(-20px '+(eraseP*100).toFixed(2)+'% -20px -20px)'):'none';
   const sp=document.getElementById('sponge');
-  if(eraseP>0&&eraseP<1){sp.style.visibility='visible';sp.style.left=(1280-96-eraseP*(1280-192)-35)+'px'}else sp.style.visibility='hidden';
+  if(eraseP>0&&eraseP<1){sp.style.visibility='visible';sp.style.left=(CFG.en?(96+eraseP*(1280-192)-35):(1280-96-eraseP*(1280-192)-35))+'px'}else sp.style.visibility='hidden';
   sig.push(cur,eraseP.toFixed(3));
   pageEl.querySelectorAll('.it').forEach(it=>{const ii=+it.dataset.i;const pl=P.items[ii];const ck=window.chunks[ii];
     const first=ii===0;const p=clamp((t-pl.t0)/(Math.max(0.3,pl.dur*0.9)));
     // scale for oversized items
-    if(pl.scale&&pl.scale<1){it.style.transformOrigin='top right';it.style.transform='scale('+pl.scale+')'}
+    if(pl.scale&&pl.scale<1){it.style.transformOrigin=CFG.en?'top left':'top right';it.style.transform='scale('+pl.scale+')'}
     if(t<pl.t0&&!(cur>0&&ii===0)){it.style.visibility='hidden';sig.push(0);return}
     it.style.visibility='visible';
     const prog=(cur>0&&ii===0)?1:p;sig.push(prog.toFixed(3));

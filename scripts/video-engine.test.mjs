@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import katex from "katex";
 import { spawnSync } from "node:child_process";
 import crypto from "node:crypto";
-import { cleanBgImages, mathToSpeech, narrate, buildStoryboard, markdownToRaw, numWords, detectLang, detectType, PART_WORDS, tidyPunct, parseVoice, cleanAudioBase } from "../supabase/functions/mcp/video-engine.ts";
+import { cleanBgImages, mathToSpeech, narrate, buildStoryboard, markdownToRaw, numWords, detectLang, detectType, PART_WORDS, PART_WORDS_EN, partWords, SEC_PER_WORD, SEC_PER_WORD_EN, secPerWord, tidyPunct, parseVoice, cleanAudioBase } from "../supabase/functions/mcp/video-engine.ts";
 
 const parse = katex.__parse;
 const en = (t) => mathToSpeech(t, "en", parse);
@@ -200,6 +200,13 @@ test("storyboard: long lessons split into parts and oversized sections into scen
   assert.ok(p1.part.n >= 3, "n=" + p1.part.n);
   const words = (sb) => sb.scenes.reduce((n, s) => n + s.items.reduce((m, i) => m + i.say.reduce((k, r) => k + r.text.split(/\s+/).length, 0), 0), 0);
   assert.ok(words(p1) <= PART_WORDS + 200);
+  // English lessons get bigger parts (they are spoken faster): ~700 words
+  const enPara = Array.from({ length: 200 }, () => "word").join(" ");
+  const enSecs = Array.from({ length: 10 }, (_, i) => ({ id: "e" + i, title: "Section " + i, blocks: [md(enPara)] }));
+  const e1 = buildStoryboard(lesson(enSecs), { part: 1 }, parse).storyboard;
+  assert.equal(e1.lesson.lang, "en");
+  assert.ok(words(e1) > PART_WORDS && words(e1) <= PART_WORDS_EN + 200, "en part words=" + words(e1));
+  assert.ok(e1.part.n >= 2 && e1.part.n < p1.part.n + 1);
   const big = buildStoryboard(lesson([{ id: "big", title: "كبير", blocks: Array.from({ length: 6 }, () => md(para)) }]), { part: 1 }, parse).storyboard;
   assert.ok(big.part.n >= 2 || big.scenes.length >= 2);
   assert.ok(big.scenes.every((s) => s.items[0].k === "title"));
@@ -301,4 +308,49 @@ test("3.5.0: audio key matches the kit's Python (sha256 of provider|voice|lang|t
   const js = crypto.createHash("sha256").update(`acme|nour|ar|${text}`, "utf8").digest("hex");
   const py = spawnSync("python3", ["-c", "import hashlib,sys;print(hashlib.sha256(('acme|nour|ar|'+sys.argv[1]).encode('utf-8')).hexdigest())", text], { encoding: "utf-8" });
   assert.equal(py.stdout.trim(), js);
+});
+
+test("part size and length estimate depend on the lesson language", () => {
+  assert.equal(PART_WORDS, 550);
+  assert.equal(PART_WORDS_EN, 700);
+  assert.equal(partWords("en"), 700);
+  assert.equal(partWords("ar"), 550);
+  assert.equal(SEC_PER_WORD, 0.6);
+  assert.equal(SEC_PER_WORD_EN, 0.46);
+  assert.equal(secPerWord("en"), 0.46);
+  assert.equal(secPerWord("ar"), 0.6);
+  // a part is about 5.5 minutes either way
+  assert.ok(Math.abs(PART_WORDS * SEC_PER_WORD - PART_WORDS_EN * SEC_PER_WORD_EN) < 15);
+  const mk = (language, text) => buildStoryboard(lesson([{ id: "a", title: "T", blocks: [md(text)] }]), { part: 1, language }, parse).storyboard;
+  const words = 300;
+  const txt = (w) => Array.from({ length: words }, () => w).join(" ");
+  const minutes = (sb) => +/~([0-9.]+) min of video/.exec(formatVideoResult(sb, null, []))[1];
+  const en = minutes(mk("en", txt("word")));
+  const arb = minutes(mk("ar", txt("كلمة")));
+  assert.ok(en < arb, en + " < " + arb);
+  assert.ok(Math.abs(en - 300 * 0.46 / 60) < 0.2 && Math.abs(arb - 300 * 0.6 / 60) < 0.2);
+});
+
+test("narration: letters+digits codes and identifiers are spelled, plain numbers are unchanged", () => {
+  const say = (t) => narrate(t, "en", {}, parse).map((r) => r.text).join(" ");
+  assert.equal(say("ACS352"), "A C S three five two");
+  assert.equal(say("Course ACS352, today"), "Course A C S three five two, today");
+  assert.equal(say("ACS35"), "A C S thirty five");
+  assert.equal(say("rgb2gray"), "r g b two gray");
+  assert.match(say("Use rgb2gray(img)"), /^Use r g b two gray/);
+  assert.match(say("rgb2gray"), /^r g b two gray$/);
+  assert.equal(say("im2double"), "im two double");   // "im" has a vowel: read as a word
+  assert.equal(say("H2O"), "H two O");
+  assert.equal(say("int16"), "int sixteen");
+  assert.equal(say("x1"), "x one");
+  assert.equal(say("A100"), "A one hundred");
+  // unchanged behaviour
+  assert.equal(say("8-bit"), "eight-bit");
+  assert.equal(say("256"), "two hundred fifty six");
+  assert.equal(say("MATLAB"), "MATLAB");
+  assert.equal(say("RGB"), "R G B");
+  assert.equal(say("in 1995 and 2024"), "in nineteen ninety five and twenty twenty four");
+  assert.equal(say("the 3rd and 21st"), "the third and twenty first");
+  assert.equal(say("50%"), "fifty percent");
+  assert.equal(say("3.5"), "three point five");
 });
