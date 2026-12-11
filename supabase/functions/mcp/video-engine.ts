@@ -19,14 +19,81 @@ export type Item = {
   k: "title" | "text" | "math" | "line" | "list" | "table" | "code";
   md?: string; tex?: string; items?: string[]; rows?: string[][];
   say: Run[]; pauseBefore?: number;
+  sw?: number[];   // spoken weight (letters of the narrated form) of every DISPLAY token / cell, in board order; the kit maps board words to speech time with it (see scripts/video-kit/sync.mjs)
 };
 export type Scene = { id: string; style: string; bgImage: string | null; items: Item[] };
 export type VideoOpts = {
   part?: number; lessonType?: string; language?: string; mathLang?: Lang;
   includeHidden?: boolean; quality?: string; backend?: string; voice?: string;
   courseName?: string; url?: string;
+  writing?: string;                    // how the board shows the words: "pencil" (pen writes them) or "highlight" (text is visible, the spoken word is highlighted)
   bgImages?: Record<string, string>;   // optional board background per style (cleanBgImages output)
+  audioBase?: string;                  // server config: public raw.githubusercontent.com folder holding pre-made AI-voice audio (see parseVoice / audio manifest)
+  audioExt?: string;                   // file extension of those audio files (default mp3)
 };
+
+// ---------------------------------------------------------------- AI voice (remote mode)
+// The storyboard never holds audio. In remote mode it carries `audio` = {provider, voice, base, ext}; the kit computes, for every
+// narration run, key = sha256(provider|voice|lang|text) (hex) and downloads `${base}/${key}.${ext}`; a missing/failed file falls back to the offline voice.
+const VOICE_ID = /^([a-z0-9][a-z0-9_.-]{0,30})(?::([a-z0-9][a-z0-9_.-]{0,40}))?$/i;
+export function parseVoice(v: string): { provider: string; voice: string } | null {
+  const m = VOICE_ID.exec(String(v || "").trim());
+  return m && m[1].toLowerCase() !== "offline" ? { provider: m[1].toLowerCase(), voice: (m[2] || "default").toLowerCase() } : null;
+}
+// ---------------------------------------------------------------- external (professional) voice-over: voice script + file names
+// voice="external": the user records / generates the voice-over elsewhere (ElevenLabs, another TTS, their own voice) from the VOICE SCRIPT below and
+// puts the audio into ~/lessonvideo/ext/. One segment per board item; segment id = p{part}-{scene id}-i{item index} (scene ids: s{section}, continuation of a long section s{section}b, s{section}c ...). audio.py (external.py) reads
+//   ext/{id}.{mp3|wav|m4a|ogg|flac}            one file per segment      (+ optional {id}.json / {id}.srt timings, times relative to that file)
+//   ext/part{N}.{mp3|wav|m4a|ogg|flac}         one file for the whole part, segments in script order (+ optional part{N}.json / part{N}.srt)
+// words.json: [{"w":"word","s":0.12,"e":0.40},...] or {"words":[...]} or [[s,e],...] or ElevenLabs {"characters":[...],"character_start_times_seconds":[...],"character_end_times_seconds":[...]}
+export type VoiceSegment = { id: string; scene: string; item: number; k: string; text: string; letters: number; sec: number };
+export const segmentId = (part: number, scene: string, item: number): string => `p${part}-${scene}-i${item}`;
+const countLetters = (s: string): number => (s.match(/[\p{L}\p{N}]/gu) || []).length;
+export function voiceSegments(sb: any): VoiceSegment[] {
+  const out: VoiceSegment[] = [];
+  for (const sc of sb.scenes) sc.items.forEach((it: Item, i: number) => {
+    const text = (it.say || []).map((r: Run) => r.text.trim()).filter(Boolean).join(" ").replace(/\s+([,.;:!?،؛؟])(?=\s|$)/g, "$1");
+    if (!countLetters(text)) return;
+    const letters = countLetters(text), ar = (it.say || []).some((r: Run) => r.lang === "ar");
+    out.push({ id: segmentId(sb.part.i, sc.id, i), scene: sc.id, item: i, k: it.k, text, letters, sec: Math.round(letters * (ar ? 0.09 : 0.075) * 10) / 10 });
+  });
+  return out;
+}
+export type VoiceScriptFormat = "segments" | "txt";
+/** Voice script of one part. "segments" (default): ids + estimated seconds + how to bring the audio back. "txt": only the spoken text, one segment per paragraph with an
+ *  ElevenLabs <break> line between segments, ready to paste into a TTS; the order is the order of the ids, so the part file still splits on the pauses. */
+export function formatVoiceScript(sb: any, format: VoiceScriptFormat = "segments"): string {
+  const segs = voiceSegments(sb), n = sb.part.n, i = sb.part.i, total = segs.reduce((a, s) => a + s.sec, 0);
+  if (format === "txt") return [
+    `# Voice script (plain text): ${sb.lesson.title} — part ${i} of ${n}`,
+    `${segs.length} segments, about ${Math.round(total / 6) / 10} min. Paste ONLY the text between BEGIN and END into the TTS, one audio file for the whole part, and name it \`part${i}.mp3\` (or .wav). The \`<break>\` lines are the 1 s pauses the kit splits on (a TTS without SSML: replace them with an empty line plus a 1 s silence). Do not read or edit anything else. Then call create_lesson_video(part=${i}, voice="external").`,
+    "", "BEGIN",
+    segs.map((s) => s.text).join('\n<break time="1.0s" />\n'),
+    "END",
+  ].join("\n");
+  return [
+    `# Voice script: ${sb.lesson.title} — part ${i} of ${n}`,
+    `${segs.length} segments, about ${Math.round(total / 6) / 10} min of speech. Language: ${sb.lesson.lang}. Math is written the way it must be SAID ("two to the power eight"), blanks as "blank", so read every segment exactly as written.`,
+    "",
+    "## How to use it",
+    "1. Generate the voice-over from the segments below (ElevenLabs or any tool, or record it yourself). Either (a) ONE audio file for the whole part: read the segments in order, leave a clear pause (about 1 s) between two segments; or (b) ONE file per segment named exactly like its id (for example `" + (segs[0]?.id || "p1-intro-i0") + ".mp3`). Do not read the ids aloud.",
+    "2. Timings are optional but make the pen/highlight follow the voice better: `words.json` (word timestamps, same name as the audio: `part" + i + ".json` or `{id}.json`) and/or `.srt` captions. Without them the kit finds the pauses in the audio itself.",
+    `3. Give the files to Claude (attach them to the chat). Claude calls create_lesson_video again with part=${i}, voice="external", then copies them into ~/lessonvideo/ext/ and renders. Part ${i} accepts only files for part ${i} (ids start with \`p${i}-\`).`,
+    "",
+    "## Segments",
+    ...segs.flatMap((s) => [`[${s.id}]  (~${s.sec} s)`, s.text, ""]),
+  ].join("\n");
+}
+
+const AUDIO_BASE = /^https:\/\/raw\.githubusercontent\.com\/[\w.-]+\/[\w.-]+\/[\w.-]+(?:\/[\w.-]+)*$/;
+export function cleanAudioBase(b: unknown): string | null {
+  const x = String(b || "").trim().replace(/\/+$/, "");
+  return AUDIO_BASE.test(x) ? x : null;
+}
+
+export const WRITING = ["pencil", "highlight"];
+export const DEFAULT_WRITING = "pencil";   // owner chose "pencil" as the default; "highlight" stays available through the `writing` argument
+export const cleanWriting = (w: unknown): string => (WRITING.includes(String(w)) ? String(w) : DEFAULT_WRITING);
 
 export const STYLE_ORDER = ["chalk", "whiteboard", "notebook", "blueprint", "blackboard"];
 
@@ -39,7 +106,9 @@ export function cleanBgImages(raw: unknown): { map: Record<string, string>; drop
   }
   return { map, dropped };
 }
-export const PART_WORDS = 750;
+export const PART_WORDS = 550;      // Arabic/mixed: ~5.5 min of video at ~0.6 s per spoken word (measured 2026-12-09); keeps one part within a few run.sh calls
+export const PART_WORDS_EN = 700;   // English: ~5.4 min of video at ~0.46 s per spoken word (measured 2026-12-10)
+export const partWords = (lang: Lang): number => (lang === "en" ? PART_WORDS_EN : PART_WORDS);
 export const QUALITIES: Record<string, { w: number; h: number; fps: number }> = {
   "480p30": { w: 854, h: 480, fps: 30 }, "720p30": { w: 1280, h: 720, fps: 30 }, "720p24": { w: 1280, h: 720, fps: 24 },
 };
@@ -163,8 +232,7 @@ function node(n: any, c: Ctx): string {
     }
     case "atom": {
       if (n.text === "!") return SYM["!"][L];
-      if (n.family === "open") return L === 0 ? "فتح قوس" : "open paren";
-      if (n.family === "close") return L === 0 ? "غلق قوس" : "close paren";
+      if (n.family === "open" || n.family === "close") return ",";   // brackets are not read aloud: a pause
       return SYM[CMD[n.text] ?? n.text]?.[L] ?? "";
     }
     case "htmlmathml": return seq(n.mathml?.length ? n.mathml : n.html || [], c);
@@ -183,7 +251,7 @@ function node(n: any, c: Ctx): string {
         if (n.left === "(" || n.left === "[" || n.left === "\\vert") return arrayMatrix(only, c, n.left === "\\vert");
       }
       if (n.left === "|" && n.right === "|") return L === 0 ? `القيمة المطلقة للمقدار ${seq(n.body, c)}` : `the absolute value of ${seq(n.body, c)}`;
-      return `${L === 0 ? "فتح قوس" : "open paren"} ${seq(n.body, c)} ${L === 0 ? "غلق قوس" : "close paren"}`;
+      return `, ${seq(n.body, c)} ,`;
     }
     case "genfrac": {
       const a = sub(n.numer, c), b = sub(n.denom, c);
@@ -273,6 +341,7 @@ export function splitMath(md: string): { t: "text" | "math"; v: string; display?
 
 function prepText(s: string, lessonLang: Lang): string {
   const ar = lessonLang === "ar";
+  const isFormula = /\s=\s/.test(s);   // "A / B" is a division inside a formula, but an alternative ("Pivot Key / Pivot Element") in prose
   return s
     .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
     .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
@@ -285,10 +354,25 @@ function prepText(s: string, lessonLang: Lang): string {
     .replace(/^#{1,6}\s*/gm, "").replace(/^\s*>+\s?/gm, "")
     .replace(/^\s*[-•*]\s+/gm, "").replace(/^\s*\d+[.)]\s+/gm, "")
     // plain-text formulas in Latin text (real platform lessons write formulas this way); before emphasis stripping
-    .replace(/\s=\s/g, " equals ").replace(/\s-\s/g, " minus ").replace(/\s\*\s/g, " times ").replace(/\s\/\s/g, " divided by ").replace(/\s\+\s/g, " plus ")
+    .replace(/\s=\s/g, " equals ").replace(/\s-\s/g, " minus ").replace(/\s\*\s/g, " times ").replace(/(\S+)\s\/\s(\S+)/g, (_m, a, b) => (!isFormula && /^[A-Za-z]{2,}$/.test(a.replace(/[^A-Za-z]/g, "")) && /^[A-Za-z]{2,}/.test(b) ? `${a} or ${b}` : `${a} divided by ${b}`)).replace(/\s\+\s/g, " plus ")
     .replace(/[*`~]+/g, " ").replace(/(^|\s)_+|_+(\s|$)/g, " ")
     .replace(/(?<=[A-Za-z])_(?=[A-Za-z0-9])/g, " ")
-    .replace(/[()\[\]{}]/g, " ، ");
+    .replace(/([)\]}])\s*(?=[(\[{])/g, "$1 . ")   // adjacent groups \"[1 2] [3 4]\" (matrix rows): a sentence pause between them
+    .replace(/[()\[\]{}]/g, ar ? " ، " : " , ");   // brackets are not read aloud, they become a pause (a comma of the lesson language)
+}
+const EN_VOWEL = /[aeiouy]/i;
+const spellDigits = (d: string) => d.split("").map((x) => EN_ONES[+x]).join(" ");
+/** A token chunk that mixes letters and digits ("ACS352", "rgb2gray", "H2O"): letters that are an acronym / have no vowel are spelled,
+ *  other letter runs stay words; digit runs become number words, or digits one by one after 2+ letters when they are 3 or more ("ACS352" -> "A C S three five two"). */
+function mixedWords(chunk: string): string {
+  const runs = chunk.match(/[A-Za-z]+|[0-9]+/g) || [];
+  return runs.map((r, i) => {
+    if (/^[0-9]/.test(r)) return i > 0 && runs[i - 1].length >= 2 && r.length >= 3 ? spellDigits(r) : numWords(r, "en");
+    if (r.length === 1) return r;
+    // spelled letters are comma-separated (\"A, C, S, three five two\") so that every TTS reads them one by one
+    const spelled = (/^[A-Z]{2,5}$/.test(r) && !SAY_AS_WORD.has(r)) || (/^[a-z]{2,4}$/.test(r) && !EN_VOWEL.test(r));
+    return spelled ? r.split("").join(", ") + (i < runs.length - 1 ? "," : "") : r;
+  }).join(" ");
 }
 function tokenWords(tok: string, cur: Lang): string {
   // 4-digit year / ordinal / percent / decimal
@@ -304,7 +388,7 @@ function tokenWords(tok: string, cur: Lang): string {
 }
 
 /** Markdown/plain text (with inline math) -> narration runs. */
-export function narrate(md: string, lessonLang: Lang, opts: { mathLang?: Lang }, parse: KatexParse): Run[] {
+export function narrate(md: string, lessonLang: Lang, opts: { mathLang?: Lang }, parse: KatexParse, st?: { ctx?: Lang }): Run[] {
   const mathLang: Lang = opts.mathLang || "en";
   const runs: Run[] = [];
   const push = (lang: Lang, text: string, role?: string) => {
@@ -313,7 +397,7 @@ export function narrate(md: string, lessonLang: Lang, opts: { mathLang?: Lang },
     const prev = runs[runs.length - 1];
     if (prev && prev.lang === lang && prev.role === role) prev.text += " " + text; else runs.push({ lang, text, ...(role ? { role } : {}) });
   };
-  let ctx: Lang = lessonLang;
+  let ctx: Lang = st?.ctx || lessonLang;
   for (const p of splitMath(md)) {
     if (p.t === "math") {
       let sp = "";
@@ -332,18 +416,57 @@ export function narrate(md: string, lessonLang: Lang, opts: { mathLang?: Lang },
       if (AR_RE.test(tok)) { cur = "ar"; push("ar", tokenWords(tok, "ar")); continue; }
       if (LAT_RE.test(tok)) {
         cur = "en";
+        let mixed = false;
+        tok = tok.replace(/[A-Za-z0-9]+/g, (ch) => {
+          if (!/[A-Za-z]/.test(ch) || !/[0-9]/.test(ch) || /^[0-9]+(st|nd|rd|th)$/i.test(ch)) return ch;
+          mixed = true; return mixedWords(ch);
+        });
         const core = tok.replace(/[^A-Za-z0-9]/g, "");
-        if (/^[A-Z]{2,5}$/.test(core) && !SAY_AS_WORD.has(core)) tok = tok.replace(core, core.split("").join(" "));
-        else if (/^[A-Za-z]\d+$/.test(core)) tok = tok.replace(core, core[0] + " " + core.slice(1));
+        if (!mixed && /^[A-Z]{2,5}$/.test(core) && !SAY_AS_WORD.has(core)) tok = tok.replace(core, core.split("").join(" "));
         push("en", tokenWords(tok, "en"));
         continue;
       }
+      if (/^[0-9٠-٩]+$/.test(tok) && /^[0-9٠-٩]+$/.test(toks[ti + 1] || "")) { push(cur, tokenWords(tok, cur) + ","); continue; }   // \"100 50\" (two cells) must not sound like \"one hundred fifty\"
       if (/[0-9٠-٩]/.test(tok)) { push(cur, tokenWords(tok, cur)); continue; }
       push(cur, tok);
     }
     ctx = cur;
   }
-  return runs;
+  if (st) st.ctx = ctx;
+  // no space before punctuation; a pause mark at the start of a run / the end of the text says nothing (it comes from a bracket at the edge)
+  return runs.map((r, i) => {
+    let t = tidyPunct(r.text).replace(/\s+([,.;:!?،؛؟])(?=\s|$)/g, "$1").replace(/^[,،؛;]\s*/, "");
+    if (i === runs.length - 1) t = t.replace(/\s*[,،؛;]$/, "");
+    return { ...r, text: t };
+  });
+}
+
+// ---------------------------------------------------------------- display tokens + spoken weights (board <-> voice sync)
+/** Exact mirror of the board's word tokenizer (scripts/video-kit/board.mjs tokenizeDisplay; a test keeps them equal). */
+export function displayTokens(md: string): { t: string; math: boolean }[] {
+  const norm = String(md).replace(/\$\$([\s\S]+?)\$\$/g, "$$$1$$").replace(/\\\(([\s\S]+?)\\\)/g, "$$$1$$").replace(/\\\[([\s\S]+?)\\\]/g, "$$$1$$");
+  const src = norm.split(/(\$[^$]+\$)/).map((p) => (p.length > 1 && p.startsWith("$") && p.endsWith("$") ? p : p.replace(/[*_`#>]+/g, (m) => (m.includes("_") ? m : "")))).join("").replace(/\s+/g, " ").trim();
+  const out: { t: string; math: boolean }[] = []; const re = /\$([^$]+)\$|([^\s$]+)|(\$)/g; let m;
+  while ((m = re.exec(src))) out.push(m[1] != null ? { t: m[1], math: true } : { t: m[2] ?? m[3], math: false });
+  return out;
+}
+export const spokenLetters = (s: string): number => (s.match(/[\p{L}\p{N}]/gu) || []).length;
+/** Spoken weight (letters of the narrated form) of each display token of `md`. Blanks "(2)______" weigh "blank two". */
+export function spokenWeights(md: string, lessonLang: Lang, opts: { mathLang?: Lang }, parse: KatexParse): number[] {
+  const st: { ctx?: Lang } = {};
+  return displayTokens(md).map((k) => {
+    if (!k.math && /_{3,}/.test(k.t)) return spokenLetters(lessonLang === "ar" ? "فراغ" : "blank") + (/\(\d+\)/.test(k.t) ? 3 : 0);
+    const runs = narrate(k.math ? "$" + k.t + "$" : " " + k.t + " ", lessonLang, opts, parse, st);
+    return spokenLetters(runs.map((r) => r.text).join(" "));
+  });
+}
+
+/** "Z ، . ." -> "Z ." : stand-alone punctuation marks that follow each other collapse to one (a sentence mark wins over a comma). */
+export function tidyPunct(t: string): string {
+  return t.replace(/(?:\s+[،,.؛;:؟?!]+){2,}(?=\s|$)/g, (m) => {
+    const toks = m.trim().split(/\s+/);
+    return " " + (toks.find((x) => /[.:؟?!]/.test(x)) || toks[0]);
+  }).replace(/^(?:[،,.؛;:]\s+){2,}/, (m) => m.trim().split(/\s+/)[0] + " ");
 }
 
 // ---------------------------------------------------------------- language / type
@@ -368,7 +491,7 @@ const countMath = (s: string) => splitMath(s).filter((p) => p.t === "math").leng
 const isTableSep = (l: string) => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(l);
 const cells = (l: string) => l.trim().replace(/^\||\|$/g, "").split("|").map((x) => x.trim());
 
-type RawItem = { k: Item["k"]; md?: string; tex?: string; items?: string[]; rows?: string[][] };
+type RawItem = { k: Item["k"]; md?: string; tex?: string; items?: string[]; rows?: string[][]; spoken?: string; spokenItems?: string[]; mute?: number };   // mute = leading display tokens that are shown but not spoken (the "Correct answer:" label)
 
 /** Block-level markdown -> raw items (no narration yet). */
 export function markdownToRaw(md: string, skipped: { type: string; why: string }[]): RawItem[] {
@@ -423,10 +546,91 @@ export function markdownToRaw(md: string, skipped: { type: string; why: string }
   return out;
 }
 
+// ---------------------------------------------------------------- questions
+// Every lesson question kind is shown and read the same way: question -> (options) -> pause -> answer -> explanation.
+//  complete (fill in the blanks): blanks are drawn as ______ (numbered when there are several) and spoken "blank" / "blank two"; the answers are revealed after the pause
+//  mcq, one correct option (2 or more options, true/false too): lettered options, then "Correct answer: B) text"
+//  mcq, several correct options (multiSelect): "Choose all the correct answers", then every correct option is listed
+//  essay: the model answer (markdown: paragraphs, lists, code, math) is revealed after a longer pause
+export type QuestionKind = "complete" | "mcq" | "multi" | "essay";
+const BLANK_RE = /\{\{([^{}]+?)\}\}/g;
+const HAS_BLANK = /\{\{[^{}]+?\}\}/;
+const optText = (x: any): string => (typeof x === "string" ? x : x && typeof x === "object" ? String(x.text ?? x.label ?? x.value ?? "") : x == null ? "" : String(x));
+const optionsOf = (b: any): string[] => (Array.isArray(b.options) ? b.options.map(optText).filter((x: string) => x.trim()) : []);
+function correctIdx(b: any): number[] {
+  const raw = Array.isArray(b.correctIndexes) ? b.correctIndexes : b.correctIndex != null ? [b.correctIndex] : Array.isArray(b.correct) ? b.correct : b.correct != null ? [b.correct] : [];
+  return [...new Set(raw.map((n: any) => +n).filter((n: number) => Number.isInteger(n) && n >= 0))].sort((x: any, y: any) => x - y) as number[];
+}
+export function questionKind(b: any): QuestionKind {
+  const opts = optionsOf(b);
+  if (b.questionKind === "complete" || (!opts.length && HAS_BLANK.test(String(b.prompt ?? b.q ?? "")))) return "complete";
+  if (b.questionKind === "essay" || !opts.length) return "essay";
+  return b.multiSelect === true || correctIdx(b).length > 1 ? "multi" : "mcq";
+}
+const AR_LETTERS = ["أ", "ب", "ج", "د", "هـ", "و", "ز", "ح", "ط", "ي"];
+const EN_LETTERS = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"];
+
+/** A lesson question block -> board items (+ pause in seconds before an item). */
+export function questionItems(b: any, lang: Lang): { r: RawItem; pause?: number }[] {
+  const ar = lang === "ar";
+  const out: { r: RawItem; pause?: number }[] = [];
+  const push = (r: RawItem, pause?: number) => { out.push({ r, ...(pause ? { pause } : {}) }); };
+  const kind = questionKind(b);
+  const prompt = String(b.prompt ?? b.q ?? "").trim();
+  const L = ar ? AR_LETTERS : EN_LETTERS;
+  // markdown -> items; `prefix` goes in front of the first paragraph (or is its own line when the text starts with a list / code); `spoken` = same text as it should be read
+  const md = (text: string, prefix = "", pause?: number, spoken?: string) => {
+    if (!text.trim()) return;
+    const raw = markdownToRaw(text, []);
+    const sp = spoken != null ? markdownToRaw(spoken, []) : null;
+    const same = !!sp && sp.length === raw.length;
+    raw.forEach((r0, i) => {
+      let r: RawItem = r0;
+      if (same && sp![i].k === r.k) {
+        if (r.k === "text") r = { ...r, spoken: sp![i].md };
+        else if (r.k === "list") r = { ...r, spokenItems: sp![i].items };
+      }
+      if (i === 0 && prefix) {
+        if (r.k === "text") r = { ...r, md: prefix + r.md, ...(r.spoken != null ? { spoken: prefix + r.spoken } : {}) };
+        else { push({ k: "text", md: prefix.trim() }, pause); push(r); return; }
+      }
+      push(r, i === 0 ? pause : undefined);
+    });
+  };
+  const qLabel = ar ? "سؤال: " : "Question: ";
+  const correct1 = ar ? "الإجابة الصحيحة: " : "Correct answer: ";
+  const correctN = ar ? "الإجابات الصحيحة:" : "Correct answers:";
+
+  if (kind === "complete") {
+    const answers = [...prompt.matchAll(BLANK_RE)].map((m) => m[1].split("|").map((x) => x.trim()).filter(Boolean));
+    let n = 0;
+    const shown = prompt.replace(BLANK_RE, () => (answers.length > 1 ? `(${++n})______` : "______"));
+    n = 0;
+    const spoken = prompt.replace(BLANK_RE, () => ` ${ar ? "فراغ" : "blank"}${answers.length > 1 ? " " + ++n : ""} `);
+    md(shown, qLabel, undefined, spoken);
+    const first = answers.map((a) => a[0] ?? "");
+    if (first.length === 1) push({ k: "text", md: correct1 + first[0], spoken: first[0], mute: 2 }, 4);
+    else if (first.length) { push({ k: "text", md: correctN }, 4); push({ k: "list", items: first.map((a, i) => `${i + 1}: ${a}`) }); }
+  } else if (kind === "essay") {
+    md(prompt, qLabel);
+    md(String(b.modelAnswer ?? b.answer ?? ""), ar ? "الإجابة النموذجية: " : "Model answer: ", 6);
+  } else {
+    const opts = optionsOf(b);
+    md(prompt, qLabel);
+    if (kind === "multi") push({ k: "text", md: ar ? "اختر كل الإجابات الصحيحة." : "Choose all the correct answers." });
+    push({ k: "list", items: opts.map((x, i) => `${L[i] ?? i + 1}) ${x}`) });
+    const idx = correctIdx(b).filter((i) => i < opts.length);
+    if (idx.length === 1) push({ k: "text", md: `${correct1}${L[idx[0]] ?? idx[0] + 1}) ${opts[idx[0]]}`, spoken: `${L[idx[0]] ?? idx[0] + 1}) ${opts[idx[0]]}`, mute: 2 }, 3);
+    else if (idx.length) { push({ k: "text", md: correctN }, 3); push({ k: "list", items: idx.map((i) => `${L[i] ?? i + 1}) ${opts[i]}`) }); }
+  }
+  md(String(b.explanation ?? ""), ar ? "التوضيح: " : "Explanation: ");
+  return out;
+}
+
 // ---------------------------------------------------------------- storyboard
 export type LessonRow = { id: string; slug?: string | null; title: string; description?: string | null; content: any; password_protected?: boolean };
 
-export function buildStoryboard(lesson: LessonRow, o: VideoOpts, parse: KatexParse): { error?: string; storyboard?: any } {
+export function buildStoryboard(lesson: LessonRow, o: VideoOpts, parse: KatexParse): { error?: string; storyboard?: any; warnings?: string[] } {
   if (lesson.password_protected) return { error: "protected" };
   const sections: any[] = Array.isArray(lesson.content?.sections) ? lesson.content.sections : [];
   if (!sections.length) return { error: "empty" };
@@ -435,22 +639,26 @@ export function buildStoryboard(lesson: LessonRow, o: VideoOpts, parse: KatexPar
   const allText = sections.map((s) => (Array.isArray(s.blocks) ? s.blocks.filter((b: any) => b?.type === "markdown").map((b: any) => b.body || "").join(" ") : String(s.content || ""))).join(" ");
   const lang: Lang = o.language === "ar" || o.language === "en" ? (o.language as Lang) : detectLang(lesson.title + " " + allText);
   const mathLang: Lang = o.mathLang === "ar" ? "ar" : "en";
+  const PART_WORDS_LANG = partWords(lang);
   const type = o.lessonType && o.lessonType !== "auto" ? o.lessonType : detectType(allText, o.courseName || "", allText.split(/\s+/).filter(Boolean).length, countMath(allText));
   const say = (md: string, role?: string) => narrate(md, lang, { mathLang }, parse).map((r) => (role && !r.role ? { ...r, role } : r));
 
+  const sw = (md: string) => spokenWeights(md, lang, { mathLang }, parse);
   const mk = (r: RawItem): Item | null => {
     switch (r.k) {
-      case "text": return { k: "text", md: r.md, say: say(r.md || "") };
+      case "text": return { k: "text", md: r.md, say: say(r.spoken ?? r.md ?? ""), sw: sw(r.md || "").map((w, i) => (i < (r.mute || 0) ? 1 : w)) };
       case "line": return { k: "line", md: r.md, say: say(r.md || "") };
       case "math": {
         let sp = ""; try { sp = mathToSpeech(r.tex!, mathLang, parse); } catch { /* invalid TeX: shown as text by the kit, spoken as-is */ sp = ""; }
         return { k: "math", tex: r.tex, say: sp ? [{ lang: mathLang, text: sp, role: "math" }] : [] };
       }
-      case "list": return { k: "list", items: r.items, say: say(r.items!.join(" . ")) };
+      case "list": return { k: "list", items: r.items, say: say((r.spokenItems ?? r.items!).join(" . ")), sw: r.items!.flatMap((l) => sw(l)) };
       case "table": {
         const [head, ...body] = r.rows!;
-        const spoken = body.map((row) => row.map((cell, ci) => (ci === 0 || !head[ci] ? cell : `${head[ci]} ${cell}`)).join(" ، ")).join(" . ");
-        return { k: "table", rows: r.rows, say: say(spoken) };
+        const spoken = body.map((row) => row.map((cell, ci) => (ci === 0 || !head[ci] ? cell : `${head[ci]} ${cell}`)).join(lang === "ar" ? " ، " : " , ")).join(" . ");
+        const head0 = head.map((c) => Math.max(1, spokenLetters(c) >> 2));   // header cells are written fast (they are only spoken inside the rows)
+        const swc = [...head0, ...body.flatMap((row) => row.map((cell, ci) => sw(ci === 0 || !head[ci] ? cell : `${head[ci]} ${cell}`).reduce((a, b) => a + b, 0)))];
+        return { k: "table", rows: r.rows, say: say(spoken), sw: swc };
       }
       case "code": return { k: "code", md: r.md, say: [{ lang, text: lang === "ar" ? "كما في المثال البرمجي الظاهر" : "as shown in the code example" }] };
     }
@@ -458,11 +666,11 @@ export function buildStoryboard(lesson: LessonRow, o: VideoOpts, parse: KatexPar
   };
 
   const scenes: Scene[] = [];
-  const titleItem = (t: string): Item => ({ k: "title", md: stripMd(t), say: say(stripMd(t)) });
+  const titleItem = (t: string): Item => ({ k: "title", md: stripMd(t), say: say(stripMd(t)), sw: sw(stripMd(t)) });
 
   // intro scene (title + description), only when the lesson has a description
   if (lesson.title && lesson.description) {
-    scenes.push({ id: "intro", style: "", bgImage: null, items: [titleItem(lesson.title), { k: "text", md: lesson.description, say: say(lesson.description) }] });
+    scenes.push({ id: "intro", style: "", bgImage: null, items: [titleItem(lesson.title), { k: "text", md: lesson.description, say: say(lesson.description), sw: sw(lesson.description) }] });
   }
 
   sections.forEach((s, si) => {
@@ -473,32 +681,23 @@ export function buildStoryboard(lesson: LessonRow, o: VideoOpts, parse: KatexPar
     for (const b of blocks) {
       if (!b) continue;
       if (b.type === "markdown") { markdownToRaw(String(b.body || ""), skipped).forEach((r) => add(r)); continue; }
-      if (b.type === "question") {
-        const prompt = String(b.prompt ?? b.q ?? "");
-        const opts: string[] = Array.isArray(b.options) ? b.options : [];
-        const letters = lang === "ar" ? ["أ", "ب", "ج", "د", "هـ", "و"] : ["A", "B", "C", "D", "E", "F"];
-        add({ k: "text", md: (lang === "ar" ? "سؤال: " : "Question: ") + prompt });
-        if (opts.length) add({ k: "list", items: opts.map((x, i) => `${letters[i] || i + 1}) ${x}`) });
-        const idx: number[] = Array.isArray(b.correctIndexes) ? b.correctIndexes : b.correctIndex != null ? [b.correctIndex] : [];
-        const ans = opts.length && idx.length ? idx.map((i) => opts[i]).filter(Boolean).join(" ، ") : String(b.modelAnswer || "");
-        // read the prompt, pause, reveal the correct answer, then the explanation
-        if (ans) add({ k: "text", md: (lang === "ar" ? "الإجابة الصحيحة: " : "Correct answer: ") + ans }, 3);
-        if (b.explanation) add({ k: "text", md: String(b.explanation) });
-        continue;
-      }
+      if (b.type === "question") { for (const q of questionItems(b, lang)) add(q.r, q.pause); continue; }
       skipped.push({ section: s.id || String(si + 1), type: b.type, why: b.type === "media" ? `${b.kind || "media"} is not rendered in the video` : "reference blocks are not rendered in the video" });
     }
     const title = s.title || (lang === "ar" ? `قسم ${si + 1}` : `Section ${si + 1}`);
+    // a first line that only repeats the section title (a "## Title" heading) is dropped: the title scene already shows and says it
+    const nz = (x: string) => stripMd(String(x || "")).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+    if (all[0]?.k === "text" && nz(all[0].md || "") && nz(all[0].md || "") === nz(title)) all.shift();
     // an oversized section becomes several scenes (title repeated)
     let chunk: Item[] = [], words = 0, n = 0;
     const flushScene = () => {
       if (!chunk.length) return;
-      scenes.push({ id: `s${si + 1}${n ? "-" + (n + 1) : ""}`, style: "", bgImage: null, items: [titleItem(title), ...chunk] });
+      scenes.push({ id: `s${si + 1}${n ? String.fromCharCode(97 + Math.min(n, 25)) : ""}`, style: "", bgImage: null, items: [titleItem(title), ...chunk] });
       n++; chunk = []; words = 0;
     };
     for (const it of all) {
       const w = countWords(it.say);
-      if (chunk.length && words + w > PART_WORDS / 2) flushScene();
+      if (chunk.length && words + w > PART_WORDS_LANG / 2) flushScene();
       chunk.push(it); words += w;
     }
     flushScene();
@@ -506,34 +705,50 @@ export function buildStoryboard(lesson: LessonRow, o: VideoOpts, parse: KatexPar
 
   scenes.forEach((sc, i) => { sc.style = STYLE_ORDER[i % STYLE_ORDER.length]; sc.bgImage = o.bgImages?.[sc.style] || null; });
 
-  // parts of <= PART_WORDS spoken words, split on scene boundaries
+  // parts of <= partWords(lang) spoken words, split on scene boundaries
   const parts: Scene[][] = [[]];
   let pw = 0;
   for (const sc of scenes) {
     const w = sc.items.reduce((n, it) => n + countWords(it.say), 0);
-    if (parts[parts.length - 1].length && pw + w > PART_WORDS) { parts.push([]); pw = 0; }
+    if (parts[parts.length - 1].length && pw + w > PART_WORDS_LANG) { parts.push([]); pw = 0; }
     parts[parts.length - 1].push(sc); pw += w;
   }
   const part = Math.max(1, o.part || 1);
   if (part > parts.length) return { error: `part ${part} does not exist; the lesson has ${parts.length} part(s)` };
   const q = QUALITIES[o.quality || "720p30"] || QUALITIES["720p30"];
-  const voice = o.voice || "offline";
+  const warnings: string[] = [];
+  let voice = "offline", audio: any = null;
+  const want = String(o.voice || "offline").trim() || "offline";
+  if (want.toLowerCase() === "external") { voice = "external"; audio = { v: 2, mode: "external", dir: "ext", fallback: "error" }; }
+  else if (want.toLowerCase() !== "offline") {
+    const pv = parseVoice(want), base = cleanAudioBase(o.audioBase);
+    if (!pv) warnings.push(`voice "${want}" is not a valid id (use "provider" or "provider:voice"); the offline voice is used.`);
+    else if (!base) warnings.push(`voice "${want}" is not available yet (the server has no AI-voice audio library configured); the offline voice is used.`);
+    else {
+      voice = `${pv.provider}:${pv.voice}`;
+      audio = { v: 1, provider: pv.provider, voice: pv.voice, base, ext: /^[a-z0-9]{2,4}$/i.test(o.audioExt || "") ? String(o.audioExt).toLowerCase() : "mp3", key: "sha256(provider|voice|lang|text)", fallback: "offline" };
+    }
+  }
   const storyboard = {
     v: 2,
     lesson: { id: lesson.id, title: lesson.title, lang, type, url: o.url || "" },
     part: { i: part, n: parts.length },
     video: q,
     backend: o.backend === "manim" ? "manim" : "chromium",
+    writing: cleanWriting(o.writing),
     voice,
     mathLang,
     scenes: parts[part - 1],
-    audio: null,
+    audio,
     skipped,
   };
-  return { storyboard };
+  return { storyboard, warnings };
 }
 
 // ---------------------------------------------------------------- tool output (pure; the kit is passed in)
+export const SEC_PER_WORD = 0.6;      // Arabic/mixed; measured: 539 words = 332 s, 736 words = 403 s (pauses, math pacing, 3 s before answers included)
+export const SEC_PER_WORD_EN = 0.46;  // English (math lesson); measured 2026-12-10: 324 words = 148 s
+export const secPerWord = (lang: Lang): number => (lang === "en" ? SEC_PER_WORD_EN : SEC_PER_WORD);
 export const KIT_RULE = "Do not conclude that something cannot be installed. Follow this recipe exactly; a failed `pip install manim` or a missing browser is expected and has a fix (see FIXES).";
 export const KIT_FIXES = [
   "`pip install manim` fails (manimpango build) -> do NOT use it. Chromium is the renderer; Manim is only for backend=\"manim\" (micromamba: download github.com/mamba-org/micromamba-releases/releases/latest/download/micromamba-linux-64, `MAMBA_ROOT_PREFIX=~/mamba ./micromamba create -y -n m -c conda-forge manim`, ~2 min).",
@@ -553,16 +768,21 @@ export function formatVideoResult(sb: any, kit: Record<string, string> | null, w
   const words = sb.scenes.reduce((a: number, s: any) => a + s.items.reduce((b: number, it: any) => b + it.say.reduce((c: number, r: any) => c + r.text.split(/\s+/).length, 0), 0), 0);
   const lines = [
     `# Lesson video: ${sb.lesson.title} — part ${i} of ${n}`,
-    `Language: ${sb.lesson.lang}, type: ${sb.lesson.type}, ${sb.scenes.length} scenes, ~${words} spoken words (~${Math.round(words / 150 * 10) / 10} min). Voice: ${sb.voice}. Renderer: ${sb.backend}.`,
+    `Language: ${sb.lesson.lang}, type: ${sb.lesson.type}, ${sb.scenes.length} scenes, ~${words} spoken words (~${Math.round(words * secPerWord(sb.lesson.lang) / 6) / 10} min of video; rendering takes about as long as the video, in several run.sh calls). Voice: ${sb.voice}. Renderer: ${sb.backend}.`,
     "",
     `RULE: ${KIT_RULE}`,
     "",
     "## What to do (run these in your sandbox, in order)",
     kit ? "1. Run the install block below (writes the kit and this part's storyboard into ~/lessonvideo)." : "1. Run the block below (writes this part's storyboard into ~/lessonvideo; the kit from the first call is reused).",
     ...(kit ? ["2. `bash ~/lessonvideo/setup.sh` (installs fonts/KaTeX/voice models, ~1-3 min the first time, then instant)."] : []),
-    `${kit ? 3 : 2}. \`bash ~/lessonvideo/run.sh lesson_part_${i}.mp4\` (prints one REPORT line; the mp4 is ~/lessonvideo/lesson_part_${i}.mp4).`,
+    `${kit ? 3 : 2}. \`bash ~/lessonvideo/run.sh lesson_part_${i}.mp4\` (prints one REPORT line; the mp4 is ~/lessonvideo/lesson_part_${i}.mp4). **One call stops after ~4 min and prints \`CONTINUE\` when the part is not finished: run the exact same command again (it resumes from its cache) until the REPORT line appears. This is normal, not an error.**`,
     `${kit ? 4 : 3}. Give the mp4 to the user as a file.${n > i ? ` Then call create_lesson_video again with part=${i + 1}, include_kit=false (parts 1..${n}).` : " This was the last part."}`,
     "",
+    ...(sb.voice === "external" ? [
+      "## External voice-over (voice=\"external\")",
+      `Before run.sh: \`mkdir -p ~/lessonvideo/ext\` and copy the user's audio files (and optional words.json / .srt) into it, keeping their names: \`part${i}.mp3|wav|m4a|ogg|flac\` (one file for the whole part) or \`p${i}-<scene>-i<n>.mp3\` (one per segment), timings \`part${i}.json\` / \`part${i}.srt\` or \`<id>.json\` / \`<id>.srt\`. If the user has no audio yet, call create_lesson_video with voice_script=true to get the voice script for them. If run.sh prints ERROR lines (missing segments, audio too short/long, words.json that does not match the script), show them to the user unchanged and ask for the corrected file; do NOT switch to the offline voice unless the user asks (set EXT_ALLOW_MISSING=1 to let missing segments use it).`,
+      "",
+    ] : []),
     "Do not edit the storyboard or the kit, do not summarize or re-render by hand, and do not replace the voices: the voice-over is the most important part of the video.",
     "",
     "## FIXES (known failures)",

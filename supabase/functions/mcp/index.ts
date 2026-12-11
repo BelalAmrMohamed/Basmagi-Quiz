@@ -3,6 +3,13 @@
 // Model Context Protocol (MCP) Server for Basmagi Quiz (منصة إمتحانات بصمجي)
 // Connects Claude.ai and ChatGPT.com to Basmagi Quiz tools, prompts, and catalog.
 //
+// Version 3.7.0: voice script cleanup — brackets are pauses (English comma, nothing read aloud), numbers in a row are comma-separated (matrix cells), codes spelled "A, C, S, three five two", a heading equal to its section title is not repeated, continuation scenes are s2b (not s2-2), answers are spoken without the "Correct answer:" label, no stray spaces before punctuation; new voice_script options all_parts and voice_script_format="txt"
+// Version 3.6.0: create_lesson_video — optional external (professional) voice-over: `voice_script` returns numbered segments, `voice="external"` renders from the user's own audio (one file per segment or one per part) with optional words.json / SRT timings; free offline voice stays the default
+// Version 3.5.3: create_lesson_video — smoother 30 fps video (board layers composed per frame), pen/highlight follows the voice (spoken-letter sync), `writing` option, eraser sweeps the whole frame
+// Version 3.5.2: create_lesson_video — every lesson question kind is read and shown (fill-in-the-blank, single and multiple answer MCQ, true/false, essay); math ">" kept on the board
+// Version 3.5.1: create_lesson_video — English lessons render left-to-right (board.mjs gets the lesson language), "ACS352" / "rgb2gray" are spelled, length estimate and part size depend on the language (en: 0.46 s per word, 700 words per part)
+// Version 3.5.0: create_lesson_video — resumable render (run.sh stops after ~4 min with CONTINUE and is run again), AI-voice remote mode
+//   (voice="provider[:voice]" + server secret VIDEO_AUDIO_BASE, audio looked up by sha256, offline fallback), slash/punctuation narration fixes.
 // Version 3.4.0: create_lesson_video — turns a public lesson into an explainer-video storyboard plus a render kit
 //   (Chromium + KaTeX board renderer, offline Arabic/English voice-over). Claude only runs the kit. Plan: docs/plans/lesson-video-export-plan.md
 //
@@ -49,7 +56,7 @@ import {
   sanitizeAssetName, sniffImageMime, signUploadToken, verifyUploadToken, safeFetchUrl, driveDirectUrl,
 } from "./draft-assets-lib.ts";
 
-import { buildStoryboard, cleanBgImages, formatVideoResult } from "./video-engine.ts";
+import { buildStoryboard, cleanBgImages, formatVideoResult, formatVoiceScript } from "./video-engine.ts";
 import { KIT_FILES } from "./video-kit.ts";
 import { parseYoutubeInput, YOUTUBE_LIMITS, isValidVideoId, parseIsoDuration } from "./youtube-rules.js";
 import { formatPublishedDetail, formatPublishedList, pickThumbnail, playlistImportPayload, videoImportPayload } from "./youtube-mcp-model.js";
@@ -62,7 +69,7 @@ const SUPABASE_KEY =
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 
-const SERVER_VERSION = "3.4.0";
+const SERVER_VERSION = "3.7.0";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -261,7 +268,11 @@ const TOOLS = [
         includeHidden: { type: "boolean", description: "Include sections that are hidden by default (default true)." },
         quality: { type: "string", enum: ["480p30", "720p30", "720p24"], description: "Default 720p30." },
         backend: { type: "string", enum: ["auto", "chromium", "manim"], description: "Default auto = chromium." },
-        voice: { type: "string", description: "Voice provider id; default 'offline'. Unknown providers fall back to offline." },
+        writing: { type: "string", enum: ["pencil", "highlight"], description: "How the board shows the words: 'pencil' = a pen writes each word as it is spoken, 'highlight' = the text is visible and the spoken word is highlighted. Default: the server default (DEFAULT_WRITING)." },
+        voice: { type: "string", description: "Voice id: 'offline' (default, free), 'external' (the user brings their own voice-over audio, optionally with words.json / .srt timings; see voice_script) or 'provider[:voice]' for the AI voice when the server has an audio library configured; anything unavailable falls back to offline with a warning." },
+        voice_script: { type: "boolean", description: "Return only the VOICE SCRIPT of this part (numbered segments with the exact spoken text, plus how to bring the audio back) instead of the render kit. Give it to the user so they can generate a professional voice-over (ElevenLabs etc.); then call again with voice='external'." },
+        all_parts: { type: "boolean", description: "With voice_script=true: return the voice scripts of ALL parts of the lesson in one answer (instead of one part per call)." },
+        voice_script_format: { type: "string", enum: ["segments", "txt"], description: "With voice_script=true: 'segments' (default) = numbered segments with ids and durations; 'txt' = only the spoken text with <break> lines between segments, ready to paste into ElevenLabs (one audio file per part)." },
         bgImages: { type: "object", description: "Optional board background image per style, {chalk|whiteboard|notebook|blueprint|blackboard: URL}. URLs must be public https://raw.githubusercontent.com/... .png/.jpg/.webp files (16:9, 1280x720, no text); other URLs are ignored. Default: procedural backgrounds." },
         include_kit: { type: "boolean", description: "Include the render kit (default true; set false after the first call)." },
       },
@@ -1496,18 +1507,30 @@ async function handleCreateLessonVideo(args: any) {
     courseName = c?.name || "";
   }
   const warnings: string[] = [];
-  const voice = String(args?.voice || "offline");
-  if (voice !== "offline") warnings.push(`voice "${voice}" is not available yet; the offline voice is used.`);
   const bg = cleanBgImages(args?.bgImages);
   if (bg.dropped.length) warnings.push(`bgImages ignored for: ${bg.dropped.join(", ")} (only raw.githubusercontent.com png/jpg/webp URLs keyed by a style name are allowed).`);
-  const r = buildStoryboard(data, {
+  const opts = {
     bgImages: bg.map, part: Number(args?.part) || 1, lessonType: args?.lessonType, language: args?.language, mathLang: args?.mathLang,
     includeHidden: args?.includeHidden, quality: args?.quality, backend: args?.backend === "manim" ? "manim" : "chromium",
-    voice: "offline", courseName, url,
-  }, (katex as any).__parse);
+    writing: args?.writing, voice: String(args?.voice || "offline"), audioBase: Deno.env.get("VIDEO_AUDIO_BASE") || "", audioExt: Deno.env.get("VIDEO_AUDIO_EXT") || "mp3",
+    courseName, url,
+  };
+  const r = buildStoryboard(data, opts, (katex as any).__parse);
   if (r.error === "empty") return `# ${data.title}\n\nلا توجد أقسام في هذا الدرس.\nرابط الدرس: ${url}`;
   if (r.error) return `تعذر إنشاء الفيديو: ${r.error}`;
-  return formatVideoResult(r.storyboard, args?.include_kit === false ? null : KIT_FILES, warnings);
+  if (args?.voice_script === true) {
+    const fmt = args?.voice_script_format === "txt" ? "txt" : "segments";
+    const first = r.storyboard;
+    if (args?.all_parts !== true || first.part.n <= 1) return formatVoiceScript(first, fmt);
+    const out = [formatVoiceScript(first, fmt)];
+    for (let p = first.part.i === 1 ? 2 : 1; p <= first.part.n; p++) {
+      if (p === first.part.i) continue;
+      const rp = buildStoryboard(data, { ...opts, part: p }, (katex as any).__parse);
+      if (rp.storyboard) out.push(formatVoiceScript(rp.storyboard, fmt));
+    }
+    return out.join("\n\n---\n\n");
+  }
+  return formatVideoResult(r.storyboard, args?.include_kit === false ? null : KIT_FILES, [...warnings, ...(r.warnings || [])]);
 }
 
 async function handleListRecentContent(args: { limit?: number; type?: string }) {

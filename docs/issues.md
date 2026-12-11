@@ -7,14 +7,9 @@ Issues in here have to be studies and tested well, then turned into a plan, befo
 
 ## Patches
 
-[all fine]
+[No bugs found for now]
 
 ## New Features
-
-### Download Lessons as Video (MCP Server Export)
-[plan](plans/lesson-video-export-plan.md).
-* Claude sometimes gets confused and doesn't know how to install Manim to render the code, so tell it context on how to do it. Or maybe Manim isn't even the best way to make videos, maybe chromium is.
-* The VO Is the most important part in the video, specially how it pronounces English, Arabic, & KaTeX math and wich VO says each.
 
 ### Documents Pages
 `basmagi-quiz.vercel.app/docs` and the others.
@@ -27,6 +22,6 @@ Issues in here have to be studies and tested well, then turned into a plan, befo
 Think of a new way to download quizzes and lessons, maybe through canva.
 
 ### Translation and content expansion (Suggestion)
-* Native English translation support with native LTR pages.
+* Native English translation support.
 
 ### Concentrate on gamefied experience and reward scheduele

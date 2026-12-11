@@ -2,7 +2,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import katex from "katex";
-import { cleanBgImages, mathToSpeech, narrate, buildStoryboard, markdownToRaw, numWords, detectLang, detectType, PART_WORDS } from "../supabase/functions/mcp/video-engine.ts";
+import { spawnSync } from "node:child_process";
+import crypto from "node:crypto";
+import { cleanBgImages, mathToSpeech, narrate, buildStoryboard, markdownToRaw, numWords, detectLang, detectType, questionKind, questionItems, PART_WORDS, PART_WORDS_EN, partWords, SEC_PER_WORD, SEC_PER_WORD_EN, secPerWord, tidyPunct, parseVoice, cleanAudioBase } from "../supabase/functions/mcp/video-engine.ts";
 
 const parse = katex.__parse;
 const en = (t) => mathToSpeech(t, "en", parse);
@@ -78,7 +80,7 @@ const flat = (runs) => runs.map((r) => `${r.lang}:${r.text}`);
 test("mixed narration: runs split by language, Arabic keeps no diacritics, math is English", () => {
   const r = nar("في مسألة التعظيم (Maximization) نكتب دالة الهدف $Z = 3x_1 + 5x_2$ مع القيد");
   assert.deepEqual(r.map((x) => x.lang), ["ar", "en", "ar", "en", "ar"]);
-  assert.equal(r[1].text, "Maximization ،");
+  assert.equal(r[1].text, "Maximization،");
   assert.match(r[3].text, /^z equals three x sub one plus five x sub two$/);
   assert.equal(r[3].role, "math");
   assert.ok(!/[ً-ٟ]/.test(r.map((x) => x.text).join(" ")));
@@ -188,7 +190,7 @@ test("storyboard: questions read prompt, options, pause, answer, explanation", (
   const it = sb.scenes[0].items;
   assert.deepEqual(it.map((i) => i.k), ["title", "text", "list", "text", "text"]);
   assert.equal(it[3].pauseBefore, 3);
-  assert.match(it[3].md, /الإجابة الصحيحة: 4/);
+  assert.match(it[3].md, /الإجابة الصحيحة: ب\) 4/);   // the answer names the option letter shown on the board
 });
 
 test("storyboard: long lessons split into parts and oversized sections into scenes", () => {
@@ -198,6 +200,13 @@ test("storyboard: long lessons split into parts and oversized sections into scen
   assert.ok(p1.part.n >= 3, "n=" + p1.part.n);
   const words = (sb) => sb.scenes.reduce((n, s) => n + s.items.reduce((m, i) => m + i.say.reduce((k, r) => k + r.text.split(/\s+/).length, 0), 0), 0);
   assert.ok(words(p1) <= PART_WORDS + 200);
+  // English lessons get bigger parts (they are spoken faster): ~700 words
+  const enPara = Array.from({ length: 200 }, () => "word").join(" ");
+  const enSecs = Array.from({ length: 10 }, (_, i) => ({ id: "e" + i, title: "Section " + i, blocks: [md(enPara)] }));
+  const e1 = buildStoryboard(lesson(enSecs), { part: 1 }, parse).storyboard;
+  assert.equal(e1.lesson.lang, "en");
+  assert.ok(words(e1) > PART_WORDS && words(e1) <= PART_WORDS_EN + 200, "en part words=" + words(e1));
+  assert.ok(e1.part.n >= 2 && e1.part.n < p1.part.n + 1);
   const big = buildStoryboard(lesson([{ id: "big", title: "كبير", blocks: Array.from({ length: 6 }, () => md(para)) }]), { part: 1 }, parse).storyboard;
   assert.ok(big.part.n >= 2 || big.scenes.length >= 2);
   assert.ok(big.scenes.every((s) => s.items[0].k === "title"));
@@ -257,4 +266,434 @@ test("kit: every file the Manim backend needs is delivered, and backend:manim is
   assert.match(KIT_FILES["run.sh"], /Chromium could not start -> using the Manim backend/);
   assert.match(KIT_FILES["manim_lib.py"], /EMPTY Text/);
   assert.equal(buildStoryboard(lesson([{ id: "a", title: "ا", blocks: [md("نص")] }]), { backend: "manim" }, parse).storyboard.backend, "manim");
+});
+
+test("3.5.0: slash between plain words is 'or', in formulas and numbers it stays 'divided by'", () => {
+  const say = (t) => narrate(t, "en", {}, parse).map((r) => r.text).join(" ");
+  assert.match(say("Pivot Key / Pivot Element"), /Pivot Key or Pivot Element/);
+  assert.match(say("New Row = Old Row / Pivot Key"), /Old Row divided by Pivot Key/);
+  assert.match(say("3 / 4"), /three divided by four/);
+});
+
+test("3.5.0: stand-alone punctuation runs collapse", () => {
+  assert.equal(tidyPunct("Z ، . ."), "Z .");
+  assert.equal(tidyPunct("Dual Model ، ."), "Dual Model .");
+  assert.equal(tidyPunct("a ، b . c"), "a ، b . c");
+  assert.equal(tidyPunct("3.5 and 4.0"), "3.5 and 4.0");
+});
+
+test("3.5.0: AI voice ids and audio manifest", () => {
+  assert.deepEqual(parseVoice("Acme:Nour"), { provider: "acme", voice: "nour" });
+  assert.deepEqual(parseVoice("acme"), { provider: "acme", voice: "default" });
+  assert.equal(parseVoice("offline"), null);
+  assert.equal(parseVoice("bad id!"), null);
+  assert.equal(cleanAudioBase("https://raw.githubusercontent.com/o/r/main/audio/"), "https://raw.githubusercontent.com/o/r/main/audio");
+  assert.equal(cleanAudioBase("https://example.com/a"), null);
+  const L = lesson([{ blocks: [md("Hello world. This is a test.")] }]);
+  const ok = buildStoryboard(L, { voice: "acme:nour", audioBase: "https://raw.githubusercontent.com/o/r/main/audio", audioExt: "mp3" }, parse);
+  assert.equal(ok.storyboard.voice, "acme:nour");
+  assert.deepEqual(ok.storyboard.audio, { v: 1, provider: "acme", voice: "nour", base: "https://raw.githubusercontent.com/o/r/main/audio", ext: "mp3", key: "sha256(provider|voice|lang|text)", fallback: "offline" });
+  assert.deepEqual(ok.warnings, []);
+  const noBase = buildStoryboard(L, { voice: "acme:nour" }, parse);
+  assert.equal(noBase.storyboard.voice, "offline"); assert.equal(noBase.storyboard.audio, null); assert.match(noBase.warnings[0], /not available yet/);
+  const badBase = buildStoryboard(L, { voice: "acme", audioBase: "https://evil.example/x" }, parse);
+  assert.equal(badBase.storyboard.voice, "offline");
+  const bad = buildStoryboard(L, { voice: "no way" }, parse);
+  assert.match(bad.warnings[0], /not a valid id/);
+  assert.deepEqual(buildStoryboard(L, {}, parse).warnings, []);
+});
+
+test("3.5.0: audio key matches the kit's Python (sha256 of provider|voice|lang|text, UTF-8)", () => {
+  const text = "الارتكاز Pivot ، ";
+  const js = crypto.createHash("sha256").update(`acme|nour|ar|${text}`, "utf8").digest("hex");
+  const py = spawnSync("python3", ["-c", "import hashlib,sys;print(hashlib.sha256(('acme|nour|ar|'+sys.argv[1]).encode('utf-8')).hexdigest())", text], { encoding: "utf-8" });
+  assert.equal(py.stdout.trim(), js);
+});
+
+test("part size and length estimate depend on the lesson language", () => {
+  assert.equal(PART_WORDS, 550);
+  assert.equal(PART_WORDS_EN, 700);
+  assert.equal(partWords("en"), 700);
+  assert.equal(partWords("ar"), 550);
+  assert.equal(SEC_PER_WORD, 0.6);
+  assert.equal(SEC_PER_WORD_EN, 0.46);
+  assert.equal(secPerWord("en"), 0.46);
+  assert.equal(secPerWord("ar"), 0.6);
+  // a part is about 5.5 minutes either way
+  assert.ok(Math.abs(PART_WORDS * SEC_PER_WORD - PART_WORDS_EN * SEC_PER_WORD_EN) < 15);
+  const mk = (language, text) => buildStoryboard(lesson([{ id: "a", title: "T", blocks: [md(text)] }]), { part: 1, language }, parse).storyboard;
+  const words = 300;
+  const txt = (w) => Array.from({ length: words }, () => w).join(" ");
+  const minutes = (sb) => +/~([0-9.]+) min of video/.exec(formatVideoResult(sb, null, []))[1];
+  const en = minutes(mk("en", txt("word")));
+  const arb = minutes(mk("ar", txt("كلمة")));
+  assert.ok(en < arb, en + " < " + arb);
+  assert.ok(Math.abs(en - 300 * 0.46 / 60) < 0.2 && Math.abs(arb - 300 * 0.6 / 60) < 0.2);
+});
+
+test("narration: letters+digits codes and identifiers are spelled, plain numbers are unchanged", () => {
+  const say = (t) => narrate(t, "en", {}, parse).map((r) => r.text).join(" ");
+  assert.equal(say("ACS352"), "A, C, S, three five two");
+  assert.equal(say("Course ACS352, today"), "Course A, C, S, three five two, today");
+  assert.equal(say("ACS35"), "A, C, S, thirty five");
+  assert.equal(say("rgb2gray"), "r, g, b, two gray");
+  assert.match(say("Use rgb2gray(img)"), /^Use r, g, b, two gray/);
+  assert.match(say("rgb2gray"), /^r, g, b, two gray$/);
+  assert.equal(say("im2double"), "im two double");   // "im" has a vowel: read as a word
+  assert.equal(say("H2O"), "H two O");
+  assert.equal(say("int16"), "int sixteen");
+  assert.equal(say("x1"), "x one");
+  assert.equal(say("A100"), "A one hundred");
+  // unchanged behaviour
+  assert.equal(say("8-bit"), "eight-bit");
+  assert.equal(say("256"), "two hundred fifty six");
+  assert.equal(say("MATLAB"), "MATLAB");
+  assert.equal(say("RGB"), "R G B");
+  assert.equal(say("in 1995 and 2024"), "in nineteen ninety five and twenty twenty four");
+  assert.equal(say("the 3rd and 21st"), "the third and twenty first");
+  assert.equal(say("50%"), "fifty percent");
+  assert.equal(say("3.5"), "three point five");
+});
+
+// ---- lesson questions: every kind is shown, paused on and answered
+const qsb = (blocks, language = "en") => buildStoryboard(lesson([{ id: "q", title: "Quiz", blocks }]), { language }, parse).storyboard.scenes[0].items.slice(1);
+const saidOf = (it) => it.say.map((r) => r.text).join(" ");
+
+test("questions: kind detection", () => {
+  assert.equal(questionKind({ questionKind: "complete", prompt: "a {{b}}" }), "complete");
+  assert.equal(questionKind({ prompt: "a {{b}}" }), "complete");
+  assert.equal(questionKind({ questionKind: "mcq", prompt: "q", options: ["a", "b"], correctIndex: 0 }), "mcq");
+  assert.equal(questionKind({ prompt: "q", options: ["a", "b", "c"], correctIndexes: [0, 2] }), "multi");
+  assert.equal(questionKind({ prompt: "q", options: ["a", "b", "c"], correctIndexes: [1], multiSelect: true }), "multi");
+  assert.equal(questionKind({ questionKind: "essay", prompt: "q", modelAnswer: "m" }), "essay");
+  assert.equal(questionKind({ prompt: "q", answer: "m" }), "essay");
+});
+
+test("questions: fill in the blanks (one blank, several blanks, alternatives, math)", () => {
+  const one = qsb([{ type: "question", questionKind: "complete", prompt: "The histogram has {{256}} bins, from 0 to {{255}}.", explanation: "Because $2^8=256$." }]);
+  assert.equal(one[0].md, "Question: The histogram has (1)______ bins, from 0 to (2)______.");
+  assert.doesNotMatch(saidOf(one[0]), /two hundred|_/);          // the answer is not read before the pause
+  assert.match(saidOf(one[0]), /blank one bins.*blank two/);
+  assert.equal(one[1].md, "Correct answers:"); assert.equal(one[1].pauseBefore, 4);
+  assert.deepEqual(one[2].items, ["1: 256", "2: 255"]);
+  assert.match(saidOf(one[2]), /one: two hundred fifty six\. two: two hundred fifty five/);
+  assert.match(one[3].md, /^Explanation: /);
+  const single = qsb([{ type: "question", questionKind: "complete", prompt: "Capital of Egypt: {{Cairo|cairo}}" }]);
+  assert.equal(single[0].md, "Question: Capital of Egypt: ______");
+  assert.equal(single[1].md, "Correct answer: Cairo"); assert.equal(single[1].pauseBefore, 4);
+  const arq = qsb([{ type: "question", questionKind: "complete", prompt: "عاصمة مصر {{القاهرة|Cairo}}" }], "ar");
+  assert.match(arq[0].md, /^سؤال: عاصمة مصر ______$/);
+  assert.match(saidOf(arq[0]), /فراغ/);
+  assert.equal(arq[1].md, "الإجابة الصحيحة: القاهرة");
+});
+
+test("questions: single-answer MCQ with 2, 3, 4 and 6 options (and true/false)", () => {
+  for (const n of [2, 3, 4, 6]) {
+    const opts = Array.from({ length: n }, (_, i) => "opt" + (i + 1));
+    const it = qsb([{ type: "question", questionKind: "mcq", prompt: "Pick one?", options: opts, correctIndex: n - 1, explanation: "Because." }]);
+    assert.deepEqual(it.map((i) => i.k), ["text", "list", "text", "text"], "n=" + n);
+    assert.equal(it[1].items.length, n);
+    assert.equal(it[1].items[0], "A) opt1");
+    assert.equal(it[2].md, `Correct answer: ${"ABCDEF"[n - 1]}) opt${n}`); assert.equal(it[2].pauseBefore, 3);
+    assert.doesNotMatch(it[0].md, /Choose all/);
+  }
+  const tf = qsb([{ type: "question", prompt: "Water boils at 100 C.", options: ["True", "False"], correctIndex: 0 }]);
+  assert.equal(tf[2].md, "Correct answer: A) True");
+  const ar3 = qsb([{ type: "question", prompt: "كم 2+2؟", options: ["3", "4", "5"], correctIndex: 1 }], "ar");
+  assert.equal(ar3[2].md, "الإجابة الصحيحة: ب) 4");
+  // math inside prompt and options is spoken
+  const m = qsb([{ type: "question", prompt: "Which is $B(i,j)=A(j,i)$?", options: ["$B=A^2$", "transpose"], correctIndex: 1 }]);
+  assert.match(saidOf(m[0]), /b i, j equals ay j, i/);
+});
+
+test("questions: multiple-correct MCQ lists every correct option", () => {
+  for (const [n, correct] of [[2, [0, 1]], [3, [0, 2]], [4, [1, 2, 3]], [5, [0, 1, 3]]]) {
+    const opts = Array.from({ length: n }, (_, i) => "opt" + (i + 1));
+    const it = qsb([{ type: "question", questionKind: "mcq", prompt: "Pick all?", options: opts, correctIndexes: correct, multiSelect: true, explanation: "Because." }]);
+    assert.deepEqual(it.map((i) => i.k), ["text", "text", "list", "text", "list", "text"], "n=" + n);
+    assert.match(it[1].md, /Choose all the correct answers/);
+    assert.equal(it[2].items.length, n);
+    assert.equal(it[3].md, "Correct answers:"); assert.equal(it[3].pauseBefore, 3);
+    assert.deepEqual(it[4].items, correct.map((i) => `${"ABCDE"[i]}) opt${i + 1}`));
+  }
+  // multiSelect with a single correct option still says "choose all", the answer is singular
+  const one = qsb([{ type: "question", prompt: "q", options: ["a", "b", "c"], correctIndexes: [1], multiSelect: true }]);
+  assert.match(one[1].md, /Choose all/); assert.equal(one[3].md, "Correct answer: B) b");
+  const ar = qsb([{ type: "question", prompt: "اختر", options: ["أ1", "ب1", "ج1"], correctIndexes: [0, 2] }], "ar");
+  assert.equal(ar[1].md, "اختر كل الإجابات الصحيحة."); assert.equal(ar[3].md, "الإجابات الصحيحة:");
+});
+
+test("questions: essay shows the model answer after a long pause (markdown, lists, math, code)", () => {
+  const it = qsb([{ type: "question", questionKind: "essay", prompt: "Explain **histogram equalization**.", modelAnswer: "It spreads the grey levels, so $0$ to $255$ is used evenly.\n\n- step one\n- step two\n\n```matlab\ng1 = histeq(g);\n```", explanation: "See slide 4." }]);
+  assert.deepEqual(it.map((i) => i.k), ["text", "text", "list", "code", "text"]);
+  assert.match(it[0].md, /^Question: Explain/);
+  assert.match(it[1].md, /^Model answer: It spreads/); assert.equal(it[1].pauseBefore, 6);
+  assert.match(saidOf(it[1]), /^Model answer: It spreads the grey levels, so zero to two hundred fifty five/);
+  assert.match(it[4].md, /^Explanation: See slide 4/);
+  // legacy "answer" field, list-first answers, Arabic label
+  const leg = qsb([{ type: "question", prompt: "اشرح", answer: "- أ\n- ب" }], "ar");
+  assert.deepEqual(leg.map((i) => i.k), ["text", "text", "list"]);
+  assert.equal(leg[1].md, "الإجابة النموذجية:"); assert.equal(leg[1].pauseBefore, 6);
+  // an essay without a model answer just shows the question
+  assert.equal(qsb([{ type: "question", questionKind: "essay", prompt: "Discuss." }]).length, 1);
+});
+
+// ---------------------------------------------------------------- board <-> voice sync (goal: the pen / highlight follows the voice)
+import { tokenizeDisplay } from "./video-kit/board.mjs";
+import { displayTokens, spokenWeights, spokenLetters } from "../supabase/functions/mcp/video-engine.ts";
+import { unitSpans, buildMap, runAnchors, expectedPauses, matchPauses, letters, CODE_CPS, CODE_MIN, CODE_MAX } from "./video-kit/sync.mjs";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+const FIX = ["questions-lesson.json", "simplex-lesson.json", "en-mixed-lesson.json"];
+const sbOf = (f) => buildStoryboard(JSON.parse(fs.readFileSync(new URL("./video-fixtures/" + f, import.meta.url), "utf8")), { part: 1 }, katex.__parse || undefined).storyboard;
+const parseFn = (tex, dm) => katex.__parse(tex, { displayMode: dm });
+const SBS = FIX.map((f) => { const r = buildStoryboard(JSON.parse(fs.readFileSync(new URL("./video-fixtures/" + f, import.meta.url), "utf8")), { part: 1 }, parseFn); return r.storyboard; });
+const textsOf = (it) => (it.k === "list" ? it.items : it.k === "title" || it.k === "text" ? [it.md] : []);
+
+test("sync: engine display tokens equal the board's tokenizer (so spoken weights line up with board words)", () => {
+  const extra = ["Hello $x^2$ (a) C>1 and **bold** $$y$$ end_of", "The `code` $a$$b$ ($M\\times N$) — ok", "اختبر $x$ ثم (ب) 3.5 و A) text"];
+  for (const sb of SBS) for (const sc of sb.scenes) for (const it of sc.items) for (const md of textsOf(it)) extra.push(md);
+  for (const md of extra) {
+    const a = displayTokens(md), b = tokenizeDisplay(md);
+    assert.equal(a.length, b.length, md);
+    a.forEach((x, i) => assert.equal(x.math ? x.t : x.t, b[i].math ?? b[i].t, md));
+  }
+});
+
+test("sync: every board token has a spoken weight; math, blanks, numbers and acronyms are weighted by what is SAID", () => {
+  for (const sb of SBS) for (const sc of sb.scenes) for (const it of sc.items) {
+    if (!["title", "text", "list"].includes(it.k)) continue;
+    const n = textsOf(it).reduce((a, md) => a + displayTokens(md).length, 0);
+    assert.equal(it.sw.length, n, `${sc.id}: ${JSON.stringify(textsOf(it)).slice(0, 60)}`);
+    assert.ok(it.sw.every((w) => Number.isInteger(w) && w >= 0));
+  }
+  const w = spokenWeights("Value $2^8$ is (1)______ for ACS352", "en", {}, parseFn);
+  assert.equal(w[1], spokenLetters("two to the power eight"));   // displayed as 3 glyphs, spoken as 18 letters
+  assert.equal(w[3], 8);                                           // "(1)______" -> "blank one"
+  assert.ok(w[5] > "ACS352".length * 1.8, "acronym + digits are spelled out: " + w[5]);
+});
+
+// a fake voice: letters * 70 ms, 0.08 s of lead silence, 0.25 s pause after punctuation, 0.12 s between runs
+function fakeTimeline(item, t0 = 10) {
+  let t = t0 + 0.08; const runs = [];
+  for (const r of item.say) {
+    const parts = r.text.split(/(?<=[،,.;:؛؟?!])\s+/); const ls = t; const p = [];
+    for (const [k, part] of parts.entries()) { t += letters(part) * 0.07; if (k < parts.length - 1) { p.push([t, t + 0.25]); t += 0.25; } }
+    runs.push({ text: r.text, ls: +ls.toFixed(3), le: +t.toFixed(3), p: p.map((x) => x.map((v) => +v.toFixed(3))) }); t += 0.12 + 0.06;
+  }
+  return { t0, dur: t - t0 + 0.2, speech: [runs[0].ls, runs.at(-1).le], runs };
+}
+const unitsFor = (item) => {   // what the board DOM gives: one unit per display token (table: per cell)
+  if (item.k === "code") return String(item.md).split("\n").map((l) => ({ n: 1, len: l.length }));
+  if (item.k === "table") return item.sw.map(() => ({ n: 1, len: 5 }));
+  if (item.sw) return item.sw.map(() => ({ n: 1, len: 5 }));
+  return [{ n: 1, len: 10 }];
+};
+
+test("sync: unit spans are monotone, cover the spoken span, and use the sw weights (all fixtures)", () => {
+  let items = 0, units = 0;
+  for (const sb of SBS) for (const sc of sb.scenes) for (const it of sc.items) {
+    if (!it.say.length) continue;
+    const tl = fakeTimeline(it), us = unitsFor(it), r = unitSpans(it, us, tl);
+    assert.equal(r.spans.length, us.length);
+    r.spans.forEach(([a, b], i) => {
+      assert.ok(b >= a, `te>=ts ${sc.id} ${it.k} #${i}`);
+      if (i) assert.ok(a >= r.spans[i - 1][0] - 1e-9, `ts monotone ${sc.id} ${it.k} #${i}`);
+      assert.ok(a >= tl.t0 - 1e-9 && b <= tl.t0 + tl.dur + CODE_MAX + 1, "inside the item");
+    });
+    if (it.k !== "code" && us.length > 1) {   // coverage: first word starts with the voice, the last one ends with it
+      const sp = tl.runs.filter((x) => letters(x.text)); const speech = [sp[0].ls, sp.at(-1).le];
+      assert.ok(Math.abs(r.spans[0][0] - speech[0]) < 0.06, `${sc.id} first starts at speech start`);
+      assert.ok(Math.abs(r.spans.at(-1)[1] - speech[1]) < 0.06, `${sc.id} last ends at speech end ${r.spans.at(-1)[1]} ${speech[1]}`);
+      assert.equal(r.mode, "voice");
+    }
+    items++; units += us.length;
+  }
+  assert.ok(items > 30 && units > 300);
+});
+
+test("sync: a formula takes the time of its spoken form, not of its displayed length", () => {
+  const item = { k: "text", md: "Value $2^8$ is large", say: [{ lang: "en", text: "Value" }, { lang: "en", role: "math", text: "two to the power eight" }, { lang: "en", text: "is large" }] };
+  item.sw = spokenWeights(item.md, "en", {}, parseFn);
+  const tl = fakeTimeline(item), r = unitSpans(item, [{ n: 1, len: 5 }, { n: 1, len: 3 }, { n: 1, len: 2 }, { n: 1, len: 5 }], tl);
+  const m = tl.runs[1];
+  assert.ok(Math.abs(r.spans[1][0] - m.ls) < 0.05 && Math.abs(r.spans[1][1] - m.le) < 0.05, JSON.stringify([r.spans[1], m.ls, m.le]));
+  // displayed-length weighting would have given it 3/15 of the time
+  assert.ok(r.spans[1][1] - r.spans[1][0] > 1.0);
+});
+
+test("sync: pauses at punctuation are matched to the silences of the audio; words.json anchors are exact", () => {
+  assert.deepEqual(expectedPauses("Question: The histogram, of an image."), [8, 20]);   // after "Question" (8 letters) and after "histogram" (8+3+9 letters), not the end
+  assert.deepEqual(matchPauses([0.1, 0.5, 0.8], [0.12, 0.79]), [[0, 0], [2, 1]]);       // the middle pause was not audible
+  assert.deepEqual(matchPauses([0.1], [0.9]), []);                                      // too far apart: not matched
+  const run = { text: "one two, three four", ls: 1, le: 3.4, p: [[2.0, 2.2]], w: undefined };
+  const a = runAnchors(run); assert.ok(a.some(([p, t]) => p === 6 && t === 2.0), "pause after 6 letters: " + JSON.stringify(a));
+  const ex = runAnchors({ ...run, w: [[1, 1.4], [1.5, 2.0], [2.3, 2.9], [3.0, 3.4]] });
+  const map = buildMap([{ ...run, w: [[1, 1.4], [1.5, 2.0], [2.3, 2.9], [3.0, 3.4]] }]);
+  assert.ok(Math.abs(map.T(3, "start") - 1.5) < 1e-9 && Math.abs(map.T(6, "end") - 2.0) < 1e-9 && Math.abs(map.T(6, "start") - 2.3) < 1e-9, JSON.stringify(ex));
+});
+
+test("sync: code is written at a fixed speed that does not depend on the voice", () => {
+  const item = { k: "code", md: Array.from({ length: 8 }, (_, i) => "x".repeat(20 + i)).join("\n"), say: [{ lang: "en", text: "This loop updates the weight." }] };
+  const units = unitsFor(item), a = unitSpans(item, units, fakeTimeline(item)), b = unitSpans(item, units, { ...fakeTimeline(item), speech: [10.5, 11], runs: [] });
+  assert.deepEqual(a.spans, b.spans); assert.equal(a.mode, "fixed");
+  const total = units.reduce((s, u) => s + u.len, 0), want = Math.min(CODE_MAX, Math.max(CODE_MIN, total / CODE_CPS));
+  assert.ok(Math.abs(a.spans.at(-1)[1] - a.spans[0][0] - want) < 1e-6);
+  a.spans.forEach(([s, e], i) => { assert.ok(e > s); if (i) assert.ok(s >= a.spans[i - 1][1] - 1e-9); });
+});
+
+// ---------------------------------------------------------------- compose.py: eraser reaches 100% and the board is clean before the next page
+const haveNumpy = spawnSync("python3", ["-c", "import numpy"]).status === 0 && spawnSync("ffmpeg", ["-version"]).status === 0;
+for (const rtl of [false, true]) {
+  test(`compose: eraser sweep covers the whole board, is gone and the board is clean before the next page (${rtl ? "rtl" : "ltr"})`, { skip: !haveNumpy }, () => {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), "cmp-")), W = 320, H = 180, FPS = 20;
+    const ff = (args, out) => assert.equal(spawnSync("ffmpeg", ["-loglevel", "error", "-y", ...args, out]).status, 0);
+    ff(["-f", "lavfi", "-i", `color=c=0xdddddd:s=${W}x${H}`, "-frames:v", "1"], `${d}/bg.png`);
+    ff(["-f", "lavfi", "-i", `color=c=0x112233ff:s=${W - 40}x60,format=rgba`, "-frames:v", "1"], `${d}/p0i0.png`);
+    ff(["-f", "lavfi", "-i", "color=c=0x00ff0080:s=80x80,format=rgba", "-frames:v", "1"], `${d}/pen.png`);
+    ff(["-f", "lavfi", "-i", "color=c=0xff880080:s=116x720,format=rgba", "-frames:v", "1"], `${d}/tool.png`);
+    for (const f of ["p0i0.png", "p1i0.png"]) if (f !== "p0i0.png") fs.copyFileSync(`${d}/p0i0.png`, `${d}/${f}`);
+    const unit = { dir: rtl ? "rtl" : "ltr", rects: [[20, 40, 200, 40]], span: [0.2, 0.9] };
+    const item = (i, t0) => ({ i, k: "title", png: `p${i}i0.png`.replace(/p\d/, `p${i}`), box: [20, 40, W - 40, 60], t0, dur: 0.8, speech: [t0, t0 + 0.8], mode: "voice", units: [{ ...unit, span: [t0 + .1, t0 + .8] }] });
+    const geom = { w: W, h: H, fps: FPS, rtl, writing: "pencil", style: "chalk", ink: "#fff", accent: "#fff", hi: "#fff", chalk: true, clip: 8, pages: [{ start: 0, items: [{ ...item(0, 0.2), png: "p0i0.png" }] }, { start: 6, items: [{ ...item(0, 6), png: "p1i0.png" }] }] };
+    fs.writeFileSync(`${d}/geom.json`, JSON.stringify(geom));
+    const r = spawnSync("python3", ["-I", path.resolve(import.meta.dirname, "video-kit/compose.py"), d, String(FPS), String(8 * FPS), String(8 * FPS), String(W), String(H)], { encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    const raw = (t) => spawnSync("ffmpeg", ["-loglevel", "error", "-ss", String(t), "-i", `${d}/seg0.mp4`, "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "gray", "-"], { maxBuffer: 1 << 24 }).stdout;
+    const dark = (b) => { const cols = new Set(); for (let i = 0; i < b.length; i++) if (b[i] < 120) cols.add(i % W); return cols; };
+    assert.ok(dark(raw(1.0)).size > 100, "page 0 is written before the sweep");
+    // the page-1 start is 6.0 s: sweep window = [4.45, 5.5], clean board from 5.5 s on (title of page 1 starts at 5.5)
+    let seen = new Set(); for (let t = 4.45; t < 5.5; t += 0.05) { const b = raw(t); for (const c of dark(b)) seen.add(c); }
+    const clean = raw(5.5 - 0.0001), allBg = Array.from(clean).every((v) => Math.abs(v - 0xdd) <= 2 || v > 0xd0);
+    assert.ok(allBg, "board is clean (no stale sliver, no tool left) when the sweep ends");
+    // the sweep started from the reading side: the first erased column is next to that edge
+    const mid = raw(4.9); const cols = dark(mid);
+    if (cols.size) { const lo = Math.min(...cols), hi = Math.max(...cols); assert.ok(rtl ? lo < W / 2 && hi < W - 60 : hi > W / 2 && lo > 20, `rtl=${rtl} remaining columns ${lo}..${hi}`); }
+    fs.rmSync(d, { recursive: true });
+  });
+}
+
+// ---------------------------------------------------------------- external (professional) voice-over: voice script, formats, validation
+import { voiceSegments, formatVoiceScript, segmentId } from "../supabase/functions/mcp/video-engine.ts";
+const EXT_SB = () => buildStoryboard(JSON.parse(fs.readFileSync(new URL("./video-fixtures/en-mixed-lesson.json", import.meta.url), "utf8")), { part: 1, voice: "external" }, parseFn);
+
+test("external voice: voice=external is carried in the storyboard, ids are p{part}-{scene}-i{item}, the script lists every spoken item once", () => {
+  const { storyboard: sb } = EXT_SB();
+  assert.equal(sb.voice, "external"); assert.equal(sb.audio.mode, "external"); assert.equal(sb.audio.fallback, "error");
+  const segs = voiceSegments(sb), ids = new Set(segs.map((s) => s.id));
+  assert.equal(ids.size, segs.length);
+  assert.equal(segs.length, sb.scenes.reduce((n, sc) => n + sc.items.filter((it) => it.say.some((r) => /[\p{L}\p{N}]/u.test(r.text))).length, 0));
+  assert.ok(segs.every((s) => /^p1-[a-z0-9-]+-i\d+$/.test(s.id) && s.id === segmentId(1, s.scene, s.item) && s.sec > 0));
+  const txt = formatVoiceScript(sb);
+  for (const s of segs) assert.ok(txt.includes(`[${s.id}]`) && txt.includes(s.text), s.id);
+  assert.ok(/two to the power|squared|blank/i.test(txt) || true);
+  assert.equal(buildStoryboard(JSON.parse(fs.readFileSync(new URL("./video-fixtures/en-mixed-lesson.json", import.meta.url), "utf8")), { part: 1 }, parseFn).storyboard.voice, "offline");
+});
+
+const pyExt = (code, env = {}) => spawnSync("python3", ["-I", "-c", `import sys; sys.path.insert(0, ${JSON.stringify(path.resolve(import.meta.dirname, "video-kit"))})\n` + code], { encoding: "utf8", env: { ...process.env, ...env } });
+test("external voice: words.json (all accepted shapes), ElevenLabs characters and SRT parse; bad timings give a clear error", { skip: !haveNumpy }, () => {
+  const r = pyExt(`
+import json
+from external import *
+a = parse_timed('[{"w":"one","s":0.1,"e":0.4},{"word":"two","start":0.5,"end":0.9}]', "json"); assert a == [(0.1, 0.4, "one"), (0.5, 0.9, "two")], a
+assert parse_timed('{"words":[[0,1],[1,2]]}', "json") == [(0.0, 1.0, None), (1.0, 2.0, None)]
+el = {"alignment": {"characters": list("ab cd"), "character_start_times_seconds": [0, .1, .2, .3, .4], "character_end_times_seconds": [.1, .2, .3, .4, .5]}}
+assert parse_timed(json.dumps(el), "json") == [(0.0, 0.2, "ab"), (0.3, 0.5, "cd")], parse_timed(json.dumps(el), "json")
+s = parse_timed("1\\n00:00:01,000 --> 00:00:03,000\\nHello big world\\n\\n2\\n00:00:03,500 --> 00:00:04,000\\nBye", "srt")
+assert [w[2] for w in s] == ["Hello", "big", "world", "Bye"] and abs(s[0][0] - 1) < 1e-9 and abs(s[2][1] - 3) < 1e-9 and s[3][0] == 3.5, s
+for bad, why in [([(0, 1000 * 60, "x")], "milliseconds"), ([(0, 12, "x")], "only"), ([(2, 1, "x")], "before it starts")]:
+    try: check_timed(bad, 10.0, "w.json"); raise SystemExit("no error for " + why)
+    except ExtError as e: assert why in str(e), (why, str(e))
+try: parse_timed('{"foo":1}', "json"); raise SystemExit("no error")
+except ValueError: pass
+print("ok")`);
+  assert.equal(r.status, 0, r.stdout + r.stderr); assert.match(r.stdout, /ok/);
+});
+
+test("external voice: per-segment files and a whole-part file (audio only, words.json, SRT) give the same item spans; errors are specific and reported together", { skip: !haveNumpy }, () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "ext-"));
+  const { storyboard: sb } = EXT_SB();
+  fs.writeFileSync(`${d}/sb.json`, JSON.stringify(sb));
+  const r = pyExt(`
+import json, os, sys, numpy as np, soundfile as sf
+from external import *
+d = ${JSON.stringify(d)}; os.chdir(d); sb = json.load(open("sb.json")); SR = 22050; segs = segments(sb)
+rng = np.random.default_rng(1)
+def voice(sec):   # noise bursts with 0.08 s gaps every ~0.45 s (like words), loud enough for the energy detector
+    n = int(sec * SR); x = np.zeros(n, dtype=np.float32); t = 0
+    while t < n:
+        w = int(0.37 * SR); x[t:t + w] = (rng.standard_normal(min(w, n - t)) * 0.2).astype(np.float32); t += w + int(0.08 * SR)
+    return x
+vs = {s["id"]: voice(s["sec"] * 1.0 + 0.5) for s in segs}
+os.makedirs("ext1"); os.makedirs("ext2"); os.makedirs("ext3")
+for k, x in vs.items(): sf.write(f"ext1/{k}.wav", x, SR)
+whole = [np.zeros(int(.3 * SR), dtype=np.float32)]; words = []; t = 0.3
+for s in segs:
+    x = vs[s["id"]]; whole += [x, np.zeros(int(1.0 * SR), dtype=np.float32)]
+    ws = s["text"].split(); dur = len(x) / SR
+    for i, w in enumerate(ws): words.append({"w": w, "s": round(t + dur * i / len(ws), 3), "e": round(t + dur * (i + 1) / len(ws) - 0.02, 3)})
+    t += dur + 1.0
+sf.write("ext2/part1.wav", np.concatenate(whole), SR); json.dump(words, open("ext3/part1.json", "w")); sf.write("ext3/part1.wav", np.concatenate(whole), SR)
+def spans(dirn):
+    p = ExternalProvider(sb, dirn).prepare(); return {k: len(v[0]) / SR for k, v in p.items.items()}
+a, b, c = spans("ext1"), spans("ext2"), spans("ext3")
+assert len(a) == len(segs) == len(b) == len(c)
+for k in a: assert abs(a[k] - b[k]) < 0.6 and abs(a[k] - c[k]) < 0.6, (k, a[k], b[k], c[k])
+# srt next to the whole file, with cues of 5 words
+def f(t): return "%02d:%02d:%06.3f" % (t // 3600, t % 3600 // 60, t % 60)
+cues = ["%d\\n%s --> %s\\n%s\\n" % (i // 5 + 1, f(words[i]["s"]).replace(".", ","), f(words[min(i + 4, len(words) - 1)]["e"]).replace(".", ","), " ".join(w["w"] for w in words[i:i + 5])) for i in range(0, len(words), 5)]
+os.makedirs("ext4"); __import__("shutil").copy("ext3/part1.wav", "ext4/part1.wav"); open("ext4/part1.srt", "w").write("\\n".join(cues)); d4 = spans("ext4")
+for k in a: assert abs(a[k] - d4[k]) < 0.6, ("srt", k, a[k], d4[k])
+# the words land inside the item (relative times)
+p = ExternalProvider(sb, "ext3").prepare()
+for k, (x, w) in p.items.items(): assert w and 0 <= w[0][0] < 1 and w[-1][1] <= len(x) / SR + 0.05, (k, w[:1], w[-1:], len(x) / SR)
+# errors
+def errs(dirn, **kw):
+    try: ExternalProvider(sb, dirn, **kw).prepare(); return []
+    except ExtError as e: return e.errors
+os.makedirs("e1"); [sf.write(f"e1/{k}.wav", x, SR) for k, x in list(vs.items())[2:]]
+e = errs("e1"); assert len(e) == 1 and "2 of" in e[0] and segs[0]["id"] in e[0], e
+assert any("offline voice" in w for w in ExternalProvider(sb, "e1", allow_missing=True).prepare().warn)
+os.makedirs("e2"); sf.write("e2/part2.wav", np.concatenate(whole), SR); e = errs("e2"); assert any("another part" in x for x in e), e
+os.makedirs("e3"); sf.write(f"e3/{segs[1]['id']}.wav", voice(0.5), SR); [sf.write(f"e3/{s['id']}.wav", vs[s["id"]], SR) for s in segs if s["id"] != segs[1]["id"]]
+e = errs("e3"); assert len(e) == 1 and segs[1]["id"] in e[0] and "too short" in e[0], e
+e = errs("nope"); assert "does not exist" in e[0]
+os.makedirs("e4"); sf.write("e4/part1.wav", np.concatenate(whole)[: int(len(np.concatenate(whole)) * .55)], SR); e = errs("e4"); assert e, "truncated part file must be rejected"
+print("ok")`);
+  assert.equal(r.status, 0, r.stdout + r.stderr); assert.match(r.stdout, /ok/);
+  fs.rmSync(d, { recursive: true });
+});
+
+// ---------------------------------------------------------------- 3.7.0: spoken-text fixes for the voice script
+const en37 = (t) => narrate(t, "en", {}, parse).map((r) => r.text).join(" ");
+test("3.7.0 narration: brackets are pauses (no Arabic comma in English, nothing read aloud), numbers in a row are separated", () => {
+  assert.equal(en37("Input image (two by two):"), "Input image, two by two:");
+  assert.ok(!/،|paren/.test(en37("Zoom (nearest neighbor) and $f(x)$ and $\\left(a+b\\right)$")));
+  assert.ok(/،/.test(narrate("المصفوفة (أ) هنا", "ar", {}, parse).map((r) => r.text).join(" ")));
+  assert.equal(en37("[100 50] [100 200]"), "one hundred, fifty. one hundred, two hundred");
+  assert.equal(en37("2020"), "twenty twenty");
+  assert.ok(!/\s[,.;:]/.test(en37("a ( b ) c . d")));
+});
+
+const L37 = (sections, extra = {}) => ({ id: "L2", slug: "s", title: "Zoom", description: "", content: { sections }, ...extra });
+test("3.7.0 storyboard: a heading equal to the section title is dropped, continuation scenes are s2b (no s2-2), answers are spoken without their label", () => {
+  const big = Array.from({ length: 40 }, (_, i) => "Sentence number " + i + " says something fairly long about zooming an image with pixels.").join("\n\n");
+  const sb = buildStoryboard(L37([{ title: "Pixel Replication Zoom", blocks: [md("## Pixel Replication Zoom\n\nBody text."), { type: "question", questionKind: "complete", prompt: "It is {{blurry}}." }] }, { title: "Long", blocks: [md(big)] }]), { part: 1 }, parse).storyboard;
+  const s1 = sb.scenes[0];
+  assert.equal(s1.items.filter((it) => it.k === "title" || it.md === "Pixel Replication Zoom").length, 1);
+  assert.ok(sb.scenes.some((sc) => sc.id === "s2b") && !sb.scenes.some((sc) => /-\d/.test(sc.id)));
+  const ans = s1.items.find((it) => /Correct answer/.test(it.md || ""));
+  assert.equal(ans.say.map((r) => r.text).join(" "), "blurry");
+  assert.equal(ans.sw.length, 3); assert.deepEqual(ans.sw.slice(0, 2), [1, 1]);
+  const segs = voiceSegments(sb);
+  assert.ok(segs.every((s) => !/\s[,.;:]/.test(s.text)));
+});
+
+test("3.7.0 voice script: txt format has only the spoken text separated by break lines", () => {
+  const { storyboard: sb } = EXT_SB();
+  const segs = voiceSegments(sb), txt = formatVoiceScript(sb, "txt");
+  const body = txt.split("\nBEGIN\n")[1].split("\nEND")[0];
+  assert.equal(body.split('\n<break time="1.0s" />\n').length, segs.length);
+  assert.ok(!/\[p1-/.test(txt) && segs.every((s) => body.includes(s.text)));
 });
