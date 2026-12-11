@@ -265,6 +265,7 @@ const TOOLS = [
         includeHidden: { type: "boolean", description: "Include sections that are hidden by default (default true)." },
         quality: { type: "string", enum: ["480p30", "720p30", "720p24"], description: "Default 720p30." },
         backend: { type: "string", enum: ["auto", "chromium", "manim"], description: "Default auto = chromium." },
+        writing: { type: "string", enum: ["pencil", "highlight"], description: "How the board shows the words: 'pencil' = a pen writes each word as it is spoken, 'highlight' = the text is visible and the spoken word is highlighted. Default: the server default (DEFAULT_WRITING)." },
         voice: { type: "string", description: "Voice id: 'offline' (default) or 'provider[:voice]' for the AI voice when the server has an audio library configured; anything unavailable falls back to offline with a warning." },
         bgImages: { type: "object", description: "Optional board background image per style, {chalk|whiteboard|notebook|blueprint|blackboard: URL}. URLs must be public https://raw.githubusercontent.com/... .png/.jpg/.webp files (16:9, 1280x720, no text); other URLs are ignored. Default: procedural backgrounds." },
         include_kit: { type: "boolean", description: "Include the render kit (default true; set false after the first call)." },
@@ -1505,7 +1506,7 @@ async function handleCreateLessonVideo(args: any) {
   const r = buildStoryboard(data, {
     bgImages: bg.map, part: Number(args?.part) || 1, lessonType: args?.lessonType, language: args?.language, mathLang: args?.mathLang,
     includeHidden: args?.includeHidden, quality: args?.quality, backend: args?.backend === "manim" ? "manim" : "chromium",
-    voice: String(args?.voice || "offline"), audioBase: Deno.env.get("VIDEO_AUDIO_BASE") || "", audioExt: Deno.env.get("VIDEO_AUDIO_EXT") || "mp3",
+    writing: args?.writing, voice: String(args?.voice || "offline"), audioBase: Deno.env.get("VIDEO_AUDIO_BASE") || "", audioExt: Deno.env.get("VIDEO_AUDIO_EXT") || "mp3",
     courseName, url,
   }, (katex as any).__parse);
   if (r.error === "empty") return `# ${data.title}\n\nلا توجد أقسام في هذا الدرس.\nرابط الدرس: ${url}`;

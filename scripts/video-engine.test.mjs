@@ -437,3 +437,138 @@ test("questions: essay shows the model answer after a long pause (markdown, list
   // an essay without a model answer just shows the question
   assert.equal(qsb([{ type: "question", questionKind: "essay", prompt: "Discuss." }]).length, 1);
 });
+
+// ---------------------------------------------------------------- board <-> voice sync (goal: the pen / highlight follows the voice)
+import { tokenizeDisplay } from "./video-kit/board.mjs";
+import { displayTokens, spokenWeights, spokenLetters } from "../supabase/functions/mcp/video-engine.ts";
+import { unitSpans, buildMap, runAnchors, expectedPauses, matchPauses, letters, CODE_CPS, CODE_MIN, CODE_MAX } from "./video-kit/sync.mjs";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+const FIX = ["questions-lesson.json", "simplex-lesson.json", "en-mixed-lesson.json"];
+const sbOf = (f) => buildStoryboard(JSON.parse(fs.readFileSync(new URL("./video-fixtures/" + f, import.meta.url), "utf8")), { part: 1 }, katex.__parse || undefined).storyboard;
+const parseFn = (tex, dm) => katex.__parse(tex, { displayMode: dm });
+const SBS = FIX.map((f) => { const r = buildStoryboard(JSON.parse(fs.readFileSync(new URL("./video-fixtures/" + f, import.meta.url), "utf8")), { part: 1 }, parseFn); return r.storyboard; });
+const textsOf = (it) => (it.k === "list" ? it.items : it.k === "title" || it.k === "text" ? [it.md] : []);
+
+test("sync: engine display tokens equal the board's tokenizer (so spoken weights line up with board words)", () => {
+  const extra = ["Hello $x^2$ (a) C>1 and **bold** $$y$$ end_of", "The `code` $a$$b$ ($M\\times N$) — ok", "اختبر $x$ ثم (ب) 3.5 و A) text"];
+  for (const sb of SBS) for (const sc of sb.scenes) for (const it of sc.items) for (const md of textsOf(it)) extra.push(md);
+  for (const md of extra) {
+    const a = displayTokens(md), b = tokenizeDisplay(md);
+    assert.equal(a.length, b.length, md);
+    a.forEach((x, i) => assert.equal(x.math ? x.t : x.t, b[i].math ?? b[i].t, md));
+  }
+});
+
+test("sync: every board token has a spoken weight; math, blanks, numbers and acronyms are weighted by what is SAID", () => {
+  for (const sb of SBS) for (const sc of sb.scenes) for (const it of sc.items) {
+    if (!["title", "text", "list"].includes(it.k)) continue;
+    const n = textsOf(it).reduce((a, md) => a + displayTokens(md).length, 0);
+    assert.equal(it.sw.length, n, `${sc.id}: ${JSON.stringify(textsOf(it)).slice(0, 60)}`);
+    assert.ok(it.sw.every((w) => Number.isInteger(w) && w >= 0));
+  }
+  const w = spokenWeights("Value $2^8$ is (1)______ for ACS352", "en", {}, parseFn);
+  assert.equal(w[1], spokenLetters("two to the power eight"));   // displayed as 3 glyphs, spoken as 18 letters
+  assert.equal(w[3], 8);                                           // "(1)______" -> "blank one"
+  assert.ok(w[5] > "ACS352".length * 1.8, "acronym + digits are spelled out: " + w[5]);
+});
+
+// a fake voice: letters * 70 ms, 0.08 s of lead silence, 0.25 s pause after punctuation, 0.12 s between runs
+function fakeTimeline(item, t0 = 10) {
+  let t = t0 + 0.08; const runs = [];
+  for (const r of item.say) {
+    const parts = r.text.split(/(?<=[،,.;:؛؟?!])\s+/); const ls = t; const p = [];
+    for (const [k, part] of parts.entries()) { t += letters(part) * 0.07; if (k < parts.length - 1) { p.push([t, t + 0.25]); t += 0.25; } }
+    runs.push({ text: r.text, ls: +ls.toFixed(3), le: +t.toFixed(3), p: p.map((x) => x.map((v) => +v.toFixed(3))) }); t += 0.12 + 0.06;
+  }
+  return { t0, dur: t - t0 + 0.2, speech: [runs[0].ls, runs.at(-1).le], runs };
+}
+const unitsFor = (item) => {   // what the board DOM gives: one unit per display token (table: per cell)
+  if (item.k === "code") return String(item.md).split("\n").map((l) => ({ n: 1, len: l.length }));
+  if (item.k === "table") return item.sw.map(() => ({ n: 1, len: 5 }));
+  if (item.sw) return item.sw.map(() => ({ n: 1, len: 5 }));
+  return [{ n: 1, len: 10 }];
+};
+
+test("sync: unit spans are monotone, cover the spoken span, and use the sw weights (all fixtures)", () => {
+  let items = 0, units = 0;
+  for (const sb of SBS) for (const sc of sb.scenes) for (const it of sc.items) {
+    if (!it.say.length) continue;
+    const tl = fakeTimeline(it), us = unitsFor(it), r = unitSpans(it, us, tl);
+    assert.equal(r.spans.length, us.length);
+    r.spans.forEach(([a, b], i) => {
+      assert.ok(b >= a, `te>=ts ${sc.id} ${it.k} #${i}`);
+      if (i) assert.ok(a >= r.spans[i - 1][0] - 1e-9, `ts monotone ${sc.id} ${it.k} #${i}`);
+      assert.ok(a >= tl.t0 - 1e-9 && b <= tl.t0 + tl.dur + CODE_MAX + 1, "inside the item");
+    });
+    if (it.k !== "code" && us.length > 1) {   // coverage: first word starts with the voice, the last one ends with it
+      assert.ok(Math.abs(r.spans[0][0] - tl.speech[0]) < 0.06, `${sc.id} first starts at speech start`);
+      assert.ok(Math.abs(r.spans.at(-1)[1] - tl.speech[1]) < 0.06, `${sc.id} last ends at speech end ${r.spans.at(-1)[1]} ${tl.speech[1]}`);
+      assert.equal(r.mode, "voice");
+    }
+    items++; units += us.length;
+  }
+  assert.ok(items > 30 && units > 300);
+});
+
+test("sync: a formula takes the time of its spoken form, not of its displayed length", () => {
+  const item = { k: "text", md: "Value $2^8$ is large", say: [{ lang: "en", text: "Value" }, { lang: "en", role: "math", text: "two to the power eight" }, { lang: "en", text: "is large" }] };
+  item.sw = spokenWeights(item.md, "en", {}, parseFn);
+  const tl = fakeTimeline(item), r = unitSpans(item, [{ n: 1, len: 5 }, { n: 1, len: 3 }, { n: 1, len: 2 }, { n: 1, len: 5 }], tl);
+  const m = tl.runs[1];
+  assert.ok(Math.abs(r.spans[1][0] - m.ls) < 0.05 && Math.abs(r.spans[1][1] - m.le) < 0.05, JSON.stringify([r.spans[1], m.ls, m.le]));
+  // displayed-length weighting would have given it 3/15 of the time
+  assert.ok(r.spans[1][1] - r.spans[1][0] > 1.0);
+});
+
+test("sync: pauses at punctuation are matched to the silences of the audio; words.json anchors are exact", () => {
+  assert.deepEqual(expectedPauses("Question: The histogram, of an image."), [8, 18]);   // after "Question" and after "histogram" (not the end)
+  assert.deepEqual(matchPauses([0.1, 0.5, 0.8], [0.12, 0.79]), [[0, 0], [2, 1]]);       // the middle pause was not audible
+  assert.deepEqual(matchPauses([0.1], [0.9]), []);                                      // too far apart: not matched
+  const run = { text: "one two three four", ls: 1, le: 3.4, p: [[2.0, 2.2]], w: undefined };
+  const a = runAnchors(run); assert.ok(a.some(([p, t]) => p === 6 && t === 2.0), "pause after 6 letters: " + JSON.stringify(a));
+  const ex = runAnchors({ ...run, w: [[1, 1.4], [1.5, 2.0], [2.3, 2.9], [3.0, 3.4]] });
+  const map = buildMap([{ ...run, w: [[1, 1.4], [1.5, 2.0], [2.3, 2.9], [3.0, 3.4]] }]);
+  assert.ok(Math.abs(map.T(3, "start") - 1.5) < 1e-9 && Math.abs(map.T(6, "end") - 2.0) < 1e-9 && Math.abs(map.T(6, "start") - 2.3) < 1e-9, JSON.stringify(ex));
+});
+
+test("sync: code is written at a fixed speed that does not depend on the voice", () => {
+  const item = { k: "code", md: Array.from({ length: 8 }, (_, i) => "x".repeat(20 + i)).join("\n"), say: [{ lang: "en", text: "This loop updates the weight." }] };
+  const units = unitsFor(item), a = unitSpans(item, units, fakeTimeline(item)), b = unitSpans(item, units, { ...fakeTimeline(item), speech: [10.5, 11], runs: [] });
+  assert.deepEqual(a.spans, b.spans); assert.equal(a.mode, "fixed");
+  const total = units.reduce((s, u) => s + u.len, 0), want = Math.min(CODE_MAX, Math.max(CODE_MIN, total / CODE_CPS));
+  assert.ok(Math.abs(a.spans.at(-1)[1] - a.spans[0][0] - want) < 1e-6);
+  a.spans.forEach(([s, e], i) => { assert.ok(e > s); if (i) assert.ok(s >= a.spans[i - 1][1] - 1e-9); });
+});
+
+// ---------------------------------------------------------------- compose.py: eraser reaches 100% and the board is clean before the next page
+const haveNumpy = spawnSync("python3", ["-c", "import numpy"]).status === 0 && spawnSync("ffmpeg", ["-version"]).status === 0;
+for (const rtl of [false, true]) {
+  test(`compose: eraser sweep covers the whole board, is gone and the board is clean before the next page (${rtl ? "rtl" : "ltr"})`, { skip: !haveNumpy }, () => {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), "cmp-")), W = 320, H = 180, FPS = 20;
+    const ff = (args, out) => assert.equal(spawnSync("ffmpeg", ["-loglevel", "error", "-y", ...args, out]).status, 0);
+    ff(["-f", "lavfi", "-i", `color=c=0xdddddd:s=${W}x${H}`, "-frames:v", "1"], `${d}/bg.png`);
+    ff(["-f", "lavfi", "-i", `color=c=0x112233ff:s=${W - 40}x60,format=rgba`, "-frames:v", "1"], `${d}/p0i0.png`);
+    ff(["-f", "lavfi", "-i", "color=c=0x00ff0080:s=80x80,format=rgba", "-frames:v", "1"], `${d}/pen.png`);
+    ff(["-f", "lavfi", "-i", "color=c=0xff880080:s=116x720,format=rgba", "-frames:v", "1"], `${d}/tool.png`);
+    for (const f of ["p0i0.png", "p1i0.png"]) if (f !== "p0i0.png") fs.copyFileSync(`${d}/p0i0.png`, `${d}/${f}`);
+    const unit = { dir: rtl ? "rtl" : "ltr", rects: [[20, 40, 200, 40]], span: [0.2, 0.9] };
+    const item = (i, t0) => ({ i, k: "title", png: `p${i}i0.png`.replace(/p\d/, `p${i}`), box: [20, 40, W - 40, 60], t0, dur: 0.8, speech: [t0, t0 + 0.8], mode: "voice", units: [{ ...unit, span: [t0 + .1, t0 + .8] }] });
+    const geom = { w: W, h: H, fps: FPS, rtl, writing: "pencil", style: "chalk", ink: "#fff", accent: "#fff", hi: "#fff", chalk: true, clip: 8, pages: [{ start: 0, items: [{ ...item(0, 0.2), png: "p0i0.png" }] }, { start: 6, items: [{ ...item(0, 6), png: "p1i0.png" }] }] };
+    fs.writeFileSync(`${d}/geom.json`, JSON.stringify(geom));
+    const r = spawnSync("python3", ["-I", path.resolve(import.meta.dirname, "video-kit/compose.py"), d, String(FPS), String(8 * FPS), String(8 * FPS), String(W), String(H)], { encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    const raw = (t) => spawnSync("ffmpeg", ["-loglevel", "error", "-ss", String(t), "-i", `${d}/seg0.mp4`, "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "gray", "-"], { maxBuffer: 1 << 24 }).stdout;
+    const dark = (b) => { const cols = new Set(); for (let i = 0; i < b.length; i++) if (b[i] < 120) cols.add(i % W); return cols; };
+    assert.ok(dark(raw(1.0)).size > 100, "page 0 is written before the sweep");
+    // the page-1 start is 6.0 s: sweep window = [4.45, 5.5], clean board from 5.5 s on (title of page 1 starts at 5.5)
+    let seen = new Set(); for (let t = 4.45; t < 5.5; t += 0.05) { const b = raw(t); for (const c of dark(b)) seen.add(c); }
+    const clean = raw(5.5 - 0.0001), allBg = Array.from(clean).every((v) => Math.abs(v - 0xdd) <= 2 || v > 0xd0);
+    assert.ok(allBg, "board is clean (no stale sliver, no tool left) when the sweep ends");
+    // the sweep started from the reading side: the first erased column is next to that edge
+    const mid = raw(4.9); const cols = dark(mid);
+    if (cols.size) { const lo = Math.min(...cols), hi = Math.max(...cols); assert.ok(rtl ? lo < W / 2 && hi < W - 60 : hi > W / 2 && lo > 20, `rtl=${rtl} remaining columns ${lo}..${hi}`); }
+    fs.rmSync(d, { recursive: true });
+  });
+}

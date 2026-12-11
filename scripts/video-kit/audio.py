@@ -10,7 +10,8 @@ warnings.filterwarnings("ignore")
 import numpy as np, soundfile as sf
 
 SR = 22050
-LEAD, TAIL, GAP, PAGE_GAP, MIN_ITEM = 0.6, 0.5, 0.35, 1.4, 1.2
+LEAD, TAIL, GAP, PAGE_GAP, MIN_ITEM = 0.6, 0.5, 0.35, 1.7, 1.2   # PAGE_GAP: silence before the first item of a new page = eraser sweep + clean board + title
+CODE_CPS, CODE_MIN, CODE_MAX = 32, 3.0, 14.0                     # code is written at a fixed speed (keep equal to sync.mjs)
 MODELS = os.path.expanduser(os.environ.get("MODELS", "~/lessonvideo/models"))
 SB = json.load(open("storyboard.json", encoding="utf-8"))
 LAY = json.load(open("layout.json"))
@@ -35,6 +36,23 @@ def resample(x, sr, to=SR):
     return np.interp(np.linspace(0, len(x) - 1, n), np.arange(len(x)), x).astype(np.float32)
 
 def silence(sec): return np.zeros(int(SR * sec), dtype=np.float32)
+
+def profile(x, sr=SR):
+    """Where the voice really is inside one run: (ls, le, pauses) in seconds from the start of x. 10 ms energy frames, threshold 38 dB under the loud parts."""
+    h = int(sr * 0.01); n = len(x) // h
+    if n < 3: return 0.0, len(x) / sr, []
+    db = 20 * np.log10(np.sqrt((x[:n * h].reshape(n, h) ** 2).mean(1)) + 1e-7)
+    thr = max(np.percentile(db, 95) - 38, -62); v = db > thr
+    idx = np.flatnonzero(v)
+    if not len(idx): return 0.0, len(x) / sr, []
+    a, b = idx[0], idx[-1] + 1; pauses = []; i = a
+    while i < b:
+        if v[i]: i += 1; continue
+        j = i
+        while j < b and not v[j]: j += 1
+        if (j - i) * 0.01 >= 0.12: pauses.append([round(i * 0.01, 3), round(j * 0.01, 3)])
+        i = j
+    return round(a * 0.01, 3), round(b * 0.01, 3), pauses
 
 AR_FX = "highpass=f=70,equalizer=f=250:t=q:w=1:g=2,equalizer=f=3200:t=q:w=1.2:g=3,acompressor=threshold=-22dB:ratio=3:attack=5:release=90,loudnorm=I=-17:TP=-1.5"
 EN_FX = "highpass=f=60,acompressor=threshold=-22dB:ratio=2.5:attack=5:release=90,loudnorm=I=-17:TP=-1.5"
@@ -95,7 +113,7 @@ class RemoteProvider:
     """Pre-made AI-voice audio on a public raw.githubusercontent.com folder, addressed by run_key(). Any miss -> the caller falls back."""
     def __init__(self, a):
         self.provider, self.voice, self.base, self.ext = a["provider"], a.get("voice", "default"), a["base"].rstrip("/"), a.get("ext", "mp3")
-        self.name = f"{self.provider}:{self.voice}"
+        self.timings = a.get("timings", ""); self.name = f"{self.provider}:{self.voice}"
     def fetch(self, run):
         k = run_key(self.provider, self.voice, run["lang"], run["text"]); dst = f"audio/dl_{k[:24]}.{self.ext}"
         if not os.path.exists(dst) or os.path.getsize(dst) < 200:
@@ -105,8 +123,23 @@ class RemoteProvider:
                 raise RuntimeError(f"curl {r.returncode} for {k[:10]}")
             os.rename(dst + ".part", dst)
         return dst
+    def words(self, run):
+        """Optional external timings next to the audio ({key}.json = [{"w","s","e"}] / [[s,e]], or {key}.srt): [[s,e],...] per word, or None."""
+        if not self.timings: return None
+        k = run_key(self.provider, self.voice, run["lang"], run["text"]); base = f"audio/dl_{k[:24]}"
+        for ext in ("json", "srt"):
+            if ext not in self.timings and self.timings != "all": continue
+            dst = f"{base}.{ext}"
+            if not os.path.exists(dst):
+                r = subprocess.run(["curl", "-sfL", "--connect-timeout", "10", "--max-time", "20", "-o", dst, f"{self.base}/{k}.{ext}"], capture_output=True)
+                if r.returncode != 0:
+                    if os.path.exists(dst): os.remove(dst)
+                    continue
+            try: return parse_words(open(dst, encoding="utf-8").read(), ext, run["text"])
+            except Exception: continue
+        return None
     def item(self, runs):
-        outs = []
+        outs = []; meta = []; off = 0.0
         for r in runs:
             if not re.search(r"\w", r["text"]): continue
             src = self.fetch(r)
@@ -115,7 +148,28 @@ class RemoteProvider:
                 x, _ = sf.read(d + "/o.wav", dtype="float32")
             pause = 0.26 if re.search(r"[،.,:]\s*\.?$", r["text"]) else 0.12
             outs += [x.astype(np.float32), silence(pause)]
-        return np.concatenate(outs) if outs else silence(0)
+            meta.append(run_meta(r, x, off, self.words(r))); off += len(x) / SR + pause
+        return (np.concatenate(outs) if outs else silence(0)), meta
+
+def parse_words(src, ext, text):
+    """words.json / SRT -> [[start,end],...] (one per spoken word; SRT cues are split over their words by letter count)."""
+    if ext == "json":
+        d = json.loads(src); d = d.get("words", d) if isinstance(d, dict) else d
+        return [[float(w["s"] if isinstance(w, dict) else w[0]), float(w["e"] if isinstance(w, dict) else w[1])] for w in d]
+    out = []
+    for blk in re.split(r"\n\s*\n", src.strip().replace("\r", "")):
+        ln = blk.split("\n"); tm = next((l for l in ln if "-->" in l), None)
+        if not tm: continue
+        a, b = [sum(float(p) * m for p, m in zip(reversed(t.strip().replace(",", ".").split(":")), (1, 60, 3600))) for t in tm.split("-->")]
+        ws = " ".join(ln[ln.index(tm) + 1:]).split(); L = [max(1, len(re.findall(r"\w", w))) for w in ws]; c = 0
+        for w, l in zip(ws, L): out.append([round(a + (b - a) * c / sum(L), 3), round(a + (b - a) * (c + l) / sum(L), 3)]); c += l
+    return out
+
+def run_meta(r, x, off, words=None):
+    ls, le, p = profile(x)
+    m = {"text": r["text"], "ls": round(off + ls, 3), "le": round(off + le, 3), "p": [[round(off + a, 3), round(off + b, 3)] for a, b in p]}
+    if words: m["w"] = [[round(off + a, 3), round(off + b, 3)] for a, b in words]
+    return m
 
 voice = SB.get("voice", "offline")
 remote = None
@@ -133,14 +187,14 @@ def get_local():
     return local
 
 def local_item(runs):
-    p = get_local(); parts = []
+    p = get_local(); parts = []; meta = []; off = 0.0
     for r in runs:
         h = hashlib.sha256(p.key(r).encode()).hexdigest()[:24]; f = f"audio/{h}.npy"
         if os.path.exists(f): x = np.load(f)
         else: check_time(); x = p.synth(r); np.save(f, x)
         pause = 0.26 if re.search(r"[،.,:]\s*\.?$", r["text"]) else 0.12
-        parts += [x, silence(pause)]
-    return np.concatenate(parts) if parts else silence(0)
+        parts += [x, silence(pause)]; meta.append(run_meta(r, x, off)); off += len(x) / SR + pause
+    return (np.concatenate(parts) if parts else silence(0)), meta
 
 STAT = {"remote": 0, "fallback": 0, "total": 0}; FAIL_STREAK = [0]; FIRST_ERR = []
 def item_audio(scene_id, idx, it):
@@ -166,11 +220,15 @@ for sc in SB["scenes"]:
         elif idx > 0: gap = GAP
         gap += float(it.get("pauseBefore", 0) or 0)
         if gap: parts.append(silence(gap)); t += gap
-        x = item_audio(sc["id"], idx, it)
+        x, meta = item_audio(sc["id"], idx, it)
         d = len(x) / SR
-        floor = 3.0 if it["k"] == "code" else MIN_ITEM
+        floor = MIN_ITEM
+        if it["k"] == "code": floor = min(CODE_MAX, max(CODE_MIN, len(it.get("md") or "") / CODE_CPS)) + 0.5   # written at a fixed speed, not with the voice
         if d < floor: x = np.concatenate([x, silence(floor - d)]); d = floor
-        parts.append(x); items[idx] = {"t0": round(t, 3), "dur": round(d, 3)}; t += d
+        runs = [{**m, "ls": round(m["ls"] + t, 3), "le": round(m["le"] + t, 3), "p": [[round(a + t, 3), round(b + t, 3)] for a, b in m["p"]],
+                 **({"w": [[round(a + t, 3), round(b + t, 3)] for a, b in m["w"]]} if m.get("w") else {})} for m in meta]
+        sp = [runs[0]["ls"], runs[-1]["le"]] if runs else [round(t, 3), round(t + d, 3)]
+        parts.append(x); items[idx] = {"t0": round(t, 3), "dur": round(d, 3), "speech": sp, "runs": runs}; t += d
     parts.append(silence(TAIL)); t += TAIL
     wav = np.concatenate(parts)
     sf.write(f"audio/{sc['id']}.wav", wav, SR)

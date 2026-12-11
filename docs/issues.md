@@ -22,6 +22,6 @@ Issues in here have to be studies and tested well, then turned into a plan, befo
 Think of a new way to download quizzes and lessons, maybe through canva.
 
 ### Translation and content expansion (Suggestion)
-* Native English translation support with native LTR pages.
+* Native English translation support.
 
 ### Concentrate on gamefied experience and reward scheduele

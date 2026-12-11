@@ -1,0 +1,49 @@
+{
+ "id": "b7a0c3de-0000-4000-8000-00000000e101",
+ "slug": "en-mixed-fixture",
+ "title": "Gradient descent in code",
+ "description": "A short English lesson with inline math, a display formula, a list, a table and a code block, used to check that the board follows the voice.",
+ "password_protected": false,
+ "content": {
+  "sections": [
+   {
+    "id": "s1",
+    "title": "1. The update rule",
+    "blocks": [
+     {
+      "type": "markdown",
+      "body": "Gradient descent minimises a loss $L(w)$ by moving against the slope: $w \\leftarrow w - \\eta \\nabla L(w)$ with learning rate $\\eta = 0.1$."
+     },
+     {
+      "type": "markdown",
+      "body": "Three things to watch:\n\n- A step that is too large overshoots the minimum.\n- A step that is too small needs many iterations.\n- Scale the features first (ACS352 uses z-scores).\n"
+     },
+     {
+      "type": "markdown",
+      "body": "| Rate | Result |\n|---|---|\n| 0.01 | slow but safe |\n| 0.1 | fast and stable |\n| 1.5 | diverges |\n"
+     }
+    ]
+   },
+   {
+    "id": "s2",
+    "title": "2. In code",
+    "blocks": [
+     {
+      "type": "markdown",
+      "body": "```python\nw = 5.0\nfor step in range(20):\n    grad = 2 * (w - 2)\n    w = w - 0.1 * grad\nprint(round(w, 3))\n```"
+     },
+     {
+      "type": "markdown",
+      "body": "The loop above moves $w$ from 5 towards the minimum at 2, since $L(w)=(w-2)^2$ and $\\nabla L(w)=2(w-2)$."
+     },
+     {
+      "type": "question",
+      "questionKind": "complete",
+      "prompt": "With learning rate {{0.1}} the weight moves from 5 towards {{2}}.",
+      "explanation": "The minimum of $(w-2)^2$ is at $w=2$."
+     }
+    ]
+   }
+  ]
+ }
+}

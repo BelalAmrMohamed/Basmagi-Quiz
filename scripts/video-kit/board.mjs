@@ -11,6 +11,17 @@ export const STYLES = {
 };
 export const STYLE_ORDER = ["chalk", "whiteboard", "notebook", "blueprint", "blackboard"];
 
+// Word tokenizer of the board. The engine (video-engine.ts displayTokens) mirrors it to give every token its spoken weight (`sw`); a test keeps both equal.
+const normMd = (md) => String(md).replace(/\$\$([\s\S]+?)\$\$/g, "$$$1$$").replace(/\\\(([\s\S]+?)\\\)/g, "$$$1$$").replace(/\\\[([\s\S]+?)\\\]/g, "$$$1$$");
+// markdown marks are stripped OUTSIDE $..$ only: "C>1" inside math must keep its ">"
+export const cleanMd = (x) => normMd(x).split(/(\$[^$]+\$)/).map((p) => (p.length > 1 && p.startsWith("$") && p.endsWith("$") ? p : p.replace(/[*_`#>]+/g, (m) => (m.includes("_") ? m : "")))).join("").replace(/\s+/g, " ").trim();
+// a word never swallows a following $..$ ("($M\times N$)" is "(" + math + ")"); `gap` = whitespace before the token
+export function tokenizeDisplay(md) {
+  const toks = []; const re = /\$([^$]+)\$|([^\s$]+)|(\$)/g; let m, end = -1; const src = cleanMd(md);
+  while ((m = re.exec(src))) { const gap = m.index > end; end = m.index + m[0].length; toks.push(m[1] != null ? { math: m[1], gap } : { t: m[2] ?? m[3], gap }); }
+  return toks;
+}
+
 const noiseSVG = (freq, alpha, seed = 3) => `url("data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='600' height='400'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='${freq}' numOctaves='3' seed='${seed}'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 ${alpha} 0'/></filter><rect width='100%' height='100%' filter='url(#n)'/></svg>`)}")`;
 const noiseDark = (freq, alpha, seed = 5) => `url("data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='600' height='400'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='${freq}' numOctaves='3' seed='${seed}'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 ${alpha} 0'/></filter><rect width='100%' height='100%' filter='url(#n)'/></svg>`)}")`;
 
@@ -88,6 +99,9 @@ body[data-style=notebook] #content{left:70px;right:132px}
 .w{display:inline-block;white-space:pre}
 .w.en{color:var(--accent);margin:0 .28em} .w.mi{margin:0 .22em} .w.hi{color:var(--hi)}
 .w .katex{font-size:1.02em;color:var(--math)}
+html.cap,html.cap body{background:transparent!important}.cap #board{background:none!important}.cap .frame,.cap .tray,.cap .spiral,.cap .margin{display:none!important}
+.cap-skel .it.code .cl,.cap-skel .it table td,.cap-skel .it table th,.cap-skel .it table td *,.cap-skel .it table th *{color:transparent!important}
+.cap-text .it.code pre{background:none!important}.cap-text .it table td,.cap-text .it table th{border-color:transparent!important}
 .chalk-text{filter:url(#rough)} .title.chalk-text{filter:url(#rough2)}
 #pen{position:absolute;left:0;top:0;width:52px;height:52px;visibility:hidden;pointer-events:none;filter:drop-shadow(2px 3px 2px rgba(0,0,0,.35))}
 #sponge{position:absolute;top:30px;bottom:50px;width:70px;border-radius:10px;background:linear-gradient(90deg,#e8d38b,#caa96a);box-shadow:0 0 18px rgba(0,0,0,.45);visibility:hidden}
@@ -101,15 +115,11 @@ export function sceneHTML(scene, style, fontBase, katexBase, bgUrl = null, lang 
   const S = STYLES[style];
   const EN = lang === "en";
   const esc = (x) => String(x).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  const norm = (md) => String(md).replace(/\$\$([\s\S]+?)\$\$/g, "$$$1$$").replace(/\\\(([\s\S]+?)\\\)/g, "$$$1$$").replace(/\\\[([\s\S]+?)\\\]/g, "$$$1$$");
   const tex = (t, display) => katex.renderToString(t, { displayMode: !!display, throwOnError: false });
-  // markdown marks are stripped OUTSIDE $..$ only: "C>1" inside math must keep its ">"
-  const clean = (x) => norm(x).split(/(\$[^$]+\$)/).map((p) => (p.length > 1 && p.startsWith("$") && p.endsWith("$") ? p : p.replace(/[*_`#>]+/g, (m) => (m.includes("_") ? m : "")))).join("").replace(/\s+/g, " ").trim();
+  const clean = cleanMd;
   const isLat = (t) => /[A-Za-z]/.test(t) && !/[\u0600-\u06FF]/.test(t);
   const wordsHTML = (md) => {
-    // a word never swallows a following $..$ ("($M\times N$)" is "(" + math + ")"); `gap` = whitespace before the token
-    const toks = []; const re = /\$([^$]+)\$|([^\s$]+)|(\$)/g; let m, end = -1; const src = clean(md);
-    while ((m = re.exec(src))) { const gap = m.index > end; end = m.index + m[0].length; toks.push(m[1] != null ? { math: m[1], gap } : { t: m[2] ?? m[3], gap }); }
+    const toks = tokenizeDisplay(md);
     // consecutive Latin words form ONE left-to-right chunk, so "Simplex Method" is not reversed inside Arabic text
     const out = [];
     if (EN) {
@@ -126,7 +136,7 @@ export function sceneHTML(scene, style, fontBase, katexBase, bgUrl = null, lang 
         let j = i, g = [];
         while (j < toks.length && toks[j].t != null && isLat(toks[j].t)) g.push(toks[j++].t);
         i = j - 1; const txt = g.join(" ");
-        out.push(`<span class="w en" data-wt="${Math.max(1, txt.length)}" dir="ltr" style="unicode-bidi:isolate">${esc(txt)}</span>`); continue;
+        out.push(`<span class="w en" data-n="${g.length}" data-wt="${Math.max(1, txt.length)}" dir="ltr" style="unicode-bidi:isolate">${esc(txt)}</span>`); continue;
       }
       out.push(`<span class="w" data-wt="${Math.max(1, k.t.length)}">${esc(k.t)} </span>`);
     }
@@ -139,9 +149,9 @@ export function sceneHTML(scene, style, fontBase, katexBase, bgUrl = null, lang 
     if (it.k === "text") return `<div class="${cls}" ${attr}>${wordsHTML(it.md)}</div>`;
     if (it.k === "math") return `<div class="${cls}" ${attr}><span class="w" data-wt="${Math.max(6, (it.tex || "").length)}" dir="ltr">${tex(it.tex || "", true)}</span></div>`;
     if (it.k === "line") return `<div class="${cls}" ${attr}><span class="w" data-wt="${(it.md || "").length}" dir="ltr">${esc(it.md)}</span></div>`;
-    if (it.k === "code") return `<div class="${cls}" ${attr}><pre class="w" data-wt="${Math.max(6, (it.md || "").length)}" dir="ltr">${esc(it.md)}</pre></div>`;
-    if (it.k === "list") return `<div class="${cls}" ${attr}>${it.items.map((l) => `<div class="li" data-chunk="1">${wordsHTML(l)}</div>`).join("")}</div>`;
-    if (it.k === "table") return `<div class="${cls}" ${attr}><table dir="${it.rows.some((r) => r.some((c) => /[\u0600-\u06FF]/.test(c))) ? "rtl" : "ltr"}">${it.rows.map((r, ri) => `<tr data-chunk="1">${r.map((c) => (ri === 0 ? `<th dir="auto">${inlineHTML(c)}</th>` : `<td dir="auto">${inlineHTML(c)}</td>`)).join("")}</tr>`).join("")}</table></div>`;
+    if (it.k === "code") return `<div class="${cls}" ${attr}><pre dir="ltr">${String(it.md || "").split("\n").map((l) => `<span class="cl">${esc(l)}</span>`).join("\n")}</pre></div>`;
+    if (it.k === "list") return `<div class="${cls}" ${attr}>${it.items.map((l) => `<div class="li">${wordsHTML(l)}</div>`).join("")}</div>`;
+    if (it.k === "table") return `<div class="${cls}" ${attr}><table dir="${it.rows.some((r) => r.some((c) => /[\u0600-\u06FF]/.test(c))) ? "rtl" : "ltr"}">${it.rows.map((r, ri) => `<tr>${r.map((c) => (ri === 0 ? `<th dir="auto">${inlineHTML(c)}</th>` : `<td dir="auto">${inlineHTML(c)}</td>`)).join("")}</tr>`).join("")}</table></div>`;
     return "";
   }).join("");
   return `<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="${katexBase}/katex.min.css"><style>${boardCSS(fontBase)}${EN ? EN_CSS : ""}
@@ -149,58 +159,59 @@ body{--ink:${S.ink};--accent:${S.accent};--title:${S.title};--math:${S.math};--h
 #board{${bgUrl ? `background:#000 url("${bgUrl}") center/cover no-repeat;` : BG[S.bg]}}
 </style></head><body data-style="${style}"${EN ? ' data-lang="en"' : ""}>
 <svg width="0" height="0" style="position:absolute"><filter id="rough"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="2" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="2.2"/></filter><filter id="rough2"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="2" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="1.1"/></filter></svg>
-<div id="board">${bgUrl ? "" : FRAME[S.frame]}<div id="content"><div id="measure" style="position:absolute;visibility:hidden;left:0;right:0;top:0">${items}</div><div id="pages"></div></div><div id="sponge"></div><div id="pen">${PEN[S.pen]}</div></div>
+<div id="board">${bgUrl ? "" : FRAME[S.frame]}<div id="content"><div id="measure" style="position:absolute;visibility:hidden;left:0;right:0;top:0">${items}</div><div id="pages"></div></div></div>
 <script>
 const CFG=${JSON.stringify({ pen: S.pen, chalk: S.pen === "chalk", ...(EN ? { en: true } : {}) })};
+// Layer capture API (the frames themselves are composed by compose.py: the pen / highlight / eraser are drawn there, 30 times per second).
 window.measure=()=>{const out=[];document.querySelectorAll('#measure > .it').forEach(e=>out.push(e.getBoundingClientRect().height+14));return {heights:out,avail:document.getElementById('content').getBoundingClientRect().height}};
-// timeline injected by renderer: window.plan = {items:[{t0,dur,page,scale}], pages:[{start,eraseAt}], erase:0.9}
-window.build=(plan)=>{window.plan=plan;const pagesEl=document.getElementById('pages');const src=[...document.querySelectorAll('#measure > .it')];
+// plan = {pages:[{items:[idx..]}], items:[{scale}]}: clones the measured items into one .page per board page (static: no animation state)
+window.build=(plan)=>{const pagesEl=document.getElementById('pages');const src=[...document.querySelectorAll('#measure > .it')];
   plan.pages.forEach((p,pi)=>{const el=document.createElement('div');el.className='page';el.dataset.p=pi;
-    // title repeats on every page after first (static)
-    p.items.forEach(ii=>{const c=src[ii].cloneNode(true);c.dataset.i=ii;if(CFG.chalk)c.classList.add('chalk-text');el.appendChild(c)});
+    p.items.forEach(ii=>{const c=src[ii].cloneNode(true);c.dataset.i=ii;if(CFG.chalk)c.classList.add('chalk-text');
+      const sc=plan.items[ii]&&plan.items[ii].scale;if(sc&&sc<1){c.style.transformOrigin=CFG.en?'top left':'top right';c.style.transform='scale('+sc+')'}
+      el.appendChild(c)});
     pagesEl.appendChild(el)});
-  window.chunks={};document.querySelectorAll('#pages .it').forEach(it=>{const ii=+it.dataset.i;const ch=[...it.querySelectorAll('.w,[data-chunk]')].filter(e=>!(e.closest('[data-chunk]')&&e.matches('.w')&&e.closest('[data-chunk]')!==e&&false));
-    // for list/table: chunk = row/li; else words
-    let parts=[...it.querySelectorAll('[data-chunk]')]; if(!parts.length) parts=[...it.querySelectorAll('.w')];
-    const wts=parts.map(e=>{const own=e.matches('.w')?+e.dataset.wt:[...e.querySelectorAll('.w')].reduce((a,w)=>a+(+w.dataset.wt||1),0)||6;return own});
-    window.chunks[ii]={parts,wts,total:wts.reduce((a,b)=>a+b,0),el:it}});
-  // titles on later pages: show static copy of title (item 0)
-  };
-const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
-const pen=()=>document.getElementById('pen');
-window.setT=(t)=>{const P=window.plan;let sig=[];const penEl=pen();let penPos=null;
-  // which page
-  let cur=0;for(let i=0;i<P.pages.length;i++){if(t>=P.pages[i].start)cur=i}
-  const pg=P.pages[cur];const eraseP=(cur<P.pages.length-1||P.final)?clamp((t-(cur<P.pages.length-1?P.pages[cur+1].start-P.erase:P.endErase))/P.erase):0;
-  document.querySelectorAll('.page').forEach(el=>{const on=+el.dataset.p===cur;el.style.visibility=on?'visible':'hidden';if(!on)el.querySelectorAll('.it').forEach(x=>{x.style.visibility='hidden'})});  // items of other pages must not stay visible (their own visibility:visible beats the hidden page)
-  const pageEl=document.querySelector('.page[data-p="'+cur+'"]');
-  // erase sweep (right -> left; left -> right for English)
-  const W=pageEl.parentElement.getBoundingClientRect().width;
-  pageEl.style.clipPath=eraseP>0?(CFG.en?'inset(-20px -20px -20px '+(eraseP*100).toFixed(2)+'%)':'inset(-20px '+(eraseP*100).toFixed(2)+'% -20px -20px)'):'none';
-  const sp=document.getElementById('sponge');
-  if(eraseP>0&&eraseP<1){sp.style.visibility='visible';sp.style.left=(CFG.en?(96+eraseP*(1280-192)-35):(1280-96-eraseP*(1280-192)-35))+'px'}else sp.style.visibility='hidden';
-  sig.push(cur,eraseP.toFixed(3));
-  pageEl.querySelectorAll('.it').forEach(it=>{const ii=+it.dataset.i;const pl=P.items[ii];const ck=window.chunks[ii];
-    const first=ii===0;const p=clamp((t-pl.t0)/(Math.max(0.3,pl.dur*0.9)));
-    // scale for oversized items
-    if(pl.scale&&pl.scale<1){it.style.transformOrigin=CFG.en?'top left':'top right';it.style.transform='scale('+pl.scale+')'}
-    if(t<pl.t0&&!(cur>0&&ii===0)){it.style.visibility='hidden';sig.push(0);return}
-    it.style.visibility='visible';
-    const prog=(cur>0&&ii===0)?1:p;sig.push(prog.toFixed(3));
-    if(ck){let acc=0;ck.parts.forEach((part,k)=>{const a=acc/ck.total,b=(acc+ck.wts[k])/ck.total;acc+=ck.wts[k];
-      const f=clamp((prog-a)/(b-a));
-      const isLTR=getComputedStyle(part).direction==='ltr'||part.classList.contains('en')||part.closest('.math,.line');
-      part.style.clipPath=f>=1?'none':(isLTR?'inset(-10px '+((1-f)*100).toFixed(1)+'% -10px 0)':'inset(-10px 0 -10px '+((1-f)*100).toFixed(1)+'%)');
-      part.style.opacity=f>0?1:0;
-      if(f>0&&f<1&&prog<1){const r=part.getBoundingClientRect();const br=document.getElementById('board').getBoundingClientRect();
-        const x=isLTR?r.left+f*r.width:r.right-f*r.width;penPos=[x-br.left,r.top-br.top+r.height*0.55]}
-      // tiny hand-written wobble, fixed per chunk
-      if(part.matches('.w')&&!part.dataset.rot){part.dataset.rot=((((k*37+ii*11)%7)-3)*0.35).toFixed(2);part.style.transform='rotate('+part.dataset.rot+'deg)'}
-    })}
-  });
-  if(penPos){const wob=Math.sin(t*22)*2;penEl.style.visibility='visible';
-    const px=penPos[0]+wob, py=penPos[1]+Math.cos(t*17)*1.5;
-    penEl.style.transform='translate('+(px-6)+'px,'+(py-40)+'px)';sig.push(Math.round(px),Math.round(py))}else{penEl.style.visibility='hidden'}
-  return sig.join(',')};
+  // tiny hand-written wobble, fixed per word
+  document.querySelectorAll('#pages .it .w:not(.mi)').forEach((w,k)=>{if(w.closest('.math,.line,.code'))return;w.style.transform='rotate('+((((k*37)%7)-3)*0.35).toFixed(2)+'deg)'});
+};
+const UNIT_SEL=(it)=>it.classList.contains('table')?'th,td':it.classList.contains('code')?'.cl':'.w';
+// geometry of every item of every page, in board pixels: bbox + units (word / cell / code line) with their line rectangles and direction
+window.geom=()=>{const br=document.getElementById('board').getBoundingClientRect();const R=(r)=>[+(r.left-br.left).toFixed(1),+(r.top-br.top).toFixed(1),+r.width.toFixed(1),+r.height.toFixed(1)];
+  return [...document.querySelectorAll('#pages .page')].map(pg=>[...pg.querySelectorAll('.it')].map(it=>{
+    const units=[...it.querySelectorAll(UNIT_SEL(it))].map(u=>{let rs;
+      if(u.matches('.cl')){const rg=document.createRange();rg.selectNodeContents(u);rs=[...rg.getClientRects()].filter(r=>r.width>1)}
+      else if(u.matches('th,td')){rs=[u.getBoundingClientRect()]}
+      else{const r=u.getBoundingClientRect();rs=[r];const li=u.closest('.li');   // the first word of a bullet also covers the bullet dot
+        if(li&&li.querySelector('.w')===u){const lr=li.getBoundingClientRect();const rtl=getComputedStyle(u).direction==='rtl';rs=[{left:rtl?r.left:lr.left,right:rtl?lr.right:r.right,top:r.top,width:(rtl?lr.right-r.left:r.right-lr.left),height:r.height}]}}
+      const dir=u.matches('.cl')||u.closest('.math,.line,.code')?'ltr':getComputedStyle(u).direction;
+      return {n:+u.dataset.n||1,len:(u.textContent||'').length,dir:dir==='rtl'?'rtl':'ltr',rects:rs.map(R)}});
+    return {i:+it.dataset.i,k:it.dataset.k,bbox:R(it.getBoundingClientRect()),units}}))};
+// capture helpers: show only page p / item i (or nothing) with the board background removed
+window.show=(p,i)=>{document.querySelectorAll('.page').forEach(el=>{const on=+el.dataset.p===p;el.style.visibility=on?'visible':'hidden';el.querySelectorAll('.it').forEach(x=>{x.style.visibility=on&&(i===-1||+x.dataset.i===i)?'visible':'hidden'})})};
+window.mode=(m)=>{document.body.classList.toggle('cap-skel',m==='skel');document.body.classList.toggle('cap-text',m==='text')};
+window.cap=(on)=>{document.documentElement.classList.toggle('cap',on);document.body.classList.toggle('cap',on)};
 </script></body></html>`;
+}
+
+// Sprites (transparent PNGs, captured once per scene by render.mjs): the pen and the wiping tool. The tool is drawn for a left-to-right sweep
+// (its leading side is the RIGHT one); compose.py mirrors it for right-to-left (Arabic) boards.
+export const TOOL_W = 96, TOOL_H = 700;
+const TOOLS = {
+  felt: `<div style="position:absolute;left:0;top:20px;width:34px;height:660px;border-radius:10px 4px 4px 10px;background:linear-gradient(90deg,#b07a3f,#8b5a2b 60%,#6d441d)"></div>
+<div style="position:absolute;left:6px;top:290px;width:22px;height:120px;border-radius:11px;background:linear-gradient(90deg,#c58b4a,#8b5a2b)"></div>
+<div style="position:absolute;left:30px;top:20px;width:62px;height:660px;border-radius:4px 14px 14px 4px;background:repeating-linear-gradient(0deg,#4a4f4c 0 5px,#3a3e3c 5px 10px);box-shadow:inset -8px 0 14px rgba(255,255,255,.18)"></div>`,
+  sponge: `<div style="position:absolute;left:0;top:20px;width:30px;height:660px;border-radius:8px 3px 3px 8px;background:linear-gradient(90deg,#9aa4ae,#6f7a85)"></div>
+<div style="position:absolute;left:4px;top:290px;width:20px;height:120px;border-radius:10px;background:linear-gradient(90deg,#5b9bd5,#2f6fb0)"></div>
+<div style="position:absolute;left:26px;top:20px;width:66px;height:660px;border-radius:4px 14px 14px 4px;background:radial-gradient(circle at 30% 20%,#ffe66d 0 3px,transparent 4px) 0 0/16px 16px,linear-gradient(90deg,#f4cf4d,#e0b72f)"></div>`,
+  rubber: `<div style="position:absolute;left:0;top:20px;width:92px;height:660px;border-radius:12px 26px 26px 12px;background:linear-gradient(90deg,#f0a1b0,#e57f94 70%,#d96a82);box-shadow:inset -10px 0 16px rgba(255,255,255,.3)"></div>
+<div style="position:absolute;left:0;top:20px;width:34px;height:660px;border-radius:12px 0 0 12px;background:linear-gradient(90deg,#2a5ea8,#1c4a8c)"></div>`,
+  roller: `<div style="position:absolute;left:0;top:16px;width:92px;height:668px;border-radius:46px/14px;background:linear-gradient(90deg,rgba(255,255,255,.55),rgba(190,225,255,.75) 18%,rgba(255,255,255,.9) 34%,rgba(150,200,240,.7) 62%,rgba(90,150,210,.8));box-shadow:inset 0 0 0 2px rgba(255,255,255,.55)"></div>
+<div style="position:absolute;left:36px;top:0;width:20px;height:700px;border-radius:10px;background:linear-gradient(90deg,#ccd5de,#8e9aa6)"></div>`,
+};
+export const TOOL_OF = { chalk: "felt", blackboard: "felt", whiteboard: "sponge", notebook: "rubber", blueprint: "roller" };
+export function spriteHTML(style, which) {
+  const S = STYLES[style];
+  const body = which === "pen" ? `<div id="s" style="position:absolute;left:8px;top:8px;filter:drop-shadow(2px 3px 2px rgba(0,0,0,.35))">${PEN[S.pen]}</div>`
+    : `<div id="s" style="position:absolute;left:0;top:0;width:${TOOL_W}px;height:${TOOL_H}px;filter:drop-shadow(5px 6px 5px rgba(0,0,0,.4))">${TOOLS[TOOL_OF[style]]}</div>`;
+  return `<!doctype html><html style="background:transparent"><body style="margin:0;background:transparent;width:${which === "pen" ? 80 : TOOL_W + 20}px;height:${which === "pen" ? 80 : TOOL_H + 20}px;position:relative">${body}</body></html>`;
 }

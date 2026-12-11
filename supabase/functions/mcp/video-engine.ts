@@ -19,12 +19,14 @@ export type Item = {
   k: "title" | "text" | "math" | "line" | "list" | "table" | "code";
   md?: string; tex?: string; items?: string[]; rows?: string[][];
   say: Run[]; pauseBefore?: number;
+  sw?: number[];   // spoken weight (letters of the narrated form) of every DISPLAY token / cell, in board order; the kit maps board words to speech time with it (see scripts/video-kit/sync.mjs)
 };
 export type Scene = { id: string; style: string; bgImage: string | null; items: Item[] };
 export type VideoOpts = {
   part?: number; lessonType?: string; language?: string; mathLang?: Lang;
   includeHidden?: boolean; quality?: string; backend?: string; voice?: string;
   courseName?: string; url?: string;
+  writing?: string;                    // how the board shows the words: "pencil" (pen writes them) or "highlight" (text is visible, the spoken word is highlighted)
   bgImages?: Record<string, string>;   // optional board background per style (cleanBgImages output)
   audioBase?: string;                  // server config: public raw.githubusercontent.com folder holding pre-made AI-voice audio (see parseVoice / audio manifest)
   audioExt?: string;                   // file extension of those audio files (default mp3)
@@ -43,6 +45,10 @@ export function cleanAudioBase(b: unknown): string | null {
   const x = String(b || "").trim().replace(/\/+$/, "");
   return AUDIO_BASE.test(x) ? x : null;
 }
+
+export const WRITING = ["pencil", "highlight"];
+export const DEFAULT_WRITING = "pencil";   // the owner picks after watching the comparison clips (docs/plans/lesson-video-export-plan.md); change this one constant
+export const cleanWriting = (w: unknown): string => (WRITING.includes(String(w)) ? String(w) : DEFAULT_WRITING);
 
 export const STYLE_ORDER = ["chalk", "whiteboard", "notebook", "blueprint", "blackboard"];
 
@@ -337,7 +343,7 @@ function tokenWords(tok: string, cur: Lang): string {
 }
 
 /** Markdown/plain text (with inline math) -> narration runs. */
-export function narrate(md: string, lessonLang: Lang, opts: { mathLang?: Lang }, parse: KatexParse): Run[] {
+export function narrate(md: string, lessonLang: Lang, opts: { mathLang?: Lang }, parse: KatexParse, st?: { ctx?: Lang }): Run[] {
   const mathLang: Lang = opts.mathLang || "en";
   const runs: Run[] = [];
   const push = (lang: Lang, text: string, role?: string) => {
@@ -346,7 +352,7 @@ export function narrate(md: string, lessonLang: Lang, opts: { mathLang?: Lang },
     const prev = runs[runs.length - 1];
     if (prev && prev.lang === lang && prev.role === role) prev.text += " " + text; else runs.push({ lang, text, ...(role ? { role } : {}) });
   };
-  let ctx: Lang = lessonLang;
+  let ctx: Lang = st?.ctx || lessonLang;
   for (const p of splitMath(md)) {
     if (p.t === "math") {
       let sp = "";
@@ -380,7 +386,28 @@ export function narrate(md: string, lessonLang: Lang, opts: { mathLang?: Lang },
     }
     ctx = cur;
   }
+  if (st) st.ctx = ctx;
   return runs.map((r) => ({ ...r, text: tidyPunct(r.text) }));
+}
+
+// ---------------------------------------------------------------- display tokens + spoken weights (board <-> voice sync)
+/** Exact mirror of the board's word tokenizer (scripts/video-kit/board.mjs tokenizeDisplay; a test keeps them equal). */
+export function displayTokens(md: string): { t: string; math: boolean }[] {
+  const norm = String(md).replace(/\$\$([\s\S]+?)\$\$/g, "$$$1$$").replace(/\\\(([\s\S]+?)\\\)/g, "$$$1$$").replace(/\\\[([\s\S]+?)\\\]/g, "$$$1$$");
+  const src = norm.split(/(\$[^$]+\$)/).map((p) => (p.length > 1 && p.startsWith("$") && p.endsWith("$") ? p : p.replace(/[*_`#>]+/g, (m) => (m.includes("_") ? m : "")))).join("").replace(/\s+/g, " ").trim();
+  const out: { t: string; math: boolean }[] = []; const re = /\$([^$]+)\$|([^\s$]+)|(\$)/g; let m;
+  while ((m = re.exec(src))) out.push(m[1] != null ? { t: m[1], math: true } : { t: m[2] ?? m[3], math: false });
+  return out;
+}
+export const spokenLetters = (s: string): number => (s.match(/[\p{L}\p{N}]/gu) || []).length;
+/** Spoken weight (letters of the narrated form) of each display token of `md`. Blanks "(2)______" weigh "blank two". */
+export function spokenWeights(md: string, lessonLang: Lang, opts: { mathLang?: Lang }, parse: KatexParse): number[] {
+  const st: { ctx?: Lang } = {};
+  return displayTokens(md).map((k) => {
+    if (!k.math && /_{3,}/.test(k.t)) return spokenLetters(lessonLang === "ar" ? "فراغ" : "blank") + (/\(\d+\)/.test(k.t) ? 3 : 0);
+    const runs = narrate(k.math ? "$" + k.t + "$" : " " + k.t + " ", lessonLang, opts, parse, st);
+    return spokenLetters(runs.map((r) => r.text).join(" "));
+  });
 }
 
 /** "Z ، . ." -> "Z ." : stand-alone punctuation marks that follow each other collapse to one (a sentence mark wins over a comma). */
@@ -565,19 +592,22 @@ export function buildStoryboard(lesson: LessonRow, o: VideoOpts, parse: KatexPar
   const type = o.lessonType && o.lessonType !== "auto" ? o.lessonType : detectType(allText, o.courseName || "", allText.split(/\s+/).filter(Boolean).length, countMath(allText));
   const say = (md: string, role?: string) => narrate(md, lang, { mathLang }, parse).map((r) => (role && !r.role ? { ...r, role } : r));
 
+  const sw = (md: string) => spokenWeights(md, lang, { mathLang }, parse);
   const mk = (r: RawItem): Item | null => {
     switch (r.k) {
-      case "text": return { k: "text", md: r.md, say: say(r.spoken ?? r.md ?? "") };
+      case "text": return { k: "text", md: r.md, say: say(r.spoken ?? r.md ?? ""), sw: sw(r.md || "") };
       case "line": return { k: "line", md: r.md, say: say(r.md || "") };
       case "math": {
         let sp = ""; try { sp = mathToSpeech(r.tex!, mathLang, parse); } catch { /* invalid TeX: shown as text by the kit, spoken as-is */ sp = ""; }
         return { k: "math", tex: r.tex, say: sp ? [{ lang: mathLang, text: sp, role: "math" }] : [] };
       }
-      case "list": return { k: "list", items: r.items, say: say((r.spokenItems ?? r.items!).join(" . ")) };
+      case "list": return { k: "list", items: r.items, say: say((r.spokenItems ?? r.items!).join(" . ")), sw: r.items!.flatMap((l) => sw(l)) };
       case "table": {
         const [head, ...body] = r.rows!;
         const spoken = body.map((row) => row.map((cell, ci) => (ci === 0 || !head[ci] ? cell : `${head[ci]} ${cell}`)).join(" ، ")).join(" . ");
-        return { k: "table", rows: r.rows, say: say(spoken) };
+        const head0 = head.map((c) => Math.max(1, spokenLetters(c) >> 2));   // header cells are written fast (they are only spoken inside the rows)
+        const swc = [...head0, ...body.flatMap((row) => row.map((cell, ci) => sw(ci === 0 || !head[ci] ? cell : `${head[ci]} ${cell}`).reduce((a, b) => a + b, 0)))];
+        return { k: "table", rows: r.rows, say: say(spoken), sw: swc };
       }
       case "code": return { k: "code", md: r.md, say: [{ lang, text: lang === "ar" ? "كما في المثال البرمجي الظاهر" : "as shown in the code example" }] };
     }
@@ -585,11 +615,11 @@ export function buildStoryboard(lesson: LessonRow, o: VideoOpts, parse: KatexPar
   };
 
   const scenes: Scene[] = [];
-  const titleItem = (t: string): Item => ({ k: "title", md: stripMd(t), say: say(stripMd(t)) });
+  const titleItem = (t: string): Item => ({ k: "title", md: stripMd(t), say: say(stripMd(t)), sw: sw(stripMd(t)) });
 
   // intro scene (title + description), only when the lesson has a description
   if (lesson.title && lesson.description) {
-    scenes.push({ id: "intro", style: "", bgImage: null, items: [titleItem(lesson.title), { k: "text", md: lesson.description, say: say(lesson.description) }] });
+    scenes.push({ id: "intro", style: "", bgImage: null, items: [titleItem(lesson.title), { k: "text", md: lesson.description, say: say(lesson.description), sw: sw(lesson.description) }] });
   }
 
   sections.forEach((s, si) => {
@@ -650,6 +680,7 @@ export function buildStoryboard(lesson: LessonRow, o: VideoOpts, parse: KatexPar
     part: { i: part, n: parts.length },
     video: q,
     backend: o.backend === "manim" ? "manim" : "chromium",
+    writing: cleanWriting(o.writing),
     voice,
     mathLang,
     scenes: parts[part - 1],
