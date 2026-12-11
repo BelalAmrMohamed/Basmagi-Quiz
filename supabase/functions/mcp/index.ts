@@ -3,6 +3,8 @@
 // Model Context Protocol (MCP) Server for Basmagi Quiz (منصة إمتحانات بصمجي)
 // Connects Claude.ai and ChatGPT.com to Basmagi Quiz tools, prompts, and catalog.
 //
+// Version 3.6.0: create_lesson_video — optional external (professional) voice-over: `voice_script` returns numbered segments, `voice="external"` renders from the user's own audio (one file per segment or one per part) with optional words.json / SRT timings; free offline voice stays the default
+// Version 3.5.3: create_lesson_video — smoother 30 fps video (board layers composed per frame), pen/highlight follows the voice (spoken-letter sync), `writing` option, eraser sweeps the whole frame
 // Version 3.5.2: create_lesson_video — every lesson question kind is read and shown (fill-in-the-blank, single and multiple answer MCQ, true/false, essay); math ">" kept on the board
 // Version 3.5.1: create_lesson_video — English lessons render left-to-right (board.mjs gets the lesson language), "ACS352" / "rgb2gray" are spelled, length estimate and part size depend on the language (en: 0.46 s per word, 700 words per part)
 // Version 3.5.0: create_lesson_video — resumable render (run.sh stops after ~4 min with CONTINUE and is run again), AI-voice remote mode
@@ -53,7 +55,7 @@ import {
   sanitizeAssetName, sniffImageMime, signUploadToken, verifyUploadToken, safeFetchUrl, driveDirectUrl,
 } from "./draft-assets-lib.ts";
 
-import { buildStoryboard, cleanBgImages, formatVideoResult } from "./video-engine.ts";
+import { buildStoryboard, cleanBgImages, formatVideoResult, formatVoiceScript } from "./video-engine.ts";
 import { KIT_FILES } from "./video-kit.ts";
 import { parseYoutubeInput, YOUTUBE_LIMITS, isValidVideoId, parseIsoDuration } from "./youtube-rules.js";
 import { formatPublishedDetail, formatPublishedList, pickThumbnail, playlistImportPayload, videoImportPayload } from "./youtube-mcp-model.js";
@@ -66,7 +68,7 @@ const SUPABASE_KEY =
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 
-const SERVER_VERSION = "3.5.2";
+const SERVER_VERSION = "3.6.0";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -266,7 +268,8 @@ const TOOLS = [
         quality: { type: "string", enum: ["480p30", "720p30", "720p24"], description: "Default 720p30." },
         backend: { type: "string", enum: ["auto", "chromium", "manim"], description: "Default auto = chromium." },
         writing: { type: "string", enum: ["pencil", "highlight"], description: "How the board shows the words: 'pencil' = a pen writes each word as it is spoken, 'highlight' = the text is visible and the spoken word is highlighted. Default: the server default (DEFAULT_WRITING)." },
-        voice: { type: "string", description: "Voice id: 'offline' (default) or 'provider[:voice]' for the AI voice when the server has an audio library configured; anything unavailable falls back to offline with a warning." },
+        voice: { type: "string", description: "Voice id: 'offline' (default, free), 'external' (the user brings their own voice-over audio, optionally with words.json / .srt timings; see voice_script) or 'provider[:voice]' for the AI voice when the server has an audio library configured; anything unavailable falls back to offline with a warning." },
+        voice_script: { type: "boolean", description: "Return only the VOICE SCRIPT of this part (numbered segments with the exact spoken text, plus how to bring the audio back) instead of the render kit. Give it to the user so they can generate a professional voice-over (ElevenLabs etc.); then call again with voice='external'." },
         bgImages: { type: "object", description: "Optional board background image per style, {chalk|whiteboard|notebook|blueprint|blackboard: URL}. URLs must be public https://raw.githubusercontent.com/... .png/.jpg/.webp files (16:9, 1280x720, no text); other URLs are ignored. Default: procedural backgrounds." },
         include_kit: { type: "boolean", description: "Include the render kit (default true; set false after the first call)." },
       },
@@ -1511,6 +1514,7 @@ async function handleCreateLessonVideo(args: any) {
   }, (katex as any).__parse);
   if (r.error === "empty") return `# ${data.title}\n\nلا توجد أقسام في هذا الدرس.\nرابط الدرس: ${url}`;
   if (r.error) return `تعذر إنشاء الفيديو: ${r.error}`;
+  if (args?.voice_script === true) return formatVoiceScript(r.storyboard);
   return formatVideoResult(r.storyboard, args?.include_kit === false ? null : KIT_FILES, [...warnings, ...(r.warnings || [])]);
 }
 

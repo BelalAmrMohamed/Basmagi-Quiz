@@ -8,6 +8,8 @@
 import json, os, re, sys, hashlib, subprocess, tempfile, time, warnings
 warnings.filterwarnings("ignore")
 import numpy as np, soundfile as sf
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from external import ExternalProvider, ExtError, parse_words
 
 SR = 22050
 LEAD, TAIL, GAP, PAGE_GAP, MIN_ITEM = 0.6, 0.5, 0.35, 1.7, 1.2   # PAGE_GAP: silence before the first item of a new page = eraser sweep + clean board + title
@@ -151,20 +153,6 @@ class RemoteProvider:
             meta.append(run_meta(r, x, off, self.words(r))); off += len(x) / SR + pause
         return (np.concatenate(outs) if outs else silence(0)), meta
 
-def parse_words(src, ext, text):
-    """words.json / SRT -> [[start,end],...] (one per spoken word; SRT cues are split over their words by letter count)."""
-    if ext == "json":
-        d = json.loads(src); d = d.get("words", d) if isinstance(d, dict) else d
-        return [[float(w["s"] if isinstance(w, dict) else w[0]), float(w["e"] if isinstance(w, dict) else w[1])] for w in d]
-    out = []
-    for blk in re.split(r"\n\s*\n", src.strip().replace("\r", "")):
-        ln = blk.split("\n"); tm = next((l for l in ln if "-->" in l), None)
-        if not tm: continue
-        a, b = [sum(float(p) * m for p, m in zip(reversed(t.strip().replace(",", ".").split(":")), (1, 60, 3600))) for t in tm.split("-->")]
-        ws = " ".join(ln[ln.index(tm) + 1:]).split(); L = [max(1, len(re.findall(r"\w", w))) for w in ws]; c = 0
-        for w, l in zip(ws, L): out.append([round(a + (b - a) * c / sum(L), 3), round(a + (b - a) * (c + l) / sum(L), 3)]); c += l
-    return out
-
 def run_meta(r, x, off, words=None):
     ls, le, p = profile(x)
     m = {"text": r["text"], "ls": round(off + ls, 3), "le": round(off + le, 3), "p": [[round(off + a, 3), round(off + b, 3)] for a, b in p]}
@@ -173,12 +161,18 @@ def run_meta(r, x, off, words=None):
 
 voice = SB.get("voice", "offline")
 remote = None
-if voice != "offline":
+if voice not in ("offline", "external"):
     try:
         if not SB.get("audio"): raise RuntimeError("no audio manifest in storyboard")
         remote = RemoteProvider(SB["audio"])
     except Exception as e:
         WARN.append(f"voice '{voice}' unavailable ({e}); falling back to offline voice")
+ext = None
+if voice == "external":
+    try: ext = ExternalProvider(SB, (SB.get("audio") or {}).get("dir", "ext"), allow_missing=os.environ.get("EXT_ALLOW_MISSING") == "1").prepare(); WARN.extend(ext.warn)
+    except ExtError as e:
+        for m in e.errors: print("ERROR:", m, flush=True)
+        print("ERROR: external voice-over rejected (see above). Fix the files in ~/lessonvideo/ext/ and run the same command again.", flush=True); sys.exit(2)
 speed = 0.9 if SB["lesson"].get("type") == "math" else 1.0
 local = None
 def get_local():
@@ -199,6 +193,9 @@ def local_item(runs):
 STAT = {"remote": 0, "fallback": 0, "total": 0}; FAIL_STREAK = [0]; FIRST_ERR = []
 def item_audio(scene_id, idx, it):
     STAT["total"] += 1
+    if ext and ext.has(scene_id, idx):
+        STAT["remote"] += 1; return ext.item(scene_id, idx, " ".join(r["text"].strip() for r in it.get("say", []) if r.get("text", "").strip()), run_meta)
+    if ext: STAT["fallback"] += 1
     if remote and FAIL_STREAK[0] < 3:                         # 3 failed items in a row and nothing succeeded -> stop trying (unreachable / empty library)
         try:
             x = remote.item(it.get("say", [])); STAT["remote"] += 1; FAIL_STREAK[0] = 0; return x
@@ -236,6 +233,8 @@ for sc in SB["scenes"]:
     timeline["scenes"].append({"id": sc["id"], "audio": round(len(wav) / SR, 3), "clip": round(len(wav) / SR + 0.6, 3), "items": items})
     print(f"audio {sc['id']}: {len(wav)/SR:.1f}s", flush=True)
 sf.write("master.wav", np.concatenate(master), SR)
+if ext:
+    timeline["voice"] = f"external ({STAT['remote']}/{STAT['total']} items" + (", rest offline)" if STAT["fallback"] else ")")
 if remote:
     timeline["voice"] = f"{remote.name} ({STAT['remote']}/{STAT['total']} items, rest offline)" if STAT["remote"] else "offline (fallback)"
     if STAT["fallback"]: WARN.append(f"AI voice '{remote.name}': {STAT['fallback']} of {STAT['total']} items were not available ({FIRST_ERR[0] if FIRST_ERR else 'stopped after repeated failures'}) and use the offline voice")

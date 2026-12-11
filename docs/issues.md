@@ -7,7 +7,7 @@ Issues in here have to be studies and tested well, then turned into a plan, befo
 
 ## Patches
 
-[all fine]
+[No bugs found for now]
 
 ## New Features
 

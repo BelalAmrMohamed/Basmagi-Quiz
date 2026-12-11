@@ -40,6 +40,41 @@ export function parseVoice(v: string): { provider: string; voice: string } | nul
   const m = VOICE_ID.exec(String(v || "").trim());
   return m && m[1].toLowerCase() !== "offline" ? { provider: m[1].toLowerCase(), voice: (m[2] || "default").toLowerCase() } : null;
 }
+// ---------------------------------------------------------------- external (professional) voice-over: voice script + file names
+// voice="external": the user records / generates the voice-over elsewhere (ElevenLabs, another TTS, their own voice) from the VOICE SCRIPT below and
+// puts the audio into ~/lessonvideo/ext/. One segment per board item; segment id = p{part}-{scene id}-i{item index}. audio.py (external.py) reads
+//   ext/{id}.{mp3|wav|m4a|ogg|flac}            one file per segment      (+ optional {id}.json / {id}.srt timings, times relative to that file)
+//   ext/part{N}.{mp3|wav|m4a|ogg|flac}         one file for the whole part, segments in script order (+ optional part{N}.json / part{N}.srt)
+// words.json: [{"w":"word","s":0.12,"e":0.40},...] or {"words":[...]} or [[s,e],...] or ElevenLabs {"characters":[...],"character_start_times_seconds":[...],"character_end_times_seconds":[...]}
+export type VoiceSegment = { id: string; scene: string; item: number; k: string; text: string; letters: number; sec: number };
+export const segmentId = (part: number, scene: string, item: number): string => `p${part}-${scene}-i${item}`;
+const countLetters = (s: string): number => (s.match(/[\p{L}\p{N}]/gu) || []).length;
+export function voiceSegments(sb: any): VoiceSegment[] {
+  const out: VoiceSegment[] = [];
+  for (const sc of sb.scenes) sc.items.forEach((it: Item, i: number) => {
+    const text = (it.say || []).map((r: Run) => r.text.trim()).filter(Boolean).join(" ");
+    if (!countLetters(text)) return;
+    const letters = countLetters(text), ar = (it.say || []).some((r: Run) => r.lang === "ar");
+    out.push({ id: segmentId(sb.part.i, sc.id, i), scene: sc.id, item: i, k: it.k, text, letters, sec: Math.round(letters * (ar ? 0.09 : 0.075) * 10) / 10 });
+  });
+  return out;
+}
+export function formatVoiceScript(sb: any): string {
+  const segs = voiceSegments(sb), n = sb.part.n, i = sb.part.i, total = segs.reduce((a, s) => a + s.sec, 0);
+  return [
+    `# Voice script: ${sb.lesson.title} — part ${i} of ${n}`,
+    `${segs.length} segments, about ${Math.round(total / 6) / 10} min of speech. Language: ${sb.lesson.lang}. Math is written the way it must be SAID ("two to the power eight"), blanks as "blank", so read every segment exactly as written.`,
+    "",
+    "## How to use it",
+    "1. Generate the voice-over from the segments below (ElevenLabs or any tool, or record it yourself). Either (a) ONE audio file for the whole part: read the segments in order, leave a clear pause (about 1 s) between two segments; or (b) ONE file per segment named exactly like its id (for example `" + (segs[0]?.id || "p1-intro-i0") + ".mp3`). Do not read the ids aloud.",
+    "2. Timings are optional but make the pen/highlight follow the voice better: `words.json` (word timestamps, same name as the audio: `part" + i + ".json` or `{id}.json`) and/or `.srt` captions. Without them the kit finds the pauses in the audio itself.",
+    `3. Give the files to Claude (attach them to the chat). Claude calls create_lesson_video again with part=${i}, voice="external", then copies them into ~/lessonvideo/ext/ and renders. Part ${i} accepts only files for part ${i} (ids start with \`p${i}-\`).`,
+    "",
+    "## Segments",
+    ...segs.flatMap((s) => [`[${s.id}]  (~${s.sec} s)`, s.text, ""]),
+  ].join("\n");
+}
+
 const AUDIO_BASE = /^https:\/\/raw\.githubusercontent\.com\/[\w.-]+\/[\w.-]+\/[\w.-]+(?:\/[\w.-]+)*$/;
 export function cleanAudioBase(b: unknown): string | null {
   const x = String(b || "").trim().replace(/\/+$/, "");
@@ -47,7 +82,7 @@ export function cleanAudioBase(b: unknown): string | null {
 }
 
 export const WRITING = ["pencil", "highlight"];
-export const DEFAULT_WRITING = "pencil";   // the owner picks after watching the comparison clips (docs/plans/lesson-video-export-plan.md); change this one constant
+export const DEFAULT_WRITING = "pencil";   // owner chose "pencil" as the default; "highlight" stays available through the `writing` argument
 export const cleanWriting = (w: unknown): string => (WRITING.includes(String(w)) ? String(w) : DEFAULT_WRITING);
 
 export const STYLE_ORDER = ["chalk", "whiteboard", "notebook", "blueprint", "blackboard"];
@@ -665,7 +700,8 @@ export function buildStoryboard(lesson: LessonRow, o: VideoOpts, parse: KatexPar
   const warnings: string[] = [];
   let voice = "offline", audio: any = null;
   const want = String(o.voice || "offline").trim() || "offline";
-  if (want.toLowerCase() !== "offline") {
+  if (want.toLowerCase() === "external") { voice = "external"; audio = { v: 2, mode: "external", dir: "ext", fallback: "error" }; }
+  else if (want.toLowerCase() !== "offline") {
     const pv = parseVoice(want), base = cleanAudioBase(o.audioBase);
     if (!pv) warnings.push(`voice "${want}" is not a valid id (use "provider" or "provider:voice"); the offline voice is used.`);
     else if (!base) warnings.push(`voice "${want}" is not available yet (the server has no AI-voice audio library configured); the offline voice is used.`);
@@ -723,6 +759,11 @@ export function formatVideoResult(sb: any, kit: Record<string, string> | null, w
     `${kit ? 3 : 2}. \`bash ~/lessonvideo/run.sh lesson_part_${i}.mp4\` (prints one REPORT line; the mp4 is ~/lessonvideo/lesson_part_${i}.mp4). **One call stops after ~4 min and prints \`CONTINUE\` when the part is not finished: run the exact same command again (it resumes from its cache) until the REPORT line appears. This is normal, not an error.**`,
     `${kit ? 4 : 3}. Give the mp4 to the user as a file.${n > i ? ` Then call create_lesson_video again with part=${i + 1}, include_kit=false (parts 1..${n}).` : " This was the last part."}`,
     "",
+    ...(sb.voice === "external" ? [
+      "## External voice-over (voice=\"external\")",
+      `Before run.sh: \`mkdir -p ~/lessonvideo/ext\` and copy the user's audio files (and optional words.json / .srt) into it, keeping their names: \`part${i}.mp3|wav|m4a|ogg|flac\` (one file for the whole part) or \`p${i}-<scene>-i<n>.mp3\` (one per segment), timings \`part${i}.json\` / \`part${i}.srt\` or \`<id>.json\` / \`<id>.srt\`. If the user has no audio yet, call create_lesson_video with voice_script=true to get the voice script for them. If run.sh prints ERROR lines (missing segments, audio too short/long, words.json that does not match the script), show them to the user unchanged and ask for the corrected file; do NOT switch to the offline voice unless the user asks (set EXT_ALLOW_MISSING=1 to let missing segments use it).`,
+      "",
+    ] : []),
     "Do not edit the storyboard or the kit, do not summarize or re-render by hand, and do not replace the voices: the voice-over is the most important part of the video.",
     "",
     "## FIXES (known failures)",

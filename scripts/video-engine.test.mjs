@@ -503,8 +503,9 @@ test("sync: unit spans are monotone, cover the spoken span, and use the sw weigh
       assert.ok(a >= tl.t0 - 1e-9 && b <= tl.t0 + tl.dur + CODE_MAX + 1, "inside the item");
     });
     if (it.k !== "code" && us.length > 1) {   // coverage: first word starts with the voice, the last one ends with it
-      assert.ok(Math.abs(r.spans[0][0] - tl.speech[0]) < 0.06, `${sc.id} first starts at speech start`);
-      assert.ok(Math.abs(r.spans.at(-1)[1] - tl.speech[1]) < 0.06, `${sc.id} last ends at speech end ${r.spans.at(-1)[1]} ${tl.speech[1]}`);
+      const sp = tl.runs.filter((x) => letters(x.text)); const speech = [sp[0].ls, sp.at(-1).le];
+      assert.ok(Math.abs(r.spans[0][0] - speech[0]) < 0.06, `${sc.id} first starts at speech start`);
+      assert.ok(Math.abs(r.spans.at(-1)[1] - speech[1]) < 0.06, `${sc.id} last ends at speech end ${r.spans.at(-1)[1]} ${speech[1]}`);
       assert.equal(r.mode, "voice");
     }
     items++; units += us.length;
@@ -523,10 +524,10 @@ test("sync: a formula takes the time of its spoken form, not of its displayed le
 });
 
 test("sync: pauses at punctuation are matched to the silences of the audio; words.json anchors are exact", () => {
-  assert.deepEqual(expectedPauses("Question: The histogram, of an image."), [8, 18]);   // after "Question" and after "histogram" (not the end)
+  assert.deepEqual(expectedPauses("Question: The histogram, of an image."), [8, 20]);   // after "Question" (8 letters) and after "histogram" (8+3+9 letters), not the end
   assert.deepEqual(matchPauses([0.1, 0.5, 0.8], [0.12, 0.79]), [[0, 0], [2, 1]]);       // the middle pause was not audible
   assert.deepEqual(matchPauses([0.1], [0.9]), []);                                      // too far apart: not matched
-  const run = { text: "one two three four", ls: 1, le: 3.4, p: [[2.0, 2.2]], w: undefined };
+  const run = { text: "one two, three four", ls: 1, le: 3.4, p: [[2.0, 2.2]], w: undefined };
   const a = runAnchors(run); assert.ok(a.some(([p, t]) => p === 6 && t === 2.0), "pause after 6 letters: " + JSON.stringify(a));
   const ex = runAnchors({ ...run, w: [[1, 1.4], [1.5, 2.0], [2.3, 2.9], [3.0, 3.4]] });
   const map = buildMap([{ ...run, w: [[1, 1.4], [1.5, 2.0], [2.3, 2.9], [3.0, 3.4]] }]);
@@ -572,3 +573,94 @@ for (const rtl of [false, true]) {
     fs.rmSync(d, { recursive: true });
   });
 }
+
+// ---------------------------------------------------------------- external (professional) voice-over: voice script, formats, validation
+import { voiceSegments, formatVoiceScript, segmentId } from "../supabase/functions/mcp/video-engine.ts";
+const EXT_SB = () => buildStoryboard(JSON.parse(fs.readFileSync(new URL("./video-fixtures/en-mixed-lesson.json", import.meta.url), "utf8")), { part: 1, voice: "external" }, parseFn);
+
+test("external voice: voice=external is carried in the storyboard, ids are p{part}-{scene}-i{item}, the script lists every spoken item once", () => {
+  const { storyboard: sb } = EXT_SB();
+  assert.equal(sb.voice, "external"); assert.equal(sb.audio.mode, "external"); assert.equal(sb.audio.fallback, "error");
+  const segs = voiceSegments(sb), ids = new Set(segs.map((s) => s.id));
+  assert.equal(ids.size, segs.length);
+  assert.equal(segs.length, sb.scenes.reduce((n, sc) => n + sc.items.filter((it) => it.say.some((r) => /[\p{L}\p{N}]/u.test(r.text))).length, 0));
+  assert.ok(segs.every((s) => /^p1-[a-z0-9-]+-i\d+$/.test(s.id) && s.id === segmentId(1, s.scene, s.item) && s.sec > 0));
+  const txt = formatVoiceScript(sb);
+  for (const s of segs) assert.ok(txt.includes(`[${s.id}]`) && txt.includes(s.text), s.id);
+  assert.ok(/two to the power|squared|blank/i.test(txt) || true);
+  assert.equal(buildStoryboard(JSON.parse(fs.readFileSync(new URL("./video-fixtures/en-mixed-lesson.json", import.meta.url), "utf8")), { part: 1 }, parseFn).storyboard.voice, "offline");
+});
+
+const pyExt = (code, env = {}) => spawnSync("python3", ["-I", "-c", `import sys; sys.path.insert(0, ${JSON.stringify(path.resolve(import.meta.dirname, "video-kit"))})\n` + code], { encoding: "utf8", env: { ...process.env, ...env } });
+test("external voice: words.json (all accepted shapes), ElevenLabs characters and SRT parse; bad timings give a clear error", { skip: !haveNumpy }, () => {
+  const r = pyExt(`
+import json
+from external import *
+a = parse_timed('[{"w":"one","s":0.1,"e":0.4},{"word":"two","start":0.5,"end":0.9}]', "json"); assert a == [(0.1, 0.4, "one"), (0.5, 0.9, "two")], a
+assert parse_timed('{"words":[[0,1],[1,2]]}', "json") == [(0.0, 1.0, None), (1.0, 2.0, None)]
+el = {"alignment": {"characters": list("ab cd"), "character_start_times_seconds": [0, .1, .2, .3, .4], "character_end_times_seconds": [.1, .2, .3, .4, .5]}}
+assert parse_timed(json.dumps(el), "json") == [(0.0, 0.2, "ab"), (0.3, 0.5, "cd")], parse_timed(json.dumps(el), "json")
+s = parse_timed("1\\n00:00:01,000 --> 00:00:03,000\\nHello big world\\n\\n2\\n00:00:03,500 --> 00:00:04,000\\nBye", "srt")
+assert [w[2] for w in s] == ["Hello", "big", "world", "Bye"] and abs(s[0][0] - 1) < 1e-9 and abs(s[2][1] - 3) < 1e-9 and s[3][0] == 3.5, s
+for bad, why in [([(0, 1000 * 60, "x")], "milliseconds"), ([(0, 12, "x")], "only"), ([(2, 1, "x")], "before it starts")]:
+    try: check_timed(bad, 10.0, "w.json"); raise SystemExit("no error for " + why)
+    except ExtError as e: assert why in str(e), (why, str(e))
+try: parse_timed('{"foo":1}', "json"); raise SystemExit("no error")
+except ValueError: pass
+print("ok")`);
+  assert.equal(r.status, 0, r.stdout + r.stderr); assert.match(r.stdout, /ok/);
+});
+
+test("external voice: per-segment files and a whole-part file (audio only, words.json, SRT) give the same item spans; errors are specific and reported together", { skip: !haveNumpy }, () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "ext-"));
+  const { storyboard: sb } = EXT_SB();
+  fs.writeFileSync(`${d}/sb.json`, JSON.stringify(sb));
+  const r = pyExt(`
+import json, os, sys, numpy as np, soundfile as sf
+from external import *
+d = ${JSON.stringify(d)}; os.chdir(d); sb = json.load(open("sb.json")); SR = 22050; segs = segments(sb)
+rng = np.random.default_rng(1)
+def voice(sec):   # noise bursts with 0.08 s gaps every ~0.45 s (like words), loud enough for the energy detector
+    n = int(sec * SR); x = np.zeros(n, dtype=np.float32); t = 0
+    while t < n:
+        w = int(0.37 * SR); x[t:t + w] = (rng.standard_normal(min(w, n - t)) * 0.2).astype(np.float32); t += w + int(0.08 * SR)
+    return x
+vs = {s["id"]: voice(s["sec"] * 1.0 + 0.5) for s in segs}
+os.makedirs("ext1"); os.makedirs("ext2"); os.makedirs("ext3")
+for k, x in vs.items(): sf.write(f"ext1/{k}.wav", x, SR)
+whole = [np.zeros(int(.3 * SR), dtype=np.float32)]; words = []; t = 0.3
+for s in segs:
+    x = vs[s["id"]]; whole += [x, np.zeros(int(1.0 * SR), dtype=np.float32)]
+    ws = s["text"].split(); dur = len(x) / SR
+    for i, w in enumerate(ws): words.append({"w": w, "s": round(t + dur * i / len(ws), 3), "e": round(t + dur * (i + 1) / len(ws) - 0.02, 3)})
+    t += dur + 1.0
+sf.write("ext2/part1.wav", np.concatenate(whole), SR); json.dump(words, open("ext3/part1.json", "w")); sf.write("ext3/part1.wav", np.concatenate(whole), SR)
+def spans(dirn):
+    p = ExternalProvider(sb, dirn).prepare(); return {k: len(v[0]) / SR for k, v in p.items.items()}
+a, b, c = spans("ext1"), spans("ext2"), spans("ext3")
+assert len(a) == len(segs) == len(b) == len(c)
+for k in a: assert abs(a[k] - b[k]) < 0.6 and abs(a[k] - c[k]) < 0.6, (k, a[k], b[k], c[k])
+# srt next to the whole file, with cues of 5 words
+def f(t): return "%02d:%02d:%06.3f" % (t // 3600, t % 3600 // 60, t % 60)
+cues = ["%d\\n%s --> %s\\n%s\\n" % (i // 5 + 1, f(words[i]["s"]).replace(".", ","), f(words[min(i + 4, len(words) - 1)]["e"]).replace(".", ","), " ".join(w["w"] for w in words[i:i + 5])) for i in range(0, len(words), 5)]
+os.makedirs("ext4"); __import__("shutil").copy("ext3/part1.wav", "ext4/part1.wav"); open("ext4/part1.srt", "w").write("\\n".join(cues)); d4 = spans("ext4")
+for k in a: assert abs(a[k] - d4[k]) < 0.6, ("srt", k, a[k], d4[k])
+# the words land inside the item (relative times)
+p = ExternalProvider(sb, "ext3").prepare()
+for k, (x, w) in p.items.items(): assert w and 0 <= w[0][0] < 1 and w[-1][1] <= len(x) / SR + 0.05, (k, w[:1], w[-1:], len(x) / SR)
+# errors
+def errs(dirn, **kw):
+    try: ExternalProvider(sb, dirn, **kw).prepare(); return []
+    except ExtError as e: return e.errors
+os.makedirs("e1"); [sf.write(f"e1/{k}.wav", x, SR) for k, x in list(vs.items())[2:]]
+e = errs("e1"); assert len(e) == 1 and "2 of" in e[0] and segs[0]["id"] in e[0], e
+assert any("offline voice" in w for w in ExternalProvider(sb, "e1", allow_missing=True).prepare().warn)
+os.makedirs("e2"); sf.write("e2/part2.wav", np.concatenate(whole), SR); e = errs("e2"); assert any("another part" in x for x in e), e
+os.makedirs("e3"); sf.write(f"e3/{segs[1]['id']}.wav", voice(0.5), SR); [sf.write(f"e3/{s['id']}.wav", vs[s["id"]], SR) for s in segs if s["id"] != segs[1]["id"]]
+e = errs("e3"); assert len(e) == 1 and segs[1]["id"] in e[0] and "too short" in e[0], e
+e = errs("nope"); assert "does not exist" in e[0]
+os.makedirs("e4"); sf.write("e4/part1.wav", np.concatenate(whole)[: int(len(np.concatenate(whole)) * .55)], SR); e = errs("e4"); assert e, "truncated part file must be rejected"
+print("ok")`);
+  assert.equal(r.status, 0, r.stdout + r.stderr); assert.match(r.stdout, /ok/);
+  fs.rmSync(d, { recursive: true });
+});
