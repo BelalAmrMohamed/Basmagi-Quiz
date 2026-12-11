@@ -697,3 +697,8 @@ test("3.7.0 voice script: txt format has only the spoken text separated by break
   assert.equal(body.split('\n<break time="1.0s" />\n').length, segs.length);
   assert.ok(!/\[p1-/.test(txt) && segs.every((s) => body.includes(s.text)));
 });
+
+test("3.7.1 math: identifiers of 4+ letters are read as words, short products stay letters", () => {
+  assert.equal(en("NewImage = InputRows \\times z"), "new image equals input rows times z");
+  assert.equal(en("abc"), "ay b c");
+});

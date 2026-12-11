@@ -69,7 +69,7 @@ const SUPABASE_KEY =
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 
-const SERVER_VERSION = "3.7.0";
+const SERVER_VERSION = "3.7.1";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",

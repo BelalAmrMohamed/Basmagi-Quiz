@@ -195,6 +195,12 @@ function seq(nodes: any[], c: Ctx): string {
       while (j < nodes.length && nodes[j].type === "textord" && /^[0-9.]$/.test(nodes[j].text)) { s += nodes[j].text; j++; }
       out.push(numWords(s, c.L === 0 ? "ar" : "en")); i = j - 1; continue;
     }
+    // 4+ Latin letters in a row ($NewImage$, $InputRows$) are an identifier: read as words ("new image"), not letter by letter (English math only)
+    if (c.L === 1 && n.type === "mathord" && /^[A-Za-z]$/.test(n.text)) {
+      let j = i, w = "";
+      while (j < nodes.length && nodes[j].type === "mathord" && /^[A-Za-z]$/.test(nodes[j].text)) { w += nodes[j].text; j++; }
+      if (w.length >= 4) { out.push(w.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase()); i = j - 1; continue; }
+    }
     if (n.type === "atom" && n.family === "open") {
       let depth = 0, j = i;
       for (; j < nodes.length; j++) {
