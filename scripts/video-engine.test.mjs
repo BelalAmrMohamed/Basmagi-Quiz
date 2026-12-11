@@ -80,7 +80,7 @@ const flat = (runs) => runs.map((r) => `${r.lang}:${r.text}`);
 test("mixed narration: runs split by language, Arabic keeps no diacritics, math is English", () => {
   const r = nar("في مسألة التعظيم (Maximization) نكتب دالة الهدف $Z = 3x_1 + 5x_2$ مع القيد");
   assert.deepEqual(r.map((x) => x.lang), ["ar", "en", "ar", "en", "ar"]);
-  assert.equal(r[1].text, "Maximization ،");
+  assert.equal(r[1].text, "Maximization،");
   assert.match(r[3].text, /^z equals three x sub one plus five x sub two$/);
   assert.equal(r[3].role, "math");
   assert.ok(!/[ً-ٟ]/.test(r.map((x) => x.text).join(" ")));
@@ -333,12 +333,12 @@ test("part size and length estimate depend on the lesson language", () => {
 
 test("narration: letters+digits codes and identifiers are spelled, plain numbers are unchanged", () => {
   const say = (t) => narrate(t, "en", {}, parse).map((r) => r.text).join(" ");
-  assert.equal(say("ACS352"), "A C S three five two");
-  assert.equal(say("Course ACS352, today"), "Course A C S three five two, today");
-  assert.equal(say("ACS35"), "A C S thirty five");
-  assert.equal(say("rgb2gray"), "r g b two gray");
-  assert.match(say("Use rgb2gray(img)"), /^Use r g b two gray/);
-  assert.match(say("rgb2gray"), /^r g b two gray$/);
+  assert.equal(say("ACS352"), "A, C, S, three five two");
+  assert.equal(say("Course ACS352, today"), "Course A, C, S, three five two, today");
+  assert.equal(say("ACS35"), "A, C, S, thirty five");
+  assert.equal(say("rgb2gray"), "r, g, b, two gray");
+  assert.match(say("Use rgb2gray(img)"), /^Use r, g, b, two gray/);
+  assert.match(say("rgb2gray"), /^r, g, b, two gray$/);
   assert.equal(say("im2double"), "im two double");   // "im" has a vowel: read as a word
   assert.equal(say("H2O"), "H two O");
   assert.equal(say("int16"), "int sixteen");
@@ -376,7 +376,7 @@ test("questions: fill in the blanks (one blank, several blanks, alternatives, ma
   assert.match(saidOf(one[0]), /blank one bins.*blank two/);
   assert.equal(one[1].md, "Correct answers:"); assert.equal(one[1].pauseBefore, 4);
   assert.deepEqual(one[2].items, ["1: 256", "2: 255"]);
-  assert.match(saidOf(one[2]), /one: two hundred fifty six \. two: two hundred fifty five/);
+  assert.match(saidOf(one[2]), /one: two hundred fifty six\. two: two hundred fifty five/);
   assert.match(one[3].md, /^Explanation: /);
   const single = qsb([{ type: "question", questionKind: "complete", prompt: "Capital of Egypt: {{Cairo|cairo}}" }]);
   assert.equal(single[0].md, "Question: Capital of Egypt: ______");
@@ -663,4 +663,37 @@ os.makedirs("e4"); sf.write("e4/part1.wav", np.concatenate(whole)[: int(len(np.c
 print("ok")`);
   assert.equal(r.status, 0, r.stdout + r.stderr); assert.match(r.stdout, /ok/);
   fs.rmSync(d, { recursive: true });
+});
+
+// ---------------------------------------------------------------- 3.7.0: spoken-text fixes for the voice script
+const en37 = (t) => narrate(t, "en", {}, parse).map((r) => r.text).join(" ");
+test("3.7.0 narration: brackets are pauses (no Arabic comma in English, nothing read aloud), numbers in a row are separated", () => {
+  assert.equal(en37("Input image (two by two):"), "Input image, two by two:");
+  assert.ok(!/،|paren/.test(en37("Zoom (nearest neighbor) and $f(x)$ and $\\left(a+b\\right)$")));
+  assert.ok(/،/.test(narrate("المصفوفة (أ) هنا", "ar", {}, parse).map((r) => r.text).join(" ")));
+  assert.equal(en37("[100 50] [100 200]"), "one hundred, fifty. one hundred, two hundred");
+  assert.equal(en37("2020"), "twenty twenty");
+  assert.ok(!/\s[,.;:]/.test(en37("a ( b ) c . d")));
+});
+
+const L37 = (sections, extra = {}) => ({ id: "L2", slug: "s", title: "Zoom", description: "", content: { sections }, ...extra });
+test("3.7.0 storyboard: a heading equal to the section title is dropped, continuation scenes are s2b (no s2-2), answers are spoken without their label", () => {
+  const big = Array.from({ length: 40 }, (_, i) => "Sentence number " + i + " says something fairly long about zooming an image with pixels.").join("\n\n");
+  const sb = buildStoryboard(L37([{ title: "Pixel Replication Zoom", blocks: [md("## Pixel Replication Zoom\n\nBody text."), { type: "question", questionKind: "complete", prompt: "It is {{blurry}}." }] }, { title: "Long", blocks: [md(big)] }]), { part: 1 }, parse).storyboard;
+  const s1 = sb.scenes[0];
+  assert.equal(s1.items.filter((it) => it.k === "title" || it.md === "Pixel Replication Zoom").length, 1);
+  assert.ok(sb.scenes.some((sc) => sc.id === "s2b") && !sb.scenes.some((sc) => /-\d/.test(sc.id)));
+  const ans = s1.items.find((it) => /Correct answer/.test(it.md || ""));
+  assert.equal(ans.say.map((r) => r.text).join(" "), "blurry");
+  assert.equal(ans.sw.length, 3); assert.deepEqual(ans.sw.slice(0, 2), [1, 1]);
+  const segs = voiceSegments(sb);
+  assert.ok(segs.every((s) => !/\s[,.;:]/.test(s.text)));
+});
+
+test("3.7.0 voice script: txt format has only the spoken text separated by break lines", () => {
+  const { storyboard: sb } = EXT_SB();
+  const segs = voiceSegments(sb), txt = formatVoiceScript(sb, "txt");
+  const body = txt.split("\nBEGIN\n")[1].split("\nEND")[0];
+  assert.equal(body.split('\n<break time="1.0s" />\n').length, segs.length);
+  assert.ok(!/\[p1-/.test(txt) && segs.every((s) => body.includes(s.text)));
 });

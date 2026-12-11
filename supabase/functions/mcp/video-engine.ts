@@ -42,7 +42,7 @@ export function parseVoice(v: string): { provider: string; voice: string } | nul
 }
 // ---------------------------------------------------------------- external (professional) voice-over: voice script + file names
 // voice="external": the user records / generates the voice-over elsewhere (ElevenLabs, another TTS, their own voice) from the VOICE SCRIPT below and
-// puts the audio into ~/lessonvideo/ext/. One segment per board item; segment id = p{part}-{scene id}-i{item index}. audio.py (external.py) reads
+// puts the audio into ~/lessonvideo/ext/. One segment per board item; segment id = p{part}-{scene id}-i{item index} (scene ids: s{section}, continuation of a long section s{section}b, s{section}c ...). audio.py (external.py) reads
 //   ext/{id}.{mp3|wav|m4a|ogg|flac}            one file per segment      (+ optional {id}.json / {id}.srt timings, times relative to that file)
 //   ext/part{N}.{mp3|wav|m4a|ogg|flac}         one file for the whole part, segments in script order (+ optional part{N}.json / part{N}.srt)
 // words.json: [{"w":"word","s":0.12,"e":0.40},...] or {"words":[...]} or [[s,e],...] or ElevenLabs {"characters":[...],"character_start_times_seconds":[...],"character_end_times_seconds":[...]}
@@ -52,15 +52,25 @@ const countLetters = (s: string): number => (s.match(/[\p{L}\p{N}]/gu) || []).le
 export function voiceSegments(sb: any): VoiceSegment[] {
   const out: VoiceSegment[] = [];
   for (const sc of sb.scenes) sc.items.forEach((it: Item, i: number) => {
-    const text = (it.say || []).map((r: Run) => r.text.trim()).filter(Boolean).join(" ");
+    const text = (it.say || []).map((r: Run) => r.text.trim()).filter(Boolean).join(" ").replace(/\s+([,.;:!?،؛؟])(?=\s|$)/g, "$1");
     if (!countLetters(text)) return;
     const letters = countLetters(text), ar = (it.say || []).some((r: Run) => r.lang === "ar");
     out.push({ id: segmentId(sb.part.i, sc.id, i), scene: sc.id, item: i, k: it.k, text, letters, sec: Math.round(letters * (ar ? 0.09 : 0.075) * 10) / 10 });
   });
   return out;
 }
-export function formatVoiceScript(sb: any): string {
+export type VoiceScriptFormat = "segments" | "txt";
+/** Voice script of one part. "segments" (default): ids + estimated seconds + how to bring the audio back. "txt": only the spoken text, one segment per paragraph with an
+ *  ElevenLabs <break> line between segments, ready to paste into a TTS; the order is the order of the ids, so the part file still splits on the pauses. */
+export function formatVoiceScript(sb: any, format: VoiceScriptFormat = "segments"): string {
   const segs = voiceSegments(sb), n = sb.part.n, i = sb.part.i, total = segs.reduce((a, s) => a + s.sec, 0);
+  if (format === "txt") return [
+    `# Voice script (plain text): ${sb.lesson.title} — part ${i} of ${n}`,
+    `${segs.length} segments, about ${Math.round(total / 6) / 10} min. Paste ONLY the text between BEGIN and END into the TTS, one audio file for the whole part, and name it \`part${i}.mp3\` (or .wav). The \`<break>\` lines are the 1 s pauses the kit splits on (a TTS without SSML: replace them with an empty line plus a 1 s silence). Do not read or edit anything else. Then call create_lesson_video(part=${i}, voice="external").`,
+    "", "BEGIN",
+    segs.map((s) => s.text).join('\n<break time="1.0s" />\n'),
+    "END",
+  ].join("\n");
   return [
     `# Voice script: ${sb.lesson.title} — part ${i} of ${n}`,
     `${segs.length} segments, about ${Math.round(total / 6) / 10} min of speech. Language: ${sb.lesson.lang}. Math is written the way it must be SAID ("two to the power eight"), blanks as "blank", so read every segment exactly as written.`,
@@ -222,8 +232,7 @@ function node(n: any, c: Ctx): string {
     }
     case "atom": {
       if (n.text === "!") return SYM["!"][L];
-      if (n.family === "open") return L === 0 ? "فتح قوس" : "open paren";
-      if (n.family === "close") return L === 0 ? "غلق قوس" : "close paren";
+      if (n.family === "open" || n.family === "close") return ",";   // brackets are not read aloud: a pause
       return SYM[CMD[n.text] ?? n.text]?.[L] ?? "";
     }
     case "htmlmathml": return seq(n.mathml?.length ? n.mathml : n.html || [], c);
@@ -242,7 +251,7 @@ function node(n: any, c: Ctx): string {
         if (n.left === "(" || n.left === "[" || n.left === "\\vert") return arrayMatrix(only, c, n.left === "\\vert");
       }
       if (n.left === "|" && n.right === "|") return L === 0 ? `القيمة المطلقة للمقدار ${seq(n.body, c)}` : `the absolute value of ${seq(n.body, c)}`;
-      return `${L === 0 ? "فتح قوس" : "open paren"} ${seq(n.body, c)} ${L === 0 ? "غلق قوس" : "close paren"}`;
+      return `, ${seq(n.body, c)} ,`;
     }
     case "genfrac": {
       const a = sub(n.numer, c), b = sub(n.denom, c);
@@ -348,7 +357,8 @@ function prepText(s: string, lessonLang: Lang): string {
     .replace(/\s=\s/g, " equals ").replace(/\s-\s/g, " minus ").replace(/\s\*\s/g, " times ").replace(/(\S+)\s\/\s(\S+)/g, (_m, a, b) => (!isFormula && /^[A-Za-z]{2,}$/.test(a.replace(/[^A-Za-z]/g, "")) && /^[A-Za-z]{2,}/.test(b) ? `${a} or ${b}` : `${a} divided by ${b}`)).replace(/\s\+\s/g, " plus ")
     .replace(/[*`~]+/g, " ").replace(/(^|\s)_+|_+(\s|$)/g, " ")
     .replace(/(?<=[A-Za-z])_(?=[A-Za-z0-9])/g, " ")
-    .replace(/[()\[\]{}]/g, " ، ");
+    .replace(/([)\]}])\s*(?=[(\[{])/g, "$1 . ")   // adjacent groups \"[1 2] [3 4]\" (matrix rows): a sentence pause between them
+    .replace(/[()\[\]{}]/g, ar ? " ، " : " , ");   // brackets are not read aloud, they become a pause (a comma of the lesson language)
 }
 const EN_VOWEL = /[aeiouy]/i;
 const spellDigits = (d: string) => d.split("").map((x) => EN_ONES[+x]).join(" ");
@@ -359,9 +369,9 @@ function mixedWords(chunk: string): string {
   return runs.map((r, i) => {
     if (/^[0-9]/.test(r)) return i > 0 && runs[i - 1].length >= 2 && r.length >= 3 ? spellDigits(r) : numWords(r, "en");
     if (r.length === 1) return r;
-    if (/^[A-Z]{2,5}$/.test(r) && !SAY_AS_WORD.has(r)) return r.split("").join(" ");
-    if (/^[a-z]{2,4}$/.test(r) && !EN_VOWEL.test(r)) return r.split("").join(" ");
-    return r;
+    // spelled letters are comma-separated (\"A, C, S, three five two\") so that every TTS reads them one by one
+    const spelled = (/^[A-Z]{2,5}$/.test(r) && !SAY_AS_WORD.has(r)) || (/^[a-z]{2,4}$/.test(r) && !EN_VOWEL.test(r));
+    return spelled ? r.split("").join(", ") + (i < runs.length - 1 ? "," : "") : r;
   }).join(" ");
 }
 function tokenWords(tok: string, cur: Lang): string {
@@ -416,13 +426,19 @@ export function narrate(md: string, lessonLang: Lang, opts: { mathLang?: Lang },
         push("en", tokenWords(tok, "en"));
         continue;
       }
+      if (/^[0-9٠-٩]+$/.test(tok) && /^[0-9٠-٩]+$/.test(toks[ti + 1] || "")) { push(cur, tokenWords(tok, cur) + ","); continue; }   // \"100 50\" (two cells) must not sound like \"one hundred fifty\"
       if (/[0-9٠-٩]/.test(tok)) { push(cur, tokenWords(tok, cur)); continue; }
       push(cur, tok);
     }
     ctx = cur;
   }
   if (st) st.ctx = ctx;
-  return runs.map((r) => ({ ...r, text: tidyPunct(r.text) }));
+  // no space before punctuation; a pause mark at the start of a run / the end of the text says nothing (it comes from a bracket at the edge)
+  return runs.map((r, i) => {
+    let t = tidyPunct(r.text).replace(/\s+([,.;:!?،؛؟])(?=\s|$)/g, "$1").replace(/^[,،؛;]\s*/, "");
+    if (i === runs.length - 1) t = t.replace(/\s*[,،؛;]$/, "");
+    return { ...r, text: t };
+  });
 }
 
 // ---------------------------------------------------------------- display tokens + spoken weights (board <-> voice sync)
@@ -475,7 +491,7 @@ const countMath = (s: string) => splitMath(s).filter((p) => p.t === "math").leng
 const isTableSep = (l: string) => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(l);
 const cells = (l: string) => l.trim().replace(/^\||\|$/g, "").split("|").map((x) => x.trim());
 
-type RawItem = { k: Item["k"]; md?: string; tex?: string; items?: string[]; rows?: string[][]; spoken?: string; spokenItems?: string[] };
+type RawItem = { k: Item["k"]; md?: string; tex?: string; items?: string[]; rows?: string[][]; spoken?: string; spokenItems?: string[]; mute?: number };   // mute = leading display tokens that are shown but not spoken (the "Correct answer:" label)
 
 /** Block-level markdown -> raw items (no narration yet). */
 export function markdownToRaw(md: string, skipped: { type: string; why: string }[]): RawItem[] {
@@ -593,7 +609,7 @@ export function questionItems(b: any, lang: Lang): { r: RawItem; pause?: number 
     const spoken = prompt.replace(BLANK_RE, () => ` ${ar ? "فراغ" : "blank"}${answers.length > 1 ? " " + ++n : ""} `);
     md(shown, qLabel, undefined, spoken);
     const first = answers.map((a) => a[0] ?? "");
-    if (first.length === 1) push({ k: "text", md: correct1 + first[0] }, 4);
+    if (first.length === 1) push({ k: "text", md: correct1 + first[0], spoken: first[0], mute: 2 }, 4);
     else if (first.length) { push({ k: "text", md: correctN }, 4); push({ k: "list", items: first.map((a, i) => `${i + 1}: ${a}`) }); }
   } else if (kind === "essay") {
     md(prompt, qLabel);
@@ -604,7 +620,7 @@ export function questionItems(b: any, lang: Lang): { r: RawItem; pause?: number 
     if (kind === "multi") push({ k: "text", md: ar ? "اختر كل الإجابات الصحيحة." : "Choose all the correct answers." });
     push({ k: "list", items: opts.map((x, i) => `${L[i] ?? i + 1}) ${x}`) });
     const idx = correctIdx(b).filter((i) => i < opts.length);
-    if (idx.length === 1) push({ k: "text", md: `${correct1}${L[idx[0]] ?? idx[0] + 1}) ${opts[idx[0]]}` }, 3);
+    if (idx.length === 1) push({ k: "text", md: `${correct1}${L[idx[0]] ?? idx[0] + 1}) ${opts[idx[0]]}`, spoken: `${L[idx[0]] ?? idx[0] + 1}) ${opts[idx[0]]}`, mute: 2 }, 3);
     else if (idx.length) { push({ k: "text", md: correctN }, 3); push({ k: "list", items: idx.map((i) => `${L[i] ?? i + 1}) ${opts[i]}`) }); }
   }
   md(String(b.explanation ?? ""), ar ? "التوضيح: " : "Explanation: ");
@@ -630,7 +646,7 @@ export function buildStoryboard(lesson: LessonRow, o: VideoOpts, parse: KatexPar
   const sw = (md: string) => spokenWeights(md, lang, { mathLang }, parse);
   const mk = (r: RawItem): Item | null => {
     switch (r.k) {
-      case "text": return { k: "text", md: r.md, say: say(r.spoken ?? r.md ?? ""), sw: sw(r.md || "") };
+      case "text": return { k: "text", md: r.md, say: say(r.spoken ?? r.md ?? ""), sw: sw(r.md || "").map((w, i) => (i < (r.mute || 0) ? 1 : w)) };
       case "line": return { k: "line", md: r.md, say: say(r.md || "") };
       case "math": {
         let sp = ""; try { sp = mathToSpeech(r.tex!, mathLang, parse); } catch { /* invalid TeX: shown as text by the kit, spoken as-is */ sp = ""; }
@@ -639,7 +655,7 @@ export function buildStoryboard(lesson: LessonRow, o: VideoOpts, parse: KatexPar
       case "list": return { k: "list", items: r.items, say: say((r.spokenItems ?? r.items!).join(" . ")), sw: r.items!.flatMap((l) => sw(l)) };
       case "table": {
         const [head, ...body] = r.rows!;
-        const spoken = body.map((row) => row.map((cell, ci) => (ci === 0 || !head[ci] ? cell : `${head[ci]} ${cell}`)).join(" ، ")).join(" . ");
+        const spoken = body.map((row) => row.map((cell, ci) => (ci === 0 || !head[ci] ? cell : `${head[ci]} ${cell}`)).join(lang === "ar" ? " ، " : " , ")).join(" . ");
         const head0 = head.map((c) => Math.max(1, spokenLetters(c) >> 2));   // header cells are written fast (they are only spoken inside the rows)
         const swc = [...head0, ...body.flatMap((row) => row.map((cell, ci) => sw(ci === 0 || !head[ci] ? cell : `${head[ci]} ${cell}`).reduce((a, b) => a + b, 0)))];
         return { k: "table", rows: r.rows, say: say(spoken), sw: swc };
@@ -669,11 +685,14 @@ export function buildStoryboard(lesson: LessonRow, o: VideoOpts, parse: KatexPar
       skipped.push({ section: s.id || String(si + 1), type: b.type, why: b.type === "media" ? `${b.kind || "media"} is not rendered in the video` : "reference blocks are not rendered in the video" });
     }
     const title = s.title || (lang === "ar" ? `قسم ${si + 1}` : `Section ${si + 1}`);
+    // a first line that only repeats the section title (a "## Title" heading) is dropped: the title scene already shows and says it
+    const nz = (x: string) => stripMd(String(x || "")).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+    if (all[0]?.k === "text" && nz(all[0].md || "") && nz(all[0].md || "") === nz(title)) all.shift();
     // an oversized section becomes several scenes (title repeated)
     let chunk: Item[] = [], words = 0, n = 0;
     const flushScene = () => {
       if (!chunk.length) return;
-      scenes.push({ id: `s${si + 1}${n ? "-" + (n + 1) : ""}`, style: "", bgImage: null, items: [titleItem(title), ...chunk] });
+      scenes.push({ id: `s${si + 1}${n ? String.fromCharCode(97 + Math.min(n, 25)) : ""}`, style: "", bgImage: null, items: [titleItem(title), ...chunk] });
       n++; chunk = []; words = 0;
     };
     for (const it of all) {
