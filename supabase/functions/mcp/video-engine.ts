@@ -30,6 +30,7 @@ export type VideoOpts = {
   bgImages?: Record<string, string>;   // optional board background per style (cleanBgImages output)
   audioBase?: string;                  // server config: public raw.githubusercontent.com folder holding pre-made AI-voice audio (see parseVoice / audio manifest)
   audioExt?: string;                   // file extension of those audio files (default mp3)
+  pronounce?: Record<string, string>;  // lesson-specific spoken forms of written tokens (cleanPronounce output); wins over GLOSSARY
 };
 
 // ---------------------------------------------------------------- AI voice (remote mode)
@@ -331,6 +332,40 @@ const LAT_RE = /[A-Za-z]/;
 const SAY_AS_WORD = new Set(["NASA", "RAM", "ROM", "BIOS", "SQL", "JSON", "SIMPLEX", "LAN", "WAN", "PDF", "GUI", "API"]);
 const RUN_PUNCT = /^[،,.؛;:؟?!]+$/;
 
+/** Narration options shared by narrate / spokenWeights. `pronounce` maps a written token to the words the voice should say. */
+export type NarrOpts = { mathLang?: Lang; pronounce?: Record<string, string> };
+
+/** Built-in pronunciations of common MATLAB / image-processing identifiers (lowercase key -> spoken words). A lesson can add its own
+ *  through the `pronounce` argument of create_lesson_video; those win over this list. */
+export const GLOSSARY: Record<string, string> = {
+  rgb2gray: "R G B to gray", rgb2hsv: "R G B to H S V", hsv2rgb: "H S V to R G B", rgb2ycbcr: "R G B to Y C b C r",
+  imread: "im read", imwrite: "im write", imshow: "im show", imtool: "im tool", imhist: "im hist", imresize: "im resize",
+  imrotate: "im rotate", imadjust: "im adjust", imcrop: "im crop", imfilter: "im filter", imcomplement: "im complement",
+  im2double: "im to double", im2uint8: "im to u int eight", mat2gray: "mat to gray", histeq: "hist E Q", fliplr: "flip L R", flipud: "flip U D",
+  uint8: "u int eight", uint16: "u int sixteen", ndims: "n dims", meshgrid: "mesh grid",
+};
+
+const PRON_KEY = /^[A-Za-z][A-Za-z0-9_.]{0,39}$/;
+const PRON_VAL = /^[A-Za-z0-9 ,'-]{1,60}$/;
+/** Validate the `pronounce` argument: at most 60 entries, key = identifier-like token, value = plain words. Everything else is dropped. */
+export function cleanPronounce(raw: unknown): { map: Record<string, string>; dropped: string[] } {
+  const map: Record<string, string> = {}, dropped: string[] = [];
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+    for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+      if (Object.keys(map).length >= 60) { dropped.push(k); continue; }
+      if (PRON_KEY.test(k) && typeof v === "string" && PRON_VAL.test(v.trim())) map[k.toLowerCase()] = v.trim(); else dropped.push(k);
+    }
+  }
+  return { map, dropped };
+}
+/** Replace every glossary word inside `tok` ("g=rgb2gray(" -> "g=R G B to gray("), null when nothing matched. Whole-identifier matches only. */
+export function applyGlossary(tok: string, pron?: Record<string, string>): string | null {
+  const table = { ...GLOSSARY, ...(pron || {}) };
+  let hit = false;
+  const out = tok.replace(/[A-Za-z][A-Za-z0-9_]*/g, (w) => { const v = table[w.toLowerCase()]; if (v === undefined) return w; hit = true; return v; });
+  return hit ? out : null;
+}
+
 /** Split text containing $..$ / $$..$$ / \(..\) / \[..\] into text and math parts. */
 export function splitMath(md: string): { t: "text" | "math"; v: string; display?: boolean }[] {
   const parts: { t: "text" | "math"; v: string; display?: boolean }[] = [];
@@ -394,7 +429,7 @@ function tokenWords(tok: string, cur: Lang): string {
 }
 
 /** Markdown/plain text (with inline math) -> narration runs. */
-export function narrate(md: string, lessonLang: Lang, opts: { mathLang?: Lang }, parse: KatexParse, st?: { ctx?: Lang }): Run[] {
+export function narrate(md: string, lessonLang: Lang, opts: NarrOpts, parse: KatexParse, st?: { ctx?: Lang }): Run[] {
   const mathLang: Lang = opts.mathLang || "en";
   const runs: Run[] = [];
   const push = (lang: Lang, text: string, role?: string) => {
@@ -422,6 +457,8 @@ export function narrate(md: string, lessonLang: Lang, opts: { mathLang?: Lang },
       if (AR_RE.test(tok)) { cur = "ar"; push("ar", tokenWords(tok, "ar")); continue; }
       if (LAT_RE.test(tok)) {
         cur = "en";
+        const said = applyGlossary(tok, opts.pronounce);   // known identifiers (rgb2gray, imhist ...) and the lesson's own `pronounce` words
+        if (said !== null) { push("en", tokenWords(said, "en")); continue; }
         let mixed = false;
         tok = tok.replace(/[A-Za-z0-9]+/g, (ch) => {
           if (!/[A-Za-z]/.test(ch) || !/[0-9]/.test(ch) || /^[0-9]+(st|nd|rd|th)$/i.test(ch)) return ch;
@@ -458,13 +495,44 @@ export function displayTokens(md: string): { t: string; math: boolean }[] {
 }
 export const spokenLetters = (s: string): number => (s.match(/[\p{L}\p{N}]/gu) || []).length;
 /** Spoken weight (letters of the narrated form) of each display token of `md`. Blanks "(2)______" weigh "blank two". */
-export function spokenWeights(md: string, lessonLang: Lang, opts: { mathLang?: Lang }, parse: KatexParse): number[] {
+export function spokenWeights(md: string, lessonLang: Lang, opts: NarrOpts, parse: KatexParse): number[] {
   const st: { ctx?: Lang } = {};
   return displayTokens(md).map((k) => {
     if (!k.math && /_{3,}/.test(k.t)) return spokenLetters(lessonLang === "ar" ? "فراغ" : "blank") + (/\(\d+\)/.test(k.t) ? 3 : 0);
     const runs = narrate(k.math ? "$" + k.t + "$" : " " + k.t + " ", lessonLang, opts, parse, st);
     return spokenLetters(runs.map((r) => r.text).join(" "));
   });
+}
+
+// ---------------------------------------------------------------- code narration
+const CODE_SKIP = new Set(["for", "while", "if", "else", "elseif", "end", "function", "return", "switch", "case", "do", "in", "not", "and", "or", "print", "int", "float", "double", "void", "main", "size", "length", "disp", "figure", "sizeof", "printf"]);
+/** What a code block says out loud (the board shows the code itself): its own comments when it has them, otherwise its loops and the
+ *  functions it calls. Always one or two short sentences (<= ~30 words); never reads the code symbol by symbol. */
+export function codeSpeech(code: string, lang: Lang): string {
+  const ar = lang === "ar";
+  const lines = String(code || "").split(/\r?\n/);
+  const comments: string[] = [];
+  for (const l of lines) {
+    const m = /(?:^|\s)(?:%+|\/\/+|#(?!\s*(?:include|define)\b))\s*([^\n]{3,80})$/.exec(l.trim());
+    const c = m?.[1]?.replace(/[-=*_~]{3,}/g, " ").replace(/\s+/g, " ").trim();
+    if (c && /[A-Za-z\u0600-\u06FF]{3}/.test(c) && !comments.includes(c)) comments.push(c.replace(/[.:;,]+$/, ""));
+  }
+  if (comments.length) {
+    const said = comments.slice(0, 3).join(ar ? " ، " : ", ");
+    return ar ? `هذا الكود: ${said}.` : `This code: ${said}.`;
+  }
+  const code0 = lines.join("\n");
+  const loops = (code0.match(/\b(for|while)\b/g) || []).length;
+  const calls: string[] = [];
+  for (const m of code0.matchAll(/\b([A-Za-z][A-Za-z0-9_]{2,})\s*\(/g)) {
+    const w = m[1];
+    if (!CODE_SKIP.has(w.toLowerCase()) && !calls.some((c) => c.toLowerCase() === w.toLowerCase())) calls.push(w);
+  }
+  const parts: string[] = [];
+  if (loops) parts.push(ar ? (loops > 1 ? "حلقات تكرار" : "حلقة تكرار") : loops > 1 ? `${loops === 2 ? "two" : "several"} nested or repeated loops` : "a loop");
+  if (calls.length) parts.push((ar ? "تستدعي " : "calls ") + calls.slice(0, 4).join(ar ? " ، " : ", "));
+  if (!parts.length) return ar ? "كما في المثال البرمجي الظاهر." : "as shown in the code example.";
+  return ar ? `هذا الكود فيه ${parts.join(" و")}.` : `This code uses ${parts.join(" and ")}.`;
 }
 
 /** "Z ، . ." -> "Z ." : stand-alone punctuation marks that follow each other collapse to one (a sentence mark wins over a comma). */
@@ -647,9 +715,10 @@ export function buildStoryboard(lesson: LessonRow, o: VideoOpts, parse: KatexPar
   const mathLang: Lang = o.mathLang === "ar" ? "ar" : "en";
   const PART_WORDS_LANG = partWords(lang);
   const type = o.lessonType && o.lessonType !== "auto" ? o.lessonType : detectType(allText, o.courseName || "", allText.split(/\s+/).filter(Boolean).length, countMath(allText));
-  const say = (md: string, role?: string) => narrate(md, lang, { mathLang }, parse).map((r) => (role && !r.role ? { ...r, role } : r));
+  const nopts: NarrOpts = { mathLang, pronounce: o.pronounce };
+  const say = (md: string, role?: string) => narrate(md, lang, nopts, parse).map((r) => (role && !r.role ? { ...r, role } : r));
 
-  const sw = (md: string) => spokenWeights(md, lang, { mathLang }, parse);
+  const sw = (md: string) => spokenWeights(md, lang, nopts, parse);
   const mk = (r: RawItem): Item | null => {
     switch (r.k) {
       case "text": return { k: "text", md: r.md, say: say(r.spoken ?? r.md ?? ""), sw: sw(r.md || "").map((w, i) => (i < (r.mute || 0) ? 1 : w)) };
@@ -666,7 +735,7 @@ export function buildStoryboard(lesson: LessonRow, o: VideoOpts, parse: KatexPar
         const swc = [...head0, ...body.flatMap((row) => row.map((cell, ci) => sw(ci === 0 || !head[ci] ? cell : `${head[ci]} ${cell}`).reduce((a, b) => a + b, 0)))];
         return { k: "table", rows: r.rows, say: say(spoken), sw: swc };
       }
-      case "code": return { k: "code", md: r.md, say: [{ lang, text: lang === "ar" ? "كما في المثال البرمجي الظاهر" : "as shown in the code example" }] };
+      case "code": return { k: "code", md: r.md, say: say(codeSpeech(r.md || "", lang)) };
     }
     return null;
   };
@@ -764,11 +833,24 @@ export const KIT_FIXES = [
   "Only npm, PyPI, conda-forge and github.com release/raw URLs are reachable; Google fonts, Hugging Face, CDNs are blocked. Do not retry blocked hosts.",
 ];
 
-export function formatVideoResult(sb: any, kit: Record<string, string> | null, warnings: string[]): string {
+/** Where the kit comes from. `base` = public raw.githubusercontent.com folder that holds scripts/video-kit/* (server secret VIDEO_KIT_BASE),
+ *  `hashes` = sha256 of every kit file with LF line endings (generated into video-kit.ts), `version` = short id of that set.
+ *  Without `base` (or with `inline`) the kit files are written into the install block as heredocs, as before. */
+export type KitSource = { base?: string | null; hashes?: Record<string, string>; version?: string; inline?: boolean };
+
+export function formatVideoResult(sb: any, kit: Record<string, string> | null, warnings: string[], src: KitSource = {}): string {
   const E = "KIT_EOF";
   const heredoc = (name: string, body: string) => `cat > ${name} <<'${E}'\n${body.replace(/\n$/, "")}\n${E}\n`;
+  const base = !src.inline && src.base && src.hashes ? cleanAudioBase(src.base) : null;
+  const fetched = !!(kit && base && src.hashes);
   let sh = "mkdir -p ~/lessonvideo && cd ~/lessonvideo\n";
-  if (kit) for (const [name, body] of Object.entries(kit)) sh += heredoc(name, body);
+  if (kit && fetched) {
+    // short block: download + verify (CR stripped first, the hashes are over LF text); a failed check says how to get the inline kit
+    const names = Object.keys(kit);
+    sh += `for f in ${names.join(" ")}; do curl -fsSL --retry 3 "${base}/$f" | tr -d '\\r' > "$f" || echo "[kit] download failed: $f"; done\n`;
+    sh += `cat > kit.sha256 <<'${E}'\n${names.map((f) => `${src.hashes![f]}  ${f}`).join("\n")}\n${E}\n`;
+    sh += `sha256sum -c --quiet kit.sha256 && echo "[kit] ok ${src.version || ""}" || echo "[kit] FAILED: call create_lesson_video again with kit_inline=true"\n`;
+  } else if (kit) for (const [name, body] of Object.entries(kit)) sh += heredoc(name, body);
   sh += heredoc("storyboard.json", JSON.stringify(sb));
   const n = sb.part.n, i = sb.part.i;
   const words = sb.scenes.reduce((a: number, s: any) => a + s.items.reduce((b: number, it: any) => b + it.say.reduce((c: number, r: any) => c + r.text.split(/\s+/).length, 0), 0), 0);
@@ -782,7 +864,8 @@ export function formatVideoResult(sb: any, kit: Record<string, string> | null, w
     kit ? "1. Run the install block below (writes the kit and this part's storyboard into ~/lessonvideo)." : "1. Run the block below (writes this part's storyboard into ~/lessonvideo; the kit from the first call is reused).",
     ...(kit ? ["2. `bash ~/lessonvideo/setup.sh` (installs fonts/KaTeX/voice models, ~1-3 min the first time, then instant)."] : []),
     `${kit ? 3 : 2}. \`bash ~/lessonvideo/run.sh lesson_part_${i}.mp4\` (prints one REPORT line; the mp4 is ~/lessonvideo/lesson_part_${i}.mp4). **One call stops after ~4 min and prints \`CONTINUE\` when the part is not finished: run the exact same command again (it resumes from its cache) until the REPORT line appears. This is normal, not an error.**`,
-    `${kit ? 4 : 3}. Give the mp4 to the user as a file.${n > i ? ` Then call create_lesson_video again with part=${i + 1}, include_kit=false (parts 1..${n}).` : " This was the last part."}`,
+    `${kit ? 4 : 3}. run.sh also copies the mp4 to /mnt/user-data/outputs (printed as \`OUTPUT:\`) and writes a contact sheet jpg (\`CONTACT:\`): look at it once to check that no text runs off the board, then give the mp4 to the user with present_files.${n > i ? ` Then call create_lesson_video again with part=${i + 1}, include_kit=false (parts 1..${n}).` : n > 1 ? " This was the last part: run `bash ~/lessonvideo/concat.sh` to join all parts into one lesson_full.mp4 (printed as `OUTPUT:`) and give that file to the user too." : " This was the last part."}`,
+    ...(i === 1 && n > 1 ? ["", `This lesson has ${n} parts of about the same length. Tell the user the total (~${n} x the minutes above) and render the parts one after another.`] : []),
     "",
     ...(sb.voice === "external" ? [
       "## External voice-over (voice=\"external\")",

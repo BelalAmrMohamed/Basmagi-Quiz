@@ -28,7 +28,9 @@ let b = null, page = null, frames = 0, didWork = false;
 const clips = [], modes = {};
 const stop = async () => { if (b) await b.close(); console.log("[render] stopped at the time budget"); process.exit(75); };
 const PAD = 16;
+let sceneNo = 0;
 for (const s of SB.scenes) {
+  sceneNo++;
   const tl = TL.scenes.find((x) => x.id === s.id), lay = LAY.scenes[s.id];
   const clipPath = `clips/${s.id}.mp4`, keyPath = `clips/${s.id}.key`;
   clips.push({ path: clipPath, dur: tl.clip });
@@ -41,7 +43,7 @@ for (const s of SB.scenes) {
   if (!fs.existsSync(`${dir}/geom.json`)) {
     if (didWork && left() < 25) await stop();
     if (!b) { b = await launch(); page = await b.newPage({ viewport: { width: 1280, height: 720 } }); }
-    fs.writeFileSync("_scene.html", sceneHTML(s, s.style, FONTS, KATEX, bgFile(s), LANG));
+    fs.writeFileSync("_scene.html", sceneHTML(s, s.style, FONTS, KATEX, bgFile(s), LANG, lay.z || 1));
     await page.goto("file://" + process.cwd() + "/_scene.html");
     await page.evaluate(() => document.fonts.ready);
     await page.evaluate((pl) => window.build(pl), { pages: lay.pages, items: s.items.map((_, i) => ({ scale: lay.scale[i] || 1 })) });
@@ -91,6 +93,7 @@ for (const s of SB.scenes) {
   if (c.status !== 0) { console.error("segment concat failed"); process.exit(1); }
   fs.renameSync(`${dir}/all.mp4`, clipPath); fs.writeFileSync(keyPath, key); fs.copyFileSync(`${dir}/geom.json`, `clips/${s.id}.geom.json`); fs.rmSync(dir, { recursive: true });
   console.log(`scene ${s.id}: ${n} frames (${WRITING})`);
+  console.log(`[progress] scene ${sceneNo}/${SB.scenes.length} done, ${Math.round(100 * sceneNo / SB.scenes.length)}% of this part`);
 }
 if (b) await b.close();
 if (modes.fallback) console.log(`[sync] ${modes.fallback} item(s) timed by displayed length (no spoken weights); ${modes.voice || 0} by the voice`);

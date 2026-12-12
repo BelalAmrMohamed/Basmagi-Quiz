@@ -336,10 +336,11 @@ test("narration: letters+digits codes and identifiers are spelled, plain numbers
   assert.equal(say("ACS352"), "A, C, S, three five two");
   assert.equal(say("Course ACS352, today"), "Course A, C, S, three five two, today");
   assert.equal(say("ACS35"), "A, C, S, thirty five");
-  assert.equal(say("rgb2gray"), "r, g, b, two gray");
-  assert.match(say("Use rgb2gray(img)"), /^Use r, g, b, two gray/);
-  assert.match(say("rgb2gray"), /^r, g, b, two gray$/);
-  assert.equal(say("im2double"), "im two double");   // "im" has a vowel: read as a word
+  assert.equal(say("rgb2gray"), "R G B to gray");   // 3.8.0 glossary (was "r, g, b, two gray")
+  assert.match(say("Use rgb2gray(img)"), /^Use R G B to gray/);
+  assert.match(say("rgb2gray"), /^R G B to gray$/);
+  assert.equal(say("im2double"), "im to double");   // glossary; an unknown name like "ab2cd" still goes through the letters+digits rule
+  assert.equal(say("foo2bar"), "foo two bar");
   assert.equal(say("H2O"), "H two O");
   assert.equal(say("int16"), "int sixteen");
   assert.equal(say("x1"), "x one");
@@ -701,4 +702,127 @@ test("3.7.0 voice script: txt format has only the spoken text separated by break
 test("3.7.1 math: identifiers of 4+ letters are read as words, short products stay letters", () => {
   assert.equal(en("NewImage = InputRows \\times z"), "new image equals input rows times z");
   assert.equal(en("abc"), "ay b c");
+});
+
+// ---------------------------------------------------------------- 3.8.0
+import { codeSpeech, cleanPronounce, applyGlossary, GLOSSARY } from "../supabase/functions/mcp/video-engine.ts";
+import { KIT_HASHES, KIT_VERSION } from "../supabase/functions/mcp/video-kit.ts";
+import { sceneHTML } from "./video-kit/board.mjs";
+
+test("3.8.0 code narration: comments first, then loops and calls, never the code symbol by symbol", () => {
+  const withComments = "a = imread('Test5.png');\ng = rgb2gray(a);        % convert the colour image to grayscale\nimtool(g), imhist(g);   % show the image and its histogram";
+  assert.equal(codeSpeech(withComments, "en"), "This code: convert the colour image to grayscale, show the image and its histogram.");
+  const noComments = "B = 50;\nfor i=1:size(g,1)\n  for j=1:size(g,2)\n    g(i,j) = g(i,j) + B;\n  end\nend\nimtool(g), figure, imhist(g);";
+  assert.equal(codeSpeech(noComments, "en"), "This code uses two nested or repeated loops and calls imtool, imhist.");
+  assert.equal(codeSpeech("x = 1;", "en"), "as shown in the code example.");
+  assert.equal(codeSpeech("x = a % b;", "en"), "as shown in the code example.");   // a modulo is not a comment
+  assert.equal(codeSpeech("#include <stdio.h>\nint main() { return 0; }", "en"), "as shown in the code example.");
+  assert.match(codeSpeech("// تحميل الصورة\nimread(a);", "ar"), /^هذا الكود: تحميل الصورة\.$/);
+  assert.equal(codeSpeech("x = 1;", "ar"), "كما في المثال البرمجي الظاهر.");
+  assert.ok(codeSpeech("% " + "word ".repeat(40), "en").split(" ").length < 40, "a long comment is cut by the 80 char rule");
+});
+
+test("3.8.0 code items of a lesson are narrated from the code", () => {
+  const sb = buildStoryboard(lesson([{ id: "a", title: "Histograms", blocks: [md("Run it:\n\n```matlab\ng = rgb2gray(a);  % make it gray\n```")] }]), { language: "en" }, parse).storyboard;
+  const code = sb.scenes[0].items.find((i) => i.k === "code");
+  assert.equal(code.say.map((r) => r.text).join(" "), "This code: make it gray.");
+});
+
+test("3.8.0 glossary: built-in identifiers, lesson `pronounce` wins, spoken weights stay consistent", () => {
+  const say = (t, pronounce) => narrate(t, "en", { pronounce }, parse).map((r) => r.text).join(" ");
+  assert.equal(say("imhist plots it"), "im hist plots it");
+  assert.match(say("Call imread(x)"), /^Call im read/);
+  assert.equal(say("histeq"), "hist E Q");
+  assert.equal(say("imhist", { imhist: "image histogram" }), "image histogram");
+  assert.equal(say("IMHIST", { imhist: "image histogram" }), "image histogram");   // keys are case-insensitive
+  assert.equal(applyGlossary("plain", {}), null);
+  assert.equal(applyGlossary("g=rgb2gray", {}), "g=R G B to gray");
+  for (const k of Object.keys(GLOSSARY)) assert.match(k, /^[a-z][a-z0-9]*$/, k);
+  const pron = { imhist: "image histogram" };
+  const w = spokenWeights("imhist plots", "en", { pronounce: pron }, parse);
+  assert.equal(w[0], spokenLetters("image histogram"));
+  const c = cleanPronounce({ imhist: "image histogram", "bad key!": "x", ok: "has <html>", ACS352: "A C S three five two", n: 5 });
+  assert.deepEqual(c.map, { imhist: "image histogram", acs352: "A C S three five two" });
+  assert.deepEqual(c.dropped.sort(), ["bad key!", "n", "ok"]);
+  assert.deepEqual(cleanPronounce(null), { map: {}, dropped: [] });
+  const big = Object.fromEntries(Array.from({ length: 70 }, (_, i) => ["w" + i, "word " + i]));
+  assert.equal(Object.keys(cleanPronounce(big).map).length, 60);
+  const sb = buildStoryboard(lesson([{ id: "a", title: "T", blocks: [md("Use imhist now.")] }]), { language: "en", pronounce: { imhist: "image histogram" } }, parse).storyboard;
+  assert.match(JSON.stringify(sb.scenes[0].items), /image histogram/);
+});
+
+const sha = (x) => crypto.createHash("sha256").update(x).digest("hex");
+const BASE = "https://raw.githubusercontent.com/owner/repo/abc123/scripts/video-kit";
+test("3.8.0 kit delivery: short download block with hashes, inline on request, inline when no base", () => {
+  const sb = buildStoryboard(lesson([{ id: "a", title: "ا", blocks: [md("نص")] }]), {}, parse).storyboard;
+  const short = formatVideoResult(sb, KIT_FILES, [], { base: BASE, hashes: KIT_HASHES, version: KIT_VERSION });
+  assert.ok(!/cat > board\.mjs/.test(short), "kit files are not written inline");
+  assert.match(short, /curl -fsSL --retry 3 "https:\/\/raw\.githubusercontent\.com\/owner\/repo\/abc123\/scripts\/video-kit\/\$f" \| tr -d '\\r' > "\$f"/);
+  assert.match(short, /sha256sum -c --quiet kit\.sha256/);
+  assert.match(short, /kit_inline=true/);
+  for (const [f, h] of Object.entries(KIT_HASHES)) assert.ok(short.includes(`${h}  ${f}`), f);
+  assert.match(short, /cat > storyboard\.json <<'KIT_EOF'/);
+  assert.ok(short.length < 12000, "short block is small: " + short.length);
+  const inline = formatVideoResult(sb, KIT_FILES, [], { base: BASE, hashes: KIT_HASHES, inline: true });
+  assert.match(inline, /cat > board\.mjs <<'KIT_EOF'/);
+  const noBase = formatVideoResult(sb, KIT_FILES, [], {});
+  assert.match(noBase, /cat > board\.mjs <<'KIT_EOF'/);
+  const badBase = formatVideoResult(sb, KIT_FILES, [], { base: "https://evil.example/x", hashes: KIT_HASHES });
+  assert.match(badBase, /cat > board\.mjs <<'KIT_EOF'/, "a base outside raw.githubusercontent.com is ignored");
+  assert.ok(!/curl/.test(formatVideoResult(sb, null, [], { base: BASE, hashes: KIT_HASHES })), "include_kit=false has no kit at all");
+});
+
+test("3.8.0 kit hashes are over LF text and every kit file is listed", () => {
+  for (const [f, body] of Object.entries(KIT_FILES)) {
+    assert.ok(!body.includes("\r"), f + " has CR");
+    assert.equal(KIT_HASHES[f], sha(body), f);
+  }
+  assert.deepEqual(Object.keys(KIT_HASHES), Object.keys(KIT_FILES));
+  assert.match(KIT_VERSION, /^[0-9a-f]{10}$/);
+  assert.ok(KIT_FILES["concat.sh"]);
+});
+
+test("3.8.0 multi-part lessons: part 1 says how many, the last part says to run concat.sh", () => {
+  const long = (n) => ({ id: "s" + n, title: "Section " + n, blocks: [md(Array.from({ length: 6 }, (_, i) => "Sentence number " + i + " " + "word ".repeat(40) + ".").join("\n\n"))] });
+  const L = lesson([long(1), long(2), long(3), long(4), long(5)]);
+  const p1 = buildStoryboard(L, { language: "en", part: 1 }, parse).storyboard;
+  assert.ok(p1.part.n >= 2, "n=" + p1.part.n);
+  const t1 = formatVideoResult(p1, null, []);
+  assert.match(t1, new RegExp(`This lesson has ${p1.part.n} parts`));
+  assert.ok(!/concat\.sh/.test(t1));
+  const pn = buildStoryboard(L, { language: "en", part: p1.part.n }, parse).storyboard;
+  assert.match(formatVideoResult(pn, null, []), /bash ~\/lessonvideo\/concat\.sh/);
+  const one = buildStoryboard(lesson([{ id: "a", title: "T", blocks: [md("short")] }]), { language: "en" }, parse).storyboard;
+  assert.ok(!/concat\.sh|This lesson has/.test(formatVideoResult(one, null, [])));
+  assert.match(formatVideoResult(one, null, []), /OUTPUT:/);
+});
+
+test("3.8.0 board: text size follows --z (default 1)", () => {
+  const sc = { id: "a", style: "chalk", items: [{ k: "title", md: "T", say: [] }, { k: "text", md: "hello", say: [] }] };
+  assert.match(sceneHTML(sc, "chalk", "f", "k", null, "en"), /--z:1\}/);
+  const h = sceneHTML(sc, "chalk", "f", "k", null, "en", 0.82);
+  assert.match(h, /--z:0\.82\}/);
+  for (const px of [64, 40, 50, 36, 28, 34]) assert.ok(h.includes(`calc(${px}px * var(--z,1))`), px + "px");
+});
+
+test("3.8.0 concat.sh joins the rendered parts in order and reports missing ones", () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "cc-"));
+  const lv = path.join(home, "lessonvideo"); fs.mkdirSync(lv); fs.mkdirSync(path.join(home, "out"));
+  const mk = (i, c) => spawnSync("ffmpeg", ["-loglevel", "error", "-y", "-f", "lavfi", "-i", `color=c=${c}:s=160x90:d=1:r=10`, "-f", "lavfi", "-i", "anullsrc=r=22050:cl=mono", "-t", "1", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", path.join(lv, `lesson_part_${i}.mp4`)]);
+  if (mk(1, "red").status !== 0) return;   // no ffmpeg here: nothing to test
+  mk(3, "blue");
+  const sh = path.resolve(import.meta.dirname, "video-kit/concat.sh");
+  const env = { ...process.env, HOME: home, LV_OUT: path.join(home, "out") };
+  const bad = spawnSync("bash", [sh], { encoding: "utf8", env });
+  assert.notEqual(bad.status, 0);
+  assert.match(bad.stdout, /part\(s\) 2 not rendered/);
+  mk(2, "green"); mk(10, "white");
+  fs.rmSync(path.join(lv, "lesson_part_10.mp4"));
+  const ok = spawnSync("bash", [sh], { encoding: "utf8", env });
+  assert.equal(ok.status, 0, ok.stdout + ok.stderr);
+  assert.match(ok.stdout, /JOINED: 3 parts/);
+  assert.ok(fs.existsSync(path.join(home, "out", "lesson_full.mp4")));
+  const dur = +spawnSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path.join(lv, "lesson_full.mp4")], { encoding: "utf8" }).stdout;
+  assert.ok(dur > 2.5 && dur < 3.5, "duration " + dur);
+  fs.rmSync(home, { recursive: true });
 });

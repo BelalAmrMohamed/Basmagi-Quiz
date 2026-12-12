@@ -10,7 +10,7 @@ Issues in here have to be studies and tested well, then turned into a plan, befo
 [No bugs found for now]
 
 ## New Features
-
+ insurance.csv
 ### Documents Pages
 `basmagi-quiz.vercel.app/docs` and the others.
 

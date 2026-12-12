@@ -3,6 +3,7 @@
 // Model Context Protocol (MCP) Server for Basmagi Quiz (منصة إمتحانات بصمجي)
 // Connects Claude.ai and ChatGPT.com to Basmagi Quiz tools, prompts, and catalog.
 //
+// Version 3.8.0: create_lesson_video — short install block (the kit is downloaded from VIDEO_KIT_BASE and hash-checked; `kit_inline=true` writes it inline), narrated code blocks (comments / loops / calls instead of "as shown in the code example"), `pronounce` glossary (+ built-in MATLAB identifiers), fewer page flips (board text size chosen per scene), `concat.sh` for the whole lesson, run.sh copies the mp4 to the outputs folder and writes a contact sheet
 // Version 3.7.0: voice script cleanup — brackets are pauses (English comma, nothing read aloud), numbers in a row are comma-separated (matrix cells), codes spelled "A, C, S, three five two", a heading equal to its section title is not repeated, continuation scenes are s2b (not s2-2), answers are spoken without the "Correct answer:" label, no stray spaces before punctuation; new voice_script options all_parts and voice_script_format="txt"
 // Version 3.6.0: create_lesson_video — optional external (professional) voice-over: `voice_script` returns numbered segments, `voice="external"` renders from the user's own audio (one file per segment or one per part) with optional words.json / SRT timings; free offline voice stays the default
 // Version 3.5.3: create_lesson_video — smoother 30 fps video (board layers composed per frame), pen/highlight follows the voice (spoken-letter sync), `writing` option, eraser sweeps the whole frame
@@ -56,8 +57,8 @@ import {
   sanitizeAssetName, sniffImageMime, signUploadToken, verifyUploadToken, safeFetchUrl, driveDirectUrl,
 } from "./draft-assets-lib.ts";
 
-import { buildStoryboard, cleanBgImages, formatVideoResult, formatVoiceScript } from "./video-engine.ts";
-import { KIT_FILES } from "./video-kit.ts";
+import { buildStoryboard, cleanBgImages, cleanPronounce, formatVideoResult, formatVoiceScript } from "./video-engine.ts";
+import { KIT_FILES, KIT_HASHES, KIT_VERSION } from "./video-kit.ts";
 import { parseYoutubeInput, YOUTUBE_LIMITS, isValidVideoId, parseIsoDuration } from "./youtube-rules.js";
 import { formatPublishedDetail, formatPublishedList, pickThumbnail, playlistImportPayload, videoImportPayload } from "./youtube-mcp-model.js";
 
@@ -69,7 +70,7 @@ const SUPABASE_KEY =
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 
-const SERVER_VERSION = "3.7.1";
+const SERVER_VERSION = "3.8.0";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -275,6 +276,8 @@ const TOOLS = [
         voice_script_format: { type: "string", enum: ["segments", "txt"], description: "With voice_script=true: 'segments' (default) = numbered segments with ids and durations; 'txt' = only the spoken text with <break> lines between segments, ready to paste into ElevenLabs (one audio file per part)." },
         bgImages: { type: "object", description: "Optional board background image per style, {chalk|whiteboard|notebook|blueprint|blackboard: URL}. URLs must be public https://raw.githubusercontent.com/... .png/.jpg/.webp files (16:9, 1280x720, no text); other URLs are ignored. Default: procedural backgrounds." },
         include_kit: { type: "boolean", description: "Include the render kit (default true; set false after the first call)." },
+        kit_inline: { type: "boolean", description: "Write every kit file into the install block instead of downloading it (only when the short block printed '[kit] FAILED', or the sandbox cannot reach raw.githubusercontent.com)." },
+        pronounce: { type: "object", description: "Optional spoken forms of written words the voice gets wrong, {\"imhist\": \"im hist\", \"ACS352\": \"A C S three five two\"}. Plain words only (letters, digits, spaces, commas); at most 60 entries. Common MATLAB names (rgb2gray, imread, imhist ...) are already built in.", additionalProperties: { type: "string" } },
       },
       required: ["lessonId"],
     },
@@ -1509,10 +1512,12 @@ async function handleCreateLessonVideo(args: any) {
   const warnings: string[] = [];
   const bg = cleanBgImages(args?.bgImages);
   if (bg.dropped.length) warnings.push(`bgImages ignored for: ${bg.dropped.join(", ")} (only raw.githubusercontent.com png/jpg/webp URLs keyed by a style name are allowed).`);
+  const pron = cleanPronounce(args?.pronounce);
+  if (pron.dropped.length) warnings.push(`pronounce ignored for: ${pron.dropped.join(", ")} (keys are identifier-like words, values plain words, at most 60 entries).`);
   const opts = {
     bgImages: bg.map, part: Number(args?.part) || 1, lessonType: args?.lessonType, language: args?.language, mathLang: args?.mathLang,
     includeHidden: args?.includeHidden, quality: args?.quality, backend: args?.backend === "manim" ? "manim" : "chromium",
-    writing: args?.writing, voice: String(args?.voice || "offline"), audioBase: Deno.env.get("VIDEO_AUDIO_BASE") || "", audioExt: Deno.env.get("VIDEO_AUDIO_EXT") || "mp3",
+    writing: args?.writing, pronounce: pron.map, voice: String(args?.voice || "offline"), audioBase: Deno.env.get("VIDEO_AUDIO_BASE") || "", audioExt: Deno.env.get("VIDEO_AUDIO_EXT") || "mp3",
     courseName, url,
   };
   const r = buildStoryboard(data, opts, (katex as any).__parse);
@@ -1530,7 +1535,8 @@ async function handleCreateLessonVideo(args: any) {
     }
     return out.join("\n\n---\n\n");
   }
-  return formatVideoResult(r.storyboard, args?.include_kit === false ? null : KIT_FILES, [...warnings, ...(r.warnings || [])]);
+  return formatVideoResult(r.storyboard, args?.include_kit === false ? null : KIT_FILES, [...warnings, ...(r.warnings || [])],
+    { base: Deno.env.get("VIDEO_KIT_BASE") || "", hashes: KIT_HASHES, version: KIT_VERSION, inline: args?.kit_inline === true });
 }
 
 async function handleListRecentContent(args: { limit?: number; type?: string }) {
@@ -2213,7 +2219,7 @@ async function handleRpcRequest(reqBody: any, clientIp = "unknown"): Promise<any
           protocolVersion: negotiateProtocolVersion(params?.protocolVersion),
           capabilities: { tools: {}, prompts: {} },
           serverInfo: { name: "Basmagi Quiz Connector", version: SERVER_VERSION },
-          instructions: "Basmagi Quiz creates short links: when the user opens one it saves the item directly into their personal «محتواي» (private to their browser, highlighted as new); nothing is published to the public platform. Before creating any quiz, lesson or notebook, call get_authoring_guide. When the user asks to convert existing files or a whole folder (for example a shared Google Drive folder), call get_authoring_guide(topic=\"convert\") first: it explains how to decide per file between quiz, lesson and MATLAB/C++ notebook, when to confirm the plan with the user, and how to report the results.",
+          instructions: "Basmagi Quiz creates short links: when the user opens one it saves the item directly into their personal «محتواي» (private to their browser, highlighted as new); nothing is published to the public platform. Before creating any quiz, lesson or notebook, call get_authoring_guide (not needed for create_lesson_video, which only reads a lesson). When the user asks to convert existing files or a whole folder (for example a shared Google Drive folder), call get_authoring_guide(topic=\"convert\") first: it explains how to decide per file between quiz, lesson and MATLAB/C++ notebook, when to confirm the plan with the user, and how to report the results.",
         },
       };
 
