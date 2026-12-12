@@ -3,6 +3,7 @@
 // Model Context Protocol (MCP) Server for Basmagi Quiz (منصة إمتحانات بصمجي)
 // Connects Claude.ai and ChatGPT.com to Basmagi Quiz tools, prompts, and catalog.
 //
+// Version 3.8.1: create_lesson_video — `all_parts=true` (without voice_script) returns ONE install block with every part's storyboard and renders the whole lesson with `run_all.sh N` (resumable, one shared time budget, joins into lesson_full.mp4); the sandbox TTS uses one thread per process (+ a worker pool on 2+ cores), run.sh budget 265 s
 // Version 3.8.0: create_lesson_video — short install block (the kit is downloaded from VIDEO_KIT_BASE and hash-checked; `kit_inline=true` writes it inline), narrated code blocks (comments / loops / calls instead of "as shown in the code example"), `pronounce` glossary (+ built-in MATLAB identifiers), fewer page flips (board text size chosen per scene), `concat.sh` for the whole lesson, run.sh copies the mp4 to the outputs folder and writes a contact sheet
 // Version 3.7.0: voice script cleanup — brackets are pauses (English comma, nothing read aloud), numbers in a row are comma-separated (matrix cells), codes spelled "A, C, S, three five two", a heading equal to its section title is not repeated, continuation scenes are s2b (not s2-2), answers are spoken without the "Correct answer:" label, no stray spaces before punctuation; new voice_script options all_parts and voice_script_format="txt"
 // Version 3.6.0: create_lesson_video — optional external (professional) voice-over: `voice_script` returns numbered segments, `voice="external"` renders from the user's own audio (one file per segment or one per part) with optional words.json / SRT timings; free offline voice stays the default
@@ -57,7 +58,7 @@ import {
   sanitizeAssetName, sniffImageMime, signUploadToken, verifyUploadToken, safeFetchUrl, driveDirectUrl,
 } from "./draft-assets-lib.ts";
 
-import { buildStoryboard, cleanBgImages, cleanPronounce, formatVideoResult, formatVoiceScript } from "./video-engine.ts";
+import { allPartsBlocker, buildStoryboard, cleanBgImages, cleanPronounce, formatAllPartsResult, formatVideoResult, formatVoiceScript } from "./video-engine.ts";
 import { KIT_FILES, KIT_HASHES, KIT_VERSION } from "./video-kit.ts";
 import { parseYoutubeInput, YOUTUBE_LIMITS, isValidVideoId, parseIsoDuration } from "./youtube-rules.js";
 import { formatPublishedDetail, formatPublishedList, pickThumbnail, playlistImportPayload, videoImportPayload } from "./youtube-mcp-model.js";
@@ -70,7 +71,7 @@ const SUPABASE_KEY =
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 
-const SERVER_VERSION = "3.8.0";
+const SERVER_VERSION = "3.8.1";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -272,7 +273,7 @@ const TOOLS = [
         writing: { type: "string", enum: ["pencil", "highlight"], description: "How the board shows the words: 'pencil' = a pen writes each word as it is spoken, 'highlight' = the text is visible and the spoken word is highlighted. Default: the server default (DEFAULT_WRITING)." },
         voice: { type: "string", description: "Voice id: 'offline' (default, free), 'external' (the user brings their own voice-over audio, optionally with words.json / .srt timings; see voice_script) or 'provider[:voice]' for the AI voice when the server has an audio library configured; anything unavailable falls back to offline with a warning." },
         voice_script: { type: "boolean", description: "Return only the VOICE SCRIPT of this part (numbered segments with the exact spoken text, plus how to bring the audio back) instead of the render kit. Give it to the user so they can generate a professional voice-over (ElevenLabs etc.); then call again with voice='external'." },
-        all_parts: { type: "boolean", description: "With voice_script=true: return the voice scripts of ALL parts of the lesson in one answer (instead of one part per call)." },
+        all_parts: { type: "boolean", description: "Do the whole lesson in ONE call instead of one part per call. With voice_script=true: the voice scripts of ALL parts. Without it (offline voice only, at most 8 parts, storyboards under ~150 KB in total): ONE install block that writes every part's storyboard and then `bash ~/lessonvideo/run_all.sh N` renders all parts and joins them into lesson_full.mp4 (repeat the command on CONTINUE until ALL DONE). Otherwise the normal one-part output comes back with a WARNING." },
         voice_script_format: { type: "string", enum: ["segments", "txt"], description: "With voice_script=true: 'segments' (default) = numbered segments with ids and durations; 'txt' = only the spoken text with <break> lines between segments, ready to paste into ElevenLabs (one audio file per part)." },
         bgImages: { type: "object", description: "Optional board background image per style, {chalk|whiteboard|notebook|blueprint|blackboard: URL}. URLs must be public https://raw.githubusercontent.com/... .png/.jpg/.webp files (16:9, 1280x720, no text); other URLs are ignored. Default: procedural backgrounds." },
         include_kit: { type: "boolean", description: "Include the render kit (default true; set false after the first call)." },
@@ -1535,8 +1536,25 @@ async function handleCreateLessonVideo(args: any) {
     }
     return out.join("\n\n---\n\n");
   }
-  return formatVideoResult(r.storyboard, args?.include_kit === false ? null : KIT_FILES, [...warnings, ...(r.warnings || [])],
-    { base: Deno.env.get("VIDEO_KIT_BASE") || "", hashes: KIT_HASHES, version: KIT_VERSION, inline: args?.kit_inline === true });
+  const kit = args?.include_kit === false ? null : KIT_FILES;
+  const src = { base: Deno.env.get("VIDEO_KIT_BASE") || "", hashes: KIT_HASHES, version: KIT_VERSION, inline: args?.kit_inline === true };
+  if (args?.all_parts === true && r.storyboard.part.n > 1) {
+    // render mode for the whole lesson: every storyboard in one block + run_all.sh (offline voice only; the size limits keep the tool output small)
+    const n = r.storyboard.part.n;
+    let why = allPartsBlocker(n, r.storyboard.voice);
+    const sbs: any[] = [];
+    if (!why) {
+      for (let p = 1; p <= n; p++) {
+        const rp = p === r.storyboard.part.i ? r : buildStoryboard(data, { ...opts, part: p }, (katex as any).__parse);
+        if (!rp.storyboard) { why = `all_parts=true: part ${p} could not be built (${rp.error}); showing the requested part only.`; break; }
+        sbs.push(rp.storyboard);
+      }
+    }
+    if (!why) why = allPartsBlocker(n, r.storyboard.voice, sbs.reduce((a, sb) => a + JSON.stringify(sb).length, 0));
+    if (!why) return formatAllPartsResult(sbs, kit, [...warnings, ...(r.warnings || [])], src);
+    warnings.push(why);
+  }
+  return formatVideoResult(r.storyboard, kit, [...warnings, ...(r.warnings || [])], src);
 }
 
 async function handleListRecentContent(args: { limit?: number; type?: string }) {

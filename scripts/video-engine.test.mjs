@@ -850,3 +850,106 @@ test("3.8.1 concat.sh with a part count ignores leftovers; run_all.sh skips fini
   assert.notEqual(miss.status, 0); assert.match(miss.stdout, /storyboard_2\.json is missing/);
   fs.rmSync(home, { recursive: true });
 });
+
+import { formatAllPartsResult, allPartsBlocker, kitBlock, ALL_PARTS_MAX_PARTS, ALL_PARTS_MAX_BYTES } from "../supabase/functions/mcp/video-engine.ts";
+const longLesson = () => {
+  const long = (n) => ({ id: "s" + n, title: "Section " + n, blocks: [md(Array.from({ length: 6 }, (_, i) => "Sentence number " + i + " " + "word ".repeat(40) + ".").join("\n\n"))] });
+  return lesson([long(1), long(2), long(3), long(4), long(5)]);
+};
+const allParts = () => {
+  const L = longLesson();
+  const n = buildStoryboard(L, { language: "en", part: 1 }, parse).storyboard.part.n;
+  return Array.from({ length: n }, (_, k) => buildStoryboard(L, { language: "en", part: k + 1 }, parse).storyboard);
+};
+const heredocOf = (text, name) => { const m = new RegExp("cat > " + name.replace(".", "\\.") + " <<'KIT_EOF'\\n([\\s\\S]*?)\\nKIT_EOF\\n").exec(text); return m && m[1]; };
+
+test("3.8.1 all_parts render block: kit once (short download), every storyboard_i.json, cleanup, run_all.sh N", () => {
+  const sbs = allParts(), n = sbs.length;
+  assert.ok(n >= 2 && n <= ALL_PARTS_MAX_PARTS, "n=" + n);
+  const t = formatAllPartsResult(sbs, KIT_FILES, ["w1"], { base: BASE, hashes: KIT_HASHES, version: KIT_VERSION });
+  for (let i = 1; i <= n; i++) assert.deepEqual(JSON.parse(heredocOf(t, `storyboard_${i}.json`)), sbs[i - 1], "storyboard_" + i);
+  assert.ok(!heredocOf(t, `storyboard_${n + 1}.json`));
+  assert.ok(!/cat > storyboard\.json/.test(t), "no single storyboard.json");
+  assert.ok(!/cat > board\.mjs/.test(t), "kit is downloaded, not inline");
+  assert.match(t, /curl -fsSL --retry 3 "https:\/\/raw\.githubusercontent\.com\/owner\/repo\/abc123\/scripts\/video-kit\/\$f"/);
+  assert.match(t, /sha256sum -c --quiet kit\.sha256/);
+  assert.ok(t.indexOf("kit.sha256") < t.indexOf("storyboard_1.json <<"), "kit before storyboards");
+  assert.match(t, /rm -f \.part_\*\.ok lesson_part_\*\.mp4 lesson_full\.mp4 \.done/);
+  assert.match(t, new RegExp(`bash ~/lessonvideo/run_all\\.sh ${n}`));
+  assert.match(t, /bash ~\/lessonvideo\/setup\.sh/);
+  assert.match(t, /ALL DONE/);
+  assert.match(t, /CONTINUE/);
+  assert.match(t, /lesson_full\.mp4/);
+  assert.match(t, /OUTPUT:/);
+  assert.match(t, /CONTACT:/);
+  assert.match(t, /WARNING: w1/);
+  assert.match(t, new RegExp(`all ${n} parts`));
+  assert.ok(!/call create_lesson_video again with part=/.test(t), "no per-part follow-up call");
+  assert.match(t, /RULE: /);
+  assert.match(t, /## FIXES/);
+});
+
+test("3.8.1 all_parts render block: inline kit when no base / kit_inline, no kit when include_kit=false", () => {
+  const sbs = allParts();
+  assert.match(formatAllPartsResult(sbs, KIT_FILES, [], {}), /cat > run_all\.sh <<'KIT_EOF'/);
+  assert.match(formatAllPartsResult(sbs, KIT_FILES, [], { base: BASE, hashes: KIT_HASHES, inline: true }), /cat > board\.mjs <<'KIT_EOF'/);
+  const nokit = formatAllPartsResult(sbs, null, [], { base: BASE, hashes: KIT_HASHES });
+  assert.ok(!/curl|setup\.sh|cat > board/.test(nokit));
+  assert.ok(heredocOf(nokit, "storyboard_2.json"));
+  assert.match(nokit, new RegExp(`run_all\\.sh ${sbs.length}`));
+  assert.equal(kitBlock(null, {}), "");
+  const short = formatAllPartsResult(sbs, KIT_FILES, [], { base: BASE, hashes: KIT_HASHES });
+  assert.ok(short.length < sbs.reduce((a, sb) => a + JSON.stringify(sb).length, 0) + 12000, "block = storyboards + small overhead: " + short.length);
+});
+
+test("3.8.1 all_parts falls back (with the reason) for external/provider voice, too many parts, too much JSON; a single part is fine", () => {
+  assert.equal(allPartsBlocker(3, "offline", 1000), null);
+  assert.equal(allPartsBlocker(1, "external", 999999), null);
+  assert.match(allPartsBlocker(3, "external"), /offline voice/);
+  assert.match(allPartsBlocker(3, "elevenlabs:rachel"), /offline voice/);
+  assert.equal(allPartsBlocker(ALL_PARTS_MAX_PARTS, "offline", 10), null);
+  assert.match(allPartsBlocker(ALL_PARTS_MAX_PARTS + 1, "offline"), /at most 8 parts/);
+  assert.equal(allPartsBlocker(3, "offline", ALL_PARTS_MAX_BYTES), null);
+  assert.match(allPartsBlocker(3, "offline", ALL_PARTS_MAX_BYTES + 1), /KB \(limit 150 KB\)/);
+  for (const sb of allParts()) assert.ok(JSON.stringify(sb).length < 40000, "a normal part storyboard is small");
+});
+
+test("3.8.1 index.ts: all_parts is described, version bumped, handler uses the blockers", () => {
+  const idx = fs.readFileSync(path.resolve(import.meta.dirname, "../supabase/functions/mcp/index.ts"), "utf8");
+  assert.match(idx, /const SERVER_VERSION = "3\.8\.1"/);
+  assert.match(idx, /run_all\.sh N/);
+  assert.match(idx, /formatAllPartsResult\(sbs, kit,/);
+  assert.match(idx, /args\?\.all_parts === true && r\.storyboard\.part\.n > 1/);
+});
+
+test("3.8.1 run_all.sh: CONTINUE from inside a part stops with exit 3 and the right command, the next call resumes that part; a failure stops with its code", () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "ra2-"));
+  const lv = path.join(home, "lessonvideo"); fs.mkdirSync(lv); fs.mkdirSync(path.join(home, "out"));
+  const mk = (f, c) => spawnSync("ffmpeg", ["-loglevel", "error", "-y", "-f", "lavfi", "-i", `color=c=${c}:s=160x90:d=1:r=10`, "-f", "lavfi", "-i", "anullsrc=r=22050:cl=mono", "-t", "1", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", f]);
+  if (mk(path.join(lv, "proto.mp4"), "red").status !== 0) return;
+  // a stub run.sh: part 2 pauses once (like audio.py / render.mjs at the deadline), part 3 fails
+  fs.writeFileSync(path.join(lv, "run.sh"), [
+    "set -u; cd ~/lessonvideo; OUT=$1",
+    "grep -q '\"i\":3' storyboard.json && { echo 'FAILED at: stub'; exit 1; }",
+    "if grep -q '\"i\":2' storyboard.json && [ ! -f .paused ]; then touch .paused; echo \"CONTINUE: not finished yet. Run the same command again: ${LV_CONTINUE_CMD:-bash ~/lessonvideo/run.sh $OUT}\"; exit 3; fi",
+    "cp proto.mp4 \"$OUT\"; echo \"REPORT: $OUT\"",
+  ].join("\n") + "\n");
+  const kit = path.resolve(import.meta.dirname, "video-kit");
+  fs.copyFileSync(path.join(kit, "concat.sh"), path.join(lv, "concat.sh"));
+  for (const i of [1, 2, 3]) fs.writeFileSync(path.join(lv, `storyboard_${i}.json`), JSON.stringify({ part: { i, n: 3 } }));
+  const env = { ...process.env, HOME: home, LV_OUT: path.join(home, "out") };
+  const run = (n) => spawnSync("bash", [path.join(kit, "run_all.sh"), String(n)], { encoding: "utf8", env });
+  const a = run(2);
+  assert.equal(a.status, 3, a.stdout + a.stderr);
+  assert.match(a.stdout, /=== part 2 of 2 ===/);
+  assert.match(a.stdout, /Run the same command again: bash ~\/lessonvideo\/run_all\.sh 2/);
+  assert.ok(fs.existsSync(path.join(lv, ".part_1.ok")) && !fs.existsSync(path.join(lv, ".part_2.ok")));
+  const b = run(2);
+  assert.equal(b.status, 0, b.stdout + b.stderr);
+  assert.ok(!/=== part 1 of 2 ===/.test(b.stdout), "finished part 1 is skipped");
+  assert.match(b.stdout, /JOINED: 2 parts/); assert.match(b.stdout, /ALL DONE: 2 parts/);
+  fs.rmSync(path.join(lv, ".part_2.ok")); fs.rmSync(path.join(lv, "lesson_full.mp4"));
+  const c = run(3);
+  assert.equal(c.status, 1, c.stdout + c.stderr); assert.match(c.stdout, /FAILED at: stub/); assert.ok(!/ALL DONE/.test(c.stdout));
+  fs.rmSync(home, { recursive: true });
+});
