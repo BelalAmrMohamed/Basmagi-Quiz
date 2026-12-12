@@ -12,6 +12,14 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from external import ExternalProvider, ExtError, parse_words
 
 SR = 22050
+# CPU use (measured on a 1-core sandbox: Kokoro with 2 threads is 30% SLOWER than with 1; 4 threads is 2x slower). One synthesis process per
+# core with 1 thread each; env TTS_WORKERS / TTS_THREADS override. With 1 core nothing changes except the thread count.
+def _ncpu():
+    try: return len(os.sched_getaffinity(0))
+    except Exception: return os.cpu_count() or 1
+NCPU = _ncpu()
+TTS_WORKERS = max(1, int(os.environ.get("TTS_WORKERS", min(NCPU, 4) if NCPU >= 2 else 1)))
+TTS_THREADS = max(1, int(os.environ.get("TTS_THREADS", min(2, NCPU) if (TTS_WORKERS == 1 and NCPU >= 2) else 1)))
 LEAD, TAIL, GAP, PAGE_GAP, MIN_ITEM = 0.6, 0.5, 0.35, 1.7, 1.2   # PAGE_GAP: silence before the first item of a new page = eraser sweep + clean board + title
 CODE_CPS, CODE_MIN, CODE_MAX = 32, 3.0, 14.0                     # code is written at a fixed speed (keep equal to sync.mjs)
 MODELS = os.path.expanduser(os.environ.get("MODELS", "~/lessonvideo/models"))
@@ -76,12 +84,12 @@ class LocalProvider:
     def en(self):
         if self._en is None:
             d = MODELS + "/kokoro-en-v0_19"; so = self.so
-            self._en = so.OfflineTts(so.OfflineTtsConfig(model=so.OfflineTtsModelConfig(kokoro=so.OfflineTtsKokoroModelConfig(model=d + "/model.onnx", voices=d + "/voices.bin", tokens=d + "/tokens.txt", data_dir=d + "/espeak-ng-data"), num_threads=2)))
+            self._en = so.OfflineTts(so.OfflineTtsConfig(model=so.OfflineTtsModelConfig(kokoro=so.OfflineTtsKokoroModelConfig(model=d + "/model.onnx", voices=d + "/voices.bin", tokens=d + "/tokens.txt", data_dir=d + "/espeak-ng-data"), num_threads=TTS_THREADS)))
         return self._en
     def ar(self):
         if self._ar is None:
             d = MODELS + "/vits-piper-ar_JO-kareem-medium"; so = self.so
-            self._ar = so.OfflineTts(so.OfflineTtsConfig(model=so.OfflineTtsModelConfig(vits=so.OfflineTtsVitsModelConfig(model=d + "/ar_JO-kareem-medium.onnx", tokens=d + "/tokens.txt", data_dir=d + "/espeak-ng-data", noise_scale=float(os.environ.get("AR_NOISE", 0.667)), noise_scale_w=float(os.environ.get("AR_NOISE_W", 0.8)), length_scale=1.0), num_threads=2)))
+            self._ar = so.OfflineTts(so.OfflineTtsConfig(model=so.OfflineTtsModelConfig(vits=so.OfflineTtsVitsModelConfig(model=d + "/ar_JO-kareem-medium.onnx", tokens=d + "/tokens.txt", data_dir=d + "/espeak-ng-data", noise_scale=float(os.environ.get("AR_NOISE", 0.667)), noise_scale_w=float(os.environ.get("AR_NOISE_W", 0.8)), length_scale=1.0), num_threads=TTS_THREADS)))
         return self._ar
     def _mishkal(self, t):
         if self._tash is None:
@@ -190,6 +198,32 @@ def local_item(runs):
         parts += [x, silence(pause)]; meta.append(run_meta(r, x, off)); off += len(x) / SR + pause
     return (np.concatenate(parts) if parts else silence(0)), meta
 
+def prefetch_local():
+    """Several cores: synthesize every missing run of the offline voice in parallel worker processes first (cached as audio/<key>.npy); the
+    sequential pass below then finds everything in the cache. Only for the plain offline voice (no remote / external audio)."""
+    if TTS_WORKERS < 2 or remote or ext: return
+    p = get_local(); jobs = {}
+    for sc in SB["scenes"]:
+        for it in sc["items"]:
+            for r in it.get("say", []):
+                h = hashlib.sha256(p.key(r).encode()).hexdigest()[:24]; f = f"audio/{h}.npy"
+                if not os.path.exists(f) and f not in jobs: jobs[f] = r
+    if len(jobs) < 2: return
+    todo = sorted(jobs.items(), key=lambda kv: -len(kv[1]["text"]))      # longest first: the workers finish together
+    import multiprocessing as mp
+    stop_at = (DEADLINE - 12) if DEADLINE else 0
+    print(f"[audio] {len(todo)} runs to speak, {TTS_WORKERS} workers", flush=True)
+    with mp.get_context("fork").Pool(TTS_WORKERS) as pool:               # fork: the models are loaded lazily, after the fork, once per worker
+        for res in pool.imap_unordered(_prefetch_job, [(f, r, stop_at) for f, r in todo], chunksize=1):
+            if res is None:
+                pool.terminate(); print("CONTINUE: audio paused at the time budget (cached; run again)", flush=True); sys.exit(75)
+
+def _prefetch_job(a):
+    f, r, stop_at = a
+    if stop_at and time.time() > stop_at: return None
+    x = get_local().synth(r); tmp = f[:-4] + ".tmp.npy"; np.save(tmp, x); os.replace(tmp, f); return f
+
+prefetch_local()
 STAT = {"remote": 0, "fallback": 0, "total": 0}; FAIL_STREAK = [0]; FIRST_ERR = []
 def item_audio(scene_id, idx, it):
     STAT["total"] += 1

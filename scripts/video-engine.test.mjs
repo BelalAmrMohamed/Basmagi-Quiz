@@ -791,7 +791,7 @@ test("3.8.0 multi-part lessons: part 1 says how many, the last part says to run 
   assert.match(t1, new RegExp(`This lesson has ${p1.part.n} parts`));
   assert.ok(!/concat\.sh/.test(t1));
   const pn = buildStoryboard(L, { language: "en", part: p1.part.n }, parse).storyboard;
-  assert.match(formatVideoResult(pn, null, []), /bash ~\/lessonvideo\/concat\.sh/);
+  assert.match(formatVideoResult(pn, null, []), /bash ~\/lessonvideo\/concat\.sh lesson_full\.mp4 \d+/);
   const one = buildStoryboard(lesson([{ id: "a", title: "T", blocks: [md("short")] }]), { language: "en" }, parse).storyboard;
   assert.ok(!/concat\.sh|This lesson has/.test(formatVideoResult(one, null, [])));
   assert.match(formatVideoResult(one, null, []), /OUTPUT:/);
@@ -824,5 +824,29 @@ test("3.8.0 concat.sh joins the rendered parts in order and reports missing ones
   assert.ok(fs.existsSync(path.join(home, "out", "lesson_full.mp4")));
   const dur = +spawnSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path.join(lv, "lesson_full.mp4")], { encoding: "utf8" }).stdout;
   assert.ok(dur > 2.5 && dur < 3.5, "duration " + dur);
+  fs.rmSync(home, { recursive: true });
+});
+
+test("3.8.1 concat.sh with a part count ignores leftovers; run_all.sh skips finished parts and joins", () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "ra-"));
+  const lv = path.join(home, "lessonvideo"); fs.mkdirSync(lv); fs.mkdirSync(path.join(home, "out"));
+  const mk = (i, c) => spawnSync("ffmpeg", ["-loglevel", "error", "-y", "-f", "lavfi", "-i", `color=c=${c}:s=160x90:d=1:r=10`, "-f", "lavfi", "-i", "anullsrc=r=22050:cl=mono", "-t", "1", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", path.join(lv, `lesson_part_${i}.mp4`)]);
+  if (mk(1, "red").status !== 0) return;
+  mk(2, "green"); mk(3, "blue");   // part 3 = a leftover of an earlier lesson
+  const env = { ...process.env, HOME: home, LV_OUT: path.join(home, "out") };
+  const kit = path.resolve(import.meta.dirname, "video-kit");
+  const two = spawnSync("bash", [path.join(kit, "concat.sh"), "lesson_full.mp4", "2"], { encoding: "utf8", env });
+  assert.equal(two.status, 0, two.stdout + two.stderr);
+  assert.match(two.stdout, /JOINED: 2 parts/);
+  const need3 = spawnSync("bash", [path.join(kit, "concat.sh"), "x.mp4", "4"], { encoding: "utf8", env });
+  assert.notEqual(need3.status, 0); assert.match(need3.stdout, /part\(s\) 4 not rendered/);
+  for (const f of ["concat.sh", "run.sh"]) fs.copyFileSync(path.join(kit, f), path.join(lv, f));
+  for (const i of [1, 2]) { fs.writeFileSync(path.join(lv, `storyboard_${i}.json`), "{}"); fs.writeFileSync(path.join(lv, `.part_${i}.ok`), ""); }
+  const all = spawnSync("bash", [path.join(kit, "run_all.sh"), "2"], { encoding: "utf8", env });
+  assert.equal(all.status, 0, all.stdout + all.stderr);
+  assert.match(all.stdout, /ALL DONE: 2 parts/);
+  fs.rmSync(path.join(lv, ".part_2.ok")); fs.rmSync(path.join(lv, "storyboard_2.json"));
+  const miss = spawnSync("bash", [path.join(kit, "run_all.sh"), "2"], { encoding: "utf8", env });
+  assert.notEqual(miss.status, 0); assert.match(miss.stdout, /storyboard_2\.json is missing/);
   fs.rmSync(home, { recursive: true });
 });
