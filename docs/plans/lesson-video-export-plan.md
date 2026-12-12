@@ -224,3 +224,8 @@ In `remote` mode `audio` is the manifest described above. Page breaks and per-it
 - notebook: "Close-up of a cream lined notebook page with a red margin on the right and spiral binding on the right edge, subtle paper grain, no writing, 16:9"
 - blueprint: "Engineering blueprint paper, deep blue with fine white grid lines, subtle corner title block outline with no text, 16:9"
 - blackboard: "Dark slate blackboard with a thin metal frame and light chalk dust haze, no writing, flat front view, 16:9"
+
+## Update 3.8.0 (video tool improvements)
+- Kit delivery: set `VIDEO_KIT_BASE` (raw.githubusercontent.com folder with `scripts/video-kit/`, pin a tag/commit) to get the short download + sha256 block; `kit_inline=true` forces the inline kit. After changing anything in `scripts/video-kit/` run `node scripts/build-video-kit.mjs` (updates the hashes) and push the kit to that folder before deploying the function, otherwise the hash check fails (and the output tells Claude to use `kit_inline=true`).
+- Code blocks are narrated (`codeSpeech`), pronunciations come from `GLOSSARY` + the `pronounce` argument, `layout.mjs` picks a text size per scene, `concat.sh` joins the parts, `run.sh` copies outputs and writes a contact sheet.
+- Open: keep the TTS models loaded between `CONTINUE` calls; render parts in the background.

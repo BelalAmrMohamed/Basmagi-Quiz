@@ -7,9 +7,26 @@ S=$(date +%s); BUDGET=${BUDGET:-235}; export RUN_DEADLINE=$((S+BUDGET))
 SBH=$( { cat storyboard.json; if [ -d ext ]; then find ext -type f -printf '%p %s %T@\n' | sort; fi; } | sha1sum | cut -c1-12)   # a changed voice-over file re-renders
 cont() { echo "CONTINUE: not finished yet (this is normal for a long part). Run the same command again: bash ~/lessonvideo/run.sh $OUT"; exit 3; }
 fail() { echo "FAILED at: $1"; exit 1; }
+OUTDIR=${LV_OUT:-/mnt/user-data/outputs}
+# a 4x3 contact sheet (12 frames spread over the video, taken at the middle of each twelfth): text running off the board or an empty board
+# shows up without watching the video
+contact() {
+  SHEET="${OUT%.mp4}_contact.jpg"
+  D=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$OUT" 2>/dev/null || echo 0)
+  if ffmpeg -loglevel error -y -ss "$(awk -v d="$D" 'BEGIN{printf "%.2f", d/24}')" -i "$OUT" -vf "fps=$(awk -v d="$D" 'BEGIN{printf "%.5f", (d>0?12/d:1)}'),scale=320:-2,tile=4x3:padding=2:margin=2" -frames:v 1 "$SHEET" 2>/dev/null; then
+    [ -d "$OUTDIR" ] && [ -w "$OUTDIR" ] && cp -f "$SHEET" "$OUTDIR/$SHEET"
+    echo "CONTACT: $SHEET (open it once to check the layout)"
+  fi
+  return 0
+}
+finish() {
+  report
+  if [ -d "$OUTDIR" ] && [ -w "$OUTDIR" ] && cp -f "$OUT" "$OUTDIR/$OUT"; then echo "OUTPUT: $OUTDIR/$OUT"; else echo "OUTPUT: ~/lessonvideo/$OUT"; fi
+  contact
+}
 report() { echo "REPORT: $OUT $(ffprobe -v error -show_entries format=duration -of csv=p=0 $OUT)s in $(( $(date +%s) - S ))s (this call); renderer=$B; voice=$(python3 -c "import json;print(json.load(open('timeline.json'))['voice'])")"; }
 B=$(grep -o '"backend":"[a-z]*"' storyboard.json | head -1 | cut -d'"' -f4); B=${B:-chromium}
-if [ -f "$OUT" ] && [ "$(cat .done 2>/dev/null)" = "$SBH $OUT" ]; then echo "[run] already rendered"; report; exit 0; fi
+if [ -f "$OUT" ] && [ "$(cat .done 2>/dev/null)" = "$SBH $OUT" ]; then echo "[run] already rendered"; finish; exit 0; fi
 if [ "$B" = chromium ] && ! node layout.mjs | tail -1; then
   echo "[run] Chromium could not start -> using the Manim backend instead (one-time setup, ~2 min)"; B=manim
 fi
@@ -47,4 +64,4 @@ else
   [ $rc = 0 ] || { tail -20 render.log; fail render.mjs; }
 fi
 echo "$SBH $OUT" > .done
-report
+finish

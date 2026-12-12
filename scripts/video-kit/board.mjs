@@ -83,15 +83,15 @@ html,body{margin:0;width:1280px;height:720px;overflow:hidden;background:#000}
 #content{position:absolute;left:96px;right:96px;top:36px;bottom:60px;direction:rtl}
 body[data-style=notebook] #content{left:70px;right:132px}
 .page{position:absolute;inset:0;visibility:hidden}
-.title{font-family:Ruqaa,Hand,serif;font-weight:700;font-size:64px;line-height:1.25;color:var(--title);margin:0 0 6px;padding-bottom:8px;border-bottom:3px dashed color-mix(in srgb,var(--title) 55%,transparent);display:block}
-.it{margin:0 0 14px;font-size:40px;line-height:1.55;position:relative}
-.it.math{direction:ltr;text-align:center;color:var(--math);font-size:50px;line-height:1.3;padding:6px 0}
-.it.line{direction:ltr;text-align:left;color:var(--accent);font-size:36px}
-.it.code pre{margin:0;font:600 28px/1.35 monospace;white-space:pre-wrap;text-align:left;color:var(--accent);background:rgba(0,0,0,.18);border-radius:10px;padding:10px 16px}
+.title{font-family:Ruqaa,Hand,serif;font-weight:700;font-size:calc(64px * var(--z,1));line-height:1.25;color:var(--title);margin:0 0 6px;padding-bottom:8px;border-bottom:3px dashed color-mix(in srgb,var(--title) 55%,transparent);display:block}
+.it{margin:0 0 14px;font-size:calc(40px * var(--z,1));line-height:1.55;position:relative}
+.it.math{direction:ltr;text-align:center;color:var(--math);font-size:calc(50px * var(--z,1));line-height:1.3;padding:6px 0}
+.it.line{direction:ltr;text-align:left;color:var(--accent);font-size:calc(36px * var(--z,1))}
+.it.code pre{margin:0;font:600 calc(28px * var(--z,1))/1.35 monospace;white-space:pre-wrap;text-align:left;color:var(--accent);background:rgba(0,0,0,.18);border-radius:10px;padding:10px 16px}
 .it.list{padding:0;list-style:none}
 .it.list .li{position:relative;padding-right:46px;margin:2px 0}
 .it.list .li::before{content:"";position:absolute;right:8px;top:.62em;width:16px;height:16px;border-radius:50%;background:var(--accent)}
-.it table{border-collapse:collapse;margin:4px auto;font-size:34px}
+.it table{border-collapse:collapse;margin:4px auto;font-size:calc(34px * var(--z,1))}
 .it td,.it th{unicode-bidi:isolate}
 .it.math .katex-display{margin:.2em 0}
 .it td,.it th{border:2.5px solid color-mix(in srgb,var(--ink) 70%,transparent);padding:4px 22px;text-align:center}
@@ -111,7 +111,7 @@ html.cap,html.cap body{background:transparent!important}.cap #board{background:n
 
 // bgUrl (optional file:// image from bgFile()) replaces the procedural background AND the drawn frame (the image carries its own).
 // lang: the lesson language (storyboard lesson.lang). "en" lays the board out left-to-right; anything else keeps the Arabic (RTL) layout.
-export function sceneHTML(scene, style, fontBase, katexBase, bgUrl = null, lang = "ar") {
+export function sceneHTML(scene, style, fontBase, katexBase, bgUrl = null, lang = "ar", z = 1) {
   const S = STYLES[style];
   const EN = lang === "en";
   const esc = (x) => String(x).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -155,7 +155,7 @@ export function sceneHTML(scene, style, fontBase, katexBase, bgUrl = null, lang 
     return "";
   }).join("");
   return `<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="${katexBase}/katex.min.css"><style>${boardCSS(fontBase)}${EN ? EN_CSS : ""}
-body{--ink:${S.ink};--accent:${S.accent};--title:${S.title};--math:${S.math};--hi:${S.hi}}
+body{--ink:${S.ink};--accent:${S.accent};--title:${S.title};--math:${S.math};--hi:${S.hi};--z:${z}}
 #board{${bgUrl ? `background:#000 url("${bgUrl}") center/cover no-repeat;` : BG[S.bg]}}
 </style></head><body data-style="${style}"${EN ? ' data-lang="en"' : ""}>
 <svg width="0" height="0" style="position:absolute"><filter id="rough"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="2" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="2.2"/></filter><filter id="rough2"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="2" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="1.1"/></filter></svg>
