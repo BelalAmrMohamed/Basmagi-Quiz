@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # usage: bash run.sh <out.mp4>    (storyboard.json must be in ~/lessonvideo)
-# RESUMABLE: one call works for ~4 min (BUDGET seconds), then prints "CONTINUE" and exits with code 3. Run the exact same command again
+# RESUMABLE: one call works for ~4.4 min (BUDGET seconds; the sandbox stops a call at 5 min), then prints "CONTINUE" and exits with code 3. Run the exact same command again
 # until it prints the REPORT line; audio, video segments and scene clips are cached, so nothing is done twice.
 set -eo pipefail; cd ~/lessonvideo; OUT=${1:-lesson_part.mp4}; export MODELS=~/lessonvideo/models
-S=$(date +%s); BUDGET=${BUDGET:-235}; export RUN_DEADLINE=$((S+BUDGET))
+S=$(date +%s); BUDGET=${BUDGET:-265}; export RUN_DEADLINE=$((S+BUDGET))
 SBH=$( { cat storyboard.json; if [ -d ext ]; then find ext -type f -printf '%p %s %T@\n' | sort; fi; } | sha1sum | cut -c1-12)   # a changed voice-over file re-renders
-cont() { echo "CONTINUE: not finished yet (this is normal for a long part). Run the same command again: bash ~/lessonvideo/run.sh $OUT"; exit 3; }
+cont() { echo "CONTINUE: not finished yet (this is normal for a long part). Run the same command again: ${LV_CONTINUE_CMD:-bash ~/lessonvideo/run.sh $OUT}"; exit 3; }
 fail() { echo "FAILED at: $1"; exit 1; }
 OUTDIR=${LV_OUT:-/mnt/user-data/outputs}
 # a 4x3 contact sheet (12 frames spread over the video, taken at the middle of each twelfth): text running off the board or an empty board
