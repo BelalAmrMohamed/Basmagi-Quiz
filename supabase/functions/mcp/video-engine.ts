@@ -838,22 +838,30 @@ export const KIT_FIXES = [
  *  Without `base` (or with `inline`) the kit files are written into the install block as heredocs, as before. */
 export type KitSource = { base?: string | null; hashes?: Record<string, string>; version?: string; inline?: boolean };
 
-export function formatVideoResult(sb: any, kit: Record<string, string> | null, warnings: string[], src: KitSource = {}): string {
-  const E = "KIT_EOF";
-  const heredoc = (name: string, body: string) => `cat > ${name} <<'${E}'\n${body.replace(/\n$/, "")}\n${E}\n`;
+const storyboardWords = (sb: any): number => sb.scenes.reduce((a: number, s: any) => a + s.items.reduce((b: number, it: any) => b + it.say.reduce((c: number, r: any) => c + r.text.split(/\s+/).length, 0), 0), 0);
+const KIT_EOF = "KIT_EOF";
+const heredoc = (name: string, body: string) => `cat > ${name} <<'${KIT_EOF}'\n${body.replace(/\n$/, "")}\n${KIT_EOF}\n`;
+
+/** The shell lines that put the kit into ~/lessonvideo: a short download + sha256 check when `src` allows it, otherwise one heredoc per file. "" when `kit` is null. */
+export function kitBlock(kit: Record<string, string> | null, src: KitSource = {}): string {
+  if (!kit) return "";
   const base = !src.inline && src.base && src.hashes ? cleanAudioBase(src.base) : null;
-  const fetched = !!(kit && base && src.hashes);
-  let sh = "mkdir -p ~/lessonvideo && cd ~/lessonvideo\n";
-  if (kit && fetched) {
+  let sh = "";
+  if (base && src.hashes) {
     // short block: download + verify (CR stripped first, the hashes are over LF text); a failed check says how to get the inline kit
     const names = Object.keys(kit);
     sh += `for f in ${names.join(" ")}; do curl -fsSL --retry 3 "${base}/$f" | tr -d '\\r' > "$f" || echo "[kit] download failed: $f"; done\n`;
-    sh += `cat > kit.sha256 <<'${E}'\n${names.map((f) => `${src.hashes![f]}  ${f}`).join("\n")}\n${E}\n`;
+    sh += `cat > kit.sha256 <<'${KIT_EOF}'\n${names.map((f) => `${src.hashes![f]}  ${f}`).join("\n")}\n${KIT_EOF}\n`;
     sh += `sha256sum -c --quiet kit.sha256 && echo "[kit] ok ${src.version || ""}" || echo "[kit] FAILED: call create_lesson_video again with kit_inline=true"\n`;
-  } else if (kit) for (const [name, body] of Object.entries(kit)) sh += heredoc(name, body);
+  } else for (const [name, body] of Object.entries(kit)) sh += heredoc(name, body);
+  return sh;
+}
+
+export function formatVideoResult(sb: any, kit: Record<string, string> | null, warnings: string[], src: KitSource = {}): string {
+  let sh = "mkdir -p ~/lessonvideo && cd ~/lessonvideo\n" + kitBlock(kit, src);
   sh += heredoc("storyboard.json", JSON.stringify(sb));
   const n = sb.part.n, i = sb.part.i;
-  const words = sb.scenes.reduce((a: number, s: any) => a + s.items.reduce((b: number, it: any) => b + it.say.reduce((c: number, r: any) => c + r.text.split(/\s+/).length, 0), 0), 0);
+  const words = storyboardWords(sb);
   const lines = [
     `# Lesson video: ${sb.lesson.title} — part ${i} of ${n}`,
     `Language: ${sb.lesson.lang}, type: ${sb.lesson.type}, ${sb.scenes.length} scenes, ~${words} spoken words (~${Math.round(words * secPerWord(sb.lesson.lang) / 6) / 10} min of video; rendering takes about as long as the video, in several run.sh calls). Voice: ${sb.voice}. Renderer: ${sb.backend}.`,
@@ -877,6 +885,59 @@ export function formatVideoResult(sb: any, kit: Record<string, string> | null, w
     "## FIXES (known failures)",
     ...KIT_FIXES.map((f) => `- ${f}`),
     ...(sb.skipped.length ? ["", "## Skipped in the video", ...sb.skipped.map((s: any) => `- ${s.section ? "section " + s.section + ": " : ""}${s.type} — ${s.why}`)] : []),
+    ...(warnings.length ? ["", ...warnings.map((w) => `WARNING: ${w}`)] : []),
+    "",
+    "## Install block",
+    "```bash",
+    sh.trimEnd(),
+    "```",
+  ];
+  return lines.join("\n");
+}
+
+/** `all_parts=true` render mode limits: every part's storyboard is written by ONE install block, so the tool output must stay small
+ *  (about 20 KB per part) and the sandbox must be able to render it (offline voice only: an external voice needs one audio file per part). */
+export const ALL_PARTS_MAX_PARTS = 8;
+export const ALL_PARTS_MAX_BYTES = 150_000;
+
+/** null = the all-parts block can be used; otherwise the reason (English, for the WARNING line) why the normal one-part output is returned instead. */
+export function allPartsBlocker(n: number, voice: string, totalBytes = 0): string | null {
+  if (n <= 1) return null; // a single part: the normal output already is "all parts"
+  if (voice !== "offline") return `all_parts=true renders only with the offline voice (voice="${voice}" needs its own audio per part); showing part 1 only — call once per part.`;
+  if (n > ALL_PARTS_MAX_PARTS) return `all_parts=true supports at most ${ALL_PARTS_MAX_PARTS} parts but this lesson has ${n}; showing part 1 only — call once per part.`;
+  if (totalBytes > ALL_PARTS_MAX_BYTES) return `all_parts=true: the ${n} storyboards are ${Math.round(totalBytes / 1000)} KB (limit ${Math.round(ALL_PARTS_MAX_BYTES / 1000)} KB); showing part 1 only — call once per part.`;
+  return null;
+}
+
+/** One answer that renders the WHOLE lesson: kit + storyboard_1..N.json in one install block, then `run_all.sh N` until it prints ALL DONE. `sbs` = parts 1..N in order. */
+export function formatAllPartsResult(sbs: any[], kit: Record<string, string> | null, warnings: string[], src: KitSource = {}): string {
+  const n = sbs.length, first = sbs[0];
+  let sh = "mkdir -p ~/lessonvideo && cd ~/lessonvideo\n" + kitBlock(kit, src);
+  sbs.forEach((sb, k) => { sh += heredoc(`storyboard_${k + 1}.json`, JSON.stringify(sb)); });
+  sh += "rm -f .part_*.ok lesson_part_*.mp4 lesson_full.mp4 .done\n"; // a different lesson's leftovers must not count as finished parts
+  const words = sbs.reduce((a, sb) => a + storyboardWords(sb), 0);
+  const minutes = Math.round(words * secPerWord(first.lesson.lang) / 6) / 10;
+  const calls = Math.max(1, Math.ceil(minutes * 1.1 / 4.4));
+  const skipped = sbs.flatMap((sb, k) => sb.skipped.map((s: any) => `- part ${k + 1}${s.section ? ", section " + s.section : ""}: ${s.type} — ${s.why}`));
+  const lines = [
+    `# Lesson video: ${first.lesson.title} — all ${n} parts`,
+    `Language: ${first.lesson.lang}, type: ${first.lesson.type}, ${sbs.reduce((a, sb) => a + sb.scenes.length, 0)} scenes in ${n} parts, ~${words} spoken words (~${minutes} min of video; rendering takes about as long as the video, in several run_all.sh calls). Voice: ${first.voice}. Renderer: ${first.backend}.`,
+    "",
+    `RULE: ${KIT_RULE}`,
+    "",
+    "## What to do (run these in your sandbox, in order)",
+    kit ? `1. Run the install block below (writes the kit and the ${n} storyboards storyboard_1.json ... storyboard_${n}.json into ~/lessonvideo).` : `1. Run the block below (writes the ${n} storyboards into ~/lessonvideo; the kit from the first call is reused).`,
+    ...(kit ? ["2. `bash ~/lessonvideo/setup.sh` (installs fonts/KaTeX/voice models, ~1-3 min the first time, then instant)."] : []),
+    `${kit ? 3 : 2}. \`bash ~/lessonvideo/run_all.sh ${n}\` renders all ${n} parts one after another (lesson_part_1.mp4 ... lesson_part_${n}.mp4) and joins them into lesson_full.mp4. **One call stops after ~4.5 min and prints \`CONTINUE\` (exit code 3) while parts are left: run the exact same command again (it resumes from its cache and skips finished parts) until it prints \`ALL DONE\`. This is normal, not an error.** Expect about ${calls} call${calls === 1 ? "" : "s"}.`,
+    `${kit ? 4 : 3}. Each part prints an \`OUTPUT:\` line and a \`CONTACT:\` line (contact sheet jpg): look at the contact sheets once to check that no text runs off the board. Then give lesson_full.mp4 (the last \`OUTPUT:\` line) to the user with present_files; the individual parts are optional extras.`,
+    "",
+    `This lesson has ${n} parts of about the same length, ~${minutes} min in total. Tell the user the total before the first run_all.sh call.`,
+    "",
+    "Do not edit the storyboards or the kit, do not summarize or re-render by hand, and do not replace the voices: the voice-over is the most important part of the video.",
+    "",
+    "## FIXES (known failures)",
+    ...KIT_FIXES.map((f) => `- ${f}`),
+    ...(skipped.length ? ["", "## Skipped in the video", ...skipped] : []),
     ...(warnings.length ? ["", ...warnings.map((w) => `WARNING: ${w}`)] : []),
     "",
     "## Install block",
