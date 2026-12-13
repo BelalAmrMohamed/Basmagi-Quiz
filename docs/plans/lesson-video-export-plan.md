@@ -235,3 +235,7 @@ In `remote` mode `audio` is the manifest described above. Page breaks and per-it
 - Kit: `audio.py` uses 1 synthesis thread per process (Kokoro RTF on 1 core: 0.86 with 1 thread, 1.14 with 2, 1.77 with 4) and a fork-based worker pool when the sandbox has 2+ cores (`TTS_WORKERS` / `TTS_THREADS`); `run.sh` budget 265 s per call and `$LV_CONTINUE_CMD`; new `run_all.sh N` (resumable through `.part_i.ok`, exit 3 = CONTINUE); `concat.sh [out.mp4] [N]` joins only parts 1..N.
 - Deploy order: push `scripts/video-kit/` to GitHub `main` BEFORE deploying the function with the new `KIT_HASHES` (the secret `VIDEO_KIT_BASE` pins to `main`); set the secret `VIDEO_KIT_BASE=https://raw.githubusercontent.com/BelalAmrMohamed/Basmagi-Quiz/main/scripts/video-kit` (no redeploy needed).
 - Not possible in the sandbox (1 CPU, every bash call is a new process, background processes die when the call returns, a call stops at 300 s): keeping the TTS models loaded between `CONTINUE` calls and rendering in the background. The substitutes are the thread fix, the bigger budget, the worker pool and `run_all.sh`.
+
+## Update 3.9.0 (MCP prompt)
+
+The MCP prompt `lesson_video_with_voice` (`supabase/functions/mcp/prompts.ts`; arguments `lesson`, `audio_layout`, `language`) drives the external voice-over flow: voice scripts of all parts first, then one `voice="external"` render per part and `concat.sh`. The tool and the render kit are unchanged.
