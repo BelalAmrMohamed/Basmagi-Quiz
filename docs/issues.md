@@ -11,17 +11,13 @@ Issues in here have to be studies and tested well, then turned into a plan, befo
 
 ## New Features
 
-Do these or add them briefly in issues.md in the repo:
+### YouTube pipeline (lesson videos)
+**Done (MCP 3.12.0, kit in `scripts/video-kit`):** code scenes with blank lines no longer crash the renderer · default `writing` is `highlight` · `description.txt` is now title + lesson link + creator link + chapter list · `title.txt` removed · thumbnail redesigned (full title, bracketed part as a gold sub-title, platform name once, nothing cut). Chapter lines start with `* ` as requested; YouTube's docs only promise chapters for `0:00 Title` lines, so if Studio does not show chapters, set `CHAPTER_BULLET = ""` in `youtube.mjs`.
 
-* YouTube Integration into the platform:
-   * An area for the new YouTube channel in the /about page.
-   * A new feature for lessons for admins: "Add YouTube Video to lesson", so admins can add a link of a lesson YouTube video they uploaded to the lesson itself on the platform. Admins get 3 checkbox: "Add to the lesson information", "Add to the top of the lesson", and "Add to the bottom of the lesson". 
-   * The platform is already connected to the YouTube API and it's working. It can do all sort of stuff.
-* Must be improved: YouTube Thumbnail that is provided by the MCP Server, it's really bad.
-* Recommendation (Auto Sync audio with captions; if it's lite): Instead of asking for part1.json or part1.srt from the user, Claude/MCP should sync the audio with the captions it provided the user with. Because that is literally what I do, I generate the audio with Elevenlaps, then sync the audio with the text using a Google Colab Notebook, so if that is lite on Claude, it should do it. with a fallback to asking it from the user.
-
-
-Tell me any recommendations you have too.
+**Open:**
+* **About page YouTube area.** The page already has a small channel card (`@طالب-حاسبات`) in the creator block. Needs: the new channel's URL/handle, then a dedicated section (subscribe button + latest lesson videos, taken from lessons that have a linked video, so no extra YouTube API quota).
+* **"Add YouTube Video to lesson" (admins).** Needs: migration `lessons.youtube_url text null` (+ `lesson_public` view), a new admin action `set-lesson-youtube` `{id, url, info, top, bottom}` that validates the link (existing `youtube-rules` + `/api/youtube?action=video`), stores `youtube_url` when "Add to the lesson information" is ticked, and inserts a `media` video block at the top / bottom of the content for the other two boxes (idempotent, so ticking twice does not duplicate), an audit-log entry, the row in the lesson info modal, and the entry point (item ⋮ menu + lesson page for admins).
+* **Auto-sync audio with the script (instead of asking for `part1.json` / `.srt`).** Idea: in the kit, run a small offline ASR (sherpa-onnx, already pinned to 1.12.40) on `part1.mp3`, align the recognised words to the script words (monotone DP, anchored per segment so errors never accumulate like in the Colab notebook), write the same word timings `external.py` already reads, and keep asking the user for the files when alignment confidence is low. Open questions: the sandbox only reaches GitHub/PyPI, so the model must be a GitHub release asset; Arabic accuracy of the tiny/base models; run time on the sandbox CPU. Worth a spike before committing.
 
 ### Documents Pages
 `basmagi-quiz.vercel.app/docs` and the others.

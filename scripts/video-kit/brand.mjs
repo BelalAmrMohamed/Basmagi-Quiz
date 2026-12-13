@@ -10,10 +10,19 @@ import { pathToFileURL } from "node:url";
 
 export const W = 1280, H = 720, FPS = 30, ANIM_SECONDS = 0.3, ANIM_FRAMES = Math.round(ANIM_SECONDS * FPS);
 export const GOLD = "#D1A258", NAVY = "#1F2A44", PLATFORM = "منصة امتحانات بصمجي";
-export const THUMB_MAX_BYTES = 2 * 1024 * 1024, THUMB_MAX_WORDS = 6;
+export const THUMB_MAX_BYTES = 2 * 1024 * 1024;
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-export const clipWords = (t, max = THUMB_MAX_WORDS) => { const w = String(t ?? "").trim().split(/\s+/).filter(Boolean); return w.length > max ? w.slice(0, max).join(" ") + "…" : w.join(" "); };
+const isAr = (s) => /[\u0600-\u06FF]/.test(String(s ?? ""));
+/** Thumbnail title: "Decision Trees in Brief (Machine Learning, Section 5)" -> {main: "Decision Trees in Brief", sub: "Machine Learning, Section 5"}; also "A: B", "A | B" and "A - B". Markup is stripped, nothing is cut. */
+export function splitTitle(title) {
+  const t = String(title ?? "").replace(/[*_`$#>]+/g, "").replace(/\s+/g, " ").trim();
+  let m = t.match(/^(.+?)\s*[(\[（]\s*(.+?)\s*[)\]）]\s*$/);
+  if (m) return { main: m[1].trim(), sub: m[2].trim() };
+  m = t.match(/^(.{4,}?)(?:\s*[:：|]\s+|\s+[-–—]\s+)(.{3,})$/);
+  if (m) return { main: m[1].trim(), sub: m[2].trim() };
+  return { main: t, sub: "" };
+}
 
 /** The platform icon: a light bulb with a "?" (inline SVG, 100x100 box). */
 export const ICON_SVG = (px = 100) => `<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}" viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="bulb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="${GOLD}"/></linearGradient></defs><path d="M50 6C30 6 15 21 15 40c0 12 6 20 13 28 4 5 6 9 6 14v2h32v-2c0-5 2-9 6-14 7-8 13-16 13-28C85 21 70 6 50 6z" fill="url(#bulb)" stroke="${NAVY}" stroke-width="5" stroke-linejoin="round"/><rect x="35" y="86" width="30" height="7" rx="3.5" fill="${NAVY}"/><rect x="40" y="94" width="20" height="5" rx="2.5" fill="${NAVY}"/><text x="50" y="55" text-anchor="middle" font-family="Ruqaa,Hand,sans-serif" font-weight="700" font-size="46" fill="${NAVY}">?</text></svg>`;
@@ -31,10 +40,23 @@ body{background:linear-gradient(135deg,#fff 0%,${GOLD} 100%);color:${NAVY};font-
 .chip{display:inline-block;background:${NAVY};color:#fff;border-radius:999px;padding:6px 26px;font-weight:600;line-height:1.5}
 .chip.o{background:rgba(255,255,255,.65);color:${NAVY};border:2px solid ${NAVY}}
 .row{display:flex;gap:16px;align-items:center;justify-content:center;flex-wrap:wrap}
-.h{font-weight:600;color:${NAVY};direction:ltr;unicode-bidi:isolate}.pf{font-weight:600}.u{direction:ltr;unicode-bidi:isolate;font-weight:600;color:${NAVY};letter-spacing:.5px}`;
+.h{font-weight:600;color:${NAVY};direction:ltr;unicode-bidi:isolate}.pf{font-weight:600}.u{direction:ltr;unicode-bidi:isolate;font-weight:600;color:${NAVY};letter-spacing:.5px}
+body.thumb{background:radial-gradient(ellipse 55% 75% at var(--gx,20%) 45%,rgba(209,162,88,.38),transparent 70%),radial-gradient(circle at 1px 1px,rgba(255,255,255,.07) 1.5px,transparent 2px) 0 0/26px 26px,linear-gradient(135deg,#131c33 0%,${NAVY} 55%,#2c3b61 100%);color:#fff}
+.th-text{position:absolute;top:56px;bottom:150px;width:740px;display:flex;flex-direction:column;justify-content:center;gap:26px;text-align:start}
+.th-text>*{max-width:100%}
+.th-kick{align-self:flex-start;font-size:34px;font-weight:600;color:${NAVY};background:${GOLD};border-radius:999px;padding:4px 24px}
+.th-main{font-family:Hand,Ruqaa,sans-serif;font-weight:600;color:#fff;line-height:1.14;text-shadow:0 5px 0 rgba(0,0,0,.28);overflow:hidden;overflow-wrap:anywhere}
+.th-main.ar{font-family:Ruqaa,Hand,serif;font-weight:700;line-height:1.3}
+.th-sub{align-self:flex-start;font-family:Hand,Ruqaa,sans-serif;font-weight:600;color:${NAVY};background:${GOLD};border-radius:22px;padding:6px 28px;line-height:1.3;overflow:hidden;overflow-wrap:anywhere}
+.th-icon{position:absolute;top:50%;margin-top:-190px;width:380px;height:380px;border-radius:50%;background:radial-gradient(circle at 35% 28%,#fff 0%,#f7ebcf 42%,${GOLD} 100%);display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 14px rgba(209,162,88,.22),0 0 110px rgba(209,162,88,.5)}
+.th-bar{position:absolute;bottom:40px;width:760px;display:flex;align-items:center;gap:22px;flex-wrap:nowrap}
+.th-bar .pf{font-size:34px;font-weight:600;color:${NAVY};background:#fff;border-radius:999px;padding:6px 30px;white-space:nowrap}
+.th-bar .h{font-size:36px;color:#fff;font-weight:600;white-space:nowrap}`;
 
 // shrink the title until it fits its box (long titles), then expose setP(p) for the 0.3 s fade / scale-in
 const SCRIPT = `(function(){var t=document.querySelector('.t');if(t){var max=parseFloat(t.dataset.max);var fs=parseFloat(t.dataset.fs);t.style.fontSize=fs+'px';while(t.scrollHeight>max+1&&fs>28){fs-=2;t.style.fontSize=fs+'px';}}
+function fit(){document.querySelectorAll('.fit').forEach(function(e){var fs=parseFloat(e.dataset.fs),mn=parseFloat(e.dataset.min),mx=parseFloat(e.dataset.max);e.style.fontSize=fs+'px';while((e.scrollHeight>mx+1||e.scrollWidth>e.clientWidth+1)&&fs>mn){fs-=2;e.style.fontSize=fs+'px';}});}
+fit();if(document.fonts){document.fonts.ready.then(fit);document.fonts.addEventListener('loadingdone',fit);}
 window.setP=function(p){var e=1-Math.pow(1-p,3),c=document.getElementById('c');c.style.opacity=p;c.style.transform='scale('+(0.94+0.06*e)+')';};window.setP(1);})();`;
 
 /**
@@ -54,10 +76,15 @@ export function brandHTML(kind, y, fontCss = "") {
     body = `<div id="c" style="top:34px;gap:14px;height:${Math.round(H * 0.6) - 34}px">${ICON_SVG(84)}<div class="pf" style="font-size:38px">${PLATFORM}</div>
 <div class="u" style="font-size:${String(y.shortUrl || "").length > 38 ? 40 : 52}px;margin:2px 0">${esc(y.shortUrl)}</div><div class="row">${chip}${hd}</div></div>`;
   } else {
-    body = `<div id="c" style="top:0;height:${H}px;justify-content:center;gap:26px;padding:0 70px"><div style="position:absolute;left:56px;top:46px">${ICON_SVG(130)}</div>
-<div class="t" data-fs="132" data-max="380" style="width:1100px;font-size:132px;-webkit-line-clamp:3;margin-top:40px">${esc(clipWords(y.title))}</div><div class="row">${chip}${hd}</div><div class="pf" style="font-size:30px">${PLATFORM}</div></div>`;
+    // thumbnail: big readable title (never cut, shrunk to fit), the part in brackets as a gold sub-title, platform + creator at the bottom (the bottom-end corner stays free for YouTube's duration badge)
+    const { main, sub } = splitTitle(y.title), rtl = isAr(main), side = rtl ? "right" : "left", other = rtl ? "left" : "right";
+    const kick = course && course !== PLATFORM && !PLATFORM.includes(course) ? `<div class="th-kick" dir="auto">${esc(course)}</div>` : "";
+    body = `<div id="c" style="top:0;left:0;height:${H}px;display:block;direction:${rtl ? "rtl" : "ltr"}"><div class="th-text" style="${side}:64px">${kick}
+<div class="th-main fit${rtl ? " ar" : ""}" dir="${rtl ? "rtl" : "ltr"}" data-fs="150" data-min="56" data-max="${sub ? 300 : 400}">${esc(main)}</div>${sub ? `<div class="th-sub fit" dir="${isAr(sub) ? "rtl" : "ltr"}" data-fs="58" data-min="30" data-max="100">${esc(sub)}</div>` : ""}</div>
+<div class="th-icon" style="${other}:56px">${ICON_SVG(250)}</div>
+<div class="th-bar" style="${side}:64px"><span class="pf">${PLATFORM}</span>${hd}</div></div>`;
   }
-  return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><style>${fontCss}\n${BASE_CSS}</style></head><body>${body}<script>${SCRIPT}</script></body></html>`;
+  return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><style>${fontCss}\n${BASE_CSS}</style></head><body class="${kind}">${body}<script>${SCRIPT}</script></body></html>`;
 }
 
 // ---------------------------------------------------------------- CLI

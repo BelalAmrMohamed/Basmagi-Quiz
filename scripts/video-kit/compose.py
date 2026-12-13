@@ -33,7 +33,7 @@ class Layer:
         s.a = raw[..., 3].astype(F32) / 255; s.rgb = raw[..., :3].astype(F32); s.k = it["k"]; s.sp = it["speech"]
         s.skel = None
         if it.get("skel"): r2 = load(f"{D}/{it['skel']}", s.w, s.h, 4); s.skel = (r2[..., 3].astype(F32) / 255, r2[..., :3].astype(F32))
-        s.units = [dict(dir=u["dir"], span=u["span"], rects=[[r[0] - s.x, r[1] - s.y, r[2], r[3]] for r in u["rects"]]) for u in it["units"]]
+        s.units = [dict(dir=u["dir"], span=u["span"], rects=[[r[0] - s.x, r[1] - s.y, r[2], r[3]] for r in u["rects"]]) for u in it["units"] if u["rects"]]   # a unit without a box (empty code line) is skipped
         s.t0, s.t1 = (min(u["span"][0] for u in s.units), max(u["span"][1] for u in s.units)) if s.units else (it["t0"], it["t0"] + it["dur"])
     def region(s, base_u8, sk=1.0):   # float copy of the layer area, with the panel / borders (skeleton) of tables and code drawn at strength sk
         reg = base_u8[s.y:s.y + s.h, s.x:s.x + s.w].astype(F32)

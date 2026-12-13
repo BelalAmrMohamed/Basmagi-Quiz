@@ -985,7 +985,8 @@ test("MCP prompts: lesson_video_youtube asks for youtube=true and the YouTube ou
   assert.match(prompts.getPrompt("lesson_video_youtube", { lesson: "x", voice: "mp3" }).error, /voice/);
   const y = prompts.getPrompt("lesson_video_youtube", { lesson: "abc" }).text;
   assert.ok(y.includes("Lesson: abc") && y.includes("Voice: (empty - ask me)") && y.includes("Narration language: auto"));
-  for (const needle of ["youtube=true", "brand.mjs", "youtube.mjs", "thumbnail.png", "lesson_full.srt", "description.txt", "title.txt"]) assert.ok(y.includes(needle), needle);
+  for (const needle of ["youtube=true", "brand.mjs", "youtube.mjs", "thumbnail.png", "lesson_full.srt", "description.txt"]) assert.ok(y.includes(needle), needle);
+  assert.ok(!y.includes("title.txt"));
 });
 
 test("MCP prompts: get_prompts text lists the same names", () => {
