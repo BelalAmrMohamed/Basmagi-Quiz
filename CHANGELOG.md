@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## MCP 3.12.0: lesson video fixes and YouTube extras
+- **Fix:** a code block with blank lines crashed the renderer (`IndexError` in `compose.py`: an empty line has no box). Units without a box are skipped in `render.mjs` and `compose.py`.
+- **Default writing is now `highlight`** (`DEFAULT_WRITING`, kit fallback in `render.mjs`); `writing="pencil"` still works.
+- **`description.txt`** is now: lesson title, lesson link, creator profile link, chapter list (`* 0:00 Title`). **`title.txt` is removed** (the lesson title is the video title).
+- **Thumbnail** redesigned in `brand.mjs`: dark navy with a gold bulb badge, whole title shrunk to fit (never cut), bracketed part as a sub-title, direction follows the title language, platform name once.
+- Regenerate `video-kit.ts` (`node scripts/build-video-kit.mjs`), push the kit to GitHub, and redeploy the `mcp` function so the install block downloads the new files.
+
 ## MCP 3.11.1: new `lesson_video_youtube` prompt
 - New MCP prompt `lesson_video_youtube` (arguments: `lesson`, `voice` offline|external, `language`) that drives `create_lesson_video` with `youtube=true` for every part and, after the last part, the brand / concat / youtube steps, handing over lesson_full.mp4, thumbnail.png, lesson_full.srt, description.txt and title.txt. Test added in `scripts/video-engine.test.mjs`.
 

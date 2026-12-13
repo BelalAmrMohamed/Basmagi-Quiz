@@ -1,4 +1,4 @@
-// YouTube-ready extras for a rendered lesson: captions (lesson_full.srt), chapters + description (description.txt) and title.txt.
+// YouTube-ready extras for a rendered lesson: captions (lesson_full.srt) and chapters + description (description.txt).
 //   node youtube.mjs [dir]     (default: the current folder = ~/lessonvideo)
 // Reads storyboard_<i>.json + timeline_<i>.json (copied by run.sh after every finished part) and the durations of lesson_part_<i>.mp4 (+ intro.mp4 when it exists).
 // The functions below are pure (no files, no ffprobe) so they are unit-tested from tests/video-youtube.test.js; the CLI at the bottom only reads and writes files.
@@ -11,7 +11,7 @@ import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 
 export const CUE_MAX_WORDS = 9, CUE_MAX_SECONDS = 4.5, CUE_MAX_GAP = 0.6;
-export const CHAPTER_MIN_SECONDS = 10, CHAPTER_MIN_COUNT = 3, TITLE_MAX = 70, BRAND_SUFFIX = " — بصمجي", PLATFORM = "منصة امتحانات بصمجي";
+export const CHAPTER_MIN_SECONDS = 10, CHAPTER_MIN_COUNT = 3;
 
 // ---------------------------------------------------------------- formatting
 const r3 = (x) => Math.round(x * 1000) / 1000;
@@ -120,42 +120,28 @@ export function buildChapters(scenes, total, o = {}) {
 }
 export const chapterLines = (chapters) => chapters.map((c) => `${chapterTime(c.t)} ${c.title}`);
 
-// ---------------------------------------------------------------- title / description
-/** "{lesson} | {course} — بصمجي", at most 70 characters: the lesson title is shortened with an ellipsis first, the course name dropped last. */
-export function buildTitle(lesson, course, max = TITLE_MAX) {
-  const l = stripMarkup(lesson), c = stripMarkup(course);
-  const fit = (t, withCourse) => {
-    const tail = (withCourse && c ? ` | ${c}` : "") + BRAND_SUFFIX;
-    if ([...t].length + [...tail].length <= max) return t + tail;
-    return null;
-  };
-  let r = fit(l, true); if (r) return r;
-  const tail = (c ? ` | ${c}` : "") + BRAND_SUFFIX, room = max - [...tail].length;
-  if (room >= 20) return [...l].slice(0, room - 1).join("").trimEnd() + "…" + tail;
-  const tail2 = BRAND_SUFFIX, room2 = max - [...tail2].length;
-  return [...l].length <= room2 ? l + tail2 : [...l].slice(0, room2 - 1).join("").trimEnd() + "…" + tail2;
-}
-const hashtag = (t) => "#" + stripMarkup(t).replace(/[^\p{L}\p{N}]+/gu, "_").replace(/^_+|_+$/g, "");
-/** description.txt. y = storyboard.youtube, lang = "ar" | "en", chapters = buildChapters(...).chapters ([] = omitted). No channel links. */
+// ---------------------------------------------------------------- description
+/** Bullet in front of every chapter line of description.txt. YouTube only needs "0:00 Title" on its own line; if Studio does not turn the list into chapters, set this to "". */
+export const CHAPTER_BULLET = "* ";
+/**
+ * description.txt: the lesson title, the lesson link, the creator's profile link, the chapter list. Nothing else (no sentence, no hashtags, no course line).
+ * y = storyboard.youtube, lang = "ar" | "en", chapters = buildChapters(...).chapters ([] = omitted). The creator line is left out when the handle is unknown.
+ */
 export function buildDescription(y, lang, chapters) {
-  const lesson = stripMarkup(y.title), course = stripMarkup(y.courseName);
-  const link = `https://${String(y.shortUrl || "").replace(/^https?:\/\//, "")}`;
-  const lines = [course ? `${lesson} | ${course}` : lesson, ""];
-  lines.push(lang === "en"
-    ? `A clear step-by-step explanation of "${lesson}"${course ? ` for ${course}` : ""} on ${PLATFORM}.`
-    : `شرح مبسّط لدرس «${lesson}»${course ? ` في مادة ${course}` : ""} على ${PLATFORM}.`);
-  lines.push("", lang === "en" ? `Lesson: ${link}` : `رابط الدرس: ${link}`);
-  if (y.creatorHandle) lines.push(`شرح: @${String(y.creatorHandle).replace(/^@+/, "")}`);
-  if (chapters?.length) lines.push("", "الفصول:", ...chapterLines(chapters));
-  const tags = ["#بصمجي", course ? hashtag(course) : ""].filter((t) => t && t.length > 1);
-  lines.push("", [...new Set(tags)].slice(0, 3).join(" "));
+  const lesson = stripMarkup(y.title);
+  const url = String(y.shortUrl || "").replace(/^https?:\/\//, "");
+  const origin = url.split("/")[0], handle = String(y.creatorHandle || "").replace(/^@+/, "").trim();
+  const lines = [lesson, ""];
+  lines.push(`${lang === "en" ? "Lesson" : "رابط الدرس"}: https://${url}`);
+  if (handle && origin) lines.push(`منشئ الدرس: https://${origin}/@${handle}`);
+  if (chapters?.length) lines.push("", "أجزاء الفيديو:", ...chapters.map((c) => `${CHAPTER_BULLET}${chapterTime(c.t)} ${c.title}`));
   return lines.join("\n") + "\n";
 }
 
 // ---------------------------------------------------------------- everything (pure)
 /**
  * parts: [{storyboard, timeline|null, duration}] for part 1..n (duration = seconds of lesson_part_<i>.mp4).
- * -> {srt, cues, chapters, chaptersOmitted, description, title, warnings, total}
+ * -> {srt, cues, chapters, chaptersOmitted, description, warnings, total}
  */
 export function buildYoutube({ parts, y, lang = "ar", introSeconds = 0, outroSeconds = 0 }) {
   const warnings = [];
@@ -180,7 +166,7 @@ export function buildYoutube({ parts, y, lang = "ar", introSeconds = 0, outroSec
   const cues = groupCues(words);
   const ch = buildChapters(scenes, off, {});
   if (ch.omitted) warnings.push("chapters omitted: fewer than 3 chapters of at least 10 s (a short lesson, or timelines missing); description.txt has no chapter list");
-  return { srt: buildSrt(cues), cues, chapters: ch.chapters, chaptersOmitted: ch.omitted, description: buildDescription(y, lang, ch.chapters), title: buildTitle(y.title, y.courseName), warnings, total };
+  return { srt: buildSrt(cues), cues, chapters: ch.chapters, chaptersOmitted: ch.omitted, description: buildDescription(y, lang, ch.chapters), warnings, total };
 }
 
 // ---------------------------------------------------------------- CLI
@@ -205,14 +191,14 @@ export function main(dir = ".", outDir = process.env.LV_OUT || "/mnt/user-data/o
   }
   if (missing.length) { console.log(`ERROR: part(s) ${missing.join(", ")} not rendered yet (lesson_part_N.mp4 missing): render them, then run this again`); return 1; }
   const r = buildYoutube({ parts, y, lang: sb1.lesson?.lang === "en" ? "en" : "ar", introSeconds, outroSeconds });
-  const files = { "lesson_full.srt": r.srt, "description.txt": r.description, "title.txt": r.title + "\n" };
+  const files = { "lesson_full.srt": r.srt, "description.txt": r.description };
   for (const [name, body] of Object.entries(files)) {
     fs.writeFileSync(path.join(dir, name), "﻿" === body[0] ? body : body, "utf8");
     try { if (fs.existsSync(outDir) && fs.statSync(outDir).isDirectory()) { fs.copyFileSync(path.join(dir, name), path.join(outDir, name)); console.log(`OUTPUT: ${outDir}/${name}`); } else console.log(`OUTPUT: ~/lessonvideo/${name}`); }
     catch { console.log(`OUTPUT: ~/lessonvideo/${name}`); }
   }
   for (const w of r.warnings) console.log("WARNING: " + w);
-  console.log(`YOUTUBE: ${r.cues.length} caption cues, ${r.chapters.length} chapters${r.chaptersOmitted ? " (omitted)" : ""}, title ${[...r.title].length} chars, video ${chapterTime(r.total)}`);
+  console.log(`YOUTUBE: ${r.cues.length} caption cues, ${r.chapters.length} chapters${r.chaptersOmitted ? " (omitted)" : ""}, video ${chapterTime(r.total)}`);
   return 0;
 }
 

@@ -15,7 +15,7 @@ const SB = JSON.parse(fs.readFileSync("storyboard.json", "utf8"));
 const LAY = JSON.parse(fs.readFileSync("layout.json", "utf8"));
 const TL = JSON.parse(fs.readFileSync("timeline.json", "utf8"));
 const LANG = SB.lesson?.lang === "en" ? "en" : "ar";   // "en" = left-to-right board
-const WRITING = ["pencil", "highlight"].includes(process.env.WRITING) ? process.env.WRITING : ["pencil", "highlight"].includes(SB.writing) ? SB.writing : "pencil";
+const WRITING = ["pencil", "highlight"].includes(process.env.WRITING) ? process.env.WRITING : ["pencil", "highlight"].includes(SB.writing) ? SB.writing : "highlight";
 const out = process.argv[2] || "lesson_part.mp4";
 const FPS = SB.video.fps || 30, W = SB.video.w || 1280, H = SB.video.h || 720;
 const SEG = 20 * FPS;                                   // frames per segment
@@ -57,6 +57,7 @@ for (const s of SB.scenes) {
       await page.evaluate(([st, u]) => window.setStyle(st, u), [styles[p], bgUrl]);
       await page.waitForTimeout(40);
       const geom = [await page.evaluate((q) => window.geom(q)[0], p)];
+      for (const g of geom[0]) g.units = g.units.filter((u) => u.rects && u.rects.length);   // an empty line of a code block has no box: it cannot be written or highlighted (it used to crash compose.py)
       await page.evaluate((q) => window.show(q, -2), p);   // background without content
       await page.screenshot({ path: `${dir}/bg${p}.png`, type: "png" });
       await page.evaluate(() => window.cap(true));

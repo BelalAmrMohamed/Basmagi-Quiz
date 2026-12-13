@@ -116,7 +116,7 @@ export function cleanAudioBase(b: unknown): string | null {
 }
 
 export const WRITING = ["pencil", "highlight"];
-export const DEFAULT_WRITING = "pencil";   // owner chose "pencil" as the default; "highlight" stays available through the `writing` argument
+export const DEFAULT_WRITING = "highlight";   // owner chose "highlight" as the default (was "pencil"); "pencil" stays available through the `writing` argument
 export const cleanWriting = (w: unknown): string => (WRITING.includes(String(w)) ? String(w) : DEFAULT_WRITING);
 
 export const STYLE_ORDER = ["chalk", "whiteboard", "notebook", "blueprint", "blackboard"];
@@ -920,8 +920,8 @@ export function youtubeSteps(sb: any, n: number, i: number): string[] {
     `a. \`node ~/lessonvideo/brand.mjs\` makes ${[clips, y.enabled ? "thumbnail.png" : ""].filter(Boolean).join(" + ") || "nothing (all off)"} (Chromium, ~20 s). Run it BEFORE concat.sh: concat.sh puts intro.mp4 first and outro.mp4 last when they exist (and checks that every clip has the same codec, size, fps and audio).`,
     `b. \`bash ~/lessonvideo/concat.sh lesson_full.mp4 ${n}\` joins [intro] + ${n} part(s) + [outro] into lesson_full.mp4 (printed as \`OUTPUT:\`).`,
     ...(y.enabled ? [
-      `c. \`node ~/lessonvideo/youtube.mjs\` writes lesson_full.srt (captions), description.txt (with chapters and hashtags) and title.txt (max 70 characters) from the per-part timelines; it prints one \`WARNING:\` line per problem (for example a part with no timeline: its captions/chapters are skipped) and says when the lesson is too short for chapters.`,
-      `d. Give the user, with present_files: lesson_full.mp4, thumbnail.png, lesson_full.srt, description.txt, title.txt (all in /mnt/user-data/outputs, printed as \`OUTPUT:\`). Tell them to upload the SRT in YouTube Studio -> Subtitles, paste description.txt (chapters need 0:00 first, at least 3, 10 s each) and use thumbnail.png.`,
+      `c. \`node ~/lessonvideo/youtube.mjs\` writes lesson_full.srt (captions) and description.txt (lesson title, lesson link, creator link, chapter list) from the per-part timelines; it prints one \`WARNING:\` line per problem (for example a part with no timeline: its captions/chapters are skipped) and says when the lesson is too short for chapters.`,
+      `d. Give the user, with present_files: lesson_full.mp4, thumbnail.png, lesson_full.srt, description.txt (all in /mnt/user-data/outputs, printed as \`OUTPUT:\`). Tell them to upload the SRT in YouTube Studio -> Subtitles, paste description.txt (chapters need 0:00 first, at least 3, 10 s each), use thumbnail.png, and use the lesson title as the video title.`,
     ] : []),
     "",
   ];

@@ -7,8 +7,8 @@ import path from "node:path";
 import fs from "node:fs";
 import katex from "katex";
 import { spawnSync } from "node:child_process";
-import { srtTime, chapterTime, stripMarkup, partWords, groupCues, buildSrt, buildChapters, buildTitle, buildDescription, buildYoutube, baseSceneId, sceneTitle } from "../scripts/video-kit/youtube.mjs";
-import { brandHTML, clipWords, W, H, ANIM_FRAMES } from "../scripts/video-kit/brand.mjs";
+import { srtTime, chapterTime, stripMarkup, partWords, groupCues, buildSrt, buildChapters, buildDescription, buildYoutube, baseSceneId, sceneTitle } from "../scripts/video-kit/youtube.mjs";
+import { brandHTML, splitTitle, W, H, ANIM_FRAMES } from "../scripts/video-kit/brand.mjs";
 import { buildStoryboard, cleanYoutube, cleanHandle, youtubeSteps, INTRO_SECONDS } from "../supabase/functions/mcp/video-engine.ts";
 
 const KIT = path.resolve(import.meta.dirname, "../scripts/video-kit");
@@ -118,7 +118,7 @@ test("chapter titles come from the scene's first title item with markdown / LaTe
   const mkp = (ids) => ({ storyboard: { scenes: ids.map(([id, t]) => sbScene(id, t)) }, timeline: { scenes: ids.map(([id], k) => scene(id, k * 40, 3)) }, duration: ids.length * 40 + 5 });
   const r = buildYoutube({ parts: [mkp([["intro", "## **Intro**"], ["s1", "الجزء $a$"], ["s1b", "الجزء $a$"], ["s2", "ثانيا"]])], y: { title: "T", courseName: "C", shortUrl: "h/lesson/t" }, introSeconds: 2.5 });
   assert.deepEqual(r.chapters.map((c) => [c.t, c.title]), [[0, "Intro"], [42.5, "الجزء a"], [122.5, "ثانيا"]]);
-  assert.match(r.description, /الفصول:\n0:00 Intro\n0:42 الجزء a\n2:02 ثانيا/);
+  assert.match(r.description, /أجزاء الفيديو:\n\* 0:00 Intro\n\* 0:42 الجزء a\n\* 2:02 ثانيا/);
 });
 
 test("continuation across a part boundary is merged too", () => {
@@ -139,35 +139,23 @@ test("missing timeline_<i>.json: a warning, no captions or chapters for that ran
   assert.ok(!r.cues.some((c) => c.s > 102.5 && c.s < 182.5));
 });
 
-test("title: lesson | course — بصمجي, at most 70 characters", () => {
-  assert.equal(buildTitle("طريقة السمبلكس", "بحوث العمليات"), "طريقة السمبلكس | بحوث العمليات — بصمجي");
-  const long = buildTitle("شرح مفصل جدا لطريقة السمبلكس في حل مسائل البرمجة الخطية للتعظيم والتصغير مع أمثلة", "بحوث العمليات");
-  assert.ok([...long].length <= 70, long.length + " " + long);
-  assert.ok(long.endsWith(" | بحوث العمليات — بصمجي") && long.includes("…"));
-  const huge = buildTitle("x".repeat(100), "c".repeat(60));
-  assert.ok([...huge].length <= 70 && huge.endsWith("— بصمجي"));
-  assert.equal(buildTitle("درس", ""), "درس — بصمجي");
+test("description: lesson title, lesson link, creator link, chapter list - nothing else", () => {
+  const y = { title: "Decision Trees in Brief (Machine Learning, Section 5)", courseName: "ML", shortUrl: "basmagi-quiz.vercel.app/lesson/26854b95", creatorHandle: "@belalamrofficial" };
+  const ch = [{ t: 0, title: "Decision Trees in Brief (Machine Learning, Section 5)" }, { t: 16, title: "The idea" }, { t: 3700, title: "Summary" }];
+  const d = buildDescription(y, "en", ch);
+  assert.equal(d, "Decision Trees in Brief (Machine Learning, Section 5)\n\nLesson: https://basmagi-quiz.vercel.app/lesson/26854b95\nمنشئ الدرس: https://basmagi-quiz.vercel.app/@belalamrofficial\n\nأجزاء الفيديو:\n* 0:00 Decision Trees in Brief (Machine Learning, Section 5)\n* 0:16 The idea\n* 1:01:40 Summary\n");
+  assert.ok(buildDescription({ ...y, title: "المصفوفات" }, "ar", []).includes("رابط الدرس: https://basmagi-quiz.vercel.app/lesson/26854b95"));
+  const no = buildDescription({ ...y, creatorHandle: null }, "en", []);
+  assert.ok(!no.includes("منشئ الدرس") && !no.includes("أجزاء الفيديو") && !no.includes("#") && !/youtube\.com|youtu\.be/i.test(no));
 });
 
-test("description: line 1, one sentence, link, creator, chapters, at most 3 hashtags, no channel links", () => {
-  const y = { title: "المصفوفات", courseName: "الجبر الخطي", shortUrl: "basmagi-quiz.vercel.app/lesson/mat", creatorHandle: "ahmed" };
-  const d = buildDescription(y, "ar", [{ t: 0, title: "مقدمة" }, { t: 75, title: "الضرب" }, { t: 3700, title: "الخاتمة" }]);
-  const lines = d.split("\n");
-  assert.equal(lines[0], "المصفوفات | الجبر الخطي");
-  assert.equal(lines[1], "");
-  assert.match(lines[2], /^شرح مبسّط لدرس «المصفوفات» في مادة الجبر الخطي على منصة امتحانات بصمجي\.$/);
-  assert.ok(d.includes("رابط الدرس: https://basmagi-quiz.vercel.app/lesson/mat"));
-  assert.ok(d.includes("شرح: @ahmed"));
-  assert.ok(d.includes("الفصول:\n0:00 مقدمة\n1:15 الضرب\n1:01:40 الخاتمة"));
-  const tags = d.trim().split("\n").pop().split(" ");
-  assert.deepEqual(tags, ["#بصمجي", "#الجبر_الخطي"]);
-  assert.ok(tags.length <= 3);
-  assert.ok(!/youtube\.com|youtu\.be|t\.me|instagram|facebook/i.test(d));
-  const no = buildDescription({ ...y, creatorHandle: null }, "ar", []);
-  assert.ok(!no.includes("شرح: @") && !no.includes("الفصول"));
+test("no title.txt: buildYoutube returns no title and the module has no buildTitle", async () => {
+  const mod = await import("../scripts/video-kit/youtube.mjs");
+  assert.equal(mod.buildTitle, undefined);
+  assert.equal(buildYoutube({ parts: [], y: { title: "T", shortUrl: "h" } }).title, undefined);
 });
 
-test("brand HTML: RTL, escapes, handle/course optional, outro keeps its lower 40% empty, thumbnail title max 6 words", () => {
+test("brand HTML: RTL, escapes, handle/course optional, outro keeps its lower 40% empty, thumbnail keeps the whole title", () => {
   const y = { title: "عنوان <b>x</b> & \"q\"", courseName: "مادة", creatorHandle: "ahmed", shortUrl: "basmagi-quiz.vercel.app/lesson/a", questionCount: 12, estimatedMinutes: 9 };
   const intro = brandHTML("intro", y, "@font-face{}");
   assert.match(intro, /dir="rtl"/); assert.match(intro, /@ahmed/); assert.match(intro, /12 سؤال/); assert.match(intro, /9 دقيقة/); assert.match(intro, /منصة امتحانات بصمجي/);
@@ -179,9 +167,14 @@ test("brand HTML: RTL, escapes, handle/course optional, outro keeps its lower 40
   assert.ok(outro.includes("basmagi-quiz.vercel.app/lesson/a") && /height:\d+px/.test(outro));
   const h = Number(outro.match(/id="c" style="top:(\d+)px;gap:\d+px;height:(\d+)px/).slice(1).reduce((a, b) => +a + +b));
   assert.ok(h <= H * 0.6 + 1, "outro content ends at " + h);
-  assert.equal(clipWords("a b c d e f g h"), "a b c d e f…"); assert.equal(clipWords("a b c"), "a b c");
+  assert.deepEqual(splitTitle("Decision Trees in Brief (Machine Learning, Section 5)"), { main: "Decision Trees in Brief", sub: "Machine Learning, Section 5" });
+  assert.deepEqual(splitTitle("**Matrix** $A^2$"), { main: "Matrix A^2", sub: "" });
+  assert.deepEqual(splitTitle("المصفوفات: الضرب والمحدد"), { main: "المصفوفات", sub: "الضرب والمحدد" });
   const thumb = brandHTML("thumb", { ...y, title: "واحد اثنان ثلاثة اربعة خمسة ستة سبعة" }, "");
-  assert.ok(thumb.includes("واحد اثنان ثلاثة اربعة خمسة ستة…") && !thumb.includes("سبعة"));
+  assert.ok(thumb.includes("واحد اثنان ثلاثة اربعة خمسة ستة سبعة") && !thumb.includes("…") && /dir="rtl"/.test(thumb));
+  const en = brandHTML("thumb", { ...y, title: "Decision Trees in Brief (Machine Learning, Section 5)", courseName: "منصة امتحانات بصمجي" }, "");
+  assert.ok(en.includes("Decision Trees in Brief") && en.includes("Machine Learning, Section 5") && /class="th-main fit" dir="ltr"/.test(en));
+  assert.equal((en.match(/منصة امتحانات بصمجي/g) || []).length, 1, "the platform name appears once on the thumbnail");
   assert.equal(W, 1280); assert.equal(H, 720); assert.equal(ANIM_FRAMES, 9);
 });
 

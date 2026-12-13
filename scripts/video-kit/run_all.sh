@@ -18,7 +18,7 @@ if grep -q '"youtube":{' storyboard_1.json; then   # YouTube mode: intro / outro
   node brand.mjs || { echo "FAILED at: brand.mjs"; exit 1; }
   bash concat.sh lesson_full.mp4 "$N" || exit 1
   grep -q '"enabled":true' storyboard_1.json && { node youtube.mjs || { echo "FAILED at: youtube.mjs"; exit 1; }; }
-  echo "ALL DONE: $N parts (YouTube-ready: lesson_full.mp4, thumbnail.png, lesson_full.srt, description.txt, title.txt)"
+  echo "ALL DONE: $N parts (YouTube-ready: lesson_full.mp4, thumbnail.png, lesson_full.srt, description.txt)"
 else
   bash concat.sh lesson_full.mp4 "$N" && echo "ALL DONE: $N parts"
 fi
