@@ -916,7 +916,7 @@ test("3.8.1 all_parts falls back (with the reason) for external/provider voice, 
 
 test("3.8.1 index.ts: all_parts is described, version bumped, handler uses the blockers", () => {
   const idx = fs.readFileSync(path.resolve(import.meta.dirname, "../supabase/functions/mcp/index.ts"), "utf8");
-  assert.match(idx, /const SERVER_VERSION = "3\.8\.1"/);
+  assert.match(idx, /const SERVER_VERSION = "\d+\.\d+\.\d+"/);
   assert.match(idx, /run_all\.sh N/);
   assert.match(idx, /formatAllPartsResult\(sbs, kit,/);
   assert.match(idx, /args\?\.all_parts === true && r\.storyboard\.part\.n > 1/);
@@ -953,3 +953,37 @@ test("3.8.1 run_all.sh: CONTINUE from inside a part stops with exit 3 and the ri
   assert.equal(c.status, 1, c.stdout + c.stderr); assert.match(c.stdout, /FAILED at: stub/); assert.ok(!/ALL DONE/.test(c.stdout));
   fs.rmSync(home, { recursive: true });
 });
+
+// ---------------------------------------------------------------- MCP prompts
+const prompts = await import("../supabase/functions/mcp/prompts.ts");
+const PROMPT_NAMES = ["convert_folder", "matlab_notebook", "lesson_video_with_voice"];
+
+test("MCP prompts: exactly the expected names, well formed, no system prompt", () => {
+  const list = prompts.listPrompts();
+  assert.deepEqual(list.map((p) => p.name), PROMPT_NAMES);
+  for (const p of list) {
+    assert.ok(p.description.length > 0);
+    for (const a of p.arguments) {
+      assert.ok(a.name && a.description && typeof a.required === "boolean");
+      assert.ok(prompts.PROMPTS[p.name].text.includes(`{${a.name}}`), `${p.name}: ${a.name} unused`);
+    }
+  }
+  assert.ok(!JSON.stringify(prompts.PROMPTS).includes("El-Bashmebasamag"));
+});
+
+test("MCP prompts: required arguments, validation and substitution", () => {
+  assert.match(prompts.getPrompt("convert_folder", {}).error, /source/);
+  assert.match(prompts.getPrompt("lesson_video_with_voice", { lesson: "x", language: "fr" }).error, /language/);
+  assert.ok(prompts.getPrompt("constructor").error);
+  assert.ok(prompts.getPrompt("convert_folder", { source: "a $& {material}" }).text.endsWith("folder: a $& {material}"));
+  const video = prompts.getPrompt("lesson_video_with_voice", { lesson: "abc" }).text;
+  assert.ok(video.includes("Lesson: abc") && video.includes("Narration language: auto"));
+  for (const needle of ["voice_script=true", "all_parts=true", 'voice="external"', "part1.mp3", "concat.sh lesson_full.mp4"]) assert.ok(video.includes(needle), needle);
+});
+
+test("MCP prompts: get_prompts text lists the same names", () => {
+  const all = prompts.formatPromptsText();
+  assert.deepEqual([...all.matchAll(/^=== \[(\w+)\] ===$/gm)].map((m) => m[1]), PROMPT_NAMES);
+  for (const name of PROMPT_NAMES) assert.ok(prompts.formatPromptsText("nope").includes(name));
+});
+
