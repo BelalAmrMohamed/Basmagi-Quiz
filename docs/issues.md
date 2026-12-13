@@ -11,6 +11,18 @@ Issues in here have to be studies and tested well, then turned into a plan, befo
 
 ## New Features
 
+Do these or add them briefly in issues.md in the repo:
+
+* YouTube Integration into the platform:
+   * An area for the new YouTube channel in the /about page.
+   * A new feature for lessons for admins: "Add YouTube Video to lesson", so admins can add a link of a lesson YouTube video they uploaded to the lesson itself on the platform. Admins get 3 checkbox: "Add to the lesson information", "Add to the top of the lesson", and "Add to the bottom of the lesson". 
+   * The platform is already connected to the YouTube API and it's working. It can do all sort of stuff.
+* Must be improved: YouTube Thumbnail that is provided by the MCP Server, it's really bad.
+* Recommendation (Auto Sync audio with captions; if it's lite): Instead of asking for part1.json or part1.srt from the user, Claude/MCP should sync the audio with the captions it provided the user with. Because that is literally what I do, I generate the audio with Elevenlaps, then sync the audio with the text using a Google Colab Notebook, so if that is lite on Claude, it should do it. with a fallback to asking it from the user.
+
+
+Tell me any recommendations you have too.
+
 ### Documents Pages
 `basmagi-quiz.vercel.app/docs` and the others.
 
