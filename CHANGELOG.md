@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## MCP 3.11.1: new `lesson_video_youtube` prompt
+- New MCP prompt `lesson_video_youtube` (arguments: `lesson`, `voice` offline|external, `language`) that drives `create_lesson_video` with `youtube=true` for every part and, after the last part, the brand / concat / youtube steps, handing over lesson_full.mp4, thumbnail.png, lesson_full.srt, description.txt and title.txt. Test added in `scripts/video-engine.test.mjs`.
+
 ## MCP 3.11.0: YouTube-ready lesson video (intro, outro, thumbnail, chapters, captions) + two pipeline fixes
 - **New `create_lesson_video` arguments:** `youtube` (boolean, default false) switches on everything below; `intro` / `outro` (booleans) override one clip each; `outro_seconds` (default 5, min 2); the intro is 2.5 s. Without them nothing changes.
 - **Server (`index.ts`, `video-engine.ts`):** the lesson select adds `created_by, question_count`; the creator credit is `"@" + admin_users.handle` (missing `created_by` / `handle` or a query error = no credit, silently). The storyboard gets a `youtube` block `{enabled, intro, outro, introSeconds, outroSeconds, title, courseName, creatorHandle|null, shortUrl (basmagi-quiz.vercel.app/lesson/<slug|id>), questionCount, estimatedMinutes}`. The install text has a "YouTube-ready" section after the last part (`brand.mjs` -> `concat.sh` -> `youtube.mjs` -> give `lesson_full.mp4`, `thumbnail.png`, `lesson_full.srt`, `description.txt`, `title.txt` with present_files); a new lesson's install block deletes the previous lesson's intro / outro / captions / `storyboard_*.json` / `timeline_*.json`.

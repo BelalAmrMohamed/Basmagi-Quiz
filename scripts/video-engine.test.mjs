@@ -956,7 +956,7 @@ test("3.8.1 run_all.sh: CONTINUE from inside a part stops with exit 3 and the ri
 
 // ---------------------------------------------------------------- MCP prompts
 const prompts = await import("../supabase/functions/mcp/prompts.ts");
-const PROMPT_NAMES = ["convert_folder", "matlab_notebook", "lesson_video_with_voice"];
+const PROMPT_NAMES = ["convert_folder", "matlab_notebook", "lesson_video_with_voice", "lesson_video_youtube"];
 
 test("MCP prompts: exactly the expected names, well formed, no system prompt", () => {
   const list = prompts.listPrompts();
@@ -979,6 +979,13 @@ test("MCP prompts: required arguments, validation and substitution", () => {
   const video = prompts.getPrompt("lesson_video_with_voice", { lesson: "abc" }).text;
   assert.ok(video.includes("Lesson: abc") && video.includes("Narration language: auto"));
   for (const needle of ["voice_script=true", "all_parts=true", 'voice="external"', "part1.mp3", "concat.sh lesson_full.mp4"]) assert.ok(video.includes(needle), needle);
+});
+
+test("MCP prompts: lesson_video_youtube asks for youtube=true and the YouTube outputs", () => {
+  assert.match(prompts.getPrompt("lesson_video_youtube", { lesson: "x", voice: "mp3" }).error, /voice/);
+  const y = prompts.getPrompt("lesson_video_youtube", { lesson: "abc" }).text;
+  assert.ok(y.includes("Lesson: abc") && y.includes("Voice: (empty - ask me)") && y.includes("Narration language: auto"));
+  for (const needle of ["youtube=true", "brand.mjs", "youtube.mjs", "thumbnail.png", "lesson_full.srt", "description.txt", "title.txt"]) assert.ok(y.includes(needle), needle);
 });
 
 test("MCP prompts: get_prompts text lists the same names", () => {
