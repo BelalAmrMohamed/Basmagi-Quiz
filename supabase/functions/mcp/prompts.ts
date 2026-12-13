@@ -48,7 +48,8 @@ STAGE 2 - render with my audio (after I attach the files)
    One call stops after about 4.4 min and prints CONTINUE: run the identical command again until the REPORT: line appears. Look at the CONTACT: jpg once. Give me each part's mp4 with present_files as it finishes.
 3. After the last part run: bash ~/lessonvideo/concat.sh lesson_full.mp4 N (N = number of parts) and give me lesson_full.mp4.
 4. If run.sh prints ERROR lines (missing segments, audio too short/long, words.json not matching the script), show them to me unchanged and ask for the corrected file. Never switch to the offline voice unless I ask (EXT_ALLOW_MISSING=1 is the only escape hatch).
-5. The sandbox only reaches npm, PyPI, conda-forge, github.com and raw.githubusercontent.com; never retry blocked hosts. Follow the create_lesson_video output exactly (never conclude something cannot be installed). If [kit] FAILED is printed, call again with kit_inline=true.`,
+5. For a YouTube-ready video (intro, outro, thumbnail, chapters, captions, description) pass youtube=true on every create_lesson_video call of stage 2 and, after the last part, follow the "YouTube-ready" steps in its output (node brand.mjs, concat.sh, node youtube.mjs); give me lesson_full.mp4, thumbnail.png, lesson_full.srt, description.txt and title.txt with present_files.
+6. The sandbox only reaches npm, PyPI, conda-forge, github.com and raw.githubusercontent.com; never retry blocked hosts. Follow the create_lesson_video output exactly (never conclude something cannot be installed). If [kit] FAILED is printed, call again with kit_inline=true.`,
   },
 };
 

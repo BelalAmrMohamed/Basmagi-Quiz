@@ -4,6 +4,7 @@
 // Connects Claude.ai and ChatGPT.com to Basmagi Quiz tools, prompts, and catalog.
 //
 // Version 3.9.0: MCP prompts moved to prompts.ts — only convert_folder, matlab_notebook and the new lesson_video_with_voice are exposed, each with real arguments
+// Version 3.11.0: create_lesson_video — optional YouTube-ready mode: `youtube=true` (or `intro` / `outro` / `outro_seconds`) adds a branded intro + outro, thumbnail.png, chapters, description.txt, title.txt and lesson_full.srt captions (new kit files brand.mjs, youtube.mjs; creator credit "@handle" from admin_users, question count from lesson_public); concat.sh joins [intro] + parts + [outro]; run.sh keeps storyboard_<i>.json / timeline_<i>.json; external.py checks words.json / .srt before matching (VIDEO_STORYBOARD_REMOTE=1 recommended).
 // Version 3.10.0: create_lesson_video — external whole-part audio is played untouched (silence only before answer reveals), Eleven v4 scripts ([pause] tags, no <break>), writing direction aware pen, per-page board styles, bullet fix, faster writing, storyboard delivered by a hash-checked download (VIDEO_STORYBOARD_REMOTE=1) instead of retyped by Claude.
 // Version 3.8.1: create_lesson_video — `all_parts=true` (without voice_script) returns ONE install block with every part's storyboard and renders the whole lesson with `run_all.sh N` (resumable, one shared time budget, joins into lesson_full.mp4); the sandbox TTS uses one thread per process (+ a worker pool on 2+ cores), run.sh budget 265 s
 // Version 3.8.0: create_lesson_video — short install block (the kit is downloaded from VIDEO_KIT_BASE and hash-checked; `kit_inline=true` writes it inline), narrated code blocks (comments / loops / calls instead of "as shown in the code example"), `pronounce` glossary (+ built-in MATLAB identifiers), fewer page flips (board text size chosen per scene), `concat.sh` for the whole lesson, run.sh copies the mp4 to the outputs folder and writes a contact sheet
@@ -60,7 +61,7 @@ import {
   sanitizeAssetName, sniffImageMime, signUploadToken, verifyUploadToken, safeFetchUrl, driveDirectUrl,
 } from "./draft-assets-lib.ts";
 
-import { allPartsBlocker, buildStoryboard, cleanBgImages, cleanPronounce, formatAllPartsResult, formatVideoResult, formatVoiceScript } from "./video-engine.ts";
+import { allPartsBlocker, buildStoryboard, cleanBgImages, cleanHandle, cleanPronounce, cleanYoutube, formatAllPartsResult, formatVideoResult, formatVoiceScript } from "./video-engine.ts";
 import { KIT_FILES, KIT_HASHES, KIT_VERSION } from "./video-kit.ts";
 import { formatPromptsText, getPrompt, listPrompts } from "./prompts.ts";
 import { parseYoutubeInput, YOUTUBE_LIMITS, isValidVideoId, parseIsoDuration } from "./youtube-rules.js";
@@ -74,7 +75,7 @@ const SUPABASE_KEY =
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 
-const SERVER_VERSION = "3.10.0";
+const SERVER_VERSION = "3.11.0";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -208,6 +209,10 @@ const TOOLS = [
         all_parts: { type: "boolean", description: "Do the whole lesson in ONE call instead of one part per call. With voice_script=true: the voice scripts of ALL parts. Without it (offline voice only, at most 8 parts, storyboards under ~150 KB in total): ONE install block that writes every part's storyboard and then `bash ~/lessonvideo/run_all.sh N` renders all parts and joins them into lesson_full.mp4 (repeat the command on CONTINUE until ALL DONE). Otherwise the normal one-part output comes back with a WARNING." },
         voice_script_format: { type: "string", enum: ["segments", "txt"], description: "With voice_script=true: 'segments' (default) = numbered segments with ids and durations; 'txt' = only the spoken text with Eleven v4 [pause] / [long pause] tag lines between segments (v4 has no <break>), ready to paste into ElevenLabs (one audio file per part)." },
         bgImages: { type: "object", description: "Optional board background image per style, {chalk|whiteboard|notebook|blueprint|blackboard: URL}. URLs must be public https://raw.githubusercontent.com/... .png/.jpg/.webp files (16:9, 1280x720, no text); other URLs are ignored. Default: procedural backgrounds." },
+        youtube: { type: "boolean", description: "YouTube-ready mode (default false): adds a branded 2.5 s intro and an outro (default 5 s) around the video, plus thumbnail.png, chapters + description.txt, title.txt (max 70 chars) and lesson_full.srt captions made from the voice timings. Needs the whole lesson rendered (the install block says what to run after the last part). Recommended with VIDEO_STORYBOARD_REMOTE=1 on the server." },
+        intro: { type: "boolean", description: "Override the branded intro alone (default: same as `youtube`)." },
+        outro: { type: "boolean", description: "Override the branded outro alone (default: same as `youtube`)." },
+        outro_seconds: { type: "number", minimum: 2, description: "Outro length in seconds (default 5, min 2). The lower 40% of the outro is left empty for YouTube end-screen elements." },
         include_kit: { type: "boolean", description: "Include the render kit (default true; set false after the first call)." },
         storyboard_inline: { type: "boolean", description: "Write the storyboard JSON into the install block instead of downloading it (only when the short block printed '[storyboard] FAILED', i.e. the sandbox cannot reach the server's storage host)." },
         kit_inline: { type: "boolean", description: "Write every kit file into the install block instead of downloading it (only when the short block printed '[kit] FAILED', or the sandbox cannot reach raw.githubusercontent.com)." },
@@ -1464,7 +1469,7 @@ async function publishStoryboards(files: Record<string, unknown>): Promise<{ map
 async function handleCreateLessonVideo(args: any) {
   const lessonId = String(args?.lessonId || "").trim();
   if (!lessonId) return "الرجاء تحديد معرف الدرس (lessonId).";
-  const { data, error } = await fetchLessonRow(lessonId, "id, slug, title, description, content, password_protected, course_id");
+  const { data, error } = await fetchLessonRow(lessonId, "id, slug, title, description, content, password_protected, course_id, created_by, question_count");
   if (error || !data) return `لم يتم العثور على الدرس بالمعرف "${lessonId}".`;
   const url = `https://basmagi-quiz.vercel.app/lesson/${data.slug || data.id}`;
   if (data.password_protected) return `# ${data.title}\n\n⚠️ هذا الدرس محمي بكلمة مرور ولا يمكن إنشاء فيديو منه.\nرابط الدرس: ${url}`;
@@ -1475,6 +1480,16 @@ async function handleCreateLessonVideo(args: any) {
     courseName = c?.name || "";
   }
   const warnings: string[] = [];
+  // creator credit "@handle" (admin_users.handle, nullable): any problem -> no credit, silently
+  let creatorHandle: string | null = null;
+  const yt = cleanYoutube(args || {});
+  if ((yt.enabled || yt.intro || yt.outro) && (data as any).created_by) {
+    try {
+      const { data: a, error: ae } = await supabase.from("admin_users").select("handle").eq("id", (data as any).created_by).maybeSingle();
+      if (!ae) creatorHandle = cleanHandle(a?.handle);
+    } catch { /* no credit */ }
+  }
+  const youtube = { ...yt, creatorHandle, questionCount: Math.max(0, Math.floor(Number((data as any).question_count) || 0)) };
   const bg = cleanBgImages(args?.bgImages);
   if (bg.dropped.length) warnings.push(`bgImages ignored for: ${bg.dropped.join(", ")} (only raw.githubusercontent.com png/jpg/webp URLs keyed by a style name are allowed).`);
   const pron = cleanPronounce(args?.pronounce);
@@ -1483,7 +1498,7 @@ async function handleCreateLessonVideo(args: any) {
     bgImages: bg.map, part: Number(args?.part) || 1, lessonType: args?.lessonType, language: args?.language, mathLang: args?.mathLang,
     includeHidden: args?.includeHidden, quality: args?.quality, backend: args?.backend === "manim" ? "manim" : "chromium",
     writing: args?.writing, pronounce: pron.map, voice: String(args?.voice || "offline"), audioBase: Deno.env.get("VIDEO_AUDIO_BASE") || "", audioExt: Deno.env.get("VIDEO_AUDIO_EXT") || "mp3",
-    courseName, url,
+    courseName, url, youtube,
   };
   const r = buildStoryboard(data, opts, (katex as any).__parse);
   if (r.error === "empty") return `# ${data.title}\n\nلا توجد أقسام في هذا الدرس.\nرابط الدرس: ${url}`;
