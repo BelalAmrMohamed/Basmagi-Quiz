@@ -14,4 +14,11 @@ for i in $(seq 1 "$N"); do
   [ "$rc" = 0 ] || exit "$rc"        # 3 = CONTINUE (already printed by run.sh), anything else = failure (already printed)
   touch ".part_$i.ok"
 done
-bash concat.sh lesson_full.mp4 "$N" && echo "ALL DONE: $N parts"
+if grep -q '"youtube":{' storyboard_1.json; then   # YouTube mode: intro / outro / thumbnail before the join, captions / chapters / description after it
+  node brand.mjs || { echo "FAILED at: brand.mjs"; exit 1; }
+  bash concat.sh lesson_full.mp4 "$N" || exit 1
+  grep -q '"enabled":true' storyboard_1.json && { node youtube.mjs || { echo "FAILED at: youtube.mjs"; exit 1; }; }
+  echo "ALL DONE: $N parts (YouTube-ready: lesson_full.mp4, thumbnail.png, lesson_full.srt, description.txt, title.txt)"
+else
+  bash concat.sh lesson_full.mp4 "$N" && echo "ALL DONE: $N parts"
+fi

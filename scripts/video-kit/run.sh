@@ -19,7 +19,15 @@ contact() {
   fi
   return 0
 }
+# YouTube mode: keep this part's storyboard and timeline (run.sh overwrites storyboard.json / timeline.json for every part); youtube.mjs reads storyboard_<i>.json + timeline_<i>.json
+keep() {
+  I=$(python3 -c "import json;print(json.load(open('storyboard.json'))['part']['i'])" 2>/dev/null) || return 0
+  [ -n "$I" ] || return 0
+  [ storyboard.json -ef "storyboard_$I.json" ] || cp -f storyboard.json "storyboard_$I.json"
+  cp -f timeline.json "timeline_$I.json"; return 0
+}
 finish() {
+  keep
   report
   if [ -d "$OUTDIR" ] && [ -w "$OUTDIR" ] && cp -f "$OUT" "$OUTDIR/$OUT"; then echo "OUTPUT: $OUTDIR/$OUT"; else echo "OUTPUT: ~/lessonvideo/$OUT"; fi
   contact

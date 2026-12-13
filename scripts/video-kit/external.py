@@ -108,6 +108,25 @@ def check_timed(tw, dur, label):
     if tw[-1][1] > dur * 20 + 5: raise ExtError(f"{label}: the last word ends at {tw[-1][1]:.0f} s but the audio is {dur:.1f} s long - are the times in milliseconds? Use seconds.")
     if tw[-1][1] > dur + 1.5: raise ExtError(f"{label}: the timings run to {tw[-1][1]:.1f} s but the audio is only {dur:.1f} s long (the timings belong to another file?)")
 
+def mmss(t): t = max(0, int(t)); return f"{t // 60:02d}:{t % 60:02d}"
+
+WORD_TOL, DUR_TOL, FIRST_MAX, BURST_WORDS, BURST_SEC = 0.03, 0.03, 1.5, 4, 0.3
+def validate_timings(tw, script_words, dur, part, name):
+    """Sanity check of a WHOLE-PART words.json / .srt BEFORE it is matched with the script. -> None, or ONE line naming the time (mm:ss) and what to do.
+    Checks: word count within 3% of the script; first word starts before 1.5 s; last word ends within 3% of the audio length; times never go backwards;
+    no 4+ consecutive words squeezed into under 0.3 s (broken alignment). Never switches to the offline voice: the user decides."""
+    fix = f"regenerate the timings for part{part} or delete part{part}.json/.srt to render without them"
+    def bad(t, why): return f"{name}: {why} at {mmss(t)}: {fix}"
+    if not tw: return f"{name}: the timings file has no words: {fix}"
+    for k, (s_, e_, _) in enumerate(tw):
+        if e_ < s_ or (k and s_ < tw[k - 1][0] - 1e-6): return bad(s_, "the word times go backwards (they must be seconds, increasing)")
+    if script_words and abs(len(tw) / script_words - 1) > WORD_TOL: return bad(tw[-1][1], f"{len(tw)} words but the script of part {part} has {script_words} (more than 3% apart)")
+    if tw[0][0] >= FIRST_MAX: return bad(tw[0][0], f"the first word starts at {tw[0][0]:.1f} s (expected under {FIRST_MAX} s; wrong or shifted file?)")
+    if dur and abs(tw[-1][1] - dur) > DUR_TOL * dur: return bad(tw[-1][1], f"the last word ends at {tw[-1][1]:.1f} s but the audio is {dur:.1f} s long (more than 3% apart)")
+    for k in range(len(tw) - BURST_WORDS + 1):
+        if tw[k + BURST_WORDS - 1][1] - tw[k][0] < BURST_SEC: return bad(tw[k][0], f"{BURST_WORDS}+ words are squeezed into {BURST_SEC} s (broken alignment)")
+    return None
+
 # ------------------------------------------------------------------ audio
 def load_audio(path):
     with tempfile.TemporaryDirectory() as d:
@@ -276,6 +295,8 @@ class ExternalProvider:
         if not (max(0.2, exp * RATIO_MIN - 1) <= b - a <= exp * (RATIO_MAX + 0.5) + 3): raise ExtError(f"{name}: the voice is {b - a:.0f} s long but the script of part {self.part} needs about {exp:.0f} s ({len(todo)} segments)")
         cuts = []                                                 # time of the cut between segment k and k+1
         if tw:
+            msg = validate_timings(tw, sum(s["words"] for s in todo), dur, self.part, tn)
+            if msg: raise ExtError(msg)
             check_timed(tw, dur, tn)
             L = [letters(t) if t else 1 for _, _, t in tw]; tl = np.cumsum(L) / max(1, sum(L))
             if sum(L) and abs(sum(L) / total - 1) > 0.25 and all(t for _, _, t in tw): raise ExtError(f"{tn}: {len(tw)} words / {sum(L)} letters but the script of part {self.part} has {sum(len(s['text'].split()) for s in todo)} words / {total} letters (timings of another text?)")

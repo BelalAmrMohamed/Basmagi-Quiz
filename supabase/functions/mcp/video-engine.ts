@@ -22,6 +22,24 @@ export type Item = {
   sw?: number[];   // spoken weight (letters of the narrated form) of every DISPLAY token / cell, in board order; the kit maps board words to speech time with it (see scripts/video-kit/sync.mjs)
 };
 export type Scene = { id: string; style: string; bgImage: string | null; items: Item[] };
+export type YoutubeOpts = { enabled?: boolean; intro?: boolean; outro?: boolean; outroSeconds?: number; creatorHandle?: string | null; questionCount?: number };
+export const INTRO_SECONDS = 2.5, OUTRO_SECONDS = 5, OUTRO_MIN_SECONDS = 2, SITE_HOST = "basmagi-quiz.vercel.app";
+/** Tool arguments -> YoutubeOpts. `youtube` switches everything on; `intro` / `outro` override one clip each; outro_seconds defaults to 5 (min 2, max 20). */
+export function cleanYoutube(a: { youtube?: unknown; intro?: unknown; outro?: unknown; outro_seconds?: unknown }, extra: { creatorHandle?: string | null; questionCount?: number } = {}): YoutubeOpts {
+  const enabled = a?.youtube === true;
+  const sec = Number(a?.outro_seconds);
+  return {
+    enabled, intro: typeof a?.intro === "boolean" ? a.intro : enabled, outro: typeof a?.outro === "boolean" ? a.outro : enabled,
+    outroSeconds: Number.isFinite(sec) && sec > 0 ? Math.min(20, Math.max(OUTRO_MIN_SECONDS, sec)) : OUTRO_SECONDS,
+    creatorHandle: cleanHandle(extra.creatorHandle), questionCount: Math.max(0, Math.floor(Number(extra.questionCount) || 0)),
+  };
+}
+/** admin_users.handle -> "@handle" without the at sign, or null (anything that is not a plain handle is dropped silently). */
+export function cleanHandle(h: unknown): string | null {
+  const t = String(h ?? "").trim().replace(/^@+/, "");
+  return /^[\p{L}\p{N}_.-]{1,40}$/u.test(t) ? t : null;
+}
+
 export type VideoOpts = {
   part?: number; lessonType?: string; language?: string; mathLang?: Lang;
   includeHidden?: boolean; quality?: string; backend?: string; voice?: string;
@@ -30,6 +48,7 @@ export type VideoOpts = {
   bgImages?: Record<string, string>;   // optional board background per style (cleanBgImages output)
   audioBase?: string;                  // server config: public raw.githubusercontent.com folder holding pre-made AI-voice audio (see parseVoice / audio manifest)
   audioExt?: string;                   // file extension of those audio files (default mp3)
+  youtube?: YoutubeOpts;               // "YouTube-ready" mode (intro / outro / thumbnail / chapters / description / captions), see cleanYoutube
   pronounce?: Record<string, string>;  // lesson-specific spoken forms of written tokens (cleanPronounce output); wins over GLOSSARY
 };
 
@@ -813,9 +832,22 @@ export function buildStoryboard(lesson: LessonRow, o: VideoOpts, parse: KatexPar
       audio = { v: 1, provider: pv.provider, voice: pv.voice, base, ext: /^[a-z0-9]{2,4}$/i.test(o.audioExt || "") ? String(o.audioExt).toLowerCase() : "mp3", key: "sha256(provider|voice|lang|text)", fallback: "offline" };
     }
   }
+  // YouTube-ready block (read by the kit: brand.mjs makes intro / outro / thumbnail, youtube.mjs makes captions, chapters, description, title)
+  const yo = o.youtube;
+  let youtube: any = undefined;
+  if (yo && (yo.enabled || yo.intro || yo.outro)) {
+    const totalWords = scenes.reduce((n, sc) => n + sc.items.reduce((m, it) => m + countWords(it.say), 0), 0);
+    youtube = {
+      enabled: !!yo.enabled, intro: !!yo.intro, outro: !!yo.outro, introSeconds: INTRO_SECONDS, outroSeconds: yo.outroSeconds || OUTRO_SECONDS,
+      title: lesson.title, courseName: o.courseName || "", creatorHandle: yo.creatorHandle || null,
+      shortUrl: `${SITE_HOST}/lesson/${lesson.slug || lesson.id}`, questionCount: yo.questionCount || 0,
+      estimatedMinutes: Math.max(1, Math.round(totalWords * secPerWord(lang) / 60)),
+    };
+  }
   const storyboard = {
     v: 2,
     lesson: { id: lesson.id, title: lesson.title, lang, type, url: o.url || "" },
+    ...(youtube ? { youtube } : {}),
     part: { i: part, n: parts.length, pageBase },
     bgImages: o.bgImages || {},
     video: q,
@@ -876,9 +908,29 @@ export function kitBlock(kit: Record<string, string> | null, src: KitSource = {}
   return sh;
 }
 
+/** Files of the YouTube mode; deleted when a lesson starts so a different lesson's intro / outro / captions are never joined or delivered. */
+export const YT_LEFTOVERS = "intro.mp4 outro.mp4 thumbnail.png lesson_full.srt description.txt title.txt brand.json";
+/** The "what to do" lines of the YouTube mode (run after the LAST part): intro/outro/thumbnail, join, captions + chapters + description. [] when the mode is off. */
+export function youtubeSteps(sb: any, n: number, i: number): string[] {
+  const y = sb.youtube;
+  if (!y || i < n) return [];
+  const clips = [y.intro ? `intro (${y.introSeconds} s)` : "", y.outro ? `outro (${y.outroSeconds} s)` : ""].filter(Boolean).join(" and ");
+  return [
+    `## YouTube-ready (youtube=true): after the LAST part is rendered`,
+    `a. \`node ~/lessonvideo/brand.mjs\` makes ${[clips, y.enabled ? "thumbnail.png" : ""].filter(Boolean).join(" + ") || "nothing (all off)"} (Chromium, ~20 s). Run it BEFORE concat.sh: concat.sh puts intro.mp4 first and outro.mp4 last when they exist (and checks that every clip has the same codec, size, fps and audio).`,
+    `b. \`bash ~/lessonvideo/concat.sh lesson_full.mp4 ${n}\` joins [intro] + ${n} part(s) + [outro] into lesson_full.mp4 (printed as \`OUTPUT:\`).`,
+    ...(y.enabled ? [
+      `c. \`node ~/lessonvideo/youtube.mjs\` writes lesson_full.srt (captions), description.txt (with chapters and hashtags) and title.txt (max 70 characters) from the per-part timelines; it prints one \`WARNING:\` line per problem (for example a part with no timeline: its captions/chapters are skipped) and says when the lesson is too short for chapters.`,
+      `d. Give the user, with present_files: lesson_full.mp4, thumbnail.png, lesson_full.srt, description.txt, title.txt (all in /mnt/user-data/outputs, printed as \`OUTPUT:\`). Tell them to upload the SRT in YouTube Studio -> Subtitles, paste description.txt (chapters need 0:00 first, at least 3, 10 s each) and use thumbnail.png.`,
+    ] : []),
+    "",
+  ];
+}
+
 export function formatVideoResult(sb: any, kit: Record<string, string> | null, warnings: string[], src: KitSource = {}): string {
   let sh = "mkdir -p ~/lessonvideo && cd ~/lessonvideo\n" + kitBlock(kit, src);
   sh += storyboardBlock("storyboard.json", sb, src);
+  if (sb.part.i === 1) sh += `rm -f ${YT_LEFTOVERS} storyboard_*.json timeline_*.json\n`; // a new lesson: nothing of an earlier one may be joined or delivered
   const n = sb.part.n, i = sb.part.i;
   const words = storyboardWords(sb);
   const lines = [
@@ -891,7 +943,7 @@ export function formatVideoResult(sb: any, kit: Record<string, string> | null, w
     kit ? "1. Run the install block below (writes the kit and this part's storyboard into ~/lessonvideo)." : "1. Run the block below (writes this part's storyboard into ~/lessonvideo; the kit from the first call is reused).",
     ...(kit ? ["2. `bash ~/lessonvideo/setup.sh` (installs fonts/KaTeX/voice models, ~1-3 min the first time, then instant)."] : []),
     `${kit ? 3 : 2}. \`bash ~/lessonvideo/run.sh lesson_part_${i}.mp4\` (prints one REPORT line; the mp4 is ~/lessonvideo/lesson_part_${i}.mp4). **One call stops after ~4 min and prints \`CONTINUE\` when the part is not finished: run the exact same command again (it resumes from its cache) until the REPORT line appears. This is normal, not an error.**`,
-    `${kit ? 4 : 3}. run.sh also copies the mp4 to /mnt/user-data/outputs (printed as \`OUTPUT:\`) and writes a contact sheet jpg (\`CONTACT:\`): look at it once to check that no text runs off the board, then give the mp4 to the user with present_files.${n > i ? ` Then call create_lesson_video again with part=${i + 1}, include_kit=false (parts 1..${n}).` : n > 1 ? ` This was the last part: run \`bash ~/lessonvideo/concat.sh lesson_full.mp4 ${n}\` to join the ${n} parts into one lesson_full.mp4 (printed as \`OUTPUT:\`) and give that file to the user too.` : " This was the last part."}`,
+    `${kit ? 4 : 3}. run.sh also copies the mp4 to /mnt/user-data/outputs (printed as \`OUTPUT:\`) and writes a contact sheet jpg (\`CONTACT:\`): look at it once to check that no text runs off the board, then give the mp4 to the user with present_files.${n > i ? ` Then call create_lesson_video again with part=${i + 1}, include_kit=false (parts 1..${n}).` : n > 1 ? ` This was the last part: ${sb.youtube ? "do the YouTube-ready steps below (they join the parts too)." : `run \`bash ~/lessonvideo/concat.sh lesson_full.mp4 ${n}\` to join the ${n} parts into one lesson_full.mp4 (printed as \`OUTPUT:\`) and give that file to the user too.`}` : sb.youtube ? " This was the last part: do the YouTube-ready steps below." : " This was the last part."}`,
     ...(i === 1 && n > 1 ? ["", `This lesson has ${n} parts of about the same length. Tell the user the total (~${n} x the minutes above) and render the parts one after another.`] : []),
     "",
     ...(sb.voice === "external" ? [
@@ -899,6 +951,7 @@ export function formatVideoResult(sb: any, kit: Record<string, string> | null, w
       `Before run.sh: \`mkdir -p ~/lessonvideo/ext\` and copy the user's audio files (and optional words.json / .srt) into it, keeping their names: \`part${i}.mp3|wav|m4a|ogg|flac\` (one file for the whole part) or \`p${i}-<scene>-i<n>.mp3\` (one per segment), timings \`part${i}.json\` / \`part${i}.srt\` or \`<id>.json\` / \`<id>.srt\`. If the user has no audio yet, call create_lesson_video with voice_script=true to get the voice script for them. If run.sh prints ERROR lines (missing segments, audio too short/long, words.json that does not match the script), show them to the user unchanged and ask for the corrected file; do NOT switch to the offline voice unless the user asks (set EXT_ALLOW_MISSING=1 to let missing segments use it).`,
       "",
     ] : []),
+    ...youtubeSteps(sb, n, i),
     "Do not edit the storyboard or the kit, do not summarize or re-render by hand, and do not replace the voices: the voice-over is the most important part of the video.",
     "",
     "## FIXES (known failures)",
@@ -933,7 +986,7 @@ export function formatAllPartsResult(sbs: any[], kit: Record<string, string> | n
   const n = sbs.length, first = sbs[0];
   let sh = "mkdir -p ~/lessonvideo && cd ~/lessonvideo\n" + kitBlock(kit, src);
   sbs.forEach((sb, k) => { sh += storyboardBlock(`storyboard_${k + 1}.json`, sb, src); });
-  sh += "rm -f .part_*.ok lesson_part_*.mp4 lesson_full.mp4 .done\n"; // a different lesson's leftovers must not count as finished parts
+  sh += "rm -f .part_*.ok lesson_part_*.mp4 lesson_full.mp4 .done " + YT_LEFTOVERS + "\n"; // a different lesson's leftovers must not count as finished parts
   const words = sbs.reduce((a, sb) => a + storyboardWords(sb), 0);
   const minutes = Math.round(words * secPerWord(first.lesson.lang) / 6) / 10;
   const calls = Math.max(1, Math.ceil(minutes * 1.1 / 4.4));
@@ -952,6 +1005,7 @@ export function formatAllPartsResult(sbs: any[], kit: Record<string, string> | n
     "",
     `This lesson has ${n} parts of about the same length, ~${minutes} min in total. Tell the user the total before the first run_all.sh call.`,
     "",
+    ...youtubeSteps(first, n, n),
     "Do not edit the storyboards or the kit, do not summarize or re-render by hand, and do not replace the voices: the voice-over is the most important part of the video.",
     "",
     "## FIXES (known failures)",
