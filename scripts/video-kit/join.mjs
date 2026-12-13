@@ -15,7 +15,7 @@ export function join(clips, out) {
     last = `[v${i}]`; acc += clips[i].dur - XF;
   }
   const map = clips.length === 1 ? ["-map", "0:v"] : ["-filter_complex", filter.slice(0, -1), "-map", last];
-  const r = spawnSync("ffmpeg", [...args, ...map, "-map", `${clips.length}:a`, "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", "tmp_" + out], { stdio: "inherit" });
+  const r = spawnSync("ffmpeg", [...args, ...map, "-map", `${clips.length}:a`, "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "tmp_" + out], { stdio: "inherit" });
   if (r.status !== 0) { console.error("ffmpeg join failed"); process.exit(1); }
   fs.renameSync("tmp_" + out, out);
 }

@@ -10,6 +10,9 @@
 
 export const CODE_CPS = 32;           // code characters written per second
 export const CODE_MIN = 3, CODE_MAX = 14;
+// The pen writes a word in WRITE_FRAC of the time the voice needs for it, so it finishes just before the voice does (it used to linger on every word).
+// ONE constant: render.mjs applies it to every unit span of the voice-timed items (code is fixed-speed and is not touched).
+export const WRITE_FRAC = 0.85, WRITE_MIN = 0.12;   // seconds a word takes at least
 export const letters = (s) => (String(s).match(/[\p{L}\p{N}]/gu) || []).length;
 const PUNCT = /[،,.;:؛؟?!]/;
 
@@ -100,8 +103,9 @@ export function unitSpans(item, units, tl) {
   if (!n) return { spans: [], mode: "voice", speech };
   if (item.k === "code") {
     const total = units.reduce((a, u) => a + Math.max(1, u.len), 0), dur = Math.min(CODE_MAX, Math.max(CODE_MIN, total / CODE_CPS));
-    let c = 0; const s0 = t0 + 0.25;
-    return { spans: units.map((u) => { const a = s0 + dur * c / total; c += Math.max(1, u.len); return [a, s0 + dur * c / total]; }), mode: "fixed", speech: [s0, s0 + dur] };
+    let c = 0, s0 = t0 + 0.25, d = dur;
+    if (Array.isArray(tl.fit)) { s0 = tl.fit[0]; d = Math.max(0.8, Math.min(dur, tl.fit[1] - tl.fit[0])); }   // whole-part audio cannot be stretched: the code is written inside the time the item has
+    return { spans: units.map((u) => { const a = s0 + d * c / total; c += Math.max(1, u.len); return [a, s0 + d * c / total]; }), mode: "fixed", speech: [s0, s0 + d] };
   }
   const runs = (tl.runs || []).filter((r) => letters(r.text));
   const map = runs.length ? buildMap(runs) : null;
@@ -123,6 +127,10 @@ export function unitSpans(item, units, tl) {
   for (let i = 0; i < n; i++) {   // monotone, te >= ts
     if (i && spans[i][0] < spans[i - 1][0]) spans[i][0] = spans[i - 1][0];
     if (spans[i][1] < spans[i][0]) spans[i][1] = spans[i][0];
+  }
+  if (item.k !== "table") for (let i = 0; i < n; i++) {   // faster writing: start with the voice, end WRITE_FRAC of the way through the word (never shorter than WRITE_MIN, never past the next word)
+    const [a, b] = spans[i], d = b - a; if (d <= WRITE_MIN) continue;
+    spans[i][1] = a + Math.max(WRITE_MIN, d * WRITE_FRAC);
   }
   return { spans, mode, speech: [map.start, map.end] };
 }

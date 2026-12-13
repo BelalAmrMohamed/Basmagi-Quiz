@@ -47,7 +47,7 @@ export function parseVoice(v: string): { provider: string; voice: string } | nul
 //   ext/{id}.{mp3|wav|m4a|ogg|flac}            one file per segment      (+ optional {id}.json / {id}.srt timings, times relative to that file)
 //   ext/part{N}.{mp3|wav|m4a|ogg|flac}         one file for the whole part, segments in script order (+ optional part{N}.json / part{N}.srt)
 // words.json: [{"w":"word","s":0.12,"e":0.40},...] or {"words":[...]} or [[s,e],...] or ElevenLabs {"characters":[...],"character_start_times_seconds":[...],"character_end_times_seconds":[...]}
-export type VoiceSegment = { id: string; scene: string; item: number; k: string; text: string; letters: number; sec: number };
+export type VoiceSegment = { id: string; scene: string; item: number; k: string; text: string; letters: number; sec: number; reveal: boolean };
 export const segmentId = (part: number, scene: string, item: number): string => `p${part}-${scene}-i${item}`;
 const countLetters = (s: string): number => (s.match(/[\p{L}\p{N}]/gu) || []).length;
 export function voiceSegments(sb: any): VoiceSegment[] {
@@ -56,20 +56,24 @@ export function voiceSegments(sb: any): VoiceSegment[] {
     const text = (it.say || []).map((r: Run) => r.text.trim()).filter(Boolean).join(" ").replace(/\s+([,.;:!?،؛؟])(?=\s|$)/g, "$1");
     if (!countLetters(text)) return;
     const letters = countLetters(text), ar = (it.say || []).some((r: Run) => r.lang === "ar");
-    out.push({ id: segmentId(sb.part.i, sc.id, i), scene: sc.id, item: i, k: it.k, text, letters, sec: Math.round(letters * (ar ? 0.09 : 0.075) * 10) / 10 });
+    out.push({ id: segmentId(sb.part.i, sc.id, i), scene: sc.id, item: i, k: it.k, text, letters, reveal: (it.pauseBefore || 0) > 0, sec: Math.round(letters * (ar ? 0.09 : 0.075) * 10) / 10 });
   });
   return out;
 }
 export type VoiceScriptFormat = "segments" | "txt";
 /** Voice script of one part. "segments" (default): ids + estimated seconds + how to bring the audio back. "txt": only the spoken text, one segment per paragraph with an
- *  ElevenLabs <break> line between segments, ready to paste into a TTS; the order is the order of the ids, so the part file still splits on the pauses. */
+ *  pause tag between segments, ready to paste into a TTS; the order is the order of the ids, so the part file still splits on the pauses.
+ *  Eleven v4 / v3 do NOT support SSML <break> (official docs: elevenlabs.io/docs ... best-practices, "Prompting Eleven v4"): pauses are audio tags in square brackets
+ *  ([pause], [short pause], [long pause]), ellipses and line breaks. Tags are never spoken; the kit removes them from words.json / .srt (strip_tags in external.py). */
+export const PAUSE_TAG = "[pause]", PAUSE_TAG_REVEAL = "[long pause]";
+export const stripAudioTags = (t: string): string => t.replace(/\[[^\]\n]*\]|<[^>\n]*>/g, " ").replace(/[ \t]{2,}/g, " ").trim();
 export function formatVoiceScript(sb: any, format: VoiceScriptFormat = "segments"): string {
   const segs = voiceSegments(sb), n = sb.part.n, i = sb.part.i, total = segs.reduce((a, s) => a + s.sec, 0);
   if (format === "txt") return [
     `# Voice script (plain text): ${sb.lesson.title} — part ${i} of ${n}`,
-    `${segs.length} segments, about ${Math.round(total / 6) / 10} min. Paste ONLY the text between BEGIN and END into the TTS, one audio file for the whole part, and name it \`part${i}.mp3\` (or .wav). The \`<break>\` lines are the 1 s pauses the kit splits on (a TTS without SSML: replace them with an empty line plus a 1 s silence). Do not read or edit anything else. Then call create_lesson_video(part=${i}, voice="external").`,
+    `${segs.length} segments, about ${Math.round(total / 6) / 10} min. Paste ONLY the text between BEGIN and END into the TTS (Eleven v4 or v3, one audio file for the whole part) and name the file \`part${i}.mp3\` (or .wav). The \`[pause]\` / \`[long pause]\` lines are Eleven v4 audio tags (v4 does not support \`<break>\`): they make the pauses the kit looks for between segments and are never spoken. You may add delivery tags such as \`[conversational]\` at the start of a segment; the kit ignores every [tag] in timings. Do not change the words. Then call create_lesson_video(part=${i}, voice="external"). The audio is played untouched; silence is added only before answer reveals.`,
     "", "BEGIN",
-    segs.map((s) => s.text).join('\n<break time="1.0s" />\n'),
+    segs.map((s, k) => (k ? `${s.reveal ? PAUSE_TAG_REVEAL : PAUSE_TAG}\n` : "") + s.text).join("\n"),
     "END",
   ].join("\n");
   return [
@@ -77,7 +81,7 @@ export function formatVoiceScript(sb: any, format: VoiceScriptFormat = "segments
     `${segs.length} segments, about ${Math.round(total / 6) / 10} min of speech. Language: ${sb.lesson.lang}. Math is written the way it must be SAID ("two to the power eight"), blanks as "blank", so read every segment exactly as written.`,
     "",
     "## How to use it",
-    "1. Generate the voice-over from the segments below (ElevenLabs or any tool, or record it yourself). Either (a) ONE audio file for the whole part: read the segments in order, leave a clear pause (about 1 s) between two segments; or (b) ONE file per segment named exactly like its id (for example `" + (segs[0]?.id || "p1-intro-i0") + ".mp3`). Do not read the ids aloud.",
+    "1. Generate the voice-over from the segments below (ElevenLabs or any tool, or record it yourself). Either (a) ONE audio file for the whole part: read the segments in order, put an Eleven v4 \`[pause]\` tag (v4 has no \`<break>\`) on its own line between two segments (\`[long pause]\` before an answer); or (b) ONE file per segment named exactly like its id (for example `" + (segs[0]?.id || "p1-intro-i0") + ".mp3`). Do not read the ids aloud.",
     "2. Timings are optional but make the pen/highlight follow the voice better: `words.json` (word timestamps, same name as the audio: `part" + i + ".json` or `{id}.json`) and/or `.srt` captions. Without them the kit finds the pauses in the audio itself.",
     `3. Give the files to Claude (attach them to the chat). Claude calls create_lesson_video again with part=${i}, voice="external", then copies them into ~/lessonvideo/ext/ and renders. Part ${i} accepts only files for part ${i} (ids start with \`p${i}-\`).`,
     "",
@@ -778,7 +782,11 @@ export function buildStoryboard(lesson: LessonRow, o: VideoOpts, parse: KatexPar
     flushScene();
   });
 
-  scenes.forEach((sc, i) => { sc.style = STYLE_ORDER[i % STYLE_ORDER.length]; sc.bgImage = o.bgImages?.[sc.style] || null; });
+  // The board style changes at every PAGE (the kit paginates and assigns the exact styles, layout.mjs); here an estimate (~60 spoken words per page) keeps the rotation continuing
+  // across scenes and parts when the kit has no exact page count of the earlier parts: scene.style = style of its first page, part.pageBase = estimated pages before this part.
+  const estPages = (sc: Scene) => Math.max(1, Math.round(sc.items.reduce((n, it) => n + countWords(it.say), 0) / 60));
+  let pagesBefore = 0; const pagesAt: number[] = [];
+  scenes.forEach((sc) => { pagesAt.push(pagesBefore); sc.style = STYLE_ORDER[pagesBefore % STYLE_ORDER.length]; sc.bgImage = o.bgImages?.[sc.style] || null; pagesBefore += estPages(sc); });
 
   // parts of <= partWords(lang) spoken words, split on scene boundaries
   const parts: Scene[][] = [[]];
@@ -789,6 +797,7 @@ export function buildStoryboard(lesson: LessonRow, o: VideoOpts, parse: KatexPar
     parts[parts.length - 1].push(sc); pw += w;
   }
   const part = Math.max(1, o.part || 1);
+  const pageBase = part > 1 && part <= parts.length ? pagesAt[scenes.indexOf(parts[part - 1][0])] || 0 : 0;
   if (part > parts.length) return { error: `part ${part} does not exist; the lesson has ${parts.length} part(s)` };
   const q = QUALITIES[o.quality || "720p30"] || QUALITIES["720p30"];
   const warnings: string[] = [];
@@ -807,7 +816,8 @@ export function buildStoryboard(lesson: LessonRow, o: VideoOpts, parse: KatexPar
   const storyboard = {
     v: 2,
     lesson: { id: lesson.id, title: lesson.title, lang, type, url: o.url || "" },
-    part: { i: part, n: parts.length },
+    part: { i: part, n: parts.length, pageBase },
+    bgImages: o.bgImages || {},
     video: q,
     backend: o.backend === "manim" ? "manim" : "chromium",
     writing: cleanWriting(o.writing),
@@ -836,10 +846,19 @@ export const KIT_FIXES = [
 /** Where the kit comes from. `base` = public raw.githubusercontent.com folder that holds scripts/video-kit/* (server secret VIDEO_KIT_BASE),
  *  `hashes` = sha256 of every kit file with LF line endings (generated into video-kit.ts), `version` = short id of that set.
  *  Without `base` (or with `inline`) the kit files are written into the install block as heredocs, as before. */
-export type KitSource = { base?: string | null; hashes?: Record<string, string>; version?: string; inline?: boolean };
+export type KitSource = { base?: string | null; hashes?: Record<string, string>; version?: string; inline?: boolean;
+  /** storyboard file name -> short-lived download (Supabase Storage signed URL) + sha256 of the JSON text; set by index.ts when VIDEO_STORYBOARD_REMOTE=1 and the upload worked. Claude then
+   *  runs one short `curl` instead of retyping 20-60 KB of JSON (the main cost of the tool); without an entry the heredoc is written as before. */
+  storyboards?: Record<string, { url: string; sha256: string }> };
 
 const storyboardWords = (sb: any): number => sb.scenes.reduce((a: number, s: any) => a + s.items.reduce((b: number, it: any) => b + it.say.reduce((c: number, r: any) => c + r.text.split(/\s+/).length, 0), 0), 0);
 const KIT_EOF = "KIT_EOF";
+/** The shell lines that put one storyboard into ~/lessonvideo: a hash-checked download when `src.storyboards` has it, else the heredoc. */
+export function storyboardBlock(name: string, sb: any, src: KitSource = {}): string {
+  const r = src.storyboards?.[name];
+  if (!r || !/^https:\/\/[^\s"'`$\\]+$/.test(r.url) || !/^[0-9a-f]{64}$/.test(r.sha256)) return heredoc(name, JSON.stringify(sb));
+  return `curl -fsSL --retry 3 "${r.url}" -o ${name} && echo "${r.sha256}  ${name}" | sha256sum -c --quiet && echo "[storyboard] ok ${name}" || echo "[storyboard] FAILED ${name}: call create_lesson_video again with storyboard_inline=true"\n`;
+}
 const heredoc = (name: string, body: string) => `cat > ${name} <<'${KIT_EOF}'\n${body.replace(/\n$/, "")}\n${KIT_EOF}\n`;
 
 /** The shell lines that put the kit into ~/lessonvideo: a short download + sha256 check when `src` allows it, otherwise one heredoc per file. "" when `kit` is null. */
@@ -859,7 +878,7 @@ export function kitBlock(kit: Record<string, string> | null, src: KitSource = {}
 
 export function formatVideoResult(sb: any, kit: Record<string, string> | null, warnings: string[], src: KitSource = {}): string {
   let sh = "mkdir -p ~/lessonvideo && cd ~/lessonvideo\n" + kitBlock(kit, src);
-  sh += heredoc("storyboard.json", JSON.stringify(sb));
+  sh += storyboardBlock("storyboard.json", sb, src);
   const n = sb.part.n, i = sb.part.i;
   const words = storyboardWords(sb);
   const lines = [
@@ -913,7 +932,7 @@ export function allPartsBlocker(n: number, voice: string, totalBytes = 0): strin
 export function formatAllPartsResult(sbs: any[], kit: Record<string, string> | null, warnings: string[], src: KitSource = {}): string {
   const n = sbs.length, first = sbs[0];
   let sh = "mkdir -p ~/lessonvideo && cd ~/lessonvideo\n" + kitBlock(kit, src);
-  sbs.forEach((sb, k) => { sh += heredoc(`storyboard_${k + 1}.json`, JSON.stringify(sb)); });
+  sbs.forEach((sb, k) => { sh += storyboardBlock(`storyboard_${k + 1}.json`, sb, src); });
   sh += "rm -f .part_*.ok lesson_part_*.mp4 lesson_full.mp4 .done\n"; // a different lesson's leftovers must not count as finished parts
   const words = sbs.reduce((a, sb) => a + storyboardWords(sb), 0);
   const minutes = Math.round(words * secPerWord(first.lesson.lang) / 6) / 10;

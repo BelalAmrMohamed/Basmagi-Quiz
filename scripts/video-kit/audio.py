@@ -239,6 +239,16 @@ def item_audio(scene_id, idx, it):
     elif remote: STAT["fallback"] += 1
     return local_item(it.get("say", []))
 
+if ext and ext.cont:     # whole-part file: the user's audio is played untouched and continuous (see ExternalProvider.timeline); silence only before answer reveals
+    res = ext.timeline(SB, run_meta)
+    if res is None: WARN.append("whole-part audio: a scene has no spoken item, the file is cut into segments instead (silences are added between them)")
+    else:
+        master_x, sr_n, tl = res; c = tl["continuous"]; tl["warnings"] = WARN
+        tl["voice"] = f"external (whole file played untouched" + (f", +{c['added']:.1f}s of silence before {len(c['inserted'])} answer reveal(s)" if c["inserted"] else "") + ")"
+        sf.write("master.wav", master_x, sr_n, subtype="FLOAT"); json.dump(tl, open("timeline.json", "w"))
+        print(f"audio: {c['source']:.1f}s kept untouched, {c['added']:.1f}s of silence added in {len(c['inserted'])} place(s) -> {c['master']:.1f}s", flush=True)
+        for w in WARN: print("WARNING:", w)
+        sys.exit(0)
 timeline = {"scenes": [], "warnings": WARN, "voice": "offline"}
 master = []
 for sc in SB["scenes"]:

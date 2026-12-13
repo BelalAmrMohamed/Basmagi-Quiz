@@ -35,7 +35,7 @@ If the lesson is only a title, find its id with search_catalog first. If the aud
 STAGE 1 - voice scripts (render nothing yet)
 1. Call create_lesson_video(lessonId, voice_script=true, all_parts=true, voice_script_format="txt" (per_part) or "segments" (per_segment), language, pronounce).
 2. Tell me the number of parts and total minutes, then give me the scripts.
-   - per_part: each part is ONE block between BEGIN and END with <break time="1.0s" /> lines (the 1 s pauses the kit splits on). I paste only that block into ElevenLabs and export one file named exactly part1.mp3, part2.mp3, ...
+   - per_part: each part is ONE block between BEGIN and END with [pause] / [long pause] lines (Eleven v4 audio tags; v4 does not support <break>; the pauses the kit splits on; tags are never spoken). I paste only that block into ElevenLabs and export one file named exactly part1.mp3, part2.mp3, ...
    - per_segment: one file per segment, named exactly like its id (e.g. p1-intro-i0.mp3). Ids are never read aloud.
 3. Ask for word timings with the same base name as the audio: part<i>.json or part<i>.srt (<id>.json / <id>.srt per segment). Optional, but they make the pen follow the voice; without them the kit finds the pauses in the audio.
 4. To get them: the ElevenLabs "Create speech with timing" API (SDK: convert_with_timestamps), or export captions as SRT from Studio, if my plan has it. Do not invent menu paths.

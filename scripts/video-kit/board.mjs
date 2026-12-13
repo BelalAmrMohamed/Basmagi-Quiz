@@ -10,6 +10,8 @@ export const STYLES = {
   blackboard: { bg: "black",      ink: "#efefef", accent: "#ff8fab", title: "#ffe066", math: "#a5f3fc", hi: "#b5f5a0", pen: "chalk",  frame: "dark" },
 };
 export const STYLE_ORDER = ["chalk", "whiteboard", "notebook", "blueprint", "blackboard"];
+/** Board style of every page of a lesson: the rotation runs over PAGES (not scenes) and continues across parts: `ordinal` = number of pages before this one in the whole lesson. */
+export const pageStyle = (ordinal) => STYLE_ORDER[((ordinal % STYLE_ORDER.length) + STYLE_ORDER.length) % STYLE_ORDER.length];
 
 // Word tokenizer of the board. The engine (video-engine.ts displayTokens) mirrors it to give every token its spoken weight (`sw`); a test keeps both equal.
 const normMd = (md) => String(md).replace(/\$\$([\s\S]+?)\$\$/g, "$$$1$$").replace(/\\\(([\s\S]+?)\\\)/g, "$$$1$$").replace(/\\\[([\s\S]+?)\\\]/g, "$$$1$$");
@@ -82,7 +84,7 @@ html,body{margin:0;width:1280px;height:720px;overflow:hidden;background:#000}
 .margin{position:absolute;right:104px;top:0;bottom:0;width:2px;background:#e57373;opacity:.8}
 #content{position:absolute;left:96px;right:96px;top:36px;bottom:60px;direction:rtl}
 body[data-style=notebook] #content{left:70px;right:132px}
-.page{position:absolute;inset:0;visibility:hidden}
+.page{position:absolute;inset:0;visibility:hidden;color:var(--ink)}
 .title{font-family:Ruqaa,Hand,serif;font-weight:700;font-size:calc(64px * var(--z,1));line-height:1.25;color:var(--title);margin:0 0 6px;padding-bottom:8px;border-bottom:3px dashed color-mix(in srgb,var(--title) 55%,transparent);display:block}
 .it{margin:0 0 14px;font-size:calc(40px * var(--z,1));line-height:1.55;position:relative}
 .it.math{direction:ltr;text-align:center;color:var(--math);font-size:calc(50px * var(--z,1));line-height:1.3;padding:6px 0}
@@ -159,15 +161,20 @@ body{--ink:${S.ink};--accent:${S.accent};--title:${S.title};--math:${S.math};--h
 #board{${bgUrl ? `background:#000 url("${bgUrl}") center/cover no-repeat;` : BG[S.bg]}}
 </style></head><body data-style="${style}"${EN ? ' data-lang="en"' : ""}>
 <svg width="0" height="0" style="position:absolute"><filter id="rough"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="2" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="2.2"/></filter><filter id="rough2"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="2" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="1.1"/></filter></svg>
-<div id="board">${bgUrl ? "" : FRAME[S.frame]}<div id="content"><div id="measure" style="position:absolute;visibility:hidden;left:0;right:0;top:0">${items}</div><div id="pages"></div></div></div>
+<div id="board"><div id="deco" style="display:contents">${bgUrl ? "" : FRAME[S.frame]}</div><div id="content"><div id="measure" style="position:absolute;visibility:hidden;left:0;right:0;top:0">${items}</div><div id="pages"></div></div></div>
 <script>
 const CFG=${JSON.stringify({ pen: S.pen, chalk: S.pen === "chalk", ...(EN ? { en: true } : {}) })};
+// every page has its own style (the style changes at each page / erase): colours are variables on the .page, background + frame are swapped by setStyle()
+const STY=${JSON.stringify(Object.fromEntries(Object.entries(STYLES).map(([k, v]) => [k, { ink: v.ink, accent: v.accent, title: v.title, math: v.math, hi: v.hi, chalk: v.pen === "chalk", bg: BG[v.bg].replace(/^background:/, "").replace(/;\s*$/, ""), frame: FRAME[v.frame] }])))};
+window.setStyle=(name,bgUrl)=>{const t=STY[name];if(!t)return;document.body.dataset.style=name;const b=document.getElementById('board');
+  b.style.background=bgUrl?('#000 url("'+bgUrl+'") center/cover no-repeat'):t.bg;document.getElementById('deco').innerHTML=bgUrl?'':t.frame};
 // Layer capture API (the frames themselves are composed by compose.py: the pen / highlight / eraser are drawn there, 30 times per second).
 window.measure=()=>{const out=[];document.querySelectorAll('#measure > .it').forEach(e=>out.push(e.getBoundingClientRect().height+14));return {heights:out,avail:document.getElementById('content').getBoundingClientRect().height}};
 // plan = {pages:[{items:[idx..]}], items:[{scale}]}: clones the measured items into one .page per board page (static: no animation state)
 window.build=(plan)=>{const pagesEl=document.getElementById('pages');const src=[...document.querySelectorAll('#measure > .it')];
   plan.pages.forEach((p,pi)=>{const el=document.createElement('div');el.className='page';el.dataset.p=pi;
-    p.items.forEach(ii=>{const c=src[ii].cloneNode(true);c.dataset.i=ii;if(CFG.chalk)c.classList.add('chalk-text');
+    const st=STY[p.style]||null;if(st){el.dataset.st=p.style;el.style.cssText='--ink:'+st.ink+';--accent:'+st.accent+';--title:'+st.title+';--math:'+st.math+';--hi:'+st.hi}
+    p.items.forEach(ii=>{const c=src[ii].cloneNode(true);c.dataset.i=ii;if(st?st.chalk:CFG.chalk)c.classList.add('chalk-text');
       const sc=plan.items[ii]&&plan.items[ii].scale;if(sc&&sc<1){c.style.transformOrigin=CFG.en?'top left':'top right';c.style.transform='scale('+sc+')'}
       el.appendChild(c)});
     pagesEl.appendChild(el)});
@@ -176,13 +183,13 @@ window.build=(plan)=>{const pagesEl=document.getElementById('pages');const src=[
 };
 const UNIT_SEL=(it)=>it.classList.contains('table')?'th,td':it.classList.contains('code')?'.cl':'.w';
 // geometry of every item of every page, in board pixels: bbox + units (word / cell / code line) with their line rectangles and direction
-window.geom=()=>{const br=document.getElementById('board').getBoundingClientRect();const R=(r)=>[+(r.left-br.left).toFixed(1),+(r.top-br.top).toFixed(1),+r.width.toFixed(1),+r.height.toFixed(1)];
-  return [...document.querySelectorAll('#pages .page')].map(pg=>[...pg.querySelectorAll('.it')].map(it=>{
+window.geom=(only)=>{const br=document.getElementById('board').getBoundingClientRect();const R=(r)=>[+(r.left-br.left).toFixed(1),+(r.top-br.top).toFixed(1),+r.width.toFixed(1),+r.height.toFixed(1)];
+  return [...document.querySelectorAll('#pages .page')].filter((pg)=>only==null||+pg.dataset.p===only).map(pg=>[...pg.querySelectorAll('.it')].map(it=>{
     const units=[...it.querySelectorAll(UNIT_SEL(it))].map(u=>{let rs;
       if(u.matches('.cl')){const rg=document.createRange();rg.selectNodeContents(u);rs=[...rg.getClientRects()].filter(r=>r.width>1)}
       else if(u.matches('th,td')){rs=[u.getBoundingClientRect()]}
       else{const r=u.getBoundingClientRect();rs=[r];const li=u.closest('.li');   // the first word of a bullet also covers the bullet dot
-        if(li&&li.querySelector('.w')===u){const lr=li.getBoundingClientRect();const rtl=getComputedStyle(u).direction==='rtl';rs=[{left:rtl?r.left:lr.left,right:rtl?lr.right:r.right,top:r.top,width:(rtl?lr.right-r.left:r.right-lr.left),height:r.height}]}}
+        if(li&&li.querySelector('.w')===u){const lr=li.getBoundingClientRect();const rtl=getComputedStyle(li).direction==='rtl';   /* the BULLET side is the list's, not the word's (a math word is ltr inside an rtl list) */rs=[{left:rtl?r.left:lr.left,right:rtl?lr.right:r.right,top:r.top,width:(rtl?lr.right-r.left:r.right-lr.left),height:r.height}]}}
       const dir=u.matches('.cl')||u.closest('.math,.line,.code')?'ltr':getComputedStyle(u).direction;
       return {n:+u.dataset.n||1,len:(u.textContent||'').length,dir:dir==='rtl'?'rtl':'ltr',rects:rs.map(R)}});
     return {i:+it.dataset.i,k:it.dataset.k,bbox:R(it.getBoundingClientRect()),units}}))};
@@ -209,9 +216,12 @@ const TOOLS = {
 <div style="position:absolute;left:36px;top:0;width:20px;height:700px;border-radius:10px;background:linear-gradient(90deg,#ccd5de,#8e9aa6)"></div>`,
 };
 export const TOOL_OF = { chalk: "felt", blackboard: "felt", whiteboard: "sponge", notebook: "rubber", blueprint: "roller" };
-export function spriteHTML(style, which) {
+// The pen leans to the right (body up-right of the tip): right for left-to-right writing (the body hangs over what is still blank). For right-to-left
+// writing (Arabic words) the sprite is mirrored (`rtl`), otherwise the body covers the words that were just written. The shadow is not mirrored.
+export function spriteHTML(style, which, rtl = false) {
   const S = STYLES[style];
-  const body = which === "pen" ? `<div id="s" style="position:absolute;left:8px;top:8px;filter:drop-shadow(2px 3px 2px rgba(0,0,0,.35))">${PEN[S.pen]}</div>`
+  const pen = rtl ? `<div style="display:inline-block;line-height:0;transform:scaleX(-1)">${PEN[S.pen]}</div>` : PEN[S.pen];
+  const body = which === "pen" ? `<div id="s" style="position:absolute;left:8px;top:8px;filter:drop-shadow(2px 3px 2px rgba(0,0,0,.35))">${pen}</div>`
     : `<div id="s" style="position:absolute;left:0;top:0;width:${TOOL_W}px;height:${TOOL_H}px;filter:drop-shadow(5px 6px 5px rgba(0,0,0,.4))">${TOOLS[TOOL_OF[style]]}</div>`;
   return `<!doctype html><html style="background:transparent"><body style="margin:0;background:transparent;width:${which === "pen" ? 80 : TOOL_W + 20}px;height:${which === "pen" ? 80 : TOOL_H + 20}px;position:relative">${body}</body></html>`;
 }
