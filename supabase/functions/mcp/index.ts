@@ -4,6 +4,7 @@
 // Connects Claude.ai and ChatGPT.com to Basmagi Quiz tools, prompts, and catalog.
 //
 // Version 3.9.0: MCP prompts moved to prompts.ts — only convert_folder, matlab_notebook and the new lesson_video_with_voice are exposed, each with real arguments
+// Version 3.10.0: create_lesson_video — external whole-part audio is played untouched (silence only before answer reveals), Eleven v4 scripts ([pause] tags, no <break>), writing direction aware pen, per-page board styles, bullet fix, faster writing, storyboard delivered by a hash-checked download (VIDEO_STORYBOARD_REMOTE=1) instead of retyped by Claude.
 // Version 3.8.1: create_lesson_video — `all_parts=true` (without voice_script) returns ONE install block with every part's storyboard and renders the whole lesson with `run_all.sh N` (resumable, one shared time budget, joins into lesson_full.mp4); the sandbox TTS uses one thread per process (+ a worker pool on 2+ cores), run.sh budget 265 s
 // Version 3.8.0: create_lesson_video — short install block (the kit is downloaded from VIDEO_KIT_BASE and hash-checked; `kit_inline=true` writes it inline), narrated code blocks (comments / loops / calls instead of "as shown in the code example"), `pronounce` glossary (+ built-in MATLAB identifiers), fewer page flips (board text size chosen per scene), `concat.sh` for the whole lesson, run.sh copies the mp4 to the outputs folder and writes a contact sheet
 // Version 3.7.0: voice script cleanup — brackets are pauses (English comma, nothing read aloud), numbers in a row are comma-separated (matrix cells), codes spelled "A, C, S, three five two", a heading equal to its section title is not repeated, continuation scenes are s2b (not s2-2), answers are spoken without the "Correct answer:" label, no stray spaces before punctuation; new voice_script options all_parts and voice_script_format="txt"
@@ -73,7 +74,7 @@ const SUPABASE_KEY =
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 
-const SERVER_VERSION = "3.9.0";
+const SERVER_VERSION = "3.10.0";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -205,9 +206,10 @@ const TOOLS = [
         voice: { type: "string", description: "Voice id: 'offline' (default, free), 'external' (the user brings their own voice-over audio, optionally with words.json / .srt timings; see voice_script) or 'provider[:voice]' for the AI voice when the server has an audio library configured; anything unavailable falls back to offline with a warning." },
         voice_script: { type: "boolean", description: "Return only the VOICE SCRIPT of this part (numbered segments with the exact spoken text, plus how to bring the audio back) instead of the render kit. Give it to the user so they can generate a professional voice-over (ElevenLabs etc.); then call again with voice='external'." },
         all_parts: { type: "boolean", description: "Do the whole lesson in ONE call instead of one part per call. With voice_script=true: the voice scripts of ALL parts. Without it (offline voice only, at most 8 parts, storyboards under ~150 KB in total): ONE install block that writes every part's storyboard and then `bash ~/lessonvideo/run_all.sh N` renders all parts and joins them into lesson_full.mp4 (repeat the command on CONTINUE until ALL DONE). Otherwise the normal one-part output comes back with a WARNING." },
-        voice_script_format: { type: "string", enum: ["segments", "txt"], description: "With voice_script=true: 'segments' (default) = numbered segments with ids and durations; 'txt' = only the spoken text with <break> lines between segments, ready to paste into ElevenLabs (one audio file per part)." },
+        voice_script_format: { type: "string", enum: ["segments", "txt"], description: "With voice_script=true: 'segments' (default) = numbered segments with ids and durations; 'txt' = only the spoken text with Eleven v4 [pause] / [long pause] tag lines between segments (v4 has no <break>), ready to paste into ElevenLabs (one audio file per part)." },
         bgImages: { type: "object", description: "Optional board background image per style, {chalk|whiteboard|notebook|blueprint|blackboard: URL}. URLs must be public https://raw.githubusercontent.com/... .png/.jpg/.webp files (16:9, 1280x720, no text); other URLs are ignored. Default: procedural backgrounds." },
         include_kit: { type: "boolean", description: "Include the render kit (default true; set false after the first call)." },
+        storyboard_inline: { type: "boolean", description: "Write the storyboard JSON into the install block instead of downloading it (only when the short block printed '[storyboard] FAILED', i.e. the sandbox cannot reach the server's storage host)." },
         kit_inline: { type: "boolean", description: "Write every kit file into the install block instead of downloading it (only when the short block printed '[kit] FAILED', or the sandbox cannot reach raw.githubusercontent.com)." },
         pronounce: { type: "object", description: "Optional spoken forms of written words the voice gets wrong, {\"imhist\": \"im hist\", \"ACS352\": \"A C S three five two\"}. Plain words only (letters, digits, spaces, commas); at most 60 entries. Common MATLAB names (rgb2gray, imread, imhist ...) are already built in.", additionalProperties: { type: "string" } },
       },
@@ -1428,6 +1430,37 @@ async function handleGetLessonContent(args: { lessonId: string; format?: string 
   return `# 📖 ${data.title}\n\n${data.description ? data.description + "\n\n" : ""}المصدر: ${data.source || "منصة بصمجي"}\nرابط الدرس: ${lessonUrl}\n\n${body}`;
 }
 
+const VIDEO_SB_BUCKET = "video-storyboards";
+/** VIDEO_STORYBOARD_REMOTE=1: upload the storyboard(s) to a private bucket and return signed URLs (2 h) + sha256, so Claude downloads them with one short curl instead of retyping the JSON.
+ *  The sandbox must be allowed to reach the Supabase host. Any failure returns {why} and the caller keeps the inline heredoc. Lessons here are public and non-protected, so nothing private is exposed. */
+async function publishStoryboards(files: Record<string, unknown>): Promise<{ map?: Record<string, { url: string; sha256: string }>; why?: string }> {
+  if (Deno.env.get("VIDEO_STORYBOARD_REMOTE") !== "1") return {};
+  try {
+    const st = supabase.storage;
+    await st.createBucket(VIDEO_SB_BUCKET, { public: false }).catch(() => null);   // already exists: fine
+    // housekeeping: folders are named <base36 time>-<random>; remove those older than 6 h
+    const { data: dirs } = await st.from(VIDEO_SB_BUCKET).list("", { limit: 200 });
+    for (const d of dirs || []) {
+      const t = parseInt(String(d.name).split("-")[0], 36);
+      if (Number.isFinite(t) && Date.now() - t > 6 * 3600_000) {
+        const { data: fl } = await st.from(VIDEO_SB_BUCKET).list(d.name, { limit: 100 });
+        if (fl?.length) await st.from(VIDEO_SB_BUCKET).remove(fl.map((f) => `${d.name}/${f.name}`));
+      }
+    }
+    const dir = `${Date.now().toString(36)}-${crypto.randomUUID().slice(0, 8)}`, map: Record<string, { url: string; sha256: string }> = {};
+    for (const [name, sb] of Object.entries(files)) {
+      const bytes = new TextEncoder().encode(JSON.stringify(sb));
+      const up = await st.from(VIDEO_SB_BUCKET).upload(`${dir}/${name}`, bytes, { contentType: "application/json", upsert: true });
+      if (up.error) throw up.error;
+      const { data, error } = await st.from(VIDEO_SB_BUCKET).createSignedUrl(`${dir}/${name}`, 7200);
+      if (error || !data?.signedUrl) throw error || new Error("no signed url");
+      const h = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+      map[name] = { url: data.signedUrl, sha256: Array.from(h).map((b) => b.toString(16).padStart(2, "0")).join("") };
+    }
+    return { map };
+  } catch (e) { return { why: `storyboard upload failed (${(e as any)?.message || e}); the storyboard is written inline instead.` }; }
+}
+
 async function handleCreateLessonVideo(args: any) {
   const lessonId = String(args?.lessonId || "").trim();
   if (!lessonId) return "الرجاء تحديد معرف الدرس (lessonId).";
@@ -1482,10 +1515,16 @@ async function handleCreateLessonVideo(args: any) {
       }
     }
     if (!why) why = allPartsBlocker(n, r.storyboard.voice, sbs.reduce((a, sb) => a + JSON.stringify(sb).length, 0));
-    if (!why) return formatAllPartsResult(sbs, kit, [...warnings, ...(r.warnings || [])], src);
+    if (!why) {
+      const pub = args?.storyboard_inline === true ? {} : await publishStoryboards(Object.fromEntries(sbs.map((sb, k) => [`storyboard_${k + 1}.json`, sb])));
+      if (pub.why) warnings.push(pub.why);
+      return formatAllPartsResult(sbs, kit, [...warnings, ...(r.warnings || [])], { ...src, storyboards: pub.map });
+    }
     warnings.push(why);
   }
-  return formatVideoResult(r.storyboard, kit, [...warnings, ...(r.warnings || [])], src);
+  const pub1 = args?.storyboard_inline === true ? {} : await publishStoryboards({ "storyboard.json": r.storyboard });
+  if (pub1.why) warnings.push(pub1.why);
+  return formatVideoResult(r.storyboard, kit, [...warnings, ...(r.warnings || [])], { ...src, storyboards: pub1.map });
 }
 
 async function handleListRecentContent(args: { limit?: number; type?: string }) {

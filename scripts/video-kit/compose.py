@@ -3,19 +3,21 @@
 # Writing styles (geom.writing): "pencil"    a pen writes every word as it is spoken (soft write-on edge, eased pen, small hand wobble)
 #                                "highlight" the text is visible (dim) and the spoken word is highlighted, already spoken words are bright
 # Between pages a wiping tool sweeps the board (see erase_frame): eased motion, tilt, shadow, soft wipe edge, smear / dust, second pass for chalk.
+# Every page has its own board style (geom.pages[i].style): background, colours, pen and tool follow the NEW page, i.e. the sweep reveals the next style.
+# geom.cont (whole-part audio played untouched): pages cannot get silent gaps, so the sweep + title are fitted into the real pause between the pages (erase_plan).
 import sys, os, json, math, time, subprocess
 import numpy as np
 
 D, FPS, N, SEG, OW, OH = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4]), int(sys.argv[5]), int(sys.argv[6])
-G = json.load(open(f"{D}/geom.json")); W, H = G["w"], G["h"]; RTL = G["rtl"]; MODE = G["writing"]; STYLE = G["style"]
+G = json.load(open(f"{D}/geom.json")); W, H = G["w"], G["h"]; RTL = G["rtl"]; MODE = G["writing"]; CONT = bool(G.get("cont"))
 DEADLINE = float(os.environ.get("RUN_DEADLINE") or 0); F32 = np.float32
 LEAD_VIS = 0.05            # the word appears this long before the voice says it
 FEATHER = 18.0             # soft edge of the write-on (px)
 ERASE_PRE, ERASE_END, INTRO = 1.55, 0.5, 0.4      # erase starts 1.55 s before the first item of the next page, board is clean 0.5 s before; title written in 0.4 s
-ST = {"chalk": dict(passes=2, smear=.34, dust=(255, 255, 255), soft=64, lsm=170), "blackboard": dict(passes=2, smear=.30, dust=(232, 232, 232), soft=64, lsm=170),
-      "whiteboard": dict(passes=1, smear=.16, dust=None, soft=48, lsm=130), "notebook": dict(passes=1, smear=.10, dust=(205, 150, 160), soft=40, lsm=90),
-      "blueprint": dict(passes=1, smear=.12, dust=None, soft=80, lsm=150)}[STYLE]
-BAND = {"chalk": ((255, 217, 102), .30), "blackboard": ((255, 224, 102), .30), "blueprint": ((255, 209, 102), .30), "whiteboard": ((255, 225, 77), .55), "notebook": ((255, 213, 79), .55)}[STYLE]
+STYLES = {"chalk": dict(passes=2, smear=.34, dust=(255, 255, 255), soft=64, lsm=170), "blackboard": dict(passes=2, smear=.30, dust=(232, 232, 232), soft=64, lsm=170),
+          "whiteboard": dict(passes=1, smear=.16, dust=None, soft=48, lsm=130), "notebook": dict(passes=1, smear=.10, dust=(205, 150, 160), soft=40, lsm=90),
+          "blueprint": dict(passes=1, smear=.12, dust=None, soft=80, lsm=150)}
+BANDS = {"chalk": ((255, 217, 102), .30), "blackboard": ((255, 224, 102), .30), "blueprint": ((255, 209, 102), .30), "whiteboard": ((255, 225, 77), .55), "notebook": ((255, 213, 79), .55)}
 
 def load(path, w, h, ch):
     r = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", path, "-f", "rawvideo", "-pix_fmt", "rgba" if ch == 4 else "rgb24", "-"], capture_output=True, check=True).stdout
@@ -24,10 +26,9 @@ def load(path, w, h, ch):
 
 def sstep(x): x = np.clip(x, 0, 1); return x * x * (3 - 2 * x)
 
-BG = load(f"{D}/bg.png", W, H, 3)
-
 class Layer:
-    def __init__(s, it):
+    def __init__(s, it, band):
+        s.band = band
         s.x, s.y, s.w, s.h = it["box"]; raw = load(f"{D}/{it['png']}", s.w, s.h, 4)
         s.a = raw[..., 3].astype(F32) / 255; s.rgb = raw[..., :3].astype(F32); s.k = it["k"]; s.sp = it["speech"]
         s.skel = None
@@ -43,18 +44,46 @@ class Layer:
         out[s.y:s.y + s.h, s.x:s.x + s.w] = np.clip(reg * (1 - a) + s.rgb * a + .5, 0, 255).astype(np.uint8); return out
     def over(s, base_u8, A, sk=1.0): return s.put(base_u8, s.region(base_u8, sk), A)
 
+TF, TPAD = 116, 34
+def tip_of(img):
+    al = img[..., 3] > 40; ys = np.flatnonzero(al.any(1)); y = ys.max(); xs = np.flatnonzero(al[max(0, y - 3):y + 1].any(0)); return float(xs.mean()), float(y)
+_img = {}
+def cached(path, w, h, ch):
+    if path not in _img: _img[path] = load(f"{D}/{path}", w, h, ch)
+    return _img[path]
 PAGES = []
-for pg in G["pages"]: PAGES.append(dict(start=pg["start"], layers=[Layer(i) for i in pg["items"]]))
-INTRO_AT = [-1e9] + [p["start"] - ERASE_END + 0.0 for p in PAGES[1:]]
-def page_end(c): return max((L.t1 for L in PAGES[c]["layers"][(1 if c else 0):]), default=PAGES[c]["start"])
-def erase_win(c):   # erase of page c (before page c+1)
-    T = PAGES[c + 1]["start"]; ee = T - ERASE_END; es = max(T - ERASE_PRE, page_end(c) + 0.15); es = min(es, ee - 0.6); return es, ee
+for pg in G["pages"]:
+    st = pg.get("style") or G["style"]
+    pens = {d: (lambda im: (im.astype(F32), tip_of(im)))(cached(pg["pen"][d] if isinstance(pg.get("pen"), dict) else "pen.png", 80, 80, 4)) for d in ("ltr", "rtl")}
+    tool = np.pad(cached(pg.get("tool", "tool.png"), 116, 720, 4), ((0, 0), (TPAD, TPAD), (0, 0))).astype(F32)       # room for the tilt
+    PAGES.append(dict(start=pg["start"], style=st, st=STYLES[st], band=BANDS[st], bg=cached(pg.get("bg", "bg.png"), W, H, 3), pens=pens, tool=tool, layers=[]))
+    PAGES[-1]["layers"] = [Layer(i, BANDS[st]) for i in pg["items"]]
+def BG_of(c): return PAGES[c]["bg"]
+def page_end(c): return max((L.t1 for L in PAGES[c]["layers"][(1 if c else 0):]), default=PAGES[c]["start"])          # when the pen finished (legacy timing)
+def voice_end(c): return max((L.sp[1] for L in PAGES[c]["layers"][(1 if c else 0):]), default=PAGES[c]["start"])      # when the voice finished the last item of the page
+def voice_start(c): return min((L.sp[0] for L in PAGES[c]["layers"][1:]), default=PAGES[c]["start"])                # when the voice starts the first item after the repeated title
+# Erase plan between page c and c+1: sweep [es, ee], then the title of the next page is written in INTRO_DUR.
+#  legacy (audio with silence between the pages): the sweep starts 1.55 s before the first item, the board is clean 0.5 s before it, the title takes 0.4 s.
+#  whole-part audio (no silence was added): the sweep and the title are fitted into the REAL pause between the voice of page c and page c+1. A long pause: as before,
+#  just before the next page. A short pause: the sweep gets shorter (never below 0.35 s) and, if even that does not fit, it overlaps the first words of the next page
+#  (they are written as soon as the board is clean; nothing of the voice is ever delayed or stretched).
+def erase_plan(c):
+    if not CONT:
+        T = PAGES[c + 1]["start"]; ee = T - ERASE_END; es = max(T - ERASE_PRE, page_end(c) + 0.15); es = min(es, ee - 0.6); return es, ee, INTRO
+    T, pe = voice_start(c + 1), voice_end(c); avail = T - pe; intro = 0.4 if avail > 1.6 else (0.3 if avail > 0.8 else 0.22)
+    ee = T - 0.1 - intro; S = min(1.05, max(0.35, ee - (pe + 0.05))); es = ee - S
+    if es < pe + 0.05: es = pe + 0.05; ee = es + S
+    return es, ee, intro
+PLAN = [erase_plan(c) for c in range(len(PAGES) - 1)]
+INTRO_AT = [-1e9] + [pl[1] for pl in PLAN]
+INTRO_DUR = [INTRO] + [pl[2] for pl in PLAN]
+def erase_win(c): return PLAN[c][0], PLAN[c][1]   # erase of page c (before page c+1)
 
 _bases = {}
 def base_at(c, k):
     key = (c, k)
     if key in _bases: return _bases[key]
-    b = BG if k == 0 else PAGES[c]["layers"][k - 1].over(base_at(c, k - 1), 1.0)
+    b = BG_of(c) if k == 0 else PAGES[c]["layers"][k - 1].over(base_at(c, k - 1), 1.0)
     if len(_bases) > 8: _bases.pop(next(iter(_bases)))
     _bases[key] = b; return b
 
@@ -71,23 +100,24 @@ def unit_start(u): return point_on(u, 0.0)
 
 def pen_raw(L, tau):   # (x, y) local to the layer, alpha; analytic, so any frame can be drawn on its own
     us = L.units
-    if tau < us[0]["span"][0]: x, y = unit_start(us[0]); return x, y, float(sstep((tau - (us[0]["span"][0] - .18)) / .18))
+    if tau < us[0]["span"][0]: x, y = unit_start(us[0]); return x, y, float(sstep((tau - (us[0]["span"][0] - .18)) / .18)), us[0]["dir"]
     j = 0
     while j + 1 < len(us) and us[j + 1]["span"][0] <= tau: j += 1
     u = us[j]; ts, te = u["span"]
-    if tau < te: f = (tau - ts) / max(1e-6, te - ts); x, y = point_on(u, f, FEATHER * .65); return x, y, 1.0
+    if tau < te: f = (tau - ts) / max(1e-6, te - ts); x, y = point_on(u, f, FEATHER * .65); return x, y, 1.0, u["dir"]
     ex, ey = unit_end(u)
     if j + 1 < len(us):
-        nx, ny = unit_start(us[j + 1]); ns = us[j + 1]["span"][0]; k = float(sstep((tau - max(te, ns - .14)) / max(.02, ns - max(te, ns - .14)))); return ex + (nx - ex) * k, ey + (ny - ey) * k, 1.0
-    return ex, ey, float(1 - sstep((tau - te - .25) / .2))
+        nx, ny = unit_start(us[j + 1]); ns = us[j + 1]["span"][0]; k = float(sstep((tau - max(te, ns - .14)) / max(.02, ns - max(te, ns - .14)))); return ex + (nx - ex) * k, ey + (ny - ey) * k, 1.0, (us[j + 1]["dir"] if k > .5 else u["dir"])
+    return ex, ey, float(1 - sstep((tau - te - .25) / .2)), u["dir"]
 
 def pen_at(L, t):
-    tau = t + LEAD_VIS; xs = ys = al = 0.0
+    tau = t + LEAD_VIS; xs = ys = al = 0.0; dirn = "ltr"
     for k in range(-3, 4):   # 7-tap smoothing: row changes become a quick glide instead of a jump
-        x, y, a = pen_raw(L, tau + k * .0125); xs += x; ys += y; al += a
+        x, y, a, d = pen_raw(L, tau + k * .0125); xs += x; ys += y; al += a
+        if k == 0: dirn = d
     x, y, a = xs / 7, ys / 7, al / 7
     x += 1.3 * math.sin(2 * math.pi * 7.1 * t) + .7 * math.sin(2 * math.pi * 13.3 * t + 1); y += 1.5 * math.sin(2 * math.pi * 5.3 * t + .7) + .8 * math.sin(2 * math.pi * 11.9 * t)
-    return x, y, a
+    return x, y, a, dirn
 
 def pencil_mask(L, t):
     m = np.zeros((L.h, L.w), F32); tau = t + LEAD_VIS
@@ -138,7 +168,7 @@ def band_rect(L, t):
         ns = us[j + 1]["span"][0]; k = float(sstep((tau - (ns - .09)) / .09)); cur = cur + (rect(us[j + 1], tau) - cur) * k
     fade = 1.0 if tau < L.t1 else float(1 - sstep((tau - L.t1) / .25)); return cur, fade
 
-def draw_band(reg, rect, fade):    # reg: float image (h,w,3) of the layer area BEFORE the text is laid over it
+def draw_band(reg, rect, fade, BAND):    # reg: float image (h,w,3) of the layer area BEFORE the text is laid over it
     x0, y0, w, h = rect; col, al = BAND; H_, W_ = reg.shape[:2]
     xa, xb, ya, yb = int(max(0, x0 - 6)), int(min(W_, x0 + w + 6)), int(max(0, y0 - 1)), int(min(H_, y0 + h * .96 + 1))
     if xb <= xa or yb <= ya: return
@@ -147,12 +177,6 @@ def draw_band(reg, rect, fade):    # reg: float image (h,w,3) of the layer area 
     a = (ay[:, None] * ax[None, :] * al * fade)[..., None]; reg[ya:yb, xa:xb] = reg[ya:yb, xa:xb] * (1 - a) + np.array(col, F32) * a
 
 # ------------------------------------------------------------------ sprites
-def tip_of(img):
-    al = img[..., 3] > 40; ys = np.flatnonzero(al.any(1)); y = ys.max(); xs = np.flatnonzero(al[max(0, y - 3):y + 1].any(0)); return float(xs.mean()), float(y)
-PEN = load(f"{D}/pen.png", 80, 80, 4); PEN_TIP = tip_of(PEN)
-TOOL = load(f"{D}/tool.png", 116, 720, 4); TW, TH = 116, 720
-TPAD = 34
-TOOLP = np.pad(TOOL, ((0, 0), (TPAD, TPAD), (0, 0))).astype(F32)       # room for the tilt
 LEAD_X = 92 + TPAD                                                       # x of the leading edge inside TOOLP (left-to-right sweep)
 
 def blit(frame, spr, x, y):    # spr float (h,w,4) straight alpha; frame uint8 (H,W,3); integer position, clipped
@@ -171,11 +195,11 @@ def shear(spr, ang):   # lean the tool: horizontal shift proportional to the dis
 _er = {}
 def erase_state(c):
     if _er.get("c") == c: return _er
-    P = base_at(c, len(PAGES[c]["layers"])).astype(F32); Bf = BG.astype(F32); diff = P - Bf
+    P = base_at(c, len(PAGES[c]["layers"])).astype(F32); diff = P - BG_of(c).astype(F32); Bf = BG_of(c + 1).astype(F32)     # the wiped board shows the NEXT page's background
     k = 61; cs = np.cumsum(np.pad(diff, ((0, 0), (k, k), (0, 0)), mode="edge"), axis=1); sm = (cs[:, 2 * k:] - cs[:, :-2 * k]) / (2 * k)   # horizontal streak of the content
     sm = sm[:, :W]; _er.update(c=c, P=P, B=Bf, Q=Bf + sm * 1.6)
     lo = min(L.y for L in PAGES[c]["layers"]); hi = max(L.y + L.h for L in PAGES[c]["layers"])
-    rng = np.random.RandomState(c * 7 + 3); n = 90 if ST["dust"] else 0
+    rng = np.random.RandomState(c * 7 + 3); n = 90 if PAGES[c + 1]["st"]["dust"] else 0
     _er["dust"] = [(rng.rand(), rng.uniform(-30, 30), rng.uniform(lo, hi), rng.uniform(-25, 35), rng.uniform(45, 130), rng.uniform(.45, .9), rng.choice([1, 2, 2, 3])) for _ in range(n)]
     return _er
 
@@ -183,7 +207,7 @@ def sweep_x(p, a, b):   # leading-edge position in u-space for pass progress p (
     return a + (b - a) * float(p * p * (3 - 2 * p))
 
 def erase_frame(c, t):
-    E = erase_state(c); es, ee = erase_win(c); tot = ee - es
+    E = erase_state(c); es, ee = erase_win(c); tot = ee - es; ST = PAGES[c + 1]["st"]; TOOLP = PAGES[c + 1]["tool"]      # tool, dust and smear follow the new style
     x_out0, x_out1, x_back = -30.0, W + 96 + 60.0, -(TOOLP.shape[1] + 30.0)   # the tool starts and ends completely outside the frame (its body is TOOLP.shape[1] px wide)
     if ST["passes"] == 2: p1 = (es, es + .58 * tot); p2 = (es + .58 * tot, ee)
     else: p1 = (es, es + .85 * tot); p2 = None
@@ -237,32 +261,32 @@ def frame_at(t):
     if c + 1 < len(PAGES):
         es, ee = erase_win(c)
         if t >= es: return erase_frame(c, t)
-    layers = PAGES[c]["layers"]; frame = None; done = 0
+    layers = PAGES[c]["layers"]; frame = None; done = 0; ib = None
     for idx, L in enumerate(layers):
         if c > 0 and idx == 0:   # repeated page title: written fast right after the board was wiped
-            a, b = INTRO_AT[c], INTRO_AT[c] + INTRO
+            a, b = INTRO_AT[c], INTRO_AT[c] + INTRO_DUR[c]
             if t >= b: done = idx + 1; continue
             if t < a: break
-            fr = (t - a) / INTRO; X = np.arange(L.w, dtype=F32)[None, :]; prog = fr * (L.w + 60)
+            fr = (t - a) / INTRO_DUR[c]; X = np.arange(L.w, dtype=F32)[None, :]; prog = fr * (L.w + 60)
             m = np.clip((prog - (X if not RTL else (L.w - X))) / 60, 0, 1) * np.ones((L.h, 1), F32)
-            return L.over(base_at(c, 0), m)
+            ib = L.over(base_at(c, 0), m); continue   # the first words of the page may already be spoken (short pause): they are written over the half-written title
         a = L.t0 - (.35 if MODE == "highlight" else 0.0) - LEAD_VIS - (.3 if L.skel is not None else 0); b = L.t1 + (.45 if MODE == "highlight" else .25)
         if t >= b: done = idx + 1; continue
         if t < a: break
-        base = base_at(c, idx)
+        base = ib if (ib is not None and idx == 1) else base_at(c, idx)
         if MODE == "pencil":
             fr = L.over(base, pencil_mask(L, t), float(sstep((t - a) / .25)) if L.skel is not None else 1.0)
             if L.units:
-                x, y, al = pen_at(L, t)
+                x, y, al, dn = pen_at(L, t)
                 if al > .01:
-                    spr = PEN.astype(F32).copy(); spr[..., 3] *= min(1.0, al); blit(fr, spr, int(round(L.x + x - PEN_TIP[0])), int(round(L.y + y - PEN_TIP[1])))
+                    img, tip = PAGES[c]["pens"][dn]; spr = img.copy(); spr[..., 3] *= min(1.0, al); blit(fr, spr, int(round(L.x + x - tip[0])), int(round(L.y + y - tip[1])))
             return fr
         # highlight
         reg = L.region(base, float(sstep((t - a) / .25))); br = band_rect(L, t)
-        if br: draw_band(reg, br[0], br[1])
+        if br: draw_band(reg, br[0], br[1], L.band)
         A = highlight_alpha(L, t); fr = base.copy(); aa = (L.a * np.clip(A, 0, 1))[..., None]
         fr[L.y:L.y + L.h, L.x:L.x + L.w] = np.clip(reg * (1 - aa) + L.rgb * aa + .5, 0, 255).astype(np.uint8); return fr
-    return base_at(c, done)
+    return ib if (ib is not None and done == 0) else base_at(c, done)
 
 def encode_seg(k):
     f0, f1 = k * SEG, min(N, (k + 1) * SEG); tmp = f"{D}/seg{k}.part.mp4"

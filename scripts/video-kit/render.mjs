@@ -34,7 +34,9 @@ for (const s of SB.scenes) {
   const tl = TL.scenes.find((x) => x.id === s.id), lay = LAY.scenes[s.id];
   const clipPath = `clips/${s.id}.mp4`, keyPath = `clips/${s.id}.key`;
   clips.push({ path: clipPath, dur: tl.clip });
-  const key = crypto.createHash("sha1").update(JSON.stringify([s, tl, lay, FPS, W, H, bgFile(s) || "", kitSig, LANG, WRITING])).digest("hex").slice(0, 16);
+  const styles = s.items && lay.pages.map((_, p) => (lay.styles && lay.styles[p]) || s.style || "chalk");   // style of every page (layout.mjs); old layouts: the scene style
+  const bgOf = (st) => bgFile({ id: s.id, bgImage: (SB.bgImages && SB.bgImages[st]) || (st === s.style ? s.bgImage : null) });
+  const key = crypto.createHash("sha1").update(JSON.stringify([s, tl, lay, FPS, W, H, [...new Set(styles)].map((st) => bgOf(st) || ""), kitSig, LANG, WRITING, TL.continuous ? 1 : 0])).digest("hex").slice(0, 16);
   if (fs.existsSync(clipPath) && fs.existsSync(keyPath) && fs.readFileSync(keyPath, "utf8") === key) { console.log(`scene ${s.id}: cached`); continue; }
   const dir = `clips/${s.id}.${key}`;
   for (const d of fs.readdirSync("clips")) if (d.startsWith(s.id + ".") && d !== `${s.id}.${key}` && fs.statSync("clips/" + d).isDirectory()) fs.rmSync("clips/" + d, { recursive: true });
@@ -43,21 +45,23 @@ for (const s of SB.scenes) {
   if (!fs.existsSync(`${dir}/geom.json`)) {
     if (didWork && left() < 25) await stop();
     if (!b) { b = await launch(); page = await b.newPage({ viewport: { width: 1280, height: 720 } }); }
-    fs.writeFileSync("_scene.html", sceneHTML(s, s.style, FONTS, KATEX, bgFile(s), LANG, lay.z || 1));
+    fs.writeFileSync("_scene.html", sceneHTML(s, styles[0], FONTS, KATEX, null, LANG, lay.z || 1));
     await page.goto("file://" + process.cwd() + "/_scene.html");
     await page.evaluate(() => document.fonts.ready);
-    await page.evaluate((pl) => window.build(pl), { pages: lay.pages, items: s.items.map((_, i) => ({ scale: lay.scale[i] || 1 })) });
+    await page.evaluate((pl) => window.build(pl), { pages: lay.pages.map((pg, i) => ({ ...pg, style: styles[i] })), items: s.items.map((_, i) => ({ scale: lay.scale[i] || 1 })) });
     await page.waitForTimeout(120);
-    const geom = await page.evaluate(() => window.geom());
-    // background without content
-    await page.evaluate(() => window.show(0, -2));
-    await page.screenshot({ path: `${dir}/bg.png`, type: "png" });
-    // every item of every page as a transparent layer
-    await page.evaluate(() => window.cap(true));
     const pages = [];
-    for (let p = 0; p < geom.length; p++) {
+    for (let p = 0; p < lay.pages.length; p++) {
+      // every page has its own style: background + frame + text colours, pen and wiping tool
+      const bgUrl = bgOf(styles[p]);
+      await page.evaluate(([st, u]) => window.setStyle(st, u), [styles[p], bgUrl]);
+      await page.waitForTimeout(40);
+      const geom = [await page.evaluate((q) => window.geom(q)[0], p)];
+      await page.evaluate((q) => window.show(q, -2), p);   // background without content
+      await page.screenshot({ path: `${dir}/bg${p}.png`, type: "png" });
+      await page.evaluate(() => window.cap(true));
       const items = [];
-      for (const g of geom[p]) {
+      for (const g of geom[0]) {
         await page.evaluate(([p_, i_]) => window.show(p_, i_), [p, g.i]);
         const split = g.k === "code" || g.k === "table";   // panel / borders (skeleton) are drawn first, the text is written onto them
         const x = Math.max(0, Math.floor(g.bbox[0] - PAD)), y = Math.max(0, Math.floor(g.bbox[1] - PAD));
@@ -73,15 +77,18 @@ for (const s of SB.scenes) {
         modes[r.mode] = (modes[r.mode] || 0) + 1;
         items.push({ i: g.i, k: g.k, png, skel, box: [x, y, w, h], t0: ti.t0, dur: ti.dur, speech: r.speech, mode: r.mode, units: g.units.map((u, k) => ({ dir: u.dir, rects: u.rects, span: r.spans[k] })) });
       }
-      pages.push({ start: p === 0 ? 0 : tl.items[lay.pages[p].items[1]].t0, items });
+      await page.evaluate(() => window.cap(false));
+      const first = p === 0 ? null : tl.items[lay.pages[p].items[1]];
+      pages.push({ start: p === 0 ? 0 : first.t0, style: styles[p], bg: `bg${p}.png`, pen: { ltr: `pen_${styles[p]}_ltr.png`, rtl: `pen_${styles[p]}_rtl.png` }, tool: `tool_${styles[p]}.png`, items });
     }
-    await page.evaluate(() => window.cap(false));
     const sp = await b.newPage({ viewport: { width: 200, height: 800 } });
-    await sp.setContent(spriteHTML(s.style, "pen")); await sp.screenshot({ path: `${dir}/pen.png`, omitBackground: true, clip: { x: 0, y: 0, width: 80, height: 80 } });
-    await sp.setContent(spriteHTML(s.style, "tool")); await sp.screenshot({ path: `${dir}/tool.png`, omitBackground: true, clip: { x: 0, y: 0, width: TOOL_W + 20, height: TOOL_H + 20 } });
+    for (const st of new Set(styles)) {   // sprites of every style used on this scene: the pen in both writing directions (see spriteHTML), the wiping tool
+      for (const d of ["ltr", "rtl"]) { await sp.setContent(spriteHTML(st, "pen", d === "rtl")); await sp.screenshot({ path: `${dir}/pen_${st}_${d}.png`, omitBackground: true, clip: { x: 0, y: 0, width: 80, height: 80 } }); }
+      await sp.setContent(spriteHTML(st, "tool")); await sp.screenshot({ path: `${dir}/tool_${st}.png`, omitBackground: true, clip: { x: 0, y: 0, width: TOOL_W + 20, height: TOOL_H + 20 } });
+    }
     await sp.close();
-    const S = STYLES[s.style];
-    fs.writeFileSync(`${dir}/geom.json`, JSON.stringify({ w: W, h: H, fps: FPS, rtl: LANG !== "en", writing: WRITING, style: s.style, ink: S.ink, accent: S.accent, hi: S.hi, chalk: S.pen === "chalk", clip: tl.clip, pages }));
+    const S = STYLES[styles[0]];
+    fs.writeFileSync(`${dir}/geom.json`, JSON.stringify({ w: W, h: H, fps: FPS, rtl: LANG !== "en", writing: WRITING, style: styles[0], styles, ink: S.ink, accent: S.accent, hi: S.hi, chalk: S.pen === "chalk", clip: tl.clip, cont: !!TL.continuous, pages }));
   }
   const r = spawnSync("python3", ["-I", "compose.py", dir, String(FPS), String(n), String(SEG), String(W), String(H)], { stdio: "inherit", env: process.env });
   if (r.status === 75) { if (b) await b.close(); console.log("[render] stopped at the time budget"); process.exit(75); }
