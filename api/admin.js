@@ -524,6 +524,7 @@ const ITEM_ACTIONS = new Set([
   "update-item-metadata",
   "update-quiz",
   "create-lesson",
+  "get-lesson",
   "update-lesson",
   "set-lesson-video",
   "delete-lesson",

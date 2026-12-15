@@ -51,3 +51,15 @@
 .ab-yt-latest a { display: grid; gap: .6rem; height: 100%; padding: .6rem; border-radius: var(--ab-r); border: 1px solid var(--ab-line); text-decoration: none; font: 700 .95rem/1.5 var(--ab-text); }
 .ab-yt-latest a:hover { border-color: var(--ab-accent); }
 .ab-yt-latest img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 10px; }
+
+/* Channel card (about-youtube.js). */
+.ab-yt-card { display: block; overflow: hidden; border-radius: var(--ab-r); border: 1px solid var(--ab-line); background: var(--ab-card); text-decoration: none; color: inherit; max-width: 44rem; }
+.ab-yt-card:hover { border-color: var(--ab-accent); }
+.ab-yt-banner { display: block; aspect-ratio: 6 / 1; background: center / cover no-repeat var(--ab-line); }
+.ab-yt-banner[hidden] { display: none; }
+.ab-yt-id { display: flex; align-items: center; flex-wrap: wrap; gap: 1rem; padding: 1.1rem 1.25rem; }
+.ab-yt-id img { width: 4.5rem; height: 4.5rem; border-radius: 50%; object-fit: cover; border: 1px solid var(--ab-line); background: var(--ab-bg); }
+.ab-yt-meta { display: grid; gap: .2rem; flex: 1 1 10rem; min-width: 0; }
+.ab-yt-meta strong { font: 800 1.15rem/1.4 var(--ab-text); }
+.ab-yt-meta bdi { color: var(--ab-soft); font: 600 .9rem/1.4 var(--ab-text); }
+.ab-yt-cta { display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 1.1rem; border-radius: 999px; background: var(--ab-accent); color: var(--color-background); font: 700 .9rem/1 var(--ab-text); }
