@@ -44,3 +44,10 @@
 
 .ab-footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem 2rem; padding-block: 2.5rem 6rem; border-top: 1px solid var(--ab-line); color: var(--ab-mute); font-size: .9rem; }
 @media (max-width: 768px) { .ab-footer { padding-bottom: calc(var(--bottom-nav-height, 54px) + env(safe-area-inset-bottom, 0px) + 2.5rem); } }
+
+/* Latest lesson videos (about-youtube.js). */
+.ab-yt-latest { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); margin: 2rem 0 0; padding: 0; list-style: none; }
+.ab-yt-latest[hidden] { display: none; }
+.ab-yt-latest a { display: grid; gap: .6rem; height: 100%; padding: .6rem; border-radius: var(--ab-r); border: 1px solid var(--ab-line); text-decoration: none; font: 700 .95rem/1.5 var(--ab-text); }
+.ab-yt-latest a:hover { border-color: var(--ab-accent); }
+.ab-yt-latest img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 10px; }

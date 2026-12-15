@@ -4,6 +4,7 @@
 // Connects Claude.ai and ChatGPT.com to Basmagi Quiz tools, prompts, and catalog.
 //
 // Version 3.9.0: MCP prompts moved to prompts.ts — only convert_folder, matlab_notebook and the new lesson_video_with_voice are exposed, each with real arguments
+// Version 3.13.0: create_lesson_video — a 3-2-1 countdown ring is drawn in the silence before each answer reveal (countdownPlan in sync.mjs, draw_countdown in compose.py); video length and audio are unchanged. Kit changed: push, then deploy.
 // Version 3.12.0: create_lesson_video — a code block with blank lines no longer crashes the renderer (units without a box are skipped), the default `writing` is now "highlight", description.txt is shorter (title, lesson link, creator link, chapter list), title.txt is gone, the thumbnail is redesigned (full title, bracketed part as a sub-title, never cut).
 // Version 3.11.1: new MCP prompt lesson_video_youtube (YouTube-ready lesson video: intro/outro, thumbnail, title, chapters, captions, description)
 // Version 3.11.0: create_lesson_video — optional YouTube-ready mode: `youtube=true` (or `intro` / `outro` / `outro_seconds`) adds a branded intro + outro, thumbnail.png, chapters, description.txt, title.txt and lesson_full.srt captions (new kit files brand.mjs, youtube.mjs; creator credit "@handle" from admin_users, question count from lesson_public); concat.sh joins [intro] + parts + [outro]; run.sh keeps storyboard_<i>.json / timeline_<i>.json; external.py checks words.json / .srt before matching (VIDEO_STORYBOARD_REMOTE=1 recommended).

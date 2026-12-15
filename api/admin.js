@@ -32,6 +32,8 @@ import { slugifyHandle, validateHandleFormat, claimHandle } from "./_handle.js";
 import { recordAttempts, listAttempts } from "./_attempts.js";
 import { creatorStats, topReportedQuestions } from "./_creatorStats.js";
 import { isRateLimited } from "./_rateLimit.js";
+import { applyLessonVideoBlocks } from "./_lessonVideo.js";
+import { parseYoutubeInput, canonicalWatchUrl } from "../scripts/lib/youtube-rules.js";
 import { storeImage, removeObject } from "./_media.js";
 import {
   resolveAdminId,
@@ -523,6 +525,7 @@ const ITEM_ACTIONS = new Set([
   "update-quiz",
   "create-lesson",
   "update-lesson",
+  "set-lesson-video",
   "delete-lesson",
   "list-notebooks",
   "get-notebook",
@@ -2272,6 +2275,56 @@ async function handleUpdateLesson(req, res, adminPayload, adminId, supabase) {
   return res.status(200).json({ success: true, id });
 }
 
+// ── action=set-lesson-video ─────────────────────────────────────────────────
+// Body: { id, url, info, top, bottom } or { id, remove: true }. The three flags
+// are the wanted state: an unticked "info" clears lessons.youtube_url, an
+// unticked "top"/"bottom" removes the block this feature added there.
+async function handleSetLessonVideo(req, res, adminPayload, adminId, supabase) {
+  const { id, url, info = false, top = false, bottom = false, remove = false } = req.body || {};
+  if (!UUID_SHAPE_RE.test(String(id || ""))) return res.status(400).json({ error: "معرف الدرس مطلوب." });
+
+  let videoUrl = "";
+  if (!remove) {
+    const parsed = parseYoutubeInput(url);
+    if (parsed.kind !== "video") return res.status(400).json({ error: "رابط فيديو يوتيوب غير صالح." });
+    if (!info && !top && !bottom) return res.status(400).json({ error: "اختر مكاناً واحداً على الأقل لإضافة الفيديو." });
+    videoUrl = canonicalWatchUrl(parsed.videoId);
+  }
+
+  const fetched = await fetchItemForAuth(supabase, "lesson", id);
+  if (!fetched) return res.status(404).json({ error: "الدرس غير موجود." });
+  if (!isAuthorizedForItem(adminPayload, adminId, { creatorId: fetched.creatorId, educationType: fetched.educationType })) {
+    return res.status(403).json({ error: "ليس لديك صلاحية لتعديل هذا الدرس." });
+  }
+
+  const updates = {
+    youtube_url: !remove && info ? videoUrl : null,
+    updated_at: new Date().toISOString(),
+  };
+  const current = fetched.row.content;
+  const next = applyLessonVideoBlocks(current, { url: videoUrl, top: Boolean(top), bottom: Boolean(bottom) });
+  if (JSON.stringify(next) !== JSON.stringify(current)) {
+    try {
+      updates.content = validateLessonContent(next);
+    } catch (e) {
+      return res.status(400).json({ error: e.message });
+    }
+  }
+
+  const { error } = await supabase.from("lessons").update(updates).eq("id", id);
+  if (error) {
+    console.error("[admin:set-lesson-video] failed:", error.message);
+    return res.status(500).json({ error: "فشل حفظ فيديو الدرس." });
+  }
+  await auditAs(supabase, adminPayload, {
+    action: remove ? "lesson_video_remove" : "lesson_video_set",
+    target: id,
+    meta: remove ? {} : { url: videoUrl, info: Boolean(info), top: Boolean(top), bottom: Boolean(bottom) },
+  }, adminId);
+  notifySearchEngines({ add: [lessonUrl(fetched.row.slug || id)], reason: "set-lesson-video" });
+  return res.status(200).json({ success: true, id, youtubeUrl: updates.youtube_url });
+}
+
 // ── action=delete-lesson ────────────────────────────────────────────────────
 // Body: { id }
 // A lesson has no cascade of its own (it's a leaf — see the plan's ground
@@ -2691,6 +2744,7 @@ async function handleItemActions(req, res) {
   if (action === "get-lesson") return handleGetLesson(req, res, payload, adminId, supabase);
   if (action === "create-lesson") return handleCreateLesson(req, res, payload, adminId, supabase);
   if (action === "update-lesson") return handleUpdateLesson(req, res, payload, adminId, supabase);
+  if (action === "set-lesson-video") return handleSetLessonVideo(req, res, payload, adminId, supabase);
   if (action === "delete-lesson") return handleDeleteLesson(req, res, payload, adminId, supabase);
   if (action === "list-notebooks") return handleListNotebooks(req, res, payload, adminId, supabase);
   if (action === "get-notebook") return handleGetNotebook(req, res, payload, adminId, supabase);

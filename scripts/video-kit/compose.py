@@ -57,7 +57,8 @@ for pg in G["pages"]:
     pens = {d: (lambda im: (im.astype(F32), tip_of(im)))(cached(pg["pen"][d] if isinstance(pg.get("pen"), dict) else "pen.png", 80, 80, 4)) for d in ("ltr", "rtl")}
     tool = np.pad(cached(pg.get("tool", "tool.png"), 116, 720, 4), ((0, 0), (TPAD, TPAD), (0, 0))).astype(F32)       # room for the tilt
     PAGES.append(dict(start=pg["start"], style=st, st=STYLES[st], band=BANDS[st], bg=cached(pg.get("bg", "bg.png"), W, H, 3), pens=pens, tool=tool, layers=[]))
-    PAGES[-1]["layers"] = [Layer(i, BANDS[st]) for i in pg["items"]]
+    PAGES[-1]["layers"] = [Layer(i, BANDS[st]) for i in pg["items"]]; PAGES[-1]["ids"] = [i["i"] for i in pg["items"]]
+COUNTDOWNS = G.get("countdowns") or []
 def BG_of(c): return PAGES[c]["bg"]
 def page_end(c): return max((L.t1 for L in PAGES[c]["layers"][(1 if c else 0):]), default=PAGES[c]["start"])          # when the pen finished (legacy timing)
 def voice_end(c): return max((L.sp[1] for L in PAGES[c]["layers"][(1 if c else 0):]), default=PAGES[c]["start"])      # when the voice finished the last item of the page
@@ -253,8 +254,58 @@ def erase_frame(c, t):
         blit(out, spr, int(round(xp - lead)), y0)
     return out
 
-# ------------------------------------------------------------------ frame at time t
+# ------------------------------------------------------------------ countdown before an answer reveal (geom.countdowns, see countdownPlan in sync.mjs)
+CD_COL = {"chalk": (255, 217, 102), "blackboard": (255, 224, 102), "blueprint": (255, 209, 102), "whiteboard": (215, 38, 61), "notebook": (192, 57, 43)}
+DIGITS = {1: [(-.22, -.24), (.06, -.46), (.06, .46)],
+          2: [(-.25, -.24), (-.16, -.41), (.02, -.47), (.21, -.38), (.26, -.21), (.17, -.04), (-.26, .46), (.28, .46)],
+          3: [(-.24, -.36), (-.06, -.47), (.17, -.42), (.24, -.25), (.13, -.08), (-.06, -.02), (.15, .03), (.27, .22), (.19, .40), (-.02, .47), (-.25, .37)]}
+
+def cd_spot(cd):   # (cx, cy, r) of a spot that no item of the page covers, or None. Bottom corner on the reading-end side first.
+    if "spot" in cd: return cd["spot"]
+    used = np.zeros((H, W), bool)
+    for L, i in zip(PAGES[cd["page"]]["layers"], PAGES[cd["page"]]["ids"]):
+        if i < cd["item"]: used[L.y:L.y + L.h, L.x:L.x + L.w] |= L.a > .05
+    cd["spot"] = None; k = W / 1280.0
+    for r in (34 * k, 24 * k):
+        mx, top, bot = 52 * k + r, 40 * k + r, H - 62 * k - r
+        end, start = (mx, W - mx) if RTL else (W - mx, mx)
+        for cx, cy in ((end, bot), (start, bot), (W / 2, bot), (end, top), (start, top)):
+            m = int(r + 8 * k)
+            if not used[max(0, int(cy) - m):int(cy) + m, max(0, int(cx) - m):int(cx) + m].any():
+                cd["spot"] = (cx, cy, r); return cd["spot"]
+    return None
+
+def draw_countdown(frame, cd, t):
+    spot = cd_spot(cd)
+    if not spot: return frame
+    cx, cy, r = spot; left = cd["end"] - t; digit = max(1, min(cd["n"], int(math.ceil(left - 1e-6))))
+    frac = min(1.0, max(0.0, left - (digit - 1)))          # ring empties once per second
+    fade = float(sstep((t - cd["start"]) / .15) * sstep(left / .15))
+    m = int(r + 6); x0, y0 = int(cx) - m, int(cy) - m
+    Y, X = np.mgrid[y0:y0 + 2 * m, x0:x0 + 2 * m].astype(F32); dx, dy = X - cx, Y - cy
+    ring = np.clip(r * .09 + .5 - np.abs(np.hypot(dx, dy) - r), 0, 1)
+    ang = np.mod(np.arctan2(-dx if RTL else dx, -dy), 2 * math.pi)      # 0 at the top; mirrored on right-to-left boards
+    alpha = ring * np.where(ang <= frac * 2 * math.pi, 1.0, .22)
+    size = r * 1.05; pts = DIGITS[digit]; d = np.full(X.shape, 1e9, F32)
+    for (ax, ay), (bx, by) in zip(pts, pts[1:]):
+        vx, vy = (bx - ax) * size, (by - ay) * size; px, py = dx - ax * size, dy - ay * size
+        h = np.clip((px * vx + py * vy) / (vx * vx + vy * vy), 0, 1); d = np.minimum(d, np.hypot(px - h * vx, py - h * vy))
+    alpha = np.maximum(alpha, np.clip(r * .09 + .5 - d, 0, 1)) * fade
+    xa, ya, xb, yb = max(0, x0), max(0, y0), min(W, x0 + 2 * m), min(H, y0 + 2 * m)
+    a = alpha[ya - y0:yb - y0, xa - x0:xb - x0][..., None]
+    out = frame.copy()     # frames can be cached bases: never draw into them
+    col = np.array(CD_COL[PAGES[cd["page"]]["style"]], F32)
+    out[ya:yb, xa:xb] = np.clip(out[ya:yb, xa:xb] * (1 - a) + col * a + .5, 0, 255).astype(np.uint8)
+    return out
+
 def frame_at(t):
+    fr = board_at(t)
+    for cd in COUNTDOWNS:
+        if cd["start"] <= t < cd["end"] and not any(erase_win(c)[0] <= t < erase_win(c)[1] for c in range(len(PLAN))): return draw_countdown(fr, cd, t)
+    return fr
+
+# ------------------------------------------------------------------ frame at time t
+def board_at(t):
     c = 0
     for k in range(1, len(PAGES)):
         if t >= INTRO_AT[k]: c = k

@@ -15,6 +15,8 @@ export const AUDIT_LABELS = {
   item_move_bulk: "نقل عدة عناصر",
   youtube_rename: "تعديل عنوان أو وصف يوتيوب",
   youtube_refresh: "تحديث بيانات يوتيوب",
+  lesson_video_set: "إضافة أو تغيير فيديو درس",
+  lesson_video_remove: "حذف فيديو درس",
   result_video_add: "إضافة فيديو نتيجة",
   result_video_update: "تعديل فيديو نتيجة",
   result_video_delete: "حذف فيديو نتيجة",

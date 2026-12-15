@@ -13,6 +13,28 @@ export const CODE_MIN = 3, CODE_MAX = 14;
 // The pen writes a word in WRITE_FRAC of the time the voice needs for it, so it finishes just before the voice does (it used to linger on every word).
 // ONE constant: render.mjs applies it to every unit span of the voice-timed items (code is fixed-speed and is not touched).
 export const WRITE_FRAC = 0.85, WRITE_MIN = 0.12;   // seconds a word takes at least
+// Countdown before an answer reveal (an item with pauseBefore): drawn by compose.py inside the existing silence, so it changes no timing.
+export const COUNT_MAX = 3, COUNT_MIN_WINDOW = 1;
+/**
+ * items: storyboard items of one scene; times: their timeline entries ({t0, speech}); pages: layout pages ([{items:[indexes]}], index 0 of a page is the title).
+ * -> [{page, item, start, end, n}] : n one-second digits ending just before the answer appears. A window shorter than 1 s is skipped.
+ */
+export function countdownPlan(items, times, pages, writing = "highlight") {
+  const out = [];
+  items.forEach((it, i) => {
+    if (!(it.pauseBefore > 0) || i === 0) return;
+    let page = pages.findIndex((p, k) => p.items.slice(k ? 1 : 0).includes(i));
+    if (page < 0) return;
+    const from = times[i - 1].speech[1] + 0.15;
+    let end = times[i].speech[0] - (writing === "highlight" ? 0.45 : 0.1);   // the answer starts to show
+    if (page > 0 && pages[page].items[1] === i) { page--; end = Math.min(end, times[i].t0 - 1.6); }   // new page: finish before the eraser
+    const n = Math.min(COUNT_MAX, Math.floor(end - from + 0.05));
+    if (end - from < COUNT_MIN_WINDOW || n < 1) return;
+    out.push({ page, item: i, start: +Math.max(from, end - n).toFixed(3), end: +end.toFixed(3), n });
+  });
+  return out;
+}
+
 export const letters = (s) => (String(s).match(/[\p{L}\p{N}]/gu) || []).length;
 const PUNCT = /[،,.;:؛؟?!]/;
 
