@@ -125,7 +125,7 @@ async function fetchLesson(idOrSlug) {
 
   const query = supabase
     .from("lesson_public")
-    .select("id, slug, title, description, source, content, section_ids, section_count, reader_prefs_default, created_by, created_at, updated_at, password_protected");
+    .select("id, slug, title, description, source, content, section_ids, section_count, reader_prefs_default, created_by, created_at, updated_at, password_protected, education_type, youtube_url");
   const request = UUID_RE.test(idOrSlug)
     ? query.eq("id", idOrSlug).maybeSingle()
     : query.eq("slug", idOrSlug).maybeSingle();

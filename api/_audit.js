@@ -37,6 +37,8 @@ export const AUDIT_ACTIONS = [
   "result_video_add",
   "result_video_update",
   "result_video_delete",
+  "lesson_video_set",
+  "lesson_video_remove",
 ];
 
 function safeMeta(meta) {

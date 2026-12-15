@@ -20,6 +20,7 @@
 // ============================================================================
 
 import { escapeHtml } from "../home/escape-html.js";
+import { parseYoutubeInput, canonicalWatchUrl } from "../../shared/youtube-rules.js";
 import { bindInfoCopyButtons } from "../../shared/info-link.js";
 import { collectLessonInfo, buildLessonInfoBodyHtml, hydrateLessonCreator } from "../home/lesson-info-modal.js";
 import { renderLessonBookmarks, equipLessonBookmarks, cleanupLessonBookmarks } from "./lesson-bookmarks.js";
@@ -50,6 +51,20 @@ const AI_STUDY_ACTIONS = [
     { id: "practice", label: "أسئلة تدريبية", prompt: "اقترح لي أسئلة تدريبية تغطي أهم أفكار هذا الدرس، بدون إنشاء تدريب تفاعلي — فقط اكتبها كنص." },
     { id: "hint", label: "نقطة صعبة؟ اشرحها لي", prompt: "اشرح لي أصعب فكرة أو مفهوم في هذا الدرس بمثال مبسط." },
 ];
+
+/** "Watch the lesson video" row; empty when the lesson has no linked video. */
+export function renderLessonVideoSection(lesson) {
+    const parsed = parseYoutubeInput(lesson?.youtube_url);
+    if (parsed.kind !== "video") return "";
+    const url = escapeHtml(canonicalWatchUrl(parsed.videoId));
+    return (
+        `<div class="quiz-info-section"><div class="quiz-info-section-title">فيديو الدرس</div>` +
+        `<div class="lesson-video-row">` +
+        `<img src="https://i.ytimg.com/vi/${parsed.videoId}/hqdefault.jpg" alt="" loading="lazy">` +
+        `<a href="${url}" target="_blank" rel="noopener">شاهد فيديو الدرس</a>` +
+        `</div></div>`
+    );
+}
 
 function renderAiActionsSection() {
     const buttons = AI_STUDY_ACTIONS.map(
@@ -87,6 +102,27 @@ function renderInfoPrefs(prefs) {
         `<p class="lesson-prefs__voice-note" data-voice-note="ar" role="status" hidden></p>` +
         `</div></section>`
     );
+}
+
+/** Admin-only entry point; home modules load lazily so readers don't pay for them. */
+async function mountVideoAdminButton(dialog, lesson, close) {
+    try {
+        const { canManageItem, postAdminAction } = await import("../home/admin-item-actions.js");
+        const slot = dialog.querySelector("[data-lesson-video-admin]");
+        if (!slot || !canManageItem({ ...lesson, itemType: "lesson" })) return;
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "lesson-info-modal__ai-action";
+        button.textContent = "Add YouTube Video to lesson";
+        button.addEventListener("click", async () => {
+            close();
+            const { openLessonVideoModal } = await import("../home/lesson-video-modal.js");
+            await openLessonVideoModal({ lessonId: lesson.id, title: lesson.title, postAdminAction, onSaved: () => window.location.reload() });
+        });
+        slot.appendChild(button);
+    } catch (error) {
+        console.warn("[lesson-info] admin video action unavailable:", error);
+    }
 }
 
 /**
@@ -127,6 +163,8 @@ export function showLessonControlModal(options) {
         `</div>` +
         `<div class="quiz-info-dialog-body">` +
         buildLessonInfoBodyHtml(info) +
+        renderLessonVideoSection(lesson) +
+        `<div data-lesson-video-admin></div>` +
         `<div class="quiz-info-section"><div class="quiz-info-section-title">التقدّم</div>${renderLessonProgressSummary(progressSummary, sectionTitleById)}</div>` +
         `<div class="quiz-info-section lesson-info-modal__bookmarks-section"><div class="quiz-info-section-title">العلامات المرجعية</div>${renderLessonBookmarks(lesson.id)}</div>` +
         renderInfoPrefs(getReaderPrefs(lesson.reader_prefs_default)) +
@@ -199,5 +237,6 @@ export function showLessonControlModal(options) {
     });
 
     dialog.showModal();
+    if (!lesson.localRow) void mountVideoAdminButton(dialog, lesson, close);
     return dialog;
 }

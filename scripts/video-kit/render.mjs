@@ -10,7 +10,7 @@ import { spawnSync } from "child_process";
 import { sceneHTML, STYLES, spriteHTML, TOOL_W, TOOL_H } from "./board.mjs";
 import { launch, FONTS, KATEX, bgFile } from "./browser.mjs";
 import { join } from "./join.mjs";
-import { unitSpans } from "./sync.mjs";
+import { unitSpans, countdownPlan } from "./sync.mjs";
 const SB = JSON.parse(fs.readFileSync("storyboard.json", "utf8"));
 const LAY = JSON.parse(fs.readFileSync("layout.json", "utf8"));
 const TL = JSON.parse(fs.readFileSync("timeline.json", "utf8"));
@@ -89,7 +89,7 @@ for (const s of SB.scenes) {
     }
     await sp.close();
     const S = STYLES[styles[0]];
-    fs.writeFileSync(`${dir}/geom.json`, JSON.stringify({ w: W, h: H, fps: FPS, rtl: LANG !== "en", writing: WRITING, style: styles[0], styles, ink: S.ink, accent: S.accent, hi: S.hi, chalk: S.pen === "chalk", clip: tl.clip, cont: !!TL.continuous, pages }));
+    fs.writeFileSync(`${dir}/geom.json`, JSON.stringify({ w: W, h: H, fps: FPS, rtl: LANG !== "en", writing: WRITING, style: styles[0], styles, ink: S.ink, accent: S.accent, hi: S.hi, chalk: S.pen === "chalk", clip: tl.clip, cont: !!TL.continuous, pages, countdowns: countdownPlan(s.items, tl.items, lay.pages, WRITING) }));
   }
   const r = spawnSync("python3", ["-I", "compose.py", dir, String(FPS), String(n), String(SEG), String(W), String(H)], { stdio: "inherit", env: process.env });
   if (r.status === 75) { if (b) await b.close(); console.log("[render] stopped at the time budget"); process.exit(75); }

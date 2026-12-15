@@ -8,7 +8,7 @@ import { ensureDownloadAllowed, ensureQuizDownloadAllowed } from "./download-pas
 import { showDownloadModal, withDownloadLoading } from "../../components/download-quiz-modal/download-quiz-modal.js";
 import { loadFullQuizData } from "./quiz-data-loader.js";
 import { copyQuizToUserContent, copyLessonToUserContent, copyNotebookToUserContent, withCopyButtonLoadingState } from "./copy-to-my-content.js";
-import { canManageItem, openSharedMoveToDialog, renameSharedItem, editSharedItemMetadata, deleteSharedItem } from "./admin-item-actions.js";
+import { canManageItem, openSharedMoveToDialog, renameSharedItem, editSharedItemMetadata, deleteSharedItem, postAdminAction, refreshSharedArea } from "./admin-item-actions.js";
 import { showQuizInfoModal } from "./quiz-info-modal.js";
 import { showUserLessonInfoModal, collectLessonInfo } from "./lesson-info-modal.js";
 import { EMBED_ICON_SVG, copyEmbedCode } from "./embed-code.js";
@@ -937,6 +937,13 @@ function openLessonActionsMenu(lesson, trigger) {
         {
           label: "تعديل الدرس", icon: EDIT_ICON_SVG,
           onClick: () => { window.location.href = `/create-lesson?edit=${encodeURIComponent(lesson.id)}`; },
+        },
+        {
+          label: "Add YouTube Video to lesson", icon: EDIT_ICON_SVG,
+          onClick: async () => {
+            const { openLessonVideoModal } = await import("./lesson-video-modal.js");
+            await openLessonVideoModal({ lessonId: lesson.id, title: lesson.title, postAdminAction, onSaved: refreshSharedArea });
+          },
         },
         { label: "نقل", icon: MOVE_TO_ICON_SVG, onClick: () => openSharedMoveToDialog({ ...lesson, itemType: "lesson" }) },
         { label: "حذف الدرس", icon: TRASH_ICON_SVG, danger: true, onClick: () => deleteSharedItem({ ...lesson, itemType: "lesson" }) },

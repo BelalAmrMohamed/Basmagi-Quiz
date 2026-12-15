@@ -4091,3 +4091,12 @@ kbd {
   background: var(--color-primary); color: #fff; font: inherit; font-size: 0.78rem;
 }
 .connect-hint__link { font-size: 0.82rem; color: var(--color-primary); text-decoration: underline; text-underline-offset: 3px; }
+
+/* "Add YouTube Video to lesson" dialog (lesson-video-modal.js). */
+.lesson-video-dialog { border: 0; padding: 0; background: transparent; max-width: min(34rem, 94vw); width: 100%; overflow: visible; }
+.lesson-video-dialog::backdrop { background: var(--color-overlay, color-mix(in srgb, black 60%, transparent)); }
+.lesson-video-dialog .item-metadata-modal { opacity: 1; transform: none; max-height: 90dvh; overflow-y: auto; }
+.lesson-video-check { display: flex; align-items: center; gap: .6rem; min-height: 2.5rem; cursor: pointer; }
+.lesson-video-check input { width: 1.1rem; height: 1.1rem; accent-color: var(--color-primary); }
+.lesson-video-row { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
+.lesson-video-row img { width: 8rem; max-width: 40%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 10px; }

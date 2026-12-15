@@ -1102,3 +1102,19 @@ test("3.10.0 storyboard delivery: hash-checked download when available, heredoc 
   assert.match(storyboardBlock("storyboard.json", sb, { storyboards: { "storyboard.json": { url: "https://x/y;rm -rf ~", sha256: sha } } }), /^cat >/);
   assert.match(storyboardBlock("storyboard.json", sb, { storyboards: { "storyboard.json": { url: "https://x/y", sha256: "zz" } } }), /^cat >/);
 });
+
+// ---------------------------------------------------------------- countdown before answer reveals
+import { countdownPlan } from "./video-kit/sync.mjs";
+test("countdown: digits fit the pause, short pauses are skipped, a new page ends it before the eraser", () => {
+  const items = [{}, {}, { pauseBefore: 3 }];
+  const times = (gap) => [{ t0: 0, speech: [0, 1] }, { t0: 1, speech: [1, 5] }, { t0: 5 + gap, speech: [5 + gap, 8 + gap] }];
+  const one = [{ items: [0, 1, 2] }];
+  const [c] = countdownPlan(items, times(4), one);
+  assert.equal(c.n, 3); assert.equal(c.page, 0);
+  assert.ok(c.start >= 5.15 && c.end <= 9 - 0.45 && Math.abs(c.end - c.start - 3) < 1e-6);
+  assert.equal(countdownPlan(items, times(2), one)[0].n, 1);
+  assert.equal(countdownPlan(items, times(1), one).length, 0);
+  assert.equal(countdownPlan([{}, {}, {}], times(4), one).length, 0);
+  const [p] = countdownPlan(items, times(5), [{ items: [0, 1] }, { items: [0, 2] }]);
+  assert.equal(p.page, 0); assert.ok(p.end <= 10 - 1.6);
+});
