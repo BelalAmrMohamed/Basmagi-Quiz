@@ -46,7 +46,7 @@ test("the migration hides the video of protected lessons", () => {
 
 test("about page has the channel section and one channel constant", () => {
   const html = read("public/about.html");
-  assert.match(html, /id="ch-youtube"[\s\S]*data-yt-channel target="_blank" rel="noopener"/);
+  assert.match(html, /id="ch-youtube"[\s\S]*data-yt-channel target="_blank" rel="noopener"[\s\S]*data-yt-avatar/);
   assert.equal(html.includes("@basmagi-quiz"), false);
   assert.match(read("public/src/shared/youtube-channel.js"), /@basmagi-quiz/);
 });

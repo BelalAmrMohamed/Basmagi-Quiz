@@ -12,6 +12,11 @@ const setItems = (name) => {
   return new Set([...(m?.[1] || "").matchAll(/"([a-z-]+)"/g)].map((x) => x[1]));
 };
 
+test("lesson video actions are routed (get-lesson fell through to profile sync: \"Nothing to sync\")", () => {
+  const items = setItems("ITEM_ACTIONS");
+  for (const a of ["get-lesson", "set-lesson-video"]) assert.ok(items.has(a), a);
+});
+
 test("YouTube admin actions are routed to handleItemActions", () => {
   const items = setItems("ITEM_ACTIONS");
   for (const a of ["publish-youtube", "list-youtube-public", "unpublish-youtube"]) assert.ok(items.has(a), a);

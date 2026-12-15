@@ -1,4 +1,4 @@
-import { BASMAGI_CHANNEL_URL } from "../../shared/youtube-channel.js";
+import { BASMAGI_CHANNEL } from "../../shared/youtube-channel.js";
 import { parseYoutubeInput } from "../../shared/youtube-rules.js";
 import { ensureSharedSupabaseClient } from "../../shared/supabaseClientRegistry.js";
 
@@ -6,7 +6,12 @@ const LATEST_COUNT = 4;
 
 /** Channel link plus the latest lessons with a video (database only: no YouTube API quota). */
 export async function mountAboutYoutube(doc = document) {
-  doc.querySelectorAll("[data-yt-channel]").forEach((a) => { a.href = BASMAGI_CHANNEL_URL; });
+  doc.querySelectorAll("[data-yt-channel]").forEach((a) => { a.href = BASMAGI_CHANNEL.url; });
+  const set = (sel, fn) => { const el = doc.querySelector(sel); if (el) fn(el); };
+  set("[data-yt-name]", (el) => { el.textContent = BASMAGI_CHANNEL.name; });
+  set("[data-yt-handle]", (el) => { el.textContent = BASMAGI_CHANNEL.handle; });
+  set("[data-yt-avatar]", (el) => { el.src = BASMAGI_CHANNEL.avatar; });
+  if (BASMAGI_CHANNEL.banner) set("[data-yt-banner]", (el) => { el.style.backgroundImage = `url("${BASMAGI_CHANNEL.banner}")`; el.hidden = false; });
   const list = doc.getElementById("abYtLatest");
   if (!list) return;
   const supabase = await ensureSharedSupabaseClient();
