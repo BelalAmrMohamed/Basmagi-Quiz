@@ -12,6 +12,16 @@ export async function mountAboutYoutube(doc = document) {
   set("[data-yt-handle]", (el) => { el.textContent = BASMAGI_CHANNEL.handle; });
   set("[data-yt-avatar]", (el) => { el.src = BASMAGI_CHANNEL.avatar; });
   if (BASMAGI_CHANNEL.banner) set("[data-yt-banner]", (el) => { el.style.backgroundImage = `url("${BASMAGI_CHANNEL.banner}")`; el.hidden = false; });
+  fetch(`/api/youtube?action=channel&handle=${encodeURIComponent(BASMAGI_CHANNEL.handle)}`, { headers: { Accept: "application/json" } })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((d) => {
+      const c = d?.channel;
+      if (!c) return;
+      if (c.title) set("[data-yt-name]", (el) => { el.textContent = c.title; });
+      if (c.avatarUrl) set("[data-yt-avatar]", (el) => { el.src = c.avatarUrl; });
+      if (c.bannerUrl) set("[data-yt-banner]", (el) => { el.style.backgroundImage = `url("${c.bannerUrl}")`; el.hidden = false; });
+    })
+    .catch(() => {});
   const list = doc.getElementById("abYtLatest");
   if (!list) return;
   const supabase = await ensureSharedSupabaseClient();

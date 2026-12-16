@@ -18,6 +18,7 @@
 // index.html already loads via quiz-info-modal.css. Nothing here needs new CSS.
 // ============================================================================
 
+import { parseYoutubeInput, canonicalWatchUrl } from "../../shared/youtube-rules.js";
 import { bindInfoCopyButtons } from "../../shared/info-link.js";
 import { buildCreatorSectionHtml, fetchCreatorById, fetchLessonViewCount, fetchLessonDetails, fetchItemLocation } from "./info-details.js";
 import { buildInfoBodyHtml, buildInfoDialogHtml, infoPill, INFO_ICONS } from "../../components/quiz-info-modal/quiz-info-html.js";
@@ -107,6 +108,7 @@ export function collectLessonInfo(row) {
         essayCount,
         adaptiveRuleCount,
         fontLabel: font ? font.label : null,
+        youtubeUrl: row?.youtube_url || null,
     };
 }
 
@@ -158,7 +160,20 @@ export function buildLessonCoreHtml(info) {
         specificTitle: "محتوى الدرس",
     });
     const creatorHtml = info.creator ? buildCreatorSectionHtml(info.creator) : "";
-    return buildInfoBodyHtml(model, { creatorHtml, creatorSlot: Boolean(info.createdBy) && !info.creator && !info.creatorDone });
+    return buildInfoBodyHtml(model, { creatorHtml, creatorSlot: Boolean(info.createdBy) && !info.creator && !info.creatorDone }) + renderLessonVideoSection(info.youtubeUrl);
+}
+
+/** "Watch the lesson video" row; empty when the lesson has no linked video. */
+export function renderLessonVideoSection(youtubeUrl) {
+    const parsed = parseYoutubeInput(youtubeUrl);
+    if (parsed.kind !== "video") return "";
+    const url = escapeHtml(canonicalWatchUrl(parsed.videoId));
+    return (
+        `<div class="quiz-info-section"><div class="quiz-info-section-title">فيديو الدرس</div>` +
+        `<a class="lesson-video-row" href="${url}" target="_blank" rel="noopener">` +
+        `<img src="https://i.ytimg.com/vi/${parsed.videoId}/hqdefault.jpg" alt="" loading="lazy">` +
+        `<span>شاهد فيديو الدرس على يوتيوب</span></a></div>`
+    );
 }
 
 /** Body for the standalone / lesson-page dialogs: a re-renderable core wrapper. */
@@ -194,6 +209,7 @@ export function hydrateLessonCreator(root, info) {
             info.createdAt = info.createdAt || d.created_at || null;
             info.updatedAt = info.updatedAt || d.updated_at || null;
             info.createdBy = info.createdBy || d.created_by || null;
+            if ("youtube_url" in d) info.youtubeUrl = d.youtube_url || null;
             info.courseId = info.courseId || d.course_id || null;
             info.folderId = info.folderId || d.folder_id || null;
             if (!info.courseName && (info.courseId || info.folderId)) {

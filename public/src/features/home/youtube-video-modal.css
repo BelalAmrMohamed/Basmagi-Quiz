@@ -1816,3 +1816,15 @@ html .ytw.is-min.fw-placed:not(.is-dragging) {
   border-color: var(--color-error);
   color: var(--color-error);
 }
+
+
+/* "Add YouTube Video to lesson" (lesson-video-modal.js) */
+.lesson-video-modal .yt-row[role="button"] { cursor: pointer; }
+.lesson-video-modal .yt-row.is-selected { border-color: var(--color-primary); background: color-mix(in srgb, var(--color-primary) 8%, transparent); }
+.lesson-video-pick { align-self: center; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--color-border); font-size: .85rem; white-space: nowrap; }
+.lesson-video-modal .is-selected .lesson-video-pick { background: var(--color-primary); border-color: var(--color-primary); color: var(--color-background); }
+.lesson-video-current { display: grid; gap: 6px; }
+.lesson-video-places { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; padding: 10px 12px; border: 1px solid var(--color-border); border-radius: 12px; }
+.lesson-video-places legend { padding: 0 6px; font-weight: 700; font-size: .9rem; }
+.lesson-video-check { display: flex; align-items: center; gap: .5rem; min-height: 2.25rem; cursor: pointer; }
+.lesson-video-check input { width: 1.1rem; height: 1.1rem; accent-color: var(--color-primary); }

@@ -1,7 +1,10 @@
 // Admin dialog "Add YouTube Video to lesson" (action=set-lesson-video).
-// Reuses the .item-metadata-* shell from description-source-modal.js.
+// Opens at once (nothing is awaited before it shows), lists the latest uploads of the
+// platform channel and also accepts any pasted YouTube link. Styles: youtube-video-modal.css.
 import { showNotification } from "../../components/notifications/notifications.js";
-import { parseYoutubeInput } from "../../shared/youtube-rules.js";
+import { parseYoutubeInput, isAllowedThumbnailUrl } from "../../shared/youtube-rules.js";
+import { BASMAGI_CHANNEL } from "../../shared/youtube-channel.js";
+import { ytApi } from "./youtube-library.js";
 
 const ALT = "فيديو شرح الدرس"; // keep equal to LESSON_VIDEO_ALT in api/_lessonVideo.js
 
@@ -18,96 +21,263 @@ export function lessonVideoState(lesson) {
   return { url, info: Boolean(lesson?.youtube_url) || !url, top: ours(first), bottom: ours(last) };
 }
 
-/** Rejects only a video YouTube reports as missing or not embeddable; API failures do not block. */
-async function checkVideo(videoId) {
-  try {
-    const res = await fetch(`/api/youtube?action=video&ids=${videoId}`, { headers: { Accept: "application/json" } });
-    if (!res.ok) return "";
-    const video = (await res.json()).items?.find((v) => v.videoId === videoId);
-    if (!video) return "لم يتم العثور على الفيديو على يوتيوب (تأكد أنه ليس خاصاً).";
-    return video.embeddable === false ? "هذا الفيديو لا يسمح بالتضمين." : "";
-  } catch {
-    return "";
-  }
+const el = (tag, className, text) => {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text != null) node.textContent = text;
+  return node;
+};
+
+function thumb(url) {
+  const wrap = el("div", "yt-row__thumb");
+  if (isAllowedThumbnailUrl(url)) {
+    const img = el("img");
+    Object.assign(img, { src: url, alt: "", width: 160, height: 90, loading: "lazy", decoding: "async", referrerPolicy: "no-referrer" });
+    wrap.append(img);
+  } else wrap.append(el("span", "yt-thumb-fallback", "▶"));
+  return wrap;
 }
+
+const formatDate = (iso) => {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("ar-EG", { dateStyle: "medium" });
+};
+
+let active = null;
 
 /**
  * @param {{lessonId: string, title?: string, postAdminAction: Function, onSaved?: Function}} options
  */
-export async function openLessonVideoModal({ lessonId, title = "", postAdminAction, onSaved }) {
-  const data = await postAdminAction("get-lesson", { id: lessonId });
-  if (!data?.lesson) return;
-  const state = lessonVideoState(data.lesson);
-
-  const box = (name, label) =>
-    `<label class="lesson-video-check"><input type="checkbox" name="${name}"><span>${label}</span></label>`;
-  const dialog = document.createElement("dialog");
-  dialog.className = "lesson-video-dialog";
-  dialog.dir = "rtl";
+export function openLessonVideoModal({ lessonId, title = "", postAdminAction, onSaved }) {
+  if (active) return;
+  const returnFocus = document.activeElement;
+  const overlay = el("div", "yt-modal-overlay");
+  const dialog = el("div", "yt-modal lesson-video-modal");
+  dialog.setAttribute("role", "dialog");
+  dialog.setAttribute("aria-modal", "true");
   dialog.setAttribute("aria-labelledby", "lesson-video-title");
-  dialog.innerHTML = `
-    <form class="item-metadata-modal" novalidate>
-      <header class="item-metadata-modal__header">
-        <div class="item-metadata-modal__heading">
-          <h2 id="lesson-video-title">فيديو يوتيوب للدرس</h2>
-          <p class="item-metadata-modal__item-title"></p>
-        </div>
-        <button type="button" class="item-metadata-modal__close" data-close aria-label="إغلاق">×</button>
-      </header>
-      <div class="item-metadata-modal__body">
-        <label class="item-metadata-field">
-          <span><strong>رابط الفيديو</strong></span>
-          <input name="url" type="url" dir="ltr" placeholder="https://youtu.be/…">
-        </label>
-        ${box("info", "إضافته إلى معلومات الدرس")}
-        ${box("top", "إضافته أعلى الدرس")}
-        ${box("bottom", "إضافته أسفل الدرس")}
-        <p class="item-metadata-error" role="alert" hidden></p>
-      </div>
-      <footer class="item-metadata-modal__footer">
-        <div class="item-metadata-modal__actions">
-          <button type="button" class="item-metadata-cancel" data-remove>حذف الفيديو</button>
-          <button type="button" class="item-metadata-cancel" data-close>إلغاء</button>
-          <button type="submit" class="item-metadata-save"><span>حفظ</span></button>
-        </div>
-      </footer>
-    </form>`;
-  const form = dialog.querySelector("form");
-  const field = (name) => form.elements.namedItem(name);
-  dialog.querySelector(".item-metadata-modal__item-title").textContent = title || data.lesson.title || "";
-  field("url").value = state.url;
-  for (const name of ["info", "top", "bottom"]) field(name).checked = state[name];
-  const removeButton = dialog.querySelector("[data-remove]");
-  removeButton.hidden = !state.url;
-  const errorBox = dialog.querySelector(".item-metadata-error");
-  const fail = (message) => { errorBox.textContent = message; errorBox.hidden = false; };
-  const buttons = [removeButton, dialog.querySelector(".item-metadata-save")];
+  overlay.append(dialog);
 
-  const send = async (body) => {
-    buttons.forEach((b) => { b.disabled = true; });
-    const result = await postAdminAction("set-lesson-video", { id: lessonId, ...body });
-    buttons.forEach((b) => { b.disabled = false; });
+  const heading = el("div", "yt-modal__heading");
+  const titles = el("div");
+  const h2 = el("h2", "yt-modal__title", "فيديو يوتيوب للدرس");
+  h2.id = "lesson-video-title";
+  titles.append(h2, el("p", "yt-row__meta", title));
+  heading.append(titles);
+  const closeBtn = el("button", "yt-modal__close", "×");
+  closeBtn.type = "button";
+  closeBtn.setAttribute("aria-label", "إغلاق");
+  const header = el("header", "yt-modal__header");
+  header.append(heading, closeBtn);
+
+  const current = el("div", "lesson-video-current");
+  current.hidden = true;
+  const tabs = el("div", "yt-modal__tabs");
+  tabs.setAttribute("role", "tablist");
+  const tabChannel = el("button", "yt-tab is-active", "أحدث فيديوهات القناة");
+  const tabUrl = el("button", "yt-tab", "لصق رابط");
+  for (const t of [tabChannel, tabUrl]) { t.type = "button"; t.setAttribute("role", "tab"); }
+  tabs.append(tabChannel, tabUrl);
+  const status = el("div", "yt-modal__status");
+  status.setAttribute("role", "status");
+  const body = el("div", "yt-modal__body");
+
+  const places = el("fieldset", "lesson-video-places");
+  places.append(el("legend", "", "مكان ظهور الفيديو"));
+  const boxes = {};
+  for (const [key, label] of [["info", "في معلومات الدرس"], ["top", "أعلى الدرس"], ["bottom", "أسفل الدرس"]]) {
+    const row = el("label", "lesson-video-check");
+    const input = el("input");
+    input.type = "checkbox";
+    input.checked = key === "info";
+    boxes[key] = input;
+    row.append(input, el("span", "", label));
+    places.append(row);
+  }
+  const actions = el("div", "yt-actions");
+  const saveBtn = el("button", "yt-btn yt-btn--primary", "حفظ");
+  const cancelBtn = el("button", "yt-btn yt-btn--ghost", "إلغاء");
+  const removeBtn = el("button", "yt-btn yt-btn--ghost", "إزالة الفيديو");
+  for (const b of [saveBtn, cancelBtn, removeBtn]) b.type = "button";
+  removeBtn.hidden = true;
+  actions.append(saveBtn, cancelBtn, removeBtn);
+  dialog.append(header, current, tabs, status, body, places, actions);
+  document.body.append(overlay);
+  active = overlay;
+
+  let mode = "channel";
+  let selected = null; // { videoId, title, thumbnailUrl }
+  let ready = false;   // the lesson's current state has loaded
+  let busy = false;
+  let channelState = null; // { items, next, uploads, error }
+
+  const setStatus = (msg, kind = "info") => { status.textContent = msg || ""; status.dataset.kind = kind; };
+  const sync = () => {
+    const anyBox = Object.values(boxes).some((b) => b.checked);
+    saveBtn.disabled = busy || !ready || !selected || !anyBox;
+    saveBtn.textContent = ready ? "حفظ" : "جارٍ التحميل…";
+    removeBtn.disabled = busy;
+  };
+  const close = () => {
+    document.removeEventListener("keydown", onKey, true);
+    overlay.remove();
+    active = null;
+    if (returnFocus && typeof returnFocus.focus === "function") returnFocus.focus();
+  };
+  const onKey = (e) => { if (e.key === "Escape") { e.preventDefault(); close(); } };
+  document.addEventListener("keydown", onKey, true);
+  closeBtn.addEventListener("click", close);
+  cancelBtn.addEventListener("click", close);
+  overlay.addEventListener("mousedown", (e) => { if (e.target === overlay) close(); });
+  Object.values(boxes).forEach((b) => b.addEventListener("change", sync));
+
+  const select = (video) => { selected = video; setStatus(""); render(); sync(); };
+
+  function row(video, { pickable }) {
+    const li = el("li", "yt-row");
+    const info = el("div", "yt-row__info");
+    info.append(el("span", "yt-row__title", video.title), el("span", "yt-row__meta", formatDate(video.publishedAt)));
+    li.append(thumb(video.thumbnailUrl), info);
+    if (pickable) {
+      const on = selected?.videoId === video.videoId;
+      li.classList.toggle("is-selected", on);
+      li.tabIndex = 0;
+      li.setAttribute("role", "button");
+      li.setAttribute("aria-pressed", String(on));
+      const pick = () => select(video);
+      li.addEventListener("click", pick);
+      li.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } });
+      li.append(el("span", "lesson-video-pick", on ? "✓ محدد" : "اختيار"));
+    }
+    return li;
+  }
+
+  function renderChannel() {
+    const st = channelState;
+    if (!st) { body.append(el("p", "yt-empty", "جارٍ تحميل فيديوهات القناة…")); return; }
+    if (st.error && !st.items.length) {
+      body.append(el("p", "yt-empty", st.error));
+      return;
+    }
+    if (!st.items.length) { body.append(el("p", "yt-empty", "لا توجد فيديوهات على القناة بعد.")); return; }
+    const list = el("ul", "yt-list");
+    st.items.forEach((v) => list.append(row(v, { pickable: true })));
+    body.append(list);
+    if (st.next) {
+      const more = el("button", "yt-btn yt-btn--ghost yt-more", st.loading ? "جاري التحميل…" : "تحميل المزيد");
+      more.type = "button";
+      more.disabled = st.loading;
+      more.addEventListener("click", () => loadChannel(true));
+      body.append(more);
+    }
+  }
+
+  function renderUrl() {
+    const input = el("input", "yt-input");
+    input.type = "url";
+    input.dir = "ltr";
+    input.placeholder = "https://youtu.be/…  (من أي قناة)";
+    input.setAttribute("aria-label", "رابط فيديو يوتيوب");
+    const preview = el("ul", "yt-list");
+    let seq = 0;
+    input.addEventListener("input", async () => {
+      const mine = ++seq;
+      preview.replaceChildren();
+      const text = input.value.trim();
+      if (!text) { setStatus(""); return; }
+      const parsed = parseYoutubeInput(text);
+      if (parsed.kind !== "video") { setStatus("رابط فيديو يوتيوب غير صالح (قوائم التشغيل غير مدعومة هنا).", "error"); return; }
+      setStatus("جارٍ التحقق من الفيديو…");
+      try {
+        const data = await ytApi({ action: "video", ids: parsed.videoId });
+        if (mine !== seq) return;
+        const v = data.items?.find((x) => x.videoId === parsed.videoId);
+        if (!v) return setStatus("لم يتم العثور على الفيديو على يوتيوب (تأكد أنه ليس خاصاً).", "error");
+        if (v.embeddable === false) return setStatus("هذا الفيديو لا يسمح بالتضمين.", "error");
+        setStatus("");
+        selected = v;
+        preview.replaceChildren(row(v, { pickable: false }));
+        sync();
+      } catch (err) {
+        if (mine === seq) setStatus(err.message, "error"); // API down: the link is still accepted below
+        if (mine === seq) { selected = { videoId: parsed.videoId, title: text, thumbnailUrl: "" }; sync(); }
+      }
+    });
+    body.append(input, preview);
+    if (selected && !channelState?.items.some((v) => v.videoId === selected.videoId)) preview.append(row(selected, { pickable: false }));
+    queueMicrotask(() => input.focus());
+  }
+
+  function render() {
+    body.replaceChildren();
+    tabChannel.classList.toggle("is-active", mode === "channel");
+    tabUrl.classList.toggle("is-active", mode === "url");
+    tabChannel.setAttribute("aria-selected", String(mode === "channel"));
+    tabUrl.setAttribute("aria-selected", String(mode === "url"));
+    if (mode === "channel") renderChannel(); else renderUrl();
+  }
+  tabChannel.addEventListener("click", () => { mode = "channel"; setStatus(""); render(); });
+  tabUrl.addEventListener("click", () => { mode = "url"; setStatus(""); render(); });
+
+  async function loadChannel(more = false) {
+    channelState = channelState || { items: [], next: null, uploads: "", error: "", loading: false };
+    const st = channelState;
+    st.loading = true;
+    if (more) render();
+    try {
+      if (!st.uploads) st.uploads = (await ytApi({ action: "channel", handle: BASMAGI_CHANNEL.handle })).channel.uploadsPlaylistId;
+      const data = await ytApi({ action: "playlist", id: st.uploads, ...(more && st.next ? { pageToken: st.next } : {}) });
+      st.items = [...st.items, ...data.items.filter((v) => v.videoId)];
+      st.next = data.nextPageToken || null;
+      st.error = "";
+    } catch (err) {
+      st.error = `${err.message} يمكنك لصق الرابط يدوياً.`;
+    }
+    st.loading = false;
+    if (mode === "channel") render();
+  }
+
+  async function loadLesson() {
+    const data = await postAdminAction("get-lesson", { id: lessonId });
+    if (!data?.lesson) { setStatus("تعذّر تحميل بيانات الدرس.", "error"); return; }
+    const state = lessonVideoState(data.lesson);
+    boxes.info.checked = state.info;
+    boxes.top.checked = state.top;
+    boxes.bottom.checked = state.bottom;
+    ready = true;
+    if (state.url) {
+      const parsed = parseYoutubeInput(state.url);
+      removeBtn.hidden = false;
+      current.hidden = false;
+      current.replaceChildren(el("p", "yt-row__meta", "الفيديو الحالي"));
+      const shown = { videoId: parsed.videoId, title: state.url, thumbnailUrl: `https://i.ytimg.com/vi/${parsed.videoId}/hqdefault.jpg` };
+      current.append(el("ul", "yt-list")).append(row(shown, { pickable: false }));
+      ytApi({ action: "video", ids: parsed.videoId }).then((d) => {
+        const v = d.items?.[0];
+        if (v) current.querySelector(".yt-row__title").textContent = v.title;
+      }).catch(() => {});
+    }
+    sync();
+  }
+
+  const send = async (payload) => {
+    busy = true; sync();
+    const result = await postAdminAction("set-lesson-video", { id: lessonId, ...payload });
+    busy = false; sync();
     if (!result) return;
     showNotification("تم", "تم تحديث فيديو الدرس.", "success");
-    dialog.close();
+    close();
     await onSaved?.();
   };
-  form.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    errorBox.hidden = true;
-    const parsed = parseYoutubeInput(field("url").value);
-    const flags = { info: field("info").checked, top: field("top").checked, bottom: field("bottom").checked };
-    if (parsed.kind !== "video") return fail("رابط فيديو يوتيوب غير صالح.");
-    if (!flags.info && !flags.top && !flags.bottom) return fail("اختر مكاناً واحداً على الأقل.");
-    buttons.forEach((b) => { b.disabled = true; });
-    const problem = await checkVideo(parsed.videoId);
-    buttons.forEach((b) => { b.disabled = false; });
-    if (problem) return fail(problem);
-    await send({ url: field("url").value.trim(), ...flags });
+  saveBtn.addEventListener("click", () => {
+    if (!selected) return;
+    send({ url: `https://www.youtube.com/watch?v=${selected.videoId}`, info: boxes.info.checked, top: boxes.top.checked, bottom: boxes.bottom.checked });
   });
-  removeButton.addEventListener("click", () => send({ remove: true }));
-  dialog.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", () => dialog.close()));
-  dialog.addEventListener("close", () => dialog.remove());
-  document.body.appendChild(dialog);
-  dialog.showModal();
+  removeBtn.addEventListener("click", () => send({ remove: true }));
+
+  render();
+  sync();
+  tabChannel.focus();
+  loadChannel();
+  loadLesson().catch(() => setStatus("تعذّر تحميل بيانات الدرس.", "error"));
 }

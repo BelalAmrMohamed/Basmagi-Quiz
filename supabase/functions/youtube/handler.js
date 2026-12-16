@@ -11,6 +11,7 @@
 // GET /api/youtube?action=search&q=…&pageToken=…
 // GET /api/youtube?action=video&ids=ID1,ID2,…            (≤ 50 IDs)
 // GET /api/youtube?action=playlist&id=PLAYLIST&pageToken=…
+// GET /api/youtube?action=channel&handle=@name           (title, avatar, banner, uploads playlist id; 3 quota units, cached)
 // GET /api/youtube?action=transcript&id=VIDEO&lang=ar   (best effort; { available:false, reason } when none)
 //     add &debug=1 to get a `debug` object (which step failed: statuses, counts, byte lengths) in the response
 //
@@ -238,6 +239,36 @@ async function actionVideo(idsParam) {
   return { items: ordered, missing };
 }
 
+/** A channel by @handle: its uploads playlist feeds action=playlist (latest videos, 1 unit per page). */
+async function actionChannel(handleParam) {
+  const handle = String(handleParam || "").trim();
+  if (!/^@[A-Za-z0-9._-]{3,30}$/.test(handle)) throw { code: "bad_request" };
+  const cacheKey = `channelinfo:${handle.toLowerCase()}`;
+  const cached = getCached(cacheKey);
+  if (cached) return cached;
+  const data = await callYoutube("channels", {
+    part: "snippet,contentDetails,brandingSettings",
+    forHandle: handle,
+    fields: "items(id,snippet(title,thumbnails),contentDetails/relatedPlaylists/uploads,brandingSettings/image/bannerExternalUrl)",
+  });
+  const it = data.items?.[0];
+  const uploads = it?.contentDetails?.relatedPlaylists?.uploads;
+  if (!it || !isValidPlaylistId(uploads)) throw { code: "not_found" };
+  const banner = it.brandingSettings?.image?.bannerExternalUrl || "";
+  const result = {
+    channel: {
+      id: it.id,
+      handle,
+      title: String(it.snippet?.title || "").slice(0, YOUTUBE_LIMITS.channelMax),
+      avatarUrl: pickThumbnail(it.snippet?.thumbnails, true),
+      bannerUrl: isAllowedThumbnailUrl(banner) ? `${banner}=w1138` : "",
+      uploadsPlaylistId: uploads,
+    },
+  };
+  setCached(cacheKey, result);
+  return result;
+}
+
 async function actionPlaylist(playlistId, pageToken) {
   if (!isValidPlaylistId(playlistId)) throw { code: "bad_request" };
   if (pageToken && !isValidPageToken(pageToken)) throw { code: "bad_request" };
@@ -311,12 +342,13 @@ export default async function handler(req, res) {
   const ip = (req.headers["x-forwarded-for"] || "").split(",")[0].trim() || req.socket?.remoteAddress || "unknown";
   if (isRateLimited(`youtube:${ip}`, RATE_LIMIT_PER_MINUTE)) return fail(res, "rate_limited");
 
-  const { action, q, ids, id, pageToken, lang, debug } = req.query || {};
+  const { action, q, ids, id, pageToken, lang, debug, handle } = req.query || {};
   try {
     let body;
     if (action === "search") body = await actionSearch(q, pageToken);
     else if (action === "video") body = await actionVideo(ids);
     else if (action === "playlist") body = await actionPlaylist(id, pageToken);
+    else if (action === "channel") body = await actionChannel(handle);
     else if (action === "transcript") body = await actionTranscript(id, lang, debug === "1");
     else return fail(res, "bad_request");
 

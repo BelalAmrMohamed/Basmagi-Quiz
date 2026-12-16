@@ -1,0 +1,651 @@
+diff -ruN a/public/src/features/about/about-youtube.js b/public/src/features/about/about-youtube.js
+--- a/public/src/features/about/about-youtube.js	2026-12-16 00:45:33.129613689 +0000
++++ b/public/src/features/about/about-youtube.js	2026-12-16 00:45:33.181996693 +0000
+@@ -12,6 +12,16 @@
+   set("[data-yt-handle]", (el) => { el.textContent = BASMAGI_CHANNEL.handle; });
+   set("[data-yt-avatar]", (el) => { el.src = BASMAGI_CHANNEL.avatar; });
+   if (BASMAGI_CHANNEL.banner) set("[data-yt-banner]", (el) => { el.style.backgroundImage = `url("${BASMAGI_CHANNEL.banner}")`; el.hidden = false; });
++  fetch(`/api/youtube?action=channel&handle=${encodeURIComponent(BASMAGI_CHANNEL.handle)}`, { headers: { Accept: "application/json" } })
++    .then((r) => (r.ok ? r.json() : null))
++    .then((d) => {
++      const c = d?.channel;
++      if (!c) return;
++      if (c.title) set("[data-yt-name]", (el) => { el.textContent = c.title; });
++      if (c.avatarUrl) set("[data-yt-avatar]", (el) => { el.src = c.avatarUrl; });
++      if (c.bannerUrl) set("[data-yt-banner]", (el) => { el.style.backgroundImage = `url("${c.bannerUrl}")`; el.hidden = false; });
++    })
++    .catch(() => {});
+   const list = doc.getElementById("abYtLatest");
+   if (!list) return;
+   const supabase = await ensureSharedSupabaseClient();
+diff -ruN a/public/src/features/home/index.css b/public/src/features/home/index.css
+--- a/public/src/features/home/index.css	2026-12-16 00:45:33.134121231 +0000
++++ b/public/src/features/home/index.css	2026-12-16 00:45:33.183444340 +0000
+@@ -4092,11 +4092,7 @@
+ }
+ .connect-hint__link { font-size: 0.82rem; color: var(--color-primary); text-decoration: underline; text-underline-offset: 3px; }
+ 
+-/* "Add YouTube Video to lesson" dialog (lesson-video-modal.js). */
+-.lesson-video-dialog { border: 0; padding: 0; background: transparent; max-width: min(34rem, 94vw); width: 100%; overflow: visible; }
+-.lesson-video-dialog::backdrop { background: var(--color-overlay, color-mix(in srgb, black 60%, transparent)); }
+-.lesson-video-dialog .item-metadata-modal { opacity: 1; transform: none; max-height: 90dvh; overflow-y: auto; }
+-.lesson-video-check { display: flex; align-items: center; gap: .6rem; min-height: 2.5rem; cursor: pointer; }
+-.lesson-video-check input { width: 1.1rem; height: 1.1rem; accent-color: var(--color-primary); }
+-.lesson-video-row { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
++/* Lesson video row in the lesson info dialogs (home/lesson-info-modal.js). */
++.lesson-video-row { display: flex; align-items: center; gap: .75rem; text-decoration: none; color: inherit; font-weight: 700; }
+ .lesson-video-row img { width: 8rem; max-width: 40%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 10px; }
++.lesson-video-row:hover span { text-decoration: underline; }
+diff -ruN a/public/src/features/home/info-details.js b/public/src/features/home/info-details.js
+--- a/public/src/features/home/info-details.js	2026-12-16 00:45:33.134189791 +0000
++++ b/public/src/features/home/info-details.js	2026-12-16 00:45:33.183501456 +0000
+@@ -60,7 +60,7 @@
+ async function fetchPublicItemRow(view, id, base) {
+   return (await fetchRow(view, id, `${base}, ${CLASSIFICATION_COLS}`)) || (await fetchRow(view, id, base));
+ }
+-export const fetchLessonDetails = (id) => fetchPublicItemRow("lesson_public", id, "course_id, folder_id, created_at, updated_at, created_by");
++export const fetchLessonDetails = (id) => fetchPublicItemRow("lesson_public", id, "course_id, folder_id, created_at, updated_at, created_by, youtube_url");
+ export const fetchNotebookDetails = (id) => fetchPublicItemRow("notebook_public", id, "course_id, folder_id, created_at, updated_at, created_by");
+ 
+ /** Course name + folder-name chain for a platform item, from the DB (best effort). */
+diff -ruN a/public/src/features/home/lesson-info-modal.js b/public/src/features/home/lesson-info-modal.js
+--- a/public/src/features/home/lesson-info-modal.js	2026-12-16 00:45:33.134569344 +0000
++++ b/public/src/features/home/lesson-info-modal.js	2026-12-16 00:45:33.183640637 +0000
+@@ -18,6 +18,7 @@
+ // index.html already loads via quiz-info-modal.css. Nothing here needs new CSS.
+ // ============================================================================
+ 
++import { parseYoutubeInput, canonicalWatchUrl } from "../../shared/youtube-rules.js";
+ import { bindInfoCopyButtons } from "../../shared/info-link.js";
+ import { buildCreatorSectionHtml, fetchCreatorById, fetchLessonViewCount, fetchLessonDetails, fetchItemLocation } from "./info-details.js";
+ import { buildInfoBodyHtml, buildInfoDialogHtml, infoPill, INFO_ICONS } from "../../components/quiz-info-modal/quiz-info-html.js";
+@@ -107,6 +108,7 @@
+         essayCount,
+         adaptiveRuleCount,
+         fontLabel: font ? font.label : null,
++        youtubeUrl: row?.youtube_url || null,
+     };
+ }
+ 
+@@ -158,7 +160,20 @@
+         specificTitle: "محتوى الدرس",
+     });
+     const creatorHtml = info.creator ? buildCreatorSectionHtml(info.creator) : "";
+-    return buildInfoBodyHtml(model, { creatorHtml, creatorSlot: Boolean(info.createdBy) && !info.creator && !info.creatorDone });
++    return buildInfoBodyHtml(model, { creatorHtml, creatorSlot: Boolean(info.createdBy) && !info.creator && !info.creatorDone }) + renderLessonVideoSection(info.youtubeUrl);
++}
++
++/** "Watch the lesson video" row; empty when the lesson has no linked video. */
++export function renderLessonVideoSection(youtubeUrl) {
++    const parsed = parseYoutubeInput(youtubeUrl);
++    if (parsed.kind !== "video") return "";
++    const url = escapeHtml(canonicalWatchUrl(parsed.videoId));
++    return (
++        `<div class="quiz-info-section"><div class="quiz-info-section-title">فيديو الدرس</div>` +
++        `<a class="lesson-video-row" href="${url}" target="_blank" rel="noopener">` +
++        `<img src="https://i.ytimg.com/vi/${parsed.videoId}/hqdefault.jpg" alt="" loading="lazy">` +
++        `<span>شاهد فيديو الدرس على يوتيوب</span></a></div>`
++    );
+ }
+ 
+ /** Body for the standalone / lesson-page dialogs: a re-renderable core wrapper. */
+@@ -194,6 +209,7 @@
+             info.createdAt = info.createdAt || d.created_at || null;
+             info.updatedAt = info.updatedAt || d.updated_at || null;
+             info.createdBy = info.createdBy || d.created_by || null;
++            if ("youtube_url" in d) info.youtubeUrl = d.youtube_url || null;
+             info.courseId = info.courseId || d.course_id || null;
+             info.folderId = info.folderId || d.folder_id || null;
+             if (!info.courseName && (info.courseId || info.folderId)) {
+diff -ruN a/public/src/features/home/lesson-video-modal.js b/public/src/features/home/lesson-video-modal.js
+--- a/public/src/features/home/lesson-video-modal.js	2026-12-16 00:45:33.137453767 +0000
++++ b/public/src/features/home/lesson-video-modal.js	2026-12-16 00:45:33.184421164 +0000
+@@ -1,7 +1,10 @@
+ // Admin dialog "Add YouTube Video to lesson" (action=set-lesson-video).
+-// Reuses the .item-metadata-* shell from description-source-modal.js.
++// Opens at once (nothing is awaited before it shows), lists the latest uploads of the
++// platform channel and also accepts any pasted YouTube link. Styles: youtube-video-modal.css.
+ import { showNotification } from "../../components/notifications/notifications.js";
+-import { parseYoutubeInput } from "../../shared/youtube-rules.js";
++import { parseYoutubeInput, isAllowedThumbnailUrl } from "../../shared/youtube-rules.js";
++import { BASMAGI_CHANNEL } from "../../shared/youtube-channel.js";
++import { ytApi } from "./youtube-library.js";
+ 
+ const ALT = "فيديو شرح الدرس"; // keep equal to LESSON_VIDEO_ALT in api/_lessonVideo.js
+ 
+@@ -18,96 +21,263 @@
+   return { url, info: Boolean(lesson?.youtube_url) || !url, top: ours(first), bottom: ours(last) };
+ }
+ 
+-/** Rejects only a video YouTube reports as missing or not embeddable; API failures do not block. */
+-async function checkVideo(videoId) {
+-  try {
+-    const res = await fetch(`/api/youtube?action=video&ids=${videoId}`, { headers: { Accept: "application/json" } });
+-    if (!res.ok) return "";
+-    const video = (await res.json()).items?.find((v) => v.videoId === videoId);
+-    if (!video) return "لم يتم العثور على الفيديو على يوتيوب (تأكد أنه ليس خاصاً).";
+-    return video.embeddable === false ? "هذا الفيديو لا يسمح بالتضمين." : "";
+-  } catch {
+-    return "";
+-  }
++const el = (tag, className, text) => {
++  const node = document.createElement(tag);
++  if (className) node.className = className;
++  if (text != null) node.textContent = text;
++  return node;
++};
++
++function thumb(url) {
++  const wrap = el("div", "yt-row__thumb");
++  if (isAllowedThumbnailUrl(url)) {
++    const img = el("img");
++    Object.assign(img, { src: url, alt: "", width: 160, height: 90, loading: "lazy", decoding: "async", referrerPolicy: "no-referrer" });
++    wrap.append(img);
++  } else wrap.append(el("span", "yt-thumb-fallback", "▶"));
++  return wrap;
+ }
+ 
++const formatDate = (iso) => {
++  const d = new Date(iso);
++  return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("ar-EG", { dateStyle: "medium" });
++};
++
++let active = null;
++
+ /**
+  * @param {{lessonId: string, title?: string, postAdminAction: Function, onSaved?: Function}} options
+  */
+-export async function openLessonVideoModal({ lessonId, title = "", postAdminAction, onSaved }) {
+-  const data = await postAdminAction("get-lesson", { id: lessonId });
+-  if (!data?.lesson) return;
+-  const state = lessonVideoState(data.lesson);
+-
+-  const box = (name, label) =>
+-    `<label class="lesson-video-check"><input type="checkbox" name="${name}"><span>${label}</span></label>`;
+-  const dialog = document.createElement("dialog");
+-  dialog.className = "lesson-video-dialog";
+-  dialog.dir = "rtl";
++export function openLessonVideoModal({ lessonId, title = "", postAdminAction, onSaved }) {
++  if (active) return;
++  const returnFocus = document.activeElement;
++  const overlay = el("div", "yt-modal-overlay");
++  const dialog = el("div", "yt-modal lesson-video-modal");
++  dialog.setAttribute("role", "dialog");
++  dialog.setAttribute("aria-modal", "true");
+   dialog.setAttribute("aria-labelledby", "lesson-video-title");
+-  dialog.innerHTML = `
+-    <form class="item-metadata-modal" novalidate>
+-      <header class="item-metadata-modal__header">
+-        <div class="item-metadata-modal__heading">
+-          <h2 id="lesson-video-title">فيديو يوتيوب للدرس</h2>
+-          <p class="item-metadata-modal__item-title"></p>
+-        </div>
+-        <button type="button" class="item-metadata-modal__close" data-close aria-label="إغلاق">×</button>
+-      </header>
+-      <div class="item-metadata-modal__body">
+-        <label class="item-metadata-field">
+-          <span><strong>رابط الفيديو</strong></span>
+-          <input name="url" type="url" dir="ltr" placeholder="https://youtu.be/…">
+-        </label>
+-        ${box("info", "إضافته إلى معلومات الدرس")}
+-        ${box("top", "إضافته أعلى الدرس")}
+-        ${box("bottom", "إضافته أسفل الدرس")}
+-        <p class="item-metadata-error" role="alert" hidden></p>
+-      </div>
+-      <footer class="item-metadata-modal__footer">
+-        <div class="item-metadata-modal__actions">
+-          <button type="button" class="item-metadata-cancel" data-remove>حذف الفيديو</button>
+-          <button type="button" class="item-metadata-cancel" data-close>إلغاء</button>
+-          <button type="submit" class="item-metadata-save"><span>حفظ</span></button>
+-        </div>
+-      </footer>
+-    </form>`;
+-  const form = dialog.querySelector("form");
+-  const field = (name) => form.elements.namedItem(name);
+-  dialog.querySelector(".item-metadata-modal__item-title").textContent = title || data.lesson.title || "";
+-  field("url").value = state.url;
+-  for (const name of ["info", "top", "bottom"]) field(name).checked = state[name];
+-  const removeButton = dialog.querySelector("[data-remove]");
+-  removeButton.hidden = !state.url;
+-  const errorBox = dialog.querySelector(".item-metadata-error");
+-  const fail = (message) => { errorBox.textContent = message; errorBox.hidden = false; };
+-  const buttons = [removeButton, dialog.querySelector(".item-metadata-save")];
+-
+-  const send = async (body) => {
+-    buttons.forEach((b) => { b.disabled = true; });
+-    const result = await postAdminAction("set-lesson-video", { id: lessonId, ...body });
+-    buttons.forEach((b) => { b.disabled = false; });
++  overlay.append(dialog);
++
++  const heading = el("div", "yt-modal__heading");
++  const titles = el("div");
++  const h2 = el("h2", "yt-modal__title", "فيديو يوتيوب للدرس");
++  h2.id = "lesson-video-title";
++  titles.append(h2, el("p", "yt-row__meta", title));
++  heading.append(titles);
++  const closeBtn = el("button", "yt-modal__close", "×");
++  closeBtn.type = "button";
++  closeBtn.setAttribute("aria-label", "إغلاق");
++  const header = el("header", "yt-modal__header");
++  header.append(heading, closeBtn);
++
++  const current = el("div", "lesson-video-current");
++  current.hidden = true;
++  const tabs = el("div", "yt-modal__tabs");
++  tabs.setAttribute("role", "tablist");
++  const tabChannel = el("button", "yt-tab is-active", "أحدث فيديوهات القناة");
++  const tabUrl = el("button", "yt-tab", "لصق رابط");
++  for (const t of [tabChannel, tabUrl]) { t.type = "button"; t.setAttribute("role", "tab"); }
++  tabs.append(tabChannel, tabUrl);
++  const status = el("div", "yt-modal__status");
++  status.setAttribute("role", "status");
++  const body = el("div", "yt-modal__body");
++
++  const places = el("fieldset", "lesson-video-places");
++  places.append(el("legend", "", "مكان ظهور الفيديو"));
++  const boxes = {};
++  for (const [key, label] of [["info", "في معلومات الدرس"], ["top", "أعلى الدرس"], ["bottom", "أسفل الدرس"]]) {
++    const row = el("label", "lesson-video-check");
++    const input = el("input");
++    input.type = "checkbox";
++    input.checked = key === "info";
++    boxes[key] = input;
++    row.append(input, el("span", "", label));
++    places.append(row);
++  }
++  const actions = el("div", "yt-actions");
++  const saveBtn = el("button", "yt-btn yt-btn--primary", "حفظ");
++  const cancelBtn = el("button", "yt-btn yt-btn--ghost", "إلغاء");
++  const removeBtn = el("button", "yt-btn yt-btn--ghost", "إزالة الفيديو");
++  for (const b of [saveBtn, cancelBtn, removeBtn]) b.type = "button";
++  removeBtn.hidden = true;
++  actions.append(saveBtn, cancelBtn, removeBtn);
++  dialog.append(header, current, tabs, status, body, places, actions);
++  document.body.append(overlay);
++  active = overlay;
++
++  let mode = "channel";
++  let selected = null; // { videoId, title, thumbnailUrl }
++  let ready = false;   // the lesson's current state has loaded
++  let busy = false;
++  let channelState = null; // { items, next, uploads, error }
++
++  const setStatus = (msg, kind = "info") => { status.textContent = msg || ""; status.dataset.kind = kind; };
++  const sync = () => {
++    const anyBox = Object.values(boxes).some((b) => b.checked);
++    saveBtn.disabled = busy || !ready || !selected || !anyBox;
++    saveBtn.textContent = ready ? "حفظ" : "جارٍ التحميل…";
++    removeBtn.disabled = busy;
++  };
++  const close = () => {
++    document.removeEventListener("keydown", onKey, true);
++    overlay.remove();
++    active = null;
++    if (returnFocus && typeof returnFocus.focus === "function") returnFocus.focus();
++  };
++  const onKey = (e) => { if (e.key === "Escape") { e.preventDefault(); close(); } };
++  document.addEventListener("keydown", onKey, true);
++  closeBtn.addEventListener("click", close);
++  cancelBtn.addEventListener("click", close);
++  overlay.addEventListener("mousedown", (e) => { if (e.target === overlay) close(); });
++  Object.values(boxes).forEach((b) => b.addEventListener("change", sync));
++
++  const select = (video) => { selected = video; setStatus(""); render(); sync(); };
++
++  function row(video, { pickable }) {
++    const li = el("li", "yt-row");
++    const info = el("div", "yt-row__info");
++    info.append(el("span", "yt-row__title", video.title), el("span", "yt-row__meta", formatDate(video.publishedAt)));
++    li.append(thumb(video.thumbnailUrl), info);
++    if (pickable) {
++      const on = selected?.videoId === video.videoId;
++      li.classList.toggle("is-selected", on);
++      li.tabIndex = 0;
++      li.setAttribute("role", "button");
++      li.setAttribute("aria-pressed", String(on));
++      const pick = () => select(video);
++      li.addEventListener("click", pick);
++      li.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } });
++      li.append(el("span", "lesson-video-pick", on ? "✓ محدد" : "اختيار"));
++    }
++    return li;
++  }
++
++  function renderChannel() {
++    const st = channelState;
++    if (!st) { body.append(el("p", "yt-empty", "جارٍ تحميل فيديوهات القناة…")); return; }
++    if (st.error && !st.items.length) {
++      body.append(el("p", "yt-empty", st.error));
++      return;
++    }
++    if (!st.items.length) { body.append(el("p", "yt-empty", "لا توجد فيديوهات على القناة بعد.")); return; }
++    const list = el("ul", "yt-list");
++    st.items.forEach((v) => list.append(row(v, { pickable: true })));
++    body.append(list);
++    if (st.next) {
++      const more = el("button", "yt-btn yt-btn--ghost yt-more", st.loading ? "جاري التحميل…" : "تحميل المزيد");
++      more.type = "button";
++      more.disabled = st.loading;
++      more.addEventListener("click", () => loadChannel(true));
++      body.append(more);
++    }
++  }
++
++  function renderUrl() {
++    const input = el("input", "yt-input");
++    input.type = "url";
++    input.dir = "ltr";
++    input.placeholder = "https://youtu.be/…  (من أي قناة)";
++    input.setAttribute("aria-label", "رابط فيديو يوتيوب");
++    const preview = el("ul", "yt-list");
++    let seq = 0;
++    input.addEventListener("input", async () => {
++      const mine = ++seq;
++      preview.replaceChildren();
++      const text = input.value.trim();
++      if (!text) { setStatus(""); return; }
++      const parsed = parseYoutubeInput(text);
++      if (parsed.kind !== "video") { setStatus("رابط فيديو يوتيوب غير صالح (قوائم التشغيل غير مدعومة هنا).", "error"); return; }
++      setStatus("جارٍ التحقق من الفيديو…");
++      try {
++        const data = await ytApi({ action: "video", ids: parsed.videoId });
++        if (mine !== seq) return;
++        const v = data.items?.find((x) => x.videoId === parsed.videoId);
++        if (!v) return setStatus("لم يتم العثور على الفيديو على يوتيوب (تأكد أنه ليس خاصاً).", "error");
++        if (v.embeddable === false) return setStatus("هذا الفيديو لا يسمح بالتضمين.", "error");
++        setStatus("");
++        selected = v;
++        preview.replaceChildren(row(v, { pickable: false }));
++        sync();
++      } catch (err) {
++        if (mine === seq) setStatus(err.message, "error"); // API down: the link is still accepted below
++        if (mine === seq) { selected = { videoId: parsed.videoId, title: text, thumbnailUrl: "" }; sync(); }
++      }
++    });
++    body.append(input, preview);
++    if (selected && !channelState?.items.some((v) => v.videoId === selected.videoId)) preview.append(row(selected, { pickable: false }));
++    queueMicrotask(() => input.focus());
++  }
++
++  function render() {
++    body.replaceChildren();
++    tabChannel.classList.toggle("is-active", mode === "channel");
++    tabUrl.classList.toggle("is-active", mode === "url");
++    tabChannel.setAttribute("aria-selected", String(mode === "channel"));
++    tabUrl.setAttribute("aria-selected", String(mode === "url"));
++    if (mode === "channel") renderChannel(); else renderUrl();
++  }
++  tabChannel.addEventListener("click", () => { mode = "channel"; setStatus(""); render(); });
++  tabUrl.addEventListener("click", () => { mode = "url"; setStatus(""); render(); });
++
++  async function loadChannel(more = false) {
++    channelState = channelState || { items: [], next: null, uploads: "", error: "", loading: false };
++    const st = channelState;
++    st.loading = true;
++    if (more) render();
++    try {
++      if (!st.uploads) st.uploads = (await ytApi({ action: "channel", handle: BASMAGI_CHANNEL.handle })).channel.uploadsPlaylistId;
++      const data = await ytApi({ action: "playlist", id: st.uploads, ...(more && st.next ? { pageToken: st.next } : {}) });
++      st.items = [...st.items, ...data.items.filter((v) => v.videoId)];
++      st.next = data.nextPageToken || null;
++      st.error = "";
++    } catch (err) {
++      st.error = `${err.message} يمكنك لصق الرابط يدوياً.`;
++    }
++    st.loading = false;
++    if (mode === "channel") render();
++  }
++
++  async function loadLesson() {
++    const data = await postAdminAction("get-lesson", { id: lessonId });
++    if (!data?.lesson) { setStatus("تعذّر تحميل بيانات الدرس.", "error"); return; }
++    const state = lessonVideoState(data.lesson);
++    boxes.info.checked = state.info;
++    boxes.top.checked = state.top;
++    boxes.bottom.checked = state.bottom;
++    ready = true;
++    if (state.url) {
++      const parsed = parseYoutubeInput(state.url);
++      removeBtn.hidden = false;
++      current.hidden = false;
++      current.replaceChildren(el("p", "yt-row__meta", "الفيديو الحالي"));
++      const shown = { videoId: parsed.videoId, title: state.url, thumbnailUrl: `https://i.ytimg.com/vi/${parsed.videoId}/hqdefault.jpg` };
++      current.append(el("ul", "yt-list")).append(row(shown, { pickable: false }));
++      ytApi({ action: "video", ids: parsed.videoId }).then((d) => {
++        const v = d.items?.[0];
++        if (v) current.querySelector(".yt-row__title").textContent = v.title;
++      }).catch(() => {});
++    }
++    sync();
++  }
++
++  const send = async (payload) => {
++    busy = true; sync();
++    const result = await postAdminAction("set-lesson-video", { id: lessonId, ...payload });
++    busy = false; sync();
+     if (!result) return;
+     showNotification("تم", "تم تحديث فيديو الدرس.", "success");
+-    dialog.close();
++    close();
+     await onSaved?.();
+   };
+-  form.addEventListener("submit", async (event) => {
+-    event.preventDefault();
+-    errorBox.hidden = true;
+-    const parsed = parseYoutubeInput(field("url").value);
+-    const flags = { info: field("info").checked, top: field("top").checked, bottom: field("bottom").checked };
+-    if (parsed.kind !== "video") return fail("رابط فيديو يوتيوب غير صالح.");
+-    if (!flags.info && !flags.top && !flags.bottom) return fail("اختر مكاناً واحداً على الأقل.");
+-    buttons.forEach((b) => { b.disabled = true; });
+-    const problem = await checkVideo(parsed.videoId);
+-    buttons.forEach((b) => { b.disabled = false; });
+-    if (problem) return fail(problem);
+-    await send({ url: field("url").value.trim(), ...flags });
++  saveBtn.addEventListener("click", () => {
++    if (!selected) return;
++    send({ url: `https://www.youtube.com/watch?v=${selected.videoId}`, info: boxes.info.checked, top: boxes.top.checked, bottom: boxes.bottom.checked });
+   });
+-  removeButton.addEventListener("click", () => send({ remove: true }));
+-  dialog.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", () => dialog.close()));
+-  dialog.addEventListener("close", () => dialog.remove());
+-  document.body.appendChild(dialog);
+-  dialog.showModal();
++  removeBtn.addEventListener("click", () => send({ remove: true }));
++
++  render();
++  sync();
++  tabChannel.focus();
++  loadChannel();
++  loadLesson().catch(() => setStatus("تعذّر تحميل بيانات الدرس.", "error"));
+ }
+diff -ruN a/public/src/features/home/youtube-video-modal.css b/public/src/features/home/youtube-video-modal.css
+--- a/public/src/features/home/youtube-video-modal.css	2026-12-16 00:45:33.137311297 +0000
++++ b/public/src/features/home/youtube-video-modal.css	2026-12-16 00:45:33.184370098 +0000
+@@ -1816,3 +1816,15 @@
+   border-color: var(--color-error);
+   color: var(--color-error);
+ }
++
++
++/* "Add YouTube Video to lesson" (lesson-video-modal.js) */
++.lesson-video-modal .yt-row[role="button"] { cursor: pointer; }
++.lesson-video-modal .yt-row.is-selected { border-color: var(--color-primary); background: color-mix(in srgb, var(--color-primary) 8%, transparent); }
++.lesson-video-pick { align-self: center; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--color-border); font-size: .85rem; white-space: nowrap; }
++.lesson-video-modal .is-selected .lesson-video-pick { background: var(--color-primary); border-color: var(--color-primary); color: var(--color-background); }
++.lesson-video-current { display: grid; gap: 6px; }
++.lesson-video-places { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; padding: 10px 12px; border: 1px solid var(--color-border); border-radius: 12px; }
++.lesson-video-places legend { padding: 0 6px; font-weight: 700; font-size: .9rem; }
++.lesson-video-check { display: flex; align-items: center; gap: .5rem; min-height: 2.25rem; cursor: pointer; }
++.lesson-video-check input { width: 1.1rem; height: 1.1rem; accent-color: var(--color-primary); }
+diff -ruN a/public/src/features/lesson/lesson-info-modal.js b/public/src/features/lesson/lesson-info-modal.js
+--- a/public/src/features/lesson/lesson-info-modal.js	2026-12-16 00:45:33.138035910 +0000
++++ b/public/src/features/lesson/lesson-info-modal.js	2026-12-16 00:45:33.184584506 +0000
+@@ -20,7 +20,6 @@
+ // ============================================================================
+ 
+ import { escapeHtml } from "../home/escape-html.js";
+-import { parseYoutubeInput, canonicalWatchUrl } from "../../shared/youtube-rules.js";
+ import { bindInfoCopyButtons } from "../../shared/info-link.js";
+ import { collectLessonInfo, buildLessonInfoBodyHtml, hydrateLessonCreator } from "../home/lesson-info-modal.js";
+ import { renderLessonBookmarks, equipLessonBookmarks, cleanupLessonBookmarks } from "./lesson-bookmarks.js";
+@@ -52,20 +51,6 @@
+     { id: "hint", label: "نقطة صعبة؟ اشرحها لي", prompt: "اشرح لي أصعب فكرة أو مفهوم في هذا الدرس بمثال مبسط." },
+ ];
+ 
+-/** "Watch the lesson video" row; empty when the lesson has no linked video. */
+-export function renderLessonVideoSection(lesson) {
+-    const parsed = parseYoutubeInput(lesson?.youtube_url);
+-    if (parsed.kind !== "video") return "";
+-    const url = escapeHtml(canonicalWatchUrl(parsed.videoId));
+-    return (
+-        `<div class="quiz-info-section"><div class="quiz-info-section-title">فيديو الدرس</div>` +
+-        `<div class="lesson-video-row">` +
+-        `<img src="https://i.ytimg.com/vi/${parsed.videoId}/hqdefault.jpg" alt="" loading="lazy">` +
+-        `<a href="${url}" target="_blank" rel="noopener">شاهد فيديو الدرس</a>` +
+-        `</div></div>`
+-    );
+-}
+-
+ function renderAiActionsSection() {
+     const buttons = AI_STUDY_ACTIONS.map(
+         (a) => `<button type="button" class="lesson-info-modal__ai-action" data-ai-study-action="${escapeHtml(a.id)}">${escapeHtml(a.label)}</button>`,
+@@ -163,7 +148,6 @@
+         `</div>` +
+         `<div class="quiz-info-dialog-body">` +
+         buildLessonInfoBodyHtml(info) +
+-        renderLessonVideoSection(lesson) +
+         `<div data-lesson-video-admin></div>` +
+         `<div class="quiz-info-section"><div class="quiz-info-section-title">التقدّم</div>${renderLessonProgressSummary(progressSummary, sectionTitleById)}</div>` +
+         `<div class="quiz-info-section lesson-info-modal__bookmarks-section"><div class="quiz-info-section-title">العلامات المرجعية</div>${renderLessonBookmarks(lesson.id)}</div>` +
+diff -ruN a/scripts/page-bundles.json b/scripts/page-bundles.json
+--- a/scripts/page-bundles.json	2026-12-16 00:45:33.155472306 +0000
++++ b/scripts/page-bundles.json	2026-12-16 00:45:33.189175930 +0000
+@@ -152,6 +152,7 @@
+     "css": [
+       "src/styles/themes.css",
+       "src/features/home/index.css",
++      "src/features/home/youtube-video-modal.css",
+       "src/styles/markdown.css",
+       "src/components/side-menu/side-menu.css",
+       "src/features/lesson/lesson.css",
+diff -ruN a/supabase/functions/youtube/handler.js b/supabase/functions/youtube/handler.js
+--- a/supabase/functions/youtube/handler.js	2026-12-16 00:45:33.160583631 +0000
++++ b/supabase/functions/youtube/handler.js	2026-12-16 00:45:33.191810483 +0000
+@@ -11,6 +11,7 @@
+ // GET /api/youtube?action=search&q=…&pageToken=…
+ // GET /api/youtube?action=video&ids=ID1,ID2,…            (≤ 50 IDs)
+ // GET /api/youtube?action=playlist&id=PLAYLIST&pageToken=…
++// GET /api/youtube?action=channel&handle=@name           (title, avatar, banner, uploads playlist id; 3 quota units, cached)
+ // GET /api/youtube?action=transcript&id=VIDEO&lang=ar   (best effort; { available:false, reason } when none)
+ //     add &debug=1 to get a `debug` object (which step failed: statuses, counts, byte lengths) in the response
+ //
+@@ -238,6 +239,36 @@
+   return { items: ordered, missing };
+ }
+ 
++/** A channel by @handle: its uploads playlist feeds action=playlist (latest videos, 1 unit per page). */
++async function actionChannel(handleParam) {
++  const handle = String(handleParam || "").trim();
++  if (!/^@[A-Za-z0-9._-]{3,30}$/.test(handle)) throw { code: "bad_request" };
++  const cacheKey = `channelinfo:${handle.toLowerCase()}`;
++  const cached = getCached(cacheKey);
++  if (cached) return cached;
++  const data = await callYoutube("channels", {
++    part: "snippet,contentDetails,brandingSettings",
++    forHandle: handle,
++    fields: "items(id,snippet(title,thumbnails),contentDetails/relatedPlaylists/uploads,brandingSettings/image/bannerExternalUrl)",
++  });
++  const it = data.items?.[0];
++  const uploads = it?.contentDetails?.relatedPlaylists?.uploads;
++  if (!it || !isValidPlaylistId(uploads)) throw { code: "not_found" };
++  const banner = it.brandingSettings?.image?.bannerExternalUrl || "";
++  const result = {
++    channel: {
++      id: it.id,
++      handle,
++      title: String(it.snippet?.title || "").slice(0, YOUTUBE_LIMITS.channelMax),
++      avatarUrl: pickThumbnail(it.snippet?.thumbnails, true),
++      bannerUrl: isAllowedThumbnailUrl(banner) ? `${banner}=w1138` : "",
++      uploadsPlaylistId: uploads,
++    },
++  };
++  setCached(cacheKey, result);
++  return result;
++}
++
+ async function actionPlaylist(playlistId, pageToken) {
+   if (!isValidPlaylistId(playlistId)) throw { code: "bad_request" };
+   if (pageToken && !isValidPageToken(pageToken)) throw { code: "bad_request" };
+@@ -311,12 +342,13 @@
+   const ip = (req.headers["x-forwarded-for"] || "").split(",")[0].trim() || req.socket?.remoteAddress || "unknown";
+   if (isRateLimited(`youtube:${ip}`, RATE_LIMIT_PER_MINUTE)) return fail(res, "rate_limited");
+ 
+-  const { action, q, ids, id, pageToken, lang, debug } = req.query || {};
++  const { action, q, ids, id, pageToken, lang, debug, handle } = req.query || {};
+   try {
+     let body;
+     if (action === "search") body = await actionSearch(q, pageToken);
+     else if (action === "video") body = await actionVideo(ids);
+     else if (action === "playlist") body = await actionPlaylist(id, pageToken);
++    else if (action === "channel") body = await actionChannel(handle);
+     else if (action === "transcript") body = await actionTranscript(id, lang, debug === "1");
+     else return fail(res, "bad_request");
+ 
+diff -ruN a/supabase/functions/youtube/index.ts b/supabase/functions/youtube/index.ts
+--- a/supabase/functions/youtube/index.ts	2026-12-16 00:45:33.160624393 +0000
++++ b/supabase/functions/youtube/index.ts	2026-12-16 00:45:33.191824703 +0000
+@@ -5,5 +5,5 @@
+ globalThis.process ??= process;
+ globalThis.Buffer ??= Buffer;
+ const require = createRequire(import.meta.url);
+-import z from"node:process";var L=(e,t)=>{if(z.env[e])return;let r=Deno.env.get(t);if(r)try{z.env[e]=r}catch{}};L("SUPABASE_SERVICE_KEY","SUPABASE_SERVICE_ROLE_KEY");L("SUPABASE_URL","SUPABASE_URL");L("SUPABASE_ANON_KEY","SUPABASE_ANON_KEY");var rt=new Map,st=6e4;function q(e,t,r=rt,o=st){let n=Date.now(),s=(r.get(e)||[]).filter(i=>n-i<o);return s.push(n),r.set(e,s),s.length>t}var it="https://www.youtube.com/watch",at="https://www.youtube.com/youtubei/v1/player";var W="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",ct=[{name:"ANDROID",id:3,version:"20.10.38",ua:"com.google.android.youtube/20.10.38 (Linux; U; Android 11) gzip",context:{androidSdkVersion:30,osName:"Android",osVersion:"11"}},{name:"IOS",id:5,version:"20.10.4",ua:"com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",context:{deviceMake:"Apple",deviceModel:"iPhone16,2",osName:"iPhone",osVersion:"18.3.2.22D82"}}],lt=["json3","","srv3","vtt"];function ut(e){let r=String(e||"").indexOf('"captionTracks":');if(r<0)return[];let o=e.indexOf("[",r);if(o<0)return[];let n=0,s=!1;for(let i=o;i<e.length;i++){let l=e[i];if(s)l==="\\"?i++:l==='"'&&(s=!1);else if(l==='"')s=!0;else if(l==="[")n++;else if(l==="]"&&--n===0)try{let a=JSON.parse(e.slice(o,i+1));return Array.isArray(a)?a.filter(f=>typeof f?.baseUrl=="string"):[]}catch{return[]}}return[]}function dt(e){let t=e?.captions?.playerCaptionsTracklistRenderer?.captionTracks;return Array.isArray(t)?t.filter(r=>typeof r?.baseUrl=="string"):[]}function K(e,t=[]){if(!e?.length)return null;let r=[...t,"ar","en"].filter(Boolean).map(s=>String(s).toLowerCase()),o=s=>String(s.languageCode||"").toLowerCase(),n=s=>{let i=o(s),l=r.findIndex(a=>i===a||i.startsWith(`${a}-`));return l<0&&(l=r.length),l*2+(s.kind==="asr"?1:0)};return[...e].sort((s,i)=>n(s)-n(i))[0]}function ft(e){let t=[];for(let r of e?.events||[]){if(!Array.isArray(r?.segs))continue;let o=r.segs.map(n=>n?.utf8||"").join("").replace(/\s*\n\s*/g," ").trim();o&&t.push({s:Math.max(0,Math.floor((Number(r.tStartMs)||0)/1e3)),t:o})}return t}var pt={amp:"&",lt:"<",gt:">",quot:'"',apos:"'",nbsp:" "};function J(e){let t=r=>r.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi,(o,n)=>{if(n[0]==="#"){let s=n[1].toLowerCase()==="x"?parseInt(n.slice(2),16):parseInt(n.slice(1),10);try{return String.fromCodePoint(s)}catch{return o}}return pt[n.toLowerCase()]??o});return t(t(e))}function ht(e){let t=String(e||""),r=(s,i)=>new RegExp(`\\b${i}="([^"]*)"`).exec(s)?.[1]??null,o=s=>J(s.replace(/<[^>]+>/g,"")).replace(/\s+/g," ").trim(),n=[];for(let s of t.matchAll(/<text\b([^>]*)>([\s\S]*?)<\/text>/g)){let i=o(s[2]);i&&n.push({s:Math.max(0,Math.floor(Number(r(s[1],"start"))||0)),t:i})}if(n.length)return n;for(let s of t.matchAll(/<p\b([^>]*)>([\s\S]*?)<\/p>/g)){let i=o(s[2]);i&&n.push({s:Math.max(0,Math.floor((Number(r(s[1],"t"))||0)/1e3)),t:i})}return n}function mt(e){let t=[],r="";for(let o of String(e||"").replace(/\r/g,"").split(/\n{2,}/)){let n=o.split(`
+-`),s=n.findIndex(f=>f.includes("-->"));if(s<0)continue;let i=/(?:(\d+):)?(\d{1,2}):(\d{2})(?:[.,]\d+)?\s*-->/.exec(n[s]);if(!i)continue;let l=(Number(i[1])||0)*3600+Number(i[2])*60+Number(i[3]),a=[];for(let f of n.slice(s+1)){let d=J(f.replace(/<[^>]+>/g,"")).replace(/\s+/g," ").trim();!d||d===r||(a.push(d),r=d)}a.length&&t.push({s:l,t:a.join(" ")})}return t}function gt(e){let t=String(e||"").trim();if(!t)return[];if(t[0]==="{")try{return ft(JSON.parse(t))}catch{return[]}return t.startsWith("WEBVTT")?mt(t):t.includes("<")?ht(t):[]}function yt(e,t=20){let r=[];for(let o of e){let n=r[r.length-1];n&&o.s-n.s<t?n.t+=` ${o.t}`:r.push({s:o.s,t:o.t})}return r.slice(0,4e3)}function wt(e){try{let t=new URL(e);return t.protocol==="https:"&&(t.hostname==="youtube.com"||t.hostname.endsWith(".youtube.com"))}catch{return!1}}var G=(e,t)=>t.exec(e)?.[1]||"";async function $(e,{lang:t="",fetchImpl:r=fetch,debug:o=!1}={}){let n=Date.now(),s=[],i={watchOk:!1,tracksSeen:!1,sawBlock:!1,sawEmptyBody:!1},l=async(u,p={},m=W)=>{let S=25e3-(Date.now()-n);if(S<=0)throw new Error("time budget exhausted");return r(u,{...p,headers:{"User-Agent":m,"Accept-Language":"en-US,en;q=0.9",Cookie:"CONSENT=YES+1",...p.headers||{}},signal:AbortSignal.timeout(Math.min(8e3,S))})},a=(u,p="")=>{let m=Date.now()-n;return console.log("[youtube.transcript]",JSON.stringify({id:e,ok:u.available,reason:u.reason,via:p,ms:m,steps:s})),o?{...u,debug:{via:p,ms:m,steps:s}}:u},f=()=>a({available:!1,reason:i.tracksSeen?i.sawEmptyBody||i.sawBlock?"blocked":"upstream":i.sawBlock?"blocked":i.watchOk?"no_captions":"upstream"}),d=u=>u===429||u===403;async function E(u,p,m){if(!wt(u.baseUrl))return s.push({step:"captions",source:p,skipped:"foreign_host"}),null;let S=new URL(u.baseUrl),M={params:[...S.searchParams.keys()],hasPot:S.searchParams.has("pot"),client:S.searchParams.get("c")||"",exp:S.searchParams.get("exp")||""};for(let I of lt){let x=new URL(S);x.searchParams.delete("fmt"),I&&x.searchParams.set("fmt",I);let A={step:"captions",source:p,fmt:I||"default",...s.some(g=>g.step==="captions"&&g.source===p)?{}:M};s.push(A);try{let g=await l(x.toString(),{},m);if(A.status=g.status,!g.ok){d(g.status)&&(i.sawBlock=!0);continue}let D=await g.text();if(A.bytes=D.length,!D.length){i.sawEmptyBody=!0;continue}let j=gt(D);A.cues=j.length;let Y=yt(j);if(Y.length)return Y}catch(g){A.error=String(g?.name||"error")}}return null}let C=(u,p,m)=>a({available:!0,language:u.languageCode||"",kind:u.kind==="asr"?"auto":"manual",lines:p},m),k="",w={step:"watch"};s.push(w);try{let u=await l(`${it}?v=${encodeURIComponent(e)}&hl=en`);w.status=u.status,u.ok?(k=await u.text(),i.watchOk=!0):d(u.status)&&(i.sawBlock=!0)}catch(u){w.error=String(u?.name||"error")}let T=ut(k);w.bytes=k.length,w.consent=k.includes("consent.youtube.com"),w.loginRequired=k.includes('"status":"LOGIN_REQUIRED"'),w.captionTracks=T.length,(w.consent||w.loginRequired)&&(i.sawBlock=!0);let b=G(k,/"INNERTUBE_API_KEY":\s*"([\w-]+)"/),c=G(k,/"VISITOR_DATA":\s*"([^"]+)"/);w.hasApiKey=!!b;let h=t?[t]:[];for(let u of ct){let p={step:"player",client:u.name};s.push(p);let m=[];try{let I=`${at}?prettyPrint=false${b?`&key=${encodeURIComponent(b)}`:""}`,x=await l(I,{method:"POST",headers:{"Content-Type":"application/json",Origin:"https://www.youtube.com","X-YouTube-Client-Name":String(u.id),"X-YouTube-Client-Version":u.version,...c?{"X-Goog-Visitor-Id":c}:{}},body:JSON.stringify({context:{client:{clientName:u.name,clientVersion:u.version,hl:"en",gl:"US",...c?{visitorData:c}:{},...u.context}},videoId:e,contentCheckOk:!0,racyCheckOk:!0})},u.ua);if(p.status=x.status,!x.ok){d(x.status)&&(i.sawBlock=!0);continue}let A=JSON.parse(await x.text()||"{}"),g=A?.playabilityStatus||{};p.playability=String(g.status||"").slice(0,24),g.reason&&(p.reason=String(g.reason).slice(0,80)),g.status==="LOGIN_REQUIRED"&&(i.sawBlock=!0),m=dt(A),p.captionTracks=m.length}catch(I){p.error=String(I?.name||"error");continue}let S=K(m,h);if(!S)continue;i.tracksSeen=!0;let M=await E(S,`player:${u.name}`,u.ua);if(M)return C(S,M,`player:${u.name}`)}let _=K(T,h);if(_){i.tracksSeen=!0;let u=await E(_,"watch",W);if(u)return C(_,u,"watch")}return f()}var y=Object.freeze({titleMax:200,descriptionMax:5e3,channelMax:200,searchQueryMax:100,searchPageSize:10,playlistPageSize:50,playlistItemsMax:200,detailBatchMax:50}),bt=/^[A-Za-z0-9_-]{11}$/,St=/^[A-Za-z0-9_-]{10,64}$/;var kt=/^[A-Za-z0-9_-]{1,64}$/;function U(e){return typeof e=="string"&&bt.test(e)}function Q(e){return typeof e=="string"&&St.test(e)}function R(e){return typeof e=="string"&&kt.test(e)}function X(e){if(typeof e!="string"||!e)return!1;try{let t=new URL(e);return t.protocol==="https:"&&(t.hostname==="i.ytimg.com"||t.hostname.endsWith(".ytimg.com")||t.hostname==="yt3.ggpht.com"||t.hostname==="yt3.googleusercontent.com")}catch{return!1}}function F(e){let t=/^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/.exec(String(e||""));if(!t||t[0]==="P"||t[0]==="PT")return null;let[,r=0,o=0,n=0,s=0]=t;return Number(r)*86400+Number(o)*3600+Number(n)*60+Number(s)}var Tt=/\p{Cc}/u;function Z(e){let t=String(e??"").trim();return t?[...t].length>y.searchQueryMax?{ok:!1,code:"too-long",message:`\u0646\u0635 \u0627\u0644\u0628\u062D\u062B \u0637\u0648\u064A\u0644 (\u0627\u0644\u062D\u062F \u0627\u0644\u0623\u0642\u0635\u0649 ${y.searchQueryMax} \u062D\u0631\u0641).`}:Tt.test(t)?{ok:!1,code:"control-chars",message:"\u0646\u0635 \u0627\u0644\u0628\u062D\u062B \u064A\u062D\u062A\u0648\u064A \u0639\u0644\u0649 \u0645\u062D\u0627\u0631\u0641 \u062A\u062D\u0643\u0645 \u063A\u064A\u0631 \u0645\u0633\u0645\u0648\u062D\u0629 (\u0645\u062B\u0644 \u0627\u0644\u0623\u0633\u0637\u0631 \u0627\u0644\u062C\u062F\u064A\u062F\u0629)."}:{ok:!0,query:t}:{ok:!1,code:"empty",message:"\u0627\u0643\u062A\u0628 \u0643\u0644\u0645\u0629 \u0623\u0648 \u0623\u0643\u062B\u0631 \u0644\u0644\u0628\u062D\u062B."}}var _t="https://www.googleapis.com/youtube/v3",xt=30,At=10*6e4,Et="public, s-maxage=3600, stale-while-revalidate=86400",It=500,v=new Map,tt={not_configured:[503,"\u062E\u062F\u0645\u0629 \u064A\u0648\u062A\u064A\u0648\u0628 \u063A\u064A\u0631 \u0645\u064F\u0641\u0639\u0651\u0644\u0629 \u0639\u0644\u0649 \u0627\u0644\u062E\u0627\u062F\u0645 \u062D\u0627\u0644\u064A\u0627\u064B."],quota:[429,"\u062A\u0645 \u062A\u062C\u0627\u0648\u0632 \u062D\u0635\u0629 \u064A\u0648\u062A\u064A\u0648\u0628 \u0627\u0644\u064A\u0648\u0645\u064A\u0629. \u062D\u0627\u0648\u0644 \u0644\u0627\u062D\u0642\u0627\u064B."],upstream:[502,"\u062A\u0639\u0630\u0651\u0631 \u0627\u0644\u0627\u062A\u0635\u0627\u0644 \u0628\u064A\u0648\u062A\u064A\u0648\u0628. \u062D\u0627\u0648\u0644 \u0645\u0631\u0629 \u0623\u062E\u0631\u0649 \u0628\u0639\u062F \u0642\u0644\u064A\u0644."],not_found:[404,"\u0644\u0645 \u064A\u062A\u0645 \u0627\u0644\u0639\u062B\u0648\u0631 \u0639\u0644\u0649 \u0627\u0644\u0645\u062D\u062A\u0648\u0649 \u0627\u0644\u0645\u0637\u0644\u0648\u0628 \u0639\u0644\u0649 \u064A\u0648\u062A\u064A\u0648\u0628."],bad_request:[400,"\u0637\u0644\u0628 \u063A\u064A\u0631 \u0635\u0627\u0644\u062D."],rate_limited:[429,"\u0637\u0644\u0628\u0627\u062A \u0643\u062B\u064A\u0631\u0629 \u0641\u064A \u0648\u0642\u062A \u0642\u0635\u064A\u0631. \u0627\u0646\u062A\u0638\u0631 \u062F\u0642\u064A\u0642\u0629 \u062B\u0645 \u062D\u0627\u0648\u0644 \u0645\u062C\u062F\u062F\u0627\u064B."],method:[405,"Method not allowed"]};function P(e,t,r={}){let[o,n]=tt[t];return e.setHeader?.("Cache-Control","private, no-store"),e.status(o).json({error:n,code:t,...r})}function B(e){let t=v.get(e);return t?Date.now()-t.at>At?(v.delete(e),null):t.value:null}function O(e,t){v.size>=It&&v.delete(v.keys().next().value),v.set(e,{at:Date.now(),value:t})}function H(e={},t=!1){let r=t?e.default?.url||e.medium?.url||e.high?.url||"":e.high?.url||e.medium?.url||e.default?.url||"";return X(r)?r:""}function et(e,t={}){return{videoId:e,title:String(t.title||"").slice(0,y.titleMax),description:String(t.description||"").slice(0,y.descriptionMax),channelId:t.channelId||"",channelTitle:String(t.channelTitle||"").slice(0,y.channelMax),publishedAt:t.publishedAt||"",thumbnailUrl:H(t.thumbnails)}}async function nt(e){let t=[...new Set(e.filter(n=>/^UC[A-Za-z0-9_-]{22}$/.test(n||"")))],r=new Map,o=[];for(let n of t){let s=B(`channel:${n}`);s!=null?r.set(n,s.url||""):o.push(n)}for(let n=0;n<o.length;n+=y.detailBatchMax){let s=o.slice(n,n+y.detailBatchMax);try{let i=await N("channels",{part:"snippet",id:s.join(","),fields:"items(id,snippet/thumbnails)"});for(let l of i.items||[]){let a=H(l?.snippet?.thumbnails,!0);r.set(l.id,a),O(`channel:${l.id}`,{url:a})}}catch(i){console.warn("[youtube] channel avatars unavailable:",i?.code||i?.message)}}return r}async function N(e,t){let r=process.env.YOUTUBE_DATA_API_KEY||globalThis.Deno?.env?.get?.("YOUTUBE_DATA_API_KEY");if(!r)throw{code:"not_configured"};let o=new URL(`${_t}/${e}`);for(let[l,a]of Object.entries(t))a!=null&&a!==""&&o.searchParams.set(l,String(a));o.searchParams.set("key",r);let n;try{n=await fetch(o,{headers:{Accept:"application/json"}})}catch{throw{code:"upstream"}}let s=await n.json().catch(()=>null);if(n.ok)return s||{};let i=(s?.error?.errors||[]).map(l=>l.reason);throw i.some(l=>["quotaExceeded","dailyLimitExceeded","rateLimitExceeded","userRateLimitExceeded"].includes(l))?{code:"quota"}:n.status===404?{code:"not_found"}:(n.status===400||n.status===403)&&i.some(l=>["keyInvalid","accessNotConfigured","forbidden","ipRefererBlocked"].includes(l))?{code:"not_configured"}:{code:"upstream"}}async function vt(e,t){let r=String(e||"").trim(),o=Z(r);if(!o.ok)throw{code:"bad_request",reason:o.code,message:o.message};if(t&&!R(t))throw{code:"bad_request"};let n=`search:${r}:${t||""}`,s=B(n);if(s)return s;let i=await N("search",{part:"snippet",type:"video",q:r,maxResults:y.searchPageSize,safeSearch:"moderate",pageToken:t||"",fields:"items(id/videoId,snippet(title,description,channelId,channelTitle,publishedAt,thumbnails)),nextPageToken"}),a={items:(i.items||[]).filter(f=>U(f?.id?.videoId)).map(f=>et(f.id.videoId,f.snippet)),nextPageToken:R(i.nextPageToken)?i.nextPageToken:null};return O(n,a),a}async function Ut(e){let t=String(e||"").split(",").map(a=>a.trim()).filter(Boolean);if(t.length===0||t.length>y.detailBatchMax)throw{code:"bad_request"};if(!t.every(U))throw{code:"bad_request"};let r=[],o=[];for(let a of t){let f=B(`video:${a}`);f?o.push(f):r.push(a)}if(r.length){let a=await N("videos",{part:"snippet,contentDetails,status",id:r.join(","),fields:"items(id,snippet(title,description,channelId,channelTitle,publishedAt,thumbnails),contentDetails/duration,status(privacyStatus,embeddable))"});for(let f of a.items||[]){if(!U(f?.id))continue;let d={...et(f.id,f.snippet),durationSeconds:F(f.contentDetails?.duration),embeddable:f.status?.embeddable!==!1,privacyStatus:f.status?.privacyStatus||"unknown"};O(`video:${f.id}`,d),o.push(d)}}let n=await nt(o.filter(a=>!a.channelThumbnailUrl).map(a=>a.channelId));for(let a of o)a.channelThumbnailUrl||(a.channelThumbnailUrl=n.get(a.channelId)||"");let s=new Map(o.map(a=>[a.videoId,a])),i=t.map(a=>s.get(a)).filter(Boolean),l=t.filter(a=>!s.has(a));return{items:i,missing:l}}async function Rt(e,t){if(!Q(e))throw{code:"bad_request"};if(t&&!R(t))throw{code:"bad_request"};let o=(await N("playlists",{part:"snippet,contentDetails",id:e,fields:"items(id,snippet(title,channelId,channelTitle),contentDetails/itemCount)"})).items?.[0];if(!o)throw{code:"not_found"};let n=await N("playlistItems",{part:"snippet,contentDetails",playlistId:e,maxResults:y.playlistPageSize,pageToken:t||"",fields:"items(snippet(title,thumbnails,position),contentDetails/videoId,contentDetails/videoPublishedAt),nextPageToken"}),s=(await nt([o.snippet?.channelId])).get(o.snippet?.channelId)||"",i=(n.items||[]).map(l=>{let a=l.contentDetails?.videoId||"",f=l.snippet?.title||"",d=!U(a)||f==="Deleted video"||f==="Private video";return{videoId:d?null:a,title:d?"":f.slice(0,y.titleMax),thumbnailUrl:d?"":H(l.snippet?.thumbnails),publishedAt:l.contentDetails?.videoPublishedAt||"",unavailable:d}});return{playlist:{id:e,title:String(o.snippet?.title||"").slice(0,y.titleMax),channelTitle:String(o.snippet?.channelTitle||"").slice(0,y.channelMax),channelThumbnailUrl:s,itemCount:Number(o.contentDetails?.itemCount)||0},items:i,nextPageToken:R(n.nextPageToken)?n.nextPageToken:null}}var Pt=30*6e4;async function Nt(e,t,r=!1){if(!U(e))throw{code:"bad_request"};let o=/^[a-z]{2,3}(-[A-Za-z]{2,4})?$/.test(String(t||""))?String(t):"";if(r)return $(e,{lang:o,debug:!0});let n=`transcript:${e}:${o}`,s=v.get(n);if(s&&Date.now()-s.at<Pt)return s.value;let i=await $(e,{lang:o});return i.available&&O(n,i),i}async function V(e,t){if(e.method==="OPTIONS")return t.status(200).end();if(e.method!=="GET")return P(t,"method");let r=(e.headers["x-forwarded-for"]||"").split(",")[0].trim()||e.socket?.remoteAddress||"unknown";if(q(`youtube:${r}`,xt))return P(t,"rate_limited");let{action:o,q:n,ids:s,id:i,pageToken:l,lang:a,debug:f}=e.query||{};try{let d;if(o==="search")d=await vt(n,l);else if(o==="video")d=await Ut(s);else if(o==="playlist")d=await Rt(i,l);else if(o==="transcript")d=await Nt(i,a,f==="1");else return P(t,"bad_request");let E=o!=="transcript"||d?.available===!0&&f!=="1";return t.setHeader("Cache-Control",E?Et:"private, no-store"),t.status(200).json(d)}catch(d){return d?.code==="bad_request"&&d.message?t.status(400).json({error:d.message,code:"bad_request",reason:d.reason}):d&&tt[d.code]?P(t,d.code):(console.error("[youtube] unexpected error:",d?.message||d),P(t,"upstream"))}}var Ct=new Set([101,204,205,304]);function Mt(e){let t={};for(let[r,o]of e)r in t?t[r]=[].concat(t[r],o):t[r]=o;return t}function ot(e){return async t=>{let r=new URL(t.url),o={};t.headers.forEach((c,h)=>o[h.toLowerCase()]=c);let n;if(t.method!=="GET"&&t.method!=="HEAD"){let c=await t.text();if(c){let h=o["content-type"]||"";if(h.includes("json")||h.includes("text/plain"))try{n=JSON.parse(c)}catch{n=c}else h.includes("x-www-form-urlencoded")?n=Object.fromEntries(new URLSearchParams(c)):n=c}}let s=(o["x-forwarded-for"]||"").split(",")[0].trim(),i={method:t.method,headers:o,url:r.pathname+r.search,query:Mt(r.searchParams),body:n,socket:{remoteAddress:s||void 0}},l=200,a=new Headers,f=[],d=!1,E,C=new Promise(c=>E=c),k=new TextEncoder,w=c=>c==null?new Uint8Array:c instanceof Uint8Array?c:typeof c=="string"?k.encode(c):k.encode(JSON.stringify(c)),T=c=>{if(d)return;c!=null&&f.push(w(c)),d=!0;let h=f.reduce((p,m)=>p+m.length,0),_=new Uint8Array(h),u=0;for(let p of f)_.set(p,u),u+=p.length;E(new Response(Ct.has(l)?null:_,{status:l,headers:a}))},b={get statusCode(){return l},set statusCode(c){l=c},get headersSent(){return d},status(c){return l=c,b},setHeader(c,h){return a.set(c,Array.isArray(h)?h.join(", "):String(h)),b},getHeader:c=>a.get(c)??void 0,removeHeader:c=>{a.delete(c)},writeHead(c,h){if(l=c,h)for(let[_,u]of Object.entries(h))b.setHeader(_,u);return b},json(c){return a.has("content-type")||a.set("content-type","application/json; charset=utf-8"),T(JSON.stringify(c)),b},send(c){return c!=null&&typeof c=="object"&&!(c instanceof Uint8Array)?b.json(c):(T(c),b)},write(c){return f.push(w(c)),!0},end(c){return T(c),b}};try{await e(i,b),T()}catch(c){console.error("[edge] handler threw:",c),d||(l=500,a.set("content-type","application/json; charset=utf-8"),T(JSON.stringify({error:"Internal server error"})))}return C}}Deno.serve(ot(V));
++import W from"node:process";var B=(e,t)=>{if(W.env[e])return;let s=Deno.env.get(t);if(s)try{W.env[e]=s}catch{}};B("SUPABASE_SERVICE_KEY","SUPABASE_SERVICE_ROLE_KEY");B("SUPABASE_URL","SUPABASE_URL");B("SUPABASE_ANON_KEY","SUPABASE_ANON_KEY");var rt=new Map,st=6e4;function K(e,t,s=rt,n=st){let o=Date.now(),r=(s.get(e)||[]).filter(i=>o-i<n);return r.push(o),s.set(e,r),r.length>t}var it="https://www.youtube.com/watch",at="https://www.youtube.com/youtubei/v1/player";var G="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",ct=[{name:"ANDROID",id:3,version:"20.10.38",ua:"com.google.android.youtube/20.10.38 (Linux; U; Android 11) gzip",context:{androidSdkVersion:30,osName:"Android",osVersion:"11"}},{name:"IOS",id:5,version:"20.10.4",ua:"com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",context:{deviceMake:"Apple",deviceModel:"iPhone16,2",osName:"iPhone",osVersion:"18.3.2.22D82"}}],lt=["json3","","srv3","vtt"];function ut(e){let s=String(e||"").indexOf('"captionTracks":');if(s<0)return[];let n=e.indexOf("[",s);if(n<0)return[];let o=0,r=!1;for(let i=n;i<e.length;i++){let l=e[i];if(r)l==="\\"?i++:l==='"'&&(r=!1);else if(l==='"')r=!0;else if(l==="[")o++;else if(l==="]"&&--o===0)try{let a=JSON.parse(e.slice(n,i+1));return Array.isArray(a)?a.filter(d=>typeof d?.baseUrl=="string"):[]}catch{return[]}}return[]}function dt(e){let t=e?.captions?.playerCaptionsTracklistRenderer?.captionTracks;return Array.isArray(t)?t.filter(s=>typeof s?.baseUrl=="string"):[]}function J(e,t=[]){if(!e?.length)return null;let s=[...t,"ar","en"].filter(Boolean).map(r=>String(r).toLowerCase()),n=r=>String(r.languageCode||"").toLowerCase(),o=r=>{let i=n(r),l=s.findIndex(a=>i===a||i.startsWith(`${a}-`));return l<0&&(l=s.length),l*2+(r.kind==="asr"?1:0)};return[...e].sort((r,i)=>o(r)-o(i))[0]}function ft(e){let t=[];for(let s of e?.events||[]){if(!Array.isArray(s?.segs))continue;let n=s.segs.map(o=>o?.utf8||"").join("").replace(/\s*\n\s*/g," ").trim();n&&t.push({s:Math.max(0,Math.floor((Number(s.tStartMs)||0)/1e3)),t:n})}return t}var pt={amp:"&",lt:"<",gt:">",quot:'"',apos:"'",nbsp:" "};function X(e){let t=s=>s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi,(n,o)=>{if(o[0]==="#"){let r=o[1].toLowerCase()==="x"?parseInt(o.slice(2),16):parseInt(o.slice(1),10);try{return String.fromCodePoint(r)}catch{return n}}return pt[o.toLowerCase()]??n});return t(t(e))}function ht(e){let t=String(e||""),s=(r,i)=>new RegExp(`\\b${i}="([^"]*)"`).exec(r)?.[1]??null,n=r=>X(r.replace(/<[^>]+>/g,"")).replace(/\s+/g," ").trim(),o=[];for(let r of t.matchAll(/<text\b([^>]*)>([\s\S]*?)<\/text>/g)){let i=n(r[2]);i&&o.push({s:Math.max(0,Math.floor(Number(s(r[1],"start"))||0)),t:i})}if(o.length)return o;for(let r of t.matchAll(/<p\b([^>]*)>([\s\S]*?)<\/p>/g)){let i=n(r[2]);i&&o.push({s:Math.max(0,Math.floor((Number(s(r[1],"t"))||0)/1e3)),t:i})}return o}function mt(e){let t=[],s="";for(let n of String(e||"").replace(/\r/g,"").split(/\n{2,}/)){let o=n.split(`
++`),r=o.findIndex(d=>d.includes("-->"));if(r<0)continue;let i=/(?:(\d+):)?(\d{1,2}):(\d{2})(?:[.,]\d+)?\s*-->/.exec(o[r]);if(!i)continue;let l=(Number(i[1])||0)*3600+Number(i[2])*60+Number(i[3]),a=[];for(let d of o.slice(r+1)){let f=X(d.replace(/<[^>]+>/g,"")).replace(/\s+/g," ").trim();!f||f===s||(a.push(f),s=f)}a.length&&t.push({s:l,t:a.join(" ")})}return t}function gt(e){let t=String(e||"").trim();if(!t)return[];if(t[0]==="{")try{return ft(JSON.parse(t))}catch{return[]}return t.startsWith("WEBVTT")?mt(t):t.includes("<")?ht(t):[]}function yt(e,t=20){let s=[];for(let n of e){let o=s[s.length-1];o&&n.s-o.s<t?o.t+=` ${n.t}`:s.push({s:n.s,t:n.t})}return s.slice(0,4e3)}function wt(e){try{let t=new URL(e);return t.protocol==="https:"&&(t.hostname==="youtube.com"||t.hostname.endsWith(".youtube.com"))}catch{return!1}}var Q=(e,t)=>t.exec(e)?.[1]||"";async function H(e,{lang:t="",fetchImpl:s=fetch,debug:n=!1}={}){let o=Date.now(),r=[],i={watchOk:!1,tracksSeen:!1,sawBlock:!1,sawEmptyBody:!1},l=async(u,h={},y=G)=>{let k=25e3-(Date.now()-o);if(k<=0)throw new Error("time budget exhausted");return s(u,{...h,headers:{"User-Agent":y,"Accept-Language":"en-US,en;q=0.9",Cookie:"CONSENT=YES+1",...h.headers||{}},signal:AbortSignal.timeout(Math.min(8e3,k))})},a=(u,h="")=>{let y=Date.now()-o;return console.log("[youtube.transcript]",JSON.stringify({id:e,ok:u.available,reason:u.reason,via:h,ms:y,steps:r})),n?{...u,debug:{via:h,ms:y,steps:r}}:u},d=()=>a({available:!1,reason:i.tracksSeen?i.sawEmptyBody||i.sawBlock?"blocked":"upstream":i.sawBlock?"blocked":i.watchOk?"no_captions":"upstream"}),f=u=>u===429||u===403;async function p(u,h,y){if(!wt(u.baseUrl))return r.push({step:"captions",source:h,skipped:"foreign_host"}),null;let k=new URL(u.baseUrl),O={params:[...k.searchParams.keys()],hasPot:k.searchParams.has("pot"),client:k.searchParams.get("c")||"",exp:k.searchParams.get("exp")||""};for(let I of lt){let A=new URL(k);A.searchParams.delete("fmt"),I&&A.searchParams.set("fmt",I);let E={step:"captions",source:h,fmt:I||"default",...r.some(w=>w.step==="captions"&&w.source===h)?{}:O};r.push(E);try{let w=await l(A.toString(),{},y);if(E.status=w.status,!w.ok){f(w.status)&&(i.sawBlock=!0);continue}let $=await w.text();if(E.bytes=$.length,!$.length){i.sawEmptyBody=!0;continue}let Y=gt($);E.cues=Y.length;let q=yt(Y);if(q.length)return q}catch(w){E.error=String(w?.name||"error")}}return null}let v=(u,h,y)=>a({available:!0,language:u.languageCode||"",kind:u.kind==="asr"?"auto":"manual",lines:h},y),T="",b={step:"watch"};r.push(b);try{let u=await l(`${it}?v=${encodeURIComponent(e)}&hl=en`);b.status=u.status,u.ok?(T=await u.text(),i.watchOk=!0):f(u.status)&&(i.sawBlock=!0)}catch(u){b.error=String(u?.name||"error")}let _=ut(T);b.bytes=T.length,b.consent=T.includes("consent.youtube.com"),b.loginRequired=T.includes('"status":"LOGIN_REQUIRED"'),b.captionTracks=_.length,(b.consent||b.loginRequired)&&(i.sawBlock=!0);let S=Q(T,/"INNERTUBE_API_KEY":\s*"([\w-]+)"/),c=Q(T,/"VISITOR_DATA":\s*"([^"]+)"/);b.hasApiKey=!!S;let m=t?[t]:[];for(let u of ct){let h={step:"player",client:u.name};r.push(h);let y=[];try{let I=`${at}?prettyPrint=false${S?`&key=${encodeURIComponent(S)}`:""}`,A=await l(I,{method:"POST",headers:{"Content-Type":"application/json",Origin:"https://www.youtube.com","X-YouTube-Client-Name":String(u.id),"X-YouTube-Client-Version":u.version,...c?{"X-Goog-Visitor-Id":c}:{}},body:JSON.stringify({context:{client:{clientName:u.name,clientVersion:u.version,hl:"en",gl:"US",...c?{visitorData:c}:{},...u.context}},videoId:e,contentCheckOk:!0,racyCheckOk:!0})},u.ua);if(h.status=A.status,!A.ok){f(A.status)&&(i.sawBlock=!0);continue}let E=JSON.parse(await A.text()||"{}"),w=E?.playabilityStatus||{};h.playability=String(w.status||"").slice(0,24),w.reason&&(h.reason=String(w.reason).slice(0,80)),w.status==="LOGIN_REQUIRED"&&(i.sawBlock=!0),y=dt(E),h.captionTracks=y.length}catch(I){h.error=String(I?.name||"error");continue}let k=J(y,m);if(!k)continue;i.tracksSeen=!0;let O=await p(k,`player:${u.name}`,u.ua);if(O)return v(k,O,`player:${u.name}`)}let x=J(_,m);if(x){i.tracksSeen=!0;let u=await p(x,"watch",G);if(u)return v(x,u,"watch")}return d()}var g=Object.freeze({titleMax:200,descriptionMax:5e3,channelMax:200,searchQueryMax:100,searchPageSize:10,playlistPageSize:50,playlistItemsMax:200,detailBatchMax:50}),bt=/^[A-Za-z0-9_-]{11}$/,St=/^[A-Za-z0-9_-]{10,64}$/;var kt=/^[A-Za-z0-9_-]{1,64}$/;function P(e){return typeof e=="string"&&bt.test(e)}function V(e){return typeof e=="string"&&St.test(e)}function C(e){return typeof e=="string"&&kt.test(e)}function j(e){if(typeof e!="string"||!e)return!1;try{let t=new URL(e);return t.protocol==="https:"&&(t.hostname==="i.ytimg.com"||t.hostname.endsWith(".ytimg.com")||t.hostname==="yt3.ggpht.com"||t.hostname==="yt3.googleusercontent.com")}catch{return!1}}function Z(e){let t=/^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/.exec(String(e||""));if(!t||t[0]==="P"||t[0]==="PT")return null;let[,s=0,n=0,o=0,r=0]=t;return Number(s)*86400+Number(n)*3600+Number(o)*60+Number(r)}var Tt=/\p{Cc}/u;function F(e){let t=String(e??"").trim();return t?[...t].length>g.searchQueryMax?{ok:!1,code:"too-long",message:`\u0646\u0635 \u0627\u0644\u0628\u062D\u062B \u0637\u0648\u064A\u0644 (\u0627\u0644\u062D\u062F \u0627\u0644\u0623\u0642\u0635\u0649 ${g.searchQueryMax} \u062D\u0631\u0641).`}:Tt.test(t)?{ok:!1,code:"control-chars",message:"\u0646\u0635 \u0627\u0644\u0628\u062D\u062B \u064A\u062D\u062A\u0648\u064A \u0639\u0644\u0649 \u0645\u062D\u0627\u0631\u0641 \u062A\u062D\u0643\u0645 \u063A\u064A\u0631 \u0645\u0633\u0645\u0648\u062D\u0629 (\u0645\u062B\u0644 \u0627\u0644\u0623\u0633\u0637\u0631 \u0627\u0644\u062C\u062F\u064A\u062F\u0629)."}:{ok:!0,query:t}:{ok:!1,code:"empty",message:"\u0627\u0643\u062A\u0628 \u0643\u0644\u0645\u0629 \u0623\u0648 \u0623\u0643\u062B\u0631 \u0644\u0644\u0628\u062D\u062B."}}var _t="https://www.googleapis.com/youtube/v3",xt=30,At=10*6e4,Et="public, s-maxage=3600, stale-while-revalidate=86400",It=500,U=new Map,tt={not_configured:[503,"\u062E\u062F\u0645\u0629 \u064A\u0648\u062A\u064A\u0648\u0628 \u063A\u064A\u0631 \u0645\u064F\u0641\u0639\u0651\u0644\u0629 \u0639\u0644\u0649 \u0627\u0644\u062E\u0627\u062F\u0645 \u062D\u0627\u0644\u064A\u0627\u064B."],quota:[429,"\u062A\u0645 \u062A\u062C\u0627\u0648\u0632 \u062D\u0635\u0629 \u064A\u0648\u062A\u064A\u0648\u0628 \u0627\u0644\u064A\u0648\u0645\u064A\u0629. \u062D\u0627\u0648\u0644 \u0644\u0627\u062D\u0642\u0627\u064B."],upstream:[502,"\u062A\u0639\u0630\u0651\u0631 \u0627\u0644\u0627\u062A\u0635\u0627\u0644 \u0628\u064A\u0648\u062A\u064A\u0648\u0628. \u062D\u0627\u0648\u0644 \u0645\u0631\u0629 \u0623\u062E\u0631\u0649 \u0628\u0639\u062F \u0642\u0644\u064A\u0644."],not_found:[404,"\u0644\u0645 \u064A\u062A\u0645 \u0627\u0644\u0639\u062B\u0648\u0631 \u0639\u0644\u0649 \u0627\u0644\u0645\u062D\u062A\u0648\u0649 \u0627\u0644\u0645\u0637\u0644\u0648\u0628 \u0639\u0644\u0649 \u064A\u0648\u062A\u064A\u0648\u0628."],bad_request:[400,"\u0637\u0644\u0628 \u063A\u064A\u0631 \u0635\u0627\u0644\u062D."],rate_limited:[429,"\u0637\u0644\u0628\u0627\u062A \u0643\u062B\u064A\u0631\u0629 \u0641\u064A \u0648\u0642\u062A \u0642\u0635\u064A\u0631. \u0627\u0646\u062A\u0638\u0631 \u062F\u0642\u064A\u0642\u0629 \u062B\u0645 \u062D\u0627\u0648\u0644 \u0645\u062C\u062F\u062F\u0627\u064B."],method:[405,"Method not allowed"]};function N(e,t,s={}){let[n,o]=tt[t];return e.setHeader?.("Cache-Control","private, no-store"),e.status(n).json({error:o,code:t,...s})}function D(e){let t=U.get(e);return t?Date.now()-t.at>At?(U.delete(e),null):t.value:null}function M(e,t){U.size>=It&&U.delete(U.keys().next().value),U.set(e,{at:Date.now(),value:t})}function L(e={},t=!1){let s=t?e.default?.url||e.medium?.url||e.high?.url||"":e.high?.url||e.medium?.url||e.default?.url||"";return j(s)?s:""}function et(e,t={}){return{videoId:e,title:String(t.title||"").slice(0,g.titleMax),description:String(t.description||"").slice(0,g.descriptionMax),channelId:t.channelId||"",channelTitle:String(t.channelTitle||"").slice(0,g.channelMax),publishedAt:t.publishedAt||"",thumbnailUrl:L(t.thumbnails)}}async function nt(e){let t=[...new Set(e.filter(o=>/^UC[A-Za-z0-9_-]{22}$/.test(o||"")))],s=new Map,n=[];for(let o of t){let r=D(`channel:${o}`);r!=null?s.set(o,r.url||""):n.push(o)}for(let o=0;o<n.length;o+=g.detailBatchMax){let r=n.slice(o,o+g.detailBatchMax);try{let i=await R("channels",{part:"snippet",id:r.join(","),fields:"items(id,snippet/thumbnails)"});for(let l of i.items||[]){let a=L(l?.snippet?.thumbnails,!0);s.set(l.id,a),M(`channel:${l.id}`,{url:a})}}catch(i){console.warn("[youtube] channel avatars unavailable:",i?.code||i?.message)}}return s}async function R(e,t){let s=process.env.YOUTUBE_DATA_API_KEY||globalThis.Deno?.env?.get?.("YOUTUBE_DATA_API_KEY");if(!s)throw{code:"not_configured"};let n=new URL(`${_t}/${e}`);for(let[l,a]of Object.entries(t))a!=null&&a!==""&&n.searchParams.set(l,String(a));n.searchParams.set("key",s);let o;try{o=await fetch(n,{headers:{Accept:"application/json"}})}catch{throw{code:"upstream"}}let r=await o.json().catch(()=>null);if(o.ok)return r||{};let i=(r?.error?.errors||[]).map(l=>l.reason);throw i.some(l=>["quotaExceeded","dailyLimitExceeded","rateLimitExceeded","userRateLimitExceeded"].includes(l))?{code:"quota"}:o.status===404?{code:"not_found"}:(o.status===400||o.status===403)&&i.some(l=>["keyInvalid","accessNotConfigured","forbidden","ipRefererBlocked"].includes(l))?{code:"not_configured"}:{code:"upstream"}}async function Ut(e,t){let s=String(e||"").trim(),n=F(s);if(!n.ok)throw{code:"bad_request",reason:n.code,message:n.message};if(t&&!C(t))throw{code:"bad_request"};let o=`search:${s}:${t||""}`,r=D(o);if(r)return r;let i=await R("search",{part:"snippet",type:"video",q:s,maxResults:g.searchPageSize,safeSearch:"moderate",pageToken:t||"",fields:"items(id/videoId,snippet(title,description,channelId,channelTitle,publishedAt,thumbnails)),nextPageToken"}),a={items:(i.items||[]).filter(d=>P(d?.id?.videoId)).map(d=>et(d.id.videoId,d.snippet)),nextPageToken:C(i.nextPageToken)?i.nextPageToken:null};return M(o,a),a}async function vt(e){let t=String(e||"").split(",").map(a=>a.trim()).filter(Boolean);if(t.length===0||t.length>g.detailBatchMax)throw{code:"bad_request"};if(!t.every(P))throw{code:"bad_request"};let s=[],n=[];for(let a of t){let d=D(`video:${a}`);d?n.push(d):s.push(a)}if(s.length){let a=await R("videos",{part:"snippet,contentDetails,status",id:s.join(","),fields:"items(id,snippet(title,description,channelId,channelTitle,publishedAt,thumbnails),contentDetails/duration,status(privacyStatus,embeddable))"});for(let d of a.items||[]){if(!P(d?.id))continue;let f={...et(d.id,d.snippet),durationSeconds:Z(d.contentDetails?.duration),embeddable:d.status?.embeddable!==!1,privacyStatus:d.status?.privacyStatus||"unknown"};M(`video:${d.id}`,f),n.push(f)}}let o=await nt(n.filter(a=>!a.channelThumbnailUrl).map(a=>a.channelId));for(let a of n)a.channelThumbnailUrl||(a.channelThumbnailUrl=o.get(a.channelId)||"");let r=new Map(n.map(a=>[a.videoId,a])),i=t.map(a=>r.get(a)).filter(Boolean),l=t.filter(a=>!r.has(a));return{items:i,missing:l}}async function Pt(e){let t=String(e||"").trim();if(!/^@[A-Za-z0-9._-]{3,30}$/.test(t))throw{code:"bad_request"};let s=`channelinfo:${t.toLowerCase()}`,n=D(s);if(n)return n;let r=(await R("channels",{part:"snippet,contentDetails,brandingSettings",forHandle:t,fields:"items(id,snippet(title,thumbnails),contentDetails/relatedPlaylists/uploads,brandingSettings/image/bannerExternalUrl)"})).items?.[0],i=r?.contentDetails?.relatedPlaylists?.uploads;if(!r||!V(i))throw{code:"not_found"};let l=r.brandingSettings?.image?.bannerExternalUrl||"",a={channel:{id:r.id,handle:t,title:String(r.snippet?.title||"").slice(0,g.channelMax),avatarUrl:L(r.snippet?.thumbnails,!0),bannerUrl:j(l)?`${l}=w1138`:"",uploadsPlaylistId:i}};return M(s,a),a}async function Rt(e,t){if(!V(e))throw{code:"bad_request"};if(t&&!C(t))throw{code:"bad_request"};let n=(await R("playlists",{part:"snippet,contentDetails",id:e,fields:"items(id,snippet(title,channelId,channelTitle),contentDetails/itemCount)"})).items?.[0];if(!n)throw{code:"not_found"};let o=await R("playlistItems",{part:"snippet,contentDetails",playlistId:e,maxResults:g.playlistPageSize,pageToken:t||"",fields:"items(snippet(title,thumbnails,position),contentDetails/videoId,contentDetails/videoPublishedAt),nextPageToken"}),r=(await nt([n.snippet?.channelId])).get(n.snippet?.channelId)||"",i=(o.items||[]).map(l=>{let a=l.contentDetails?.videoId||"",d=l.snippet?.title||"",f=!P(a)||d==="Deleted video"||d==="Private video";return{videoId:f?null:a,title:f?"":d.slice(0,g.titleMax),thumbnailUrl:f?"":L(l.snippet?.thumbnails),publishedAt:l.contentDetails?.videoPublishedAt||"",unavailable:f}});return{playlist:{id:e,title:String(n.snippet?.title||"").slice(0,g.titleMax),channelTitle:String(n.snippet?.channelTitle||"").slice(0,g.channelMax),channelThumbnailUrl:r,itemCount:Number(n.contentDetails?.itemCount)||0},items:i,nextPageToken:C(o.nextPageToken)?o.nextPageToken:null}}var Ct=30*6e4;async function Nt(e,t,s=!1){if(!P(e))throw{code:"bad_request"};let n=/^[a-z]{2,3}(-[A-Za-z]{2,4})?$/.test(String(t||""))?String(t):"";if(s)return H(e,{lang:n,debug:!0});let o=`transcript:${e}:${n}`,r=U.get(o);if(r&&Date.now()-r.at<Ct)return r.value;let i=await H(e,{lang:n});return i.available&&M(o,i),i}async function z(e,t){if(e.method==="OPTIONS")return t.status(200).end();if(e.method!=="GET")return N(t,"method");let s=(e.headers["x-forwarded-for"]||"").split(",")[0].trim()||e.socket?.remoteAddress||"unknown";if(K(`youtube:${s}`,xt))return N(t,"rate_limited");let{action:n,q:o,ids:r,id:i,pageToken:l,lang:a,debug:d,handle:f}=e.query||{};try{let p;if(n==="search")p=await Ut(o,l);else if(n==="video")p=await vt(r);else if(n==="playlist")p=await Rt(i,l);else if(n==="channel")p=await Pt(f);else if(n==="transcript")p=await Nt(i,a,d==="1");else return N(t,"bad_request");let v=n!=="transcript"||p?.available===!0&&d!=="1";return t.setHeader("Cache-Control",v?Et:"private, no-store"),t.status(200).json(p)}catch(p){return p?.code==="bad_request"&&p.message?t.status(400).json({error:p.message,code:"bad_request",reason:p.reason}):p&&tt[p.code]?N(t,p.code):(console.error("[youtube] unexpected error:",p?.message||p),N(t,"upstream"))}}var Mt=new Set([101,204,205,304]);function Ot(e){let t={};for(let[s,n]of e)s in t?t[s]=[].concat(t[s],n):t[s]=n;return t}function ot(e){return async t=>{let s=new URL(t.url),n={};t.headers.forEach((c,m)=>n[m.toLowerCase()]=c);let o;if(t.method!=="GET"&&t.method!=="HEAD"){let c=await t.text();if(c){let m=n["content-type"]||"";if(m.includes("json")||m.includes("text/plain"))try{o=JSON.parse(c)}catch{o=c}else m.includes("x-www-form-urlencoded")?o=Object.fromEntries(new URLSearchParams(c)):o=c}}let r=(n["x-forwarded-for"]||"").split(",")[0].trim(),i={method:t.method,headers:n,url:s.pathname+s.search,query:Ot(s.searchParams),body:o,socket:{remoteAddress:r||void 0}},l=200,a=new Headers,d=[],f=!1,p,v=new Promise(c=>p=c),T=new TextEncoder,b=c=>c==null?new Uint8Array:c instanceof Uint8Array?c:typeof c=="string"?T.encode(c):T.encode(JSON.stringify(c)),_=c=>{if(f)return;c!=null&&d.push(b(c)),f=!0;let m=d.reduce((h,y)=>h+y.length,0),x=new Uint8Array(m),u=0;for(let h of d)x.set(h,u),u+=h.length;p(new Response(Mt.has(l)?null:x,{status:l,headers:a}))},S={get statusCode(){return l},set statusCode(c){l=c},get headersSent(){return f},status(c){return l=c,S},setHeader(c,m){return a.set(c,Array.isArray(m)?m.join(", "):String(m)),S},getHeader:c=>a.get(c)??void 0,removeHeader:c=>{a.delete(c)},writeHead(c,m){if(l=c,m)for(let[x,u]of Object.entries(m))S.setHeader(x,u);return S},json(c){return a.has("content-type")||a.set("content-type","application/json; charset=utf-8"),_(JSON.stringify(c)),S},send(c){return c!=null&&typeof c=="object"&&!(c instanceof Uint8Array)?S.json(c):(_(c),S)},write(c){return d.push(b(c)),!0},end(c){return _(c),S}};try{await e(i,S),_()}catch(c){console.error("[edge] handler threw:",c),f||(l=500,a.set("content-type","application/json; charset=utf-8"),_(JSON.stringify({error:"Internal server error"})))}return v}}Deno.serve(ot(z));
+diff -ruN a/tests/lesson-video.test.js b/tests/lesson-video.test.js
+--- a/tests/lesson-video.test.js	2026-12-16 00:45:33.169836562 +0000
++++ b/tests/lesson-video.test.js	2026-12-16 00:45:33.194198617 +0000
+@@ -50,3 +50,20 @@
+   assert.equal(html.includes("@basmagi-quiz"), false);
+   assert.match(read("public/src/shared/youtube-channel.js"), /@basmagi-quiz/);
+ });
++
++test("the card info dialog gets the video: details select, info model and shared renderer", () => {
++  assert.match(read("public/src/features/home/info-details.js"), /created_by, youtube_url"\);\s*export const fetchNotebookDetails/);
++  const info = read("public/src/features/home/lesson-info-modal.js");
++  assert.match(info, /youtubeUrl: row\?\.youtube_url/);
++  assert.match(info, /renderLessonVideoSection\(info\.youtubeUrl\)/);
++  assert.equal(read("public/src/features/lesson/lesson-info-modal.js").includes("renderLessonVideoSection"), false);
++});
++
++test("the lesson video dialog is a centred overlay that lists channel uploads and accepts pasted links", () => {
++  const modal = read("public/src/features/home/lesson-video-modal.js");
++  assert.match(modal, /yt-modal-overlay/);
++  assert.match(modal, /action: "channel"/);
++  assert.match(modal, /mousedown/);
++  assert.equal(/<dialog|showModal/.test(modal), false);
++  assert.match(read("scripts/page-bundles.json"), /features\/home\/youtube-video-modal\.css/);
++});
+diff -ruN a/tests/youtube-api.test.js b/tests/youtube-api.test.js
+--- a/tests/youtube-api.test.js	2026-12-16 00:45:33.169230445 +0000
++++ b/tests/youtube-api.test.js	2026-12-16 00:45:33.192764233 +0000
+@@ -128,3 +128,19 @@
+   assert.equal(res.body.items[1].videoId, null);
+   assert.equal(res.body.nextPageToken, "NEXT1");
+ });
++
++test("action=channel resolves a handle to its uploads playlist and validates the handle", async () => {
++  let url = "";
++  const fetchImpl = async (u) => {
++    url = String(u);
++    return new Response(JSON.stringify({ items: [{ id: "UCaaaaaaaaaaaaaaaaaaaaaa", snippet: { title: "قناة", thumbnails: { default: { url: "https://yt3.ggpht.com/a" } } }, contentDetails: { relatedPlaylists: { uploads: "UUaaaaaaaaaaaaaaaaaaaaaa" } }, brandingSettings: { image: { bannerExternalUrl: "https://yt3.googleusercontent.com/b" } } }] }), { status: 200 });
++  };
++  const ok = await call({ action: "channel", handle: "@basmagi-quiz" }, { fetchImpl });
++  assert.equal(ok.statusCode, 200);
++  assert.equal(ok.body.channel.uploadsPlaylistId, "UUaaaaaaaaaaaaaaaaaaaaaa");
++  assert.equal(ok.body.channel.avatarUrl, "https://yt3.ggpht.com/a");
++  assert.match(ok.body.channel.bannerUrl, /=w1138$/);
++  assert.match(url, /forHandle=%40basmagi-quiz/);
++  const bad = await call({ action: "channel", handle: "basmagi" }, { fetchImpl });
++  assert.equal(bad.statusCode, 400);
++});

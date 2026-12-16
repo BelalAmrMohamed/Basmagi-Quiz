@@ -20,7 +20,6 @@
 // ============================================================================
 
 import { escapeHtml } from "../home/escape-html.js";
-import { parseYoutubeInput, canonicalWatchUrl } from "../../shared/youtube-rules.js";
 import { bindInfoCopyButtons } from "../../shared/info-link.js";
 import { collectLessonInfo, buildLessonInfoBodyHtml, hydrateLessonCreator } from "../home/lesson-info-modal.js";
 import { renderLessonBookmarks, equipLessonBookmarks, cleanupLessonBookmarks } from "./lesson-bookmarks.js";
@@ -51,20 +50,6 @@ const AI_STUDY_ACTIONS = [
     { id: "practice", label: "أسئلة تدريبية", prompt: "اقترح لي أسئلة تدريبية تغطي أهم أفكار هذا الدرس، بدون إنشاء تدريب تفاعلي — فقط اكتبها كنص." },
     { id: "hint", label: "نقطة صعبة؟ اشرحها لي", prompt: "اشرح لي أصعب فكرة أو مفهوم في هذا الدرس بمثال مبسط." },
 ];
-
-/** "Watch the lesson video" row; empty when the lesson has no linked video. */
-export function renderLessonVideoSection(lesson) {
-    const parsed = parseYoutubeInput(lesson?.youtube_url);
-    if (parsed.kind !== "video") return "";
-    const url = escapeHtml(canonicalWatchUrl(parsed.videoId));
-    return (
-        `<div class="quiz-info-section"><div class="quiz-info-section-title">فيديو الدرس</div>` +
-        `<div class="lesson-video-row">` +
-        `<img src="https://i.ytimg.com/vi/${parsed.videoId}/hqdefault.jpg" alt="" loading="lazy">` +
-        `<a href="${url}" target="_blank" rel="noopener">شاهد فيديو الدرس</a>` +
-        `</div></div>`
-    );
-}
 
 function renderAiActionsSection() {
     const buttons = AI_STUDY_ACTIONS.map(
@@ -163,7 +148,6 @@ export function showLessonControlModal(options) {
         `</div>` +
         `<div class="quiz-info-dialog-body">` +
         buildLessonInfoBodyHtml(info) +
-        renderLessonVideoSection(lesson) +
         `<div data-lesson-video-admin></div>` +
         `<div class="quiz-info-section"><div class="quiz-info-section-title">التقدّم</div>${renderLessonProgressSummary(progressSummary, sectionTitleById)}</div>` +
         `<div class="quiz-info-section lesson-info-modal__bookmarks-section"><div class="quiz-info-section-title">العلامات المرجعية</div>${renderLessonBookmarks(lesson.id)}</div>` +

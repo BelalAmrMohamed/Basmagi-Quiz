@@ -50,3 +50,20 @@ test("about page has the channel section and one channel constant", () => {
   assert.equal(html.includes("@basmagi-quiz"), false);
   assert.match(read("public/src/shared/youtube-channel.js"), /@basmagi-quiz/);
 });
+
+test("the card info dialog gets the video: details select, info model and shared renderer", () => {
+  assert.match(read("public/src/features/home/info-details.js"), /created_by, youtube_url"\);\s*export const fetchNotebookDetails/);
+  const info = read("public/src/features/home/lesson-info-modal.js");
+  assert.match(info, /youtubeUrl: row\?\.youtube_url/);
+  assert.match(info, /renderLessonVideoSection\(info\.youtubeUrl\)/);
+  assert.equal(read("public/src/features/lesson/lesson-info-modal.js").includes("renderLessonVideoSection"), false);
+});
+
+test("the lesson video dialog is a centred overlay that lists channel uploads and accepts pasted links", () => {
+  const modal = read("public/src/features/home/lesson-video-modal.js");
+  assert.match(modal, /yt-modal-overlay/);
+  assert.match(modal, /action: "channel"/);
+  assert.match(modal, /mousedown/);
+  assert.equal(/<dialog|showModal/.test(modal), false);
+  assert.match(read("scripts/page-bundles.json"), /features\/home\/youtube-video-modal\.css/);
+});
