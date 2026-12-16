@@ -127,9 +127,67 @@ export function shapeArabicForPdf(input) {
     .join("");
 }
 
-function resolveArabicFontPath() {
-  const candidate = path.resolve(process.cwd(), "public/assets/fonts/Tajawal-Bold.ttf");
-  return fs.existsSync(candidate) ? candidate : null;
+function resolveArabicFonts() {
+  const regularPath = path.resolve(process.cwd(), "public/assets/fonts/Tajawal-Regular.ttf");
+  const boldPath = path.resolve(process.cwd(), "public/assets/fonts/Tajawal-Bold.ttf");
+  const regular = fs.existsSync(regularPath) ? regularPath : (fs.existsSync(boldPath) ? boldPath : null);
+  const bold = fs.existsSync(boldPath) ? boldPath : regular;
+  return { regular, bold };
+}
+
+/**
+ * Converts common LaTeX math expressions and unsupported emojis into clean,
+ * legible PDFKit text so WinAnsi/Tajawal fonts never emit garbled glyphs.
+ */
+export function normalizePdfText(input) {
+  const parts = String(input || "").split(/(```[\s\S]*?```)/g);
+  return parts
+    .map((part, idx) => {
+      // Odd indices are fenced code blocks: keep code verbatim (only strip unsupported 4-byte emojis).
+      if (idx % 2 === 1) {
+        return part.replace(/[\u{1F000}-\u{1FAFF}]/gu, "").replace(/[\u2600-\u27BF\uFE0E\uFE0F]/g, "");
+      }
+      return part
+        .replace(/[✅✔]/g, "[✓]")
+        .replace(/[❌✖]/g, "[×]")
+        .replace(/⚠️?/g, "[!]")
+        .replace(/[•●◦]/g, "•")
+        .replace(/[→➔➜]/g, "->")
+        .replace(/[←]/g, "<-")
+        .replace(/[↔]/g, "<->")
+        .replace(/[≤]/g, "<=")
+        .replace(/[≥]/g, ">=")
+        .replace(/[≠]/g, "!=")
+        .replace(/[≈]/g, "~=")
+        .replace(/\$\$([\s\S]+?)\$\$/g, (_, expr) => simplifyLatex(expr))
+        .replace(/\$([^$\n]+?)\$/g, (_, expr) => simplifyLatex(expr))
+        .replace(/[\u{1F000}-\u{1FAFF}]/gu, "")
+        .replace(/[\u2600-\u27BF\uFE0E\uFE0F]/g, "");
+    })
+    .join("");
+}
+
+function simplifyLatex(expr) {
+  return String(expr || "")
+    .replace(/\\frac\s*\{([^{}]+)\}\s*\{([^{}]+)\}/g, "($1)/($2)")
+    .replace(/\\sqrt\s*\{([^{}]+)\}/g, "sqrt($1)")
+    .replace(/\\times\b/g, "×")
+    .replace(/\\cdot\b/g, "·")
+    .replace(/\\div\b/g, "÷")
+    .replace(/\\pm\b/g, "+/-")
+    .replace(/\\leq?\b/g, "<=")
+    .replace(/\\geq?\b/g, ">=")
+    .replace(/\\neq\b/g, "!=")
+    .replace(/\\approx\b/g, "~=")
+    .replace(/\\to\b|\\rightarrow\b/g, "->")
+    .replace(/\\leftarrow\b/g, "<-")
+    .replace(/\\infty\b/g, "inf")
+    .replace(/\\(alpha|beta|gamma|delta|theta|lambda|mu|pi|sigma|omega)\b/gi, "$1")
+    .replace(/\\(?:text|mathrm|mathbf)\s*\{([^{}]+)\}/g, "$1")
+    .replace(/[\^_]\{([^{}]+)\}/g, (_, g) => `^${g}`)
+    .replace(/[{}]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 function parseInlineRuns(text) {
@@ -274,7 +332,7 @@ export function parseMarkdownBlocks(markdown) {
  */
 export async function generateMarkdownPdf({ title = "Document", markdown = "", direction = "auto", theme = "light" }) {
   const PDFDocument = (await import("pdfkit")).default;
-  const arabicFontPath = resolveArabicFontPath();
+  const arabicFonts = resolveArabicFonts();
   const dark = theme === "dark";
   const baseColor = dark ? "#f3f4f6" : "#18181b";
   const mutedColor = dark ? "#a1a1aa" : "#52525b";
@@ -282,11 +340,14 @@ export async function generateMarkdownPdf({ title = "Document", markdown = "", d
   const codeBg = dark ? "#1f2937" : "#f4f4f5";
   const borderColor = dark ? "#374151" : "#e4e4e7";
 
+  const cleanTitle = normalizePdfText(title);
+  const cleanMarkdown = normalizePdfText(markdown);
+
   const isRtl =
     direction === "rtl" ||
-    (direction !== "ltr" && (ARABIC_RE.test(title) || ARABIC_RE.test(markdown)));
+    (direction !== "ltr" && (ARABIC_RE.test(cleanTitle) || ARABIC_RE.test(cleanMarkdown)));
   const defaultAlign = isRtl ? "right" : "left";
-  const blocks = parseMarkdownBlocks(markdown);
+  const blocks = parseMarkdownBlocks(cleanMarkdown);
 
   return new Promise((resolve, reject) => {
     const chunks = [];
@@ -294,14 +355,17 @@ export async function generateMarkdownPdf({ title = "Document", markdown = "", d
       size: "A4",
       margin: 48,
       info: {
-        Title: title || "Document",
+        Title: cleanTitle || "Document",
         Author: "Basmagi AI Agent",
         Creator: "Basmagi Quiz Platform",
       },
     });
 
-    if (arabicFontPath) {
-      doc.registerFont("Arabic", arabicFontPath);
+    if (arabicFonts.regular) {
+      doc.registerFont("Arabic", arabicFonts.regular);
+    }
+    if (arabicFonts.bold) {
+      doc.registerFont("Arabic-Bold", arabicFonts.bold);
     }
 
     const paintBackground = () => {
@@ -318,7 +382,9 @@ export async function generateMarkdownPdf({ title = "Document", markdown = "", d
 
     const pickFont = (text, run = {}) => {
       if (run.code) return "Courier";
-      if (ARABIC_CHAR_RE.test(text) && arabicFontPath) return "Arabic";
+      if (ARABIC_CHAR_RE.test(text) && arabicFonts.regular) {
+        return run.bold && arabicFonts.bold ? "Arabic-Bold" : "Arabic";
+      }
       if (run.bold && run.italic) return "Helvetica-BoldOblique";
       if (run.bold) return "Helvetica-Bold";
       if (run.italic) return "Helvetica-Oblique";
@@ -346,8 +412,8 @@ export async function generateMarkdownPdf({ title = "Document", markdown = "", d
     };
 
     // Document Title
-    if (title) {
-      renderRuns([{ text: title, bold: true }], {
+    if (cleanTitle) {
+      renderRuns([{ text: cleanTitle, bold: true }], {
         fontSize: 18,
         color: accentColor,
         align: "center",
