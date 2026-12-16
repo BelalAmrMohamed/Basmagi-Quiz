@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## Lesson video fixes
+- "معلومات الدرس" no longer stays on the loading skeleton for a lesson with a video (missing `escapeHtml` import); the admin video dialog loads and saves for such lessons, and a title suggestion can no longer replace an existing video; the "▶ فيديو" card entry is a chip.
+
 ## Lesson video polish
 - Lesson cards show "▶ فيديو" when a video is linked; the lesson page shows a click-to-play card (skipped when the content already holds that video); the admin dialog suggests the upload whose title matches the lesson; `list-lessons` is routed. Needs the lesson `youtube_url` migration (the catalog falls back without it).
 
