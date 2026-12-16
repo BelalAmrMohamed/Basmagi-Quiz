@@ -150,18 +150,39 @@ export async function handleCreatePdfToolCall(toolCall, { apiUrl = "/api/ai-agen
   const direction = ["auto", "rtl", "ltr"].includes(input.direction) ? input.direction : "auto";
   const theme = input.theme === "dark" ? "dark" : "light";
 
-  const response = await fetch(apiUrl, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ action: "createPdf", title, filename, markdown, direction, theme }),
-  });
+  const endpoint = typeof apiUrl === "function"
+    ? apiUrl("/api/ai-agent/chat")
+    : (apiUrl || "/api/ai-agent/chat");
 
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok || !data?.base64) {
-    const msg = data?.error || "تعذر إنشاء ملف PDF.";
+  let response;
+  try {
+    response = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "createPdf", title, filename, markdown, direction, theme }),
+    });
+  } catch (networkErr) {
+    const msg = `تعذر الاتصال بالخادم لإنشاء ملف PDF (${networkErr?.message || "Network error"}).`;
     const err = new Error(msg);
     err.userMessage = msg;
-    err.agentMessage = `PDF generation failed: ${msg}`;
+    err.agentMessage = `PDF generation network error: ${networkErr?.message || "Network error"}`;
+    throw err;
+  }
+
+  const rawText = await response.text().catch(() => "");
+  let data = {};
+  try {
+    data = rawText ? JSON.parse(rawText) : {};
+  } catch {
+    data = {};
+  }
+
+  if (!response.ok || !data?.base64) {
+    const detail = data?.error || (rawText && rawText.length < 240 ? rawText.replace(/<[^>]+>/g, " ").trim() : "") || `HTTP ${response.status}`;
+    const msg = detail.includes("PDF") ? detail : `تعذر إنشاء ملف PDF (${detail}).`;
+    const err = new Error(msg);
+    err.userMessage = msg;
+    err.agentMessage = `PDF generation failed (${response.status}): ${detail}`;
     throw err;
   }
 

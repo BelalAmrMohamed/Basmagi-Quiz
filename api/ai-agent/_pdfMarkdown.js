@@ -479,6 +479,8 @@ export async function handleCreatePdfRequest(req, res) {
     });
   } catch (err) {
     console.error("[ai-agent/create-pdf] error:", err);
-    return res.status(500).json({ error: "تعذر إنشاء ملف PDF." });
+    return res.status(500).json({
+      error: `تعذر إنشاء ملف PDF: ${err?.message || "خطأ داخلي في الخادم"}`,
+    });
   }
 }

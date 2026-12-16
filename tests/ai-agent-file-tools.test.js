@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   handleCreateFileToolCall,
+  handleCreatePdfToolCall,
   sanitizeGeneratedFilename,
 } from "../public/src/components/ai-agent/core/file-tools.js";
 import {
@@ -86,11 +87,43 @@ test("generateMarkdownPdf produces valid PDF buffers for English and Arabic Mark
   assert.equal(enBuf.subarray(0, 5).toString("ascii"), "%PDF-");
 
   const arBuf = await generateMarkdownPdf({
-    title: "ملخص الدرس",
-    markdown: "# المقدمة\n\nهذا نص تجريبي باللغة العربية.\n\n- نقطة أولى\n- نقطة ثانية",
+    title: "ملخص سؤال الميدتيرم colorImage",
+    markdown: "# ملخص دفتر: سؤال الكود في الميدتيرم (`colorImage`)\n\nهذا نص تجريبي باللغة العربية ✅.\n\n- نقطة أولى\n\n```matlab\nimg = imread('test.png');\n```\n\n| A | B |\n|---|---|\n| 1 | 2 |",
     direction: "rtl",
   });
   assert.ok(Buffer.isBuffer(arBuf));
   assert.equal(arBuf.subarray(0, 5).toString("ascii"), "%PDF-");
   assert.notEqual(shapeArabicForPdf("مرحبا"), "مرحبا");
+});
+
+test("handleCreatePdfToolCall calls apiUrl(path) function and surfaces detailed errors", async () => {
+  const prevFetch = globalThis.fetch;
+  let calledUrl = null;
+  let calledBody = null;
+  try {
+    globalThis.fetch = async (url, init) => {
+      calledUrl = url;
+      calledBody = JSON.parse(init.body);
+      return new Response(
+        JSON.stringify({ filename: "summary.pdf", mimeType: "application/pdf", base64: "JVBERi0x", sizeBytes: 6 }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    };
+
+    const res = await handleCreatePdfToolCall(
+      { name: "create_pdf", input: { filename: "summary", title: "Summary", markdown: "# Hi" } },
+      { apiUrl: (p) => `https://example.test${p}` },
+    );
+    assert.equal(calledUrl, "https://example.test/api/ai-agent/chat");
+    assert.equal(calledBody.action, "createPdf");
+    assert.ok(res.startsWith("[GENERATED_FILE_CARD]"));
+
+    globalThis.fetch = async () => new Response("Gateway Timeout", { status: 504 });
+    await assert.rejects(
+      () => handleCreatePdfToolCall({ name: "create_pdf", input: { filename: "x.pdf", title: "X", markdown: "# X" } }, { apiUrl: (p) => p }),
+      (err) => err.userMessage.includes("Gateway Timeout") && err.agentMessage.includes("504"),
+    );
+  } finally {
+    globalThis.fetch = prevFetch;
+  }
 });
