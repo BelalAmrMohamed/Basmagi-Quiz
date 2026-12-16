@@ -20,6 +20,7 @@
 
 import { parseYoutubeInput, canonicalWatchUrl } from "../../shared/youtube-rules.js";
 import { bindInfoCopyButtons } from "../../shared/info-link.js";
+import { escapeHtml } from "./escape-html.js";
 import { buildCreatorSectionHtml, fetchCreatorById, fetchLessonViewCount, fetchLessonDetails, fetchItemLocation } from "./info-details.js";
 import { buildInfoBodyHtml, buildInfoDialogHtml, infoPill, INFO_ICONS } from "../../components/quiz-info-modal/quiz-info-html.js";
 import { buildInfoModel } from "../../components/quiz-info-modal/info-model.js";
@@ -165,15 +166,21 @@ export function buildLessonCoreHtml(info) {
 
 /** "Watch the lesson video" row; empty when the lesson has no linked video. */
 export function renderLessonVideoSection(youtubeUrl) {
-    const parsed = parseYoutubeInput(youtubeUrl);
-    if (parsed.kind !== "video") return "";
-    const url = escapeHtml(canonicalWatchUrl(parsed.videoId));
-    return (
-        `<div class="quiz-info-section"><div class="quiz-info-section-title">فيديو الدرس</div>` +
-        `<a class="lesson-video-row" href="${url}" target="_blank" rel="noopener">` +
-        `<img src="https://i.ytimg.com/vi/${parsed.videoId}/hqdefault.jpg" alt="" loading="lazy">` +
-        `<span>شاهد فيديو الدرس على يوتيوب</span></a></div>`
-    );
+    // Optional row: it must never take the rest of the dialog down with it.
+    try {
+        const parsed = parseYoutubeInput(youtubeUrl);
+        if (parsed.kind !== "video") return "";
+        const url = escapeHtml(canonicalWatchUrl(parsed.videoId));
+        return (
+            `<div class="quiz-info-section"><div class="quiz-info-section-title">فيديو الدرس</div>` +
+            `<a class="lesson-video-row" href="${url}" target="_blank" rel="noopener">` +
+            `<img src="https://i.ytimg.com/vi/${parsed.videoId}/hqdefault.jpg" alt="" loading="lazy">` +
+            `<span>شاهد فيديو الدرس على يوتيوب</span></a></div>`
+        );
+    } catch (err) {
+        console.warn("[lesson-info] video row:", err);
+        return "";
+    }
 }
 
 /** Body for the standalone / lesson-page dialogs: a re-renderable core wrapper. */
@@ -195,8 +202,14 @@ export function hydrateLessonCreator(root, info) {
     if (!core || !info) return;
     const rerender = () => {
         if (!core.isConnected) return;
-        core.innerHTML = buildLessonCoreHtml(info);
-        bindInfoCopyButtons(core);
+        try {
+            core.innerHTML = buildLessonCoreHtml(info);
+            bindInfoCopyButtons(core);
+        } catch (err) {
+            // Keep what is already on screen and drop the loading placeholder.
+            console.error("[lesson-info] re-render:", err);
+            core.querySelector("[data-info-creator-slot]")?.remove();
+        }
     };
     const tasks = [];
     if (info.dbId) {

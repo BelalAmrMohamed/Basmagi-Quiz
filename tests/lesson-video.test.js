@@ -79,7 +79,7 @@ test("suggestVideoForLesson picks the clear title match, nothing when unclear", 
 
 test("badge, lesson-page player and manifest fallback are wired", () => {
   assert.match(read("public/src/shared/quizManifest.js"), /question_count, youtube_url[\s\S]*youtubeUrl: row\.youtube_url/);
-  assert.match(read("public/src/features/home/item-card.js"), /lesson\.youtubeUrl \? "▶ فيديو"/);
+  assert.match(read("public/src/features/home/item-card.js"), /lesson\.youtubeUrl \? "▶ فيديو" : "", tag: true/);
   assert.match(read("public/src/features/lesson/lesson-view.js"), /renderLessonVideoCard\(lesson\)/);
   assert.match(read("api/admin.js"), /"list-lessons",\s*"update-lesson"/);
 });

@@ -109,16 +109,21 @@ export function openLessonVideoModal({ lessonId, title = "", postAdminAction, on
   let mode = "channel";
   let selected = null; // { videoId, title, thumbnailUrl }
   let ready = false;   // the lesson's current state has loaded
+  let settled = false; // the load finished, successfully or not
+  let loadError = "";  // stays visible: without the current state Save is off
   let busy = false;
   let channelState = null; // { items, next, uploads, error }
   let suggested = null;    // upload whose title matches the lesson title
   let hasCurrent = false;
 
-  const setStatus = (msg, kind = "info") => { status.textContent = msg || ""; status.dataset.kind = kind; };
+  const setStatus = (msg, kind = "info") => {
+    status.textContent = msg || loadError;
+    status.dataset.kind = !msg && loadError ? "error" : kind;
+  };
   const sync = () => {
     const anyBox = Object.values(boxes).some((b) => b.checked);
     saveBtn.disabled = busy || !ready || !selected || !anyBox;
-    saveBtn.textContent = ready ? "حفظ" : "جارٍ التحميل…";
+    saveBtn.textContent = settled ? "حفظ" : "جارٍ التحميل…";
     removeBtn.disabled = busy;
   };
   const close = () => {
@@ -239,32 +244,65 @@ export function openLessonVideoModal({ lessonId, title = "", postAdminAction, on
     }
     st.loading = false;
     suggested = suggestVideoForLesson(title, st.items);
-    if (suggested && !selected && !hasCurrent) { selected = suggested; sync(); }
+    applySuggestion();
     if (mode === "channel") render();
   }
 
-  async function loadLesson() {
-    const data = await postAdminAction("get-lesson", { id: lessonId });
-    if (!data?.lesson) { setStatus("تعذّر تحميل بيانات الدرس.", "error"); return; }
-    const state = lessonVideoState(data.lesson);
-    boxes.info.checked = state.info;
-    boxes.top.checked = state.top;
-    boxes.bottom.checked = state.bottom;
-    ready = true;
-    hasCurrent = Boolean(state.url);
-    if (state.url) {
-      const parsed = parseYoutubeInput(state.url);
-      removeBtn.hidden = false;
-      current.hidden = false;
-      current.replaceChildren(el("p", "yt-row__meta", "الفيديو الحالي"));
-      const shown = { videoId: parsed.videoId, title: state.url, thumbnailUrl: `https://i.ytimg.com/vi/${parsed.videoId}/hqdefault.jpg` };
-      current.append(el("ul", "yt-list")).append(row(shown, { pickable: false }));
-      ytApi({ action: "video", ids: parsed.videoId }).then((d) => {
-        const v = d.items?.[0];
-        if (v) current.querySelector(".yt-row__title").textContent = v.title;
-      }).catch(() => {});
-    }
+  // Only once the lesson is known to have no video: the channel list can arrive first,
+  // and a preselected suggestion would let Save replace the current one.
+  function applySuggestion() {
+    if (!ready || hasCurrent || selected || !suggested) return;
+    selected = suggested;
     sync();
+  }
+
+  function showCurrent(url) {
+    const parsed = parseYoutubeInput(url);
+    const videoId = parsed.kind === "video" ? parsed.videoId : "";
+    const list = el("ul", "yt-list");
+    const thumbnailUrl = videoId ? `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` : "";
+    list.append(row({ videoId, title: url, thumbnailUrl }, { pickable: false }));
+    current.replaceChildren(el("p", "yt-row__meta", "الفيديو الحالي"), list);
+    current.hidden = false;
+    if (!videoId) return;
+    ytApi({ action: "video", ids: videoId }).then((d) => {
+      const v = d.items?.[0];
+      if (v) current.querySelector(".yt-row__title").textContent = v.title;
+    }).catch(() => {});
+  }
+
+  async function loadLesson() {
+    const failed = "تعذّر تحميل بيانات الدرس";
+    try {
+      const data = await postAdminAction("get-lesson", { id: lessonId });
+      if (!data?.lesson) {
+        loadError = data
+          ? `${failed}: ردّ الخادم لا يحتوي على الدرس.`
+          : `${failed}: رفض الخادم الطلب أو انقطع الاتصال. أغلق النافذة وحاول مجدداً.`;
+        return;
+      }
+      const state = lessonVideoState(data.lesson);
+      boxes.info.checked = state.info;
+      boxes.top.checked = state.top;
+      boxes.bottom.checked = state.bottom;
+      hasCurrent = Boolean(state.url);
+      removeBtn.hidden = !hasCurrent;
+      ready = true;
+      if (hasCurrent) {
+        // Cosmetic only: a failure here must not block saving.
+        try { showCurrent(state.url); } catch (err) { console.warn("[lesson-video] current video:", err); }
+      } else {
+        applySuggestion();
+        if (mode === "channel") render();
+      }
+    } catch (err) {
+      console.error("[lesson-video] load:", err);
+      loadError = `${failed}: ${err?.message || err}`;
+    } finally {
+      settled = true;
+      if (loadError) setStatus(loadError, "error");
+      sync();
+    }
   }
 
   const send = async (payload) => {
@@ -286,5 +324,5 @@ export function openLessonVideoModal({ lessonId, title = "", postAdminAction, on
   sync();
   tabChannel.focus();
   loadChannel();
-  loadLesson().catch(() => setStatus("تعذّر تحميل بيانات الدرس.", "error"));
+  loadLesson();
 }

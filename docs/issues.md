@@ -11,6 +11,26 @@ Issues in here have to be studies and tested well, then turned into a plan, befo
 
 ## New Features
 
+
+### AI Agent
+
+#### Create File
+* Allow the AI Agent to create all types of text files: `.txt`, `.md`, `.js`, `.py`, `.m`, `.html`, etc... All types of files that could be just text.
+* The file is presented as a card at the bottom (like how quizzes, lessons, notebooks are).
+* The card has 2 icon buttons: Copy and Download.
+* Pressing the card itself allows the user to preview it
+
+#### Create PDF: If possible.
+The AI Agent should be able to create PDF files, if that is too hard, see if allowing it to write Markdown then convert it to PDF is possible.
+
+Related Files: 
+* `api/ai-agent/`
+* `public/src/components/ai-agent/`
+
+### Lesson video (noted, not done)
+* The admin dialog keeps Save disabled for an existing video until a video is picked, so changing only the three placements means re-picking it.
+* The lesson info dialog waits for all detail requests; one that never settles keeps the creator placeholder (no timeout).
+
 ### YouTube pipeline (lesson videos)
 **Done (MCP 3.12.0, kit in `scripts/video-kit`):** code scenes with blank lines no longer crash the renderer · default `writing` is `highlight` · `description.txt` is now title + lesson link + creator link + chapter list · `title.txt` removed · thumbnail redesigned (full title, bracketed part as a gold sub-title, platform name once, nothing cut). Chapter lines start with `* ` as requested; YouTube's docs only promise chapters for `0:00 Title` lines, so if Studio does not show chapters, set `CHAPTER_BULLET = ""` in `youtube.mjs`.
 
