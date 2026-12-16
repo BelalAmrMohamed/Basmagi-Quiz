@@ -456,6 +456,7 @@ export function createLessonCard(lesson) {
       { text: sections === 1 ? "قسم واحد" : `الأقسام: ${sections}` },
       { text: questions > 0 ? `الأسئلة المدمجة: ${questions}` : "" },
       { text: lesson.passwordProtected ? "محمي" : "" },
+      { text: lesson.youtubeUrl ? "▶ فيديو" : "" },
     ],
     primary: { label: "ابدأ القراءة", onClick: () => { window.location.href = `/lesson/${encodeURIComponent(lesson.slug || lesson.id)}`; } },
     download: { onClick: (btn) => withExportLoading(btn, () => downloadLesson(lesson, btn)) },

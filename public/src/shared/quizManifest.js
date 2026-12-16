@@ -255,6 +255,9 @@ async function fetchDbManifest(timeoutMs = MANIFEST_FETCH_TIMEOUT_MS) {
       // the first query errors, so retry without it rather than losing every lesson.
       (async () => {
         const columns = "id, course_id, folder_id, title, slug, section_ids, section_count, description, source, password_protected, created_by, created_at, updated_at";
+        // youtube_url needs the 20261215100000 migration: drop it first, then question_count.
+        const full = await supabase.from("lesson_public").select(`${columns}, question_count, youtube_url`).order("created_at", { ascending: true });
+        if (!full.error) return full;
         const withCount = await supabase.from("lesson_public").select(`${columns}, question_count`).order("created_at", { ascending: true });
         if (!withCount.error) return withCount;
         return supabase.from("lesson_public").select(columns).order("created_at", { ascending: true });
@@ -426,6 +429,7 @@ async function buildSubjects(quizzes, lessons, courses, folders, notebooks = [],
       sectionIds: sections.map((section, index) => String(section?.id || `s${index + 1}`)),
       sectionCount: Number(row.section_count) || sections.length,
       questionCount: Number(row.question_count) || 0,
+      youtubeUrl: row.youtube_url || null,
       // Completion is measured against the sections every reader is guaranteed
       // to see. `defaultHidden` sections are adaptive remediation that only
       // appear after a specific answer, so requiring them would make a lesson

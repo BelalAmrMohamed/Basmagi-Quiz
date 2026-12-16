@@ -67,3 +67,19 @@ test("the lesson video dialog is a centred overlay that lists channel uploads an
   assert.equal(/<dialog|showModal/.test(modal), false);
   assert.match(read("scripts/page-bundles.json"), /features\/home\/youtube-video-modal\.css/);
 });
+
+import { suggestVideoForLesson } from "../public/src/shared/lesson-video-match.js";
+test("suggestVideoForLesson picks the clear title match, nothing when unclear", () => {
+  const vids = [{ title: "Lec 5: Logistic Regression - شرح" }, { title: "Lec 4: Regression 2" }, { title: "Intro" }];
+  assert.equal(suggestVideoForLesson("Lec 5: Logistic Regression", vids), vids[0]);
+  assert.equal(suggestVideoForLesson("Operations Research", vids), null);
+  assert.equal(suggestVideoForLesson("Lec 5", [{ title: "Lec 5 part A" }, { title: "Lec 5 part B" }]), null);
+  assert.equal(suggestVideoForLesson("الانحدار اللوجستي", [{ title: "شرح الانحدار اللوجستى" }]).title, "شرح الانحدار اللوجستى");
+});
+
+test("badge, lesson-page player and manifest fallback are wired", () => {
+  assert.match(read("public/src/shared/quizManifest.js"), /question_count, youtube_url[\s\S]*youtubeUrl: row\.youtube_url/);
+  assert.match(read("public/src/features/home/item-card.js"), /lesson\.youtubeUrl \? "▶ فيديو"/);
+  assert.match(read("public/src/features/lesson/lesson-view.js"), /renderLessonVideoCard\(lesson\)/);
+  assert.match(read("api/admin.js"), /"list-lessons",\s*"update-lesson"/);
+});
