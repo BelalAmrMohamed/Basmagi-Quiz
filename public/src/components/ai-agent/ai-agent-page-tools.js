@@ -16,6 +16,9 @@ export const READONLY_LIBRARY_TOOL_NAMES = ["search_library", "parse_item_info",
 /** Read-only creator profile tools (handled by ai-agent-creator-tools.js). */
 export const CREATOR_TOOL_NAMES = ["get_creator_info", "display_creator_card"];
 
+/** Standalone file & PDF creation tools (handled centrally by tool-registry.js). */
+export const FILE_TOOL_NAMES = ["create_file", "create_pdf"];
+
 /** Home page («محتواي»). */
 export const HOME_TOOL_NAMES = [
   "create_lesson",
@@ -37,13 +40,14 @@ export const HOME_TOOL_NAMES = [
   "summarize_youtube",
   "remove_youtube",
   ...CREATOR_TOOL_NAMES,
+  ...FILE_TOOL_NAMES,
 ];
 
 /** Quiz editor page (create-quiz.html). */
-export const CREATE_QUIZ_PAGE_TOOL_NAMES = ["edit_current_quiz", "reset_quiz_page"];
+export const CREATE_QUIZ_PAGE_TOOL_NAMES = ["edit_current_quiz", "reset_quiz_page", ...FILE_TOOL_NAMES];
 
 /** Lesson editor page (create-lesson.html). */
-export const CREATE_LESSON_PAGE_TOOL_NAMES = ["create_lesson", "add_lesson_section", "add_lesson_question"];
+export const CREATE_LESSON_PAGE_TOOL_NAMES = ["create_lesson", "add_lesson_section", "add_lesson_question", ...FILE_TOOL_NAMES];
 
 /** Lesson reading page (lesson.html). */
-export const LESSON_VIEW_TOOL_NAMES = ["create_quiz", "create_flashcards", "fetch_attached_quiz", "fetch_attached_lesson"];
+export const LESSON_VIEW_TOOL_NAMES = ["create_quiz", "create_flashcards", "fetch_attached_quiz", "fetch_attached_lesson", ...FILE_TOOL_NAMES];

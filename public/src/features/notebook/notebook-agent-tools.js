@@ -23,6 +23,8 @@ export const NOTEBOOK_AGENT_TOOLS = [
   "notebook_rename_file",
   "notebook_list_samples",
   "notebook_add_from_samples",
+  "create_file",
+  "create_pdf",
 ];
 
 const SOURCE_CAP = 1500;

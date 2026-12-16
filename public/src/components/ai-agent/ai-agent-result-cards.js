@@ -1,7 +1,16 @@
 import { ATTACHMENT_KIND_LABEL_AR, ATTACHMENT_NOTEBOOK_ICON_SVG, ATTACHMENT_YOUTUBE_ICON_SVG } from "./core/chat-attachments.js";
+import { formatBytes } from "./ai-agent-attachment-preview.js";
+import {
+  ICON_COPY,
+  ICON_DOWNLOAD,
+  copyGeneratedFile,
+  downloadGeneratedFile,
+  openGeneratedFilePreview,
+} from "./ai-agent-file-preview.js";
 
 const ITEM_CARD_PREFIX = "[PLATFORM_ITEM_CARD]";
 const FLASHCARD_DECK_PREFIX = "[FLASHCARD_DECK]";
+const GENERATED_FILE_CARD_PREFIX = "[GENERATED_FILE_CARD]";
 
 export function createItemCardResult(item) {
   return `${ITEM_CARD_PREFIX}${JSON.stringify(item)}`;
@@ -9,6 +18,10 @@ export function createItemCardResult(item) {
 
 export function createFlashcardDeckResult(deck) {
   return `${FLASHCARD_DECK_PREFIX}${JSON.stringify(deck)}`;
+}
+
+export function createGeneratedFileCardResult(file) {
+  return `${GENERATED_FILE_CARD_PREFIX}${JSON.stringify(file)}`;
 }
 
 function parseResult(value, prefix) {
@@ -39,6 +52,14 @@ export function flashcardDeckModelSummary(value) {
   if (!deck) return value;
   const count = Array.isArray(deck.cards) ? deck.cards.length : 0;
   return `تم عرض ${count} بطاقة مراجعة تفاعلية بعنوان «${deck.title || "بطاقات الدرس"}» داخل المحادثة.`;
+}
+
+export function generatedFileModelSummary(value) {
+  const file = parseResult(value, GENERATED_FILE_CARD_PREFIX);
+  if (!file) return value;
+  const size = formatBytes(file.sizeBytes);
+  const name = file.filename || file.title || "ملف";
+  return `تم إنشاء الملف «${name}»${size ? ` (${size})` : ""} وعرض بطاقته للمستخدم للمعاينة والنسخ والتحميل.`;
 }
 
 // Stroke icons (24x24, currentColor). Static strings: never built from model output.
@@ -241,12 +262,96 @@ export function renderFlashcardDeck(value) {
   return section;
 }
 
+const FILE_KIND_ICONS = {
+  pdf: svg('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M9 15v-2h1.5a1.5 1.5 0 0 1 0 3H9z"/><path d="M15 13v4"/>'),
+  code: svg('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="m10 13-2 2 2 2"/><path d="m14 17 2-2-2-2"/>'),
+  text: svg('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>'),
+};
+const CODE_EXTENSIONS = new Set(["js", "mjs", "cjs", "ts", "tsx", "jsx", "py", "m", "cpp", "cc", "c", "h", "hpp", "java", "html", "htm", "css", "json", "xml", "sql", "yaml", "yml", "sh", "ps1"]);
+
+export function renderGeneratedFileCard(value) {
+  const file = parseResult(value, GENERATED_FILE_CARD_PREFIX);
+  if (!file) return null;
+
+  const isPdf = file.kind === "pdf" || String(file.extension || "").toLowerCase() === "pdf";
+  const ext = String(file.extension || (isPdf ? "pdf" : "txt")).toLowerCase();
+  const iconKind = isPdf ? "pdf" : CODE_EXTENSIONS.has(ext) ? "code" : "text";
+
+  const card = document.createElement("article");
+  card.className = `ai-agent-created-item ai-agent-created-file ai-agent-created-file--${iconKind}`;
+  card.dir = "rtl";
+  card.tabIndex = 0;
+  card.setAttribute("role", "button");
+  card.setAttribute("aria-label", `معاينة الملف ${file.filename || file.title || ""}`);
+
+  const icon = document.createElement("span");
+  icon.className = "ai-agent-created-item-icon";
+  icon.setAttribute("aria-hidden", "true");
+  icon.innerHTML = FILE_KIND_ICONS[iconKind];
+
+  const copy = document.createElement("div");
+  copy.className = "ai-agent-created-item-copy";
+  const title = document.createElement("h3");
+  title.className = "ai-agent-created-item-title";
+  title.dir = "auto";
+  title.textContent = file.filename || file.title || "ملف";
+  title.title = title.textContent;
+
+  const sizeText = formatBytes(file.sizeBytes);
+  const label = document.createElement("span");
+  label.className = "ai-agent-created-item-label";
+  label.textContent = [ext.toUpperCase(), sizeText, "اضغط للمعاينة"].filter(Boolean).join(" · ");
+  copy.append(title, label);
+
+  const actions = document.createElement("div");
+  actions.className = "ai-agent-created-file-actions";
+
+  const copyBtn = document.createElement("button");
+  copyBtn.type = "button";
+  copyBtn.className = "ai-agent-created-file-icon-btn";
+  copyBtn.innerHTML = ICON_COPY;
+  copyBtn.title = isPdf ? "نسخ نص Markdown" : "نسخ المحتوى";
+  copyBtn.setAttribute("aria-label", copyBtn.title);
+  copyBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    void copyGeneratedFile(file, copyBtn);
+  });
+
+  const downloadBtn = document.createElement("button");
+  downloadBtn.type = "button";
+  downloadBtn.className = "ai-agent-created-file-icon-btn";
+  downloadBtn.innerHTML = ICON_DOWNLOAD;
+  downloadBtn.title = "تحميل الملف";
+  downloadBtn.setAttribute("aria-label", "تحميل الملف");
+  downloadBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    downloadGeneratedFile(file);
+  });
+
+  actions.append(copyBtn, downloadBtn);
+  card.append(icon, copy, actions);
+
+  const openPreview = () => {
+    const anchor = card.closest(".ai-agent-panel") || card;
+    openGeneratedFilePreview(anchor, file, { returnFocus: card });
+  };
+  card.addEventListener("click", openPreview);
+  card.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      openPreview();
+    }
+  });
+
+  return card;
+}
+
 export function resultCardModelSummary(value) {
-  return platformItemCardModelSummary(value) !== value
-    ? platformItemCardModelSummary(value)
-    : flashcardDeckModelSummary(value);
+  if (platformItemCardModelSummary(value) !== value) return platformItemCardModelSummary(value);
+  if (flashcardDeckModelSummary(value) !== value) return flashcardDeckModelSummary(value);
+  return generatedFileModelSummary(value);
 }
 
 export function renderResultCard(value) {
-  return renderPlatformItemCard(value) || renderFlashcardDeck(value);
+  return renderPlatformItemCard(value) || renderFlashcardDeck(value) || renderGeneratedFileCard(value);
 }

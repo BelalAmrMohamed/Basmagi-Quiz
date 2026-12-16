@@ -4628,6 +4628,180 @@ html[data-motion="reduced"] .ai-att *::before {
   outline-offset: 2px;
 }
 
+.ai-agent-created-file {
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.ai-agent-created-file--pdf {
+  --item-accent: #e5484d;
+}
+
+.ai-agent-created-file--code {
+  --item-accent: #3d95f0;
+}
+
+.ai-agent-created-file--text {
+  --item-accent: #2fb9a3;
+}
+
+.ai-agent-created-file:hover,
+.ai-agent-created-file:focus-visible {
+  background: color-mix(in srgb, var(--item-accent) 10%, var(--color-surface));
+  border-color: color-mix(in srgb, var(--item-accent) 46%, var(--color-border));
+}
+
+.ai-agent-created-file:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--item-accent) 65%, transparent);
+  outline-offset: 2px;
+}
+
+.ai-agent-created-file-actions {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+}
+
+.ai-agent-created-file-icon-btn,
+.ai-file-preview-icon-btn {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--item-accent, #3d95f0) 30%, var(--color-border));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--item-accent, #3d95f0) 10%, var(--color-surface));
+  color: var(--color-text-primary);
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.ai-agent-created-file-icon-btn:hover,
+.ai-agent-created-file-icon-btn:focus-visible,
+.ai-file-preview-icon-btn:hover,
+.ai-file-preview-icon-btn:focus-visible {
+  background: color-mix(in srgb, var(--item-accent, #3d95f0) 22%, var(--color-surface));
+}
+
+.ai-agent-created-file-icon-btn.is-copied,
+.ai-file-preview-icon-btn.is-copied {
+  color: #16a34a;
+  border-color: color-mix(in srgb, #16a34a 45%, var(--color-border));
+}
+
+/* ── In-window file & PDF preview layer ── */
+.aiw-layer--file-preview {
+  padding: 0;
+}
+
+.ai-file-preview {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  background: var(--color-surface);
+  color: var(--color-text-primary);
+}
+
+.ai-file-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface-elevated, var(--color-surface));
+}
+
+.ai-file-preview-title-wrap {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 2px;
+}
+
+.ai-file-preview-name {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ai-file-preview-meta {
+  font-size: 0.72rem;
+  color: var(--color-text-secondary);
+}
+
+.ai-file-preview-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.ai-file-preview-toggle {
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ai-file-preview-toggle:hover {
+  background: color-mix(in srgb, var(--color-text-primary) 8%, transparent);
+}
+
+.ai-file-preview-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 14px;
+}
+
+.ai-file-preview-code {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--color-border);
+  background: color-mix(in srgb, var(--color-text-primary) 4%, var(--color-surface));
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.82rem;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-x: auto;
+}
+
+.ai-file-preview-markdown {
+  font-size: 0.9rem;
+  line-height: 1.7;
+}
+
+.ai-file-preview-iframe {
+  width: 100%;
+  height: 100%;
+  min-height: 360px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: #ffffff;
+}
+
+.ai-file-preview-empty {
+  text-align: center;
+  color: var(--color-text-secondary);
+  padding: 24px;
+}
+
 .ai-agent-flashcard-deck {
   --flash-accent: #9e8aff;
   width: 100%;

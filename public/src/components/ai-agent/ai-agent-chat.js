@@ -45,6 +45,7 @@ import { normalizeSuggestions, refreshEmptyState } from "./ai-agent-suggested-pr
 import { createToolCallCard } from "./components/tool-call-card.js";
 import { openAttachmentPreview } from "./ai-agent-attachment-preview.js";
 import { runTurn } from "./core/turn-runner.js";
+import { handleBuiltinFileToolCall } from "./core/file-tools.js";
 import { toPersistedMessages, serializeWireMessage as buildWireMessage } from "./core/chat-messages.js";
 import { createExportHelpers, escapeHtml } from "./core/chat-export.js";
 import { createMessageRenderer } from "./core/chat-rendering.js";
@@ -1674,7 +1675,12 @@ export function createChatPanel(options = {}) {
       auth: { isAdminAuthenticated, getAdminToken, isJwtExpired, getUserToken },
       apiUrl,
       serializeWireMessage,
-      onToolCall,
+      onToolCall: async (toolCall, ctx) => {
+        const builtinResult = handleBuiltinFileToolCall(toolCall, { apiUrl });
+        if (builtinResult) return builtinResult;
+        if (typeof onToolCall === "function") return onToolCall(toolCall, ctx);
+        throw new Error(`No handler for tool: ${toolCall?.name}`);
+      },
       getAttachmentToolHandler: () => attachmentToolHandler,
       renderResultCard,
       renderCreatorCard,

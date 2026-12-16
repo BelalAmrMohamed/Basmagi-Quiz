@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { HOME_TOOL_NAMES } from "../public/src/components/ai-agent/ai-agent-page-tools.js";
+import { HOME_TOOL_NAMES, FILE_TOOL_NAMES } from "../public/src/components/ai-agent/ai-agent-page-tools.js";
 import { ATTACHMENT_TOOLS } from "../public/src/components/ai-agent/core/turn-runner.js";
 import { createItemCardResult, platformItemCardModelSummary } from "../public/src/components/ai-agent/ai-agent-result-cards.js";
 
@@ -9,8 +9,10 @@ import { createItemCardResult, platformItemCardModelSummary } from "../public/sr
 // handler, or the model calls it and the user sees a failure (the B1 class of bug).
 const src = readFileSync(new URL("../public/src/features/home/user-content-view.js", import.meta.url), "utf8");
 
-test("every home tool is handled by user-content-view.js or by the attachment path", () => {
-  const missing = HOME_TOOL_NAMES.filter((name) => !ATTACHMENT_TOOLS.includes(name) && !src.includes(`case "${name}":`));
+test("every home tool is handled by user-content-view.js, attachment path, or builtin file tools", () => {
+  const missing = HOME_TOOL_NAMES.filter(
+    (name) => !ATTACHMENT_TOOLS.includes(name) && !FILE_TOOL_NAMES.includes(name) && !src.includes(`case "${name}":`),
+  );
   assert.deepEqual(missing, []);
 });
 
