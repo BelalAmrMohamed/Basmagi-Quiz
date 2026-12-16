@@ -152,6 +152,7 @@
     "css": [
       "src/styles/themes.css",
       "src/features/home/index.css",
+      "src/features/home/youtube-video-modal.css",
       "src/styles/markdown.css",
       "src/components/side-menu/side-menu.css",
       "src/features/lesson/lesson.css",

@@ -60,7 +60,7 @@ const CLASSIFICATION_COLS = "education_type, college, year, term";
 async function fetchPublicItemRow(view, id, base) {
   return (await fetchRow(view, id, `${base}, ${CLASSIFICATION_COLS}`)) || (await fetchRow(view, id, base));
 }
-export const fetchLessonDetails = (id) => fetchPublicItemRow("lesson_public", id, "course_id, folder_id, created_at, updated_at, created_by");
+export const fetchLessonDetails = (id) => fetchPublicItemRow("lesson_public", id, "course_id, folder_id, created_at, updated_at, created_by, youtube_url");
 export const fetchNotebookDetails = (id) => fetchPublicItemRow("notebook_public", id, "course_id, folder_id, created_at, updated_at, created_by");
 
 /** Course name + folder-name chain for a platform item, from the DB (best effort). */

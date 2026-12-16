@@ -128,3 +128,19 @@ test("playlist pages mark deleted entries unavailable and keep the next token", 
   assert.equal(res.body.items[1].videoId, null);
   assert.equal(res.body.nextPageToken, "NEXT1");
 });
+
+test("action=channel resolves a handle to its uploads playlist and validates the handle", async () => {
+  let url = "";
+  const fetchImpl = async (u) => {
+    url = String(u);
+    return new Response(JSON.stringify({ items: [{ id: "UCaaaaaaaaaaaaaaaaaaaaaa", snippet: { title: "قناة", thumbnails: { default: { url: "https://yt3.ggpht.com/a" } } }, contentDetails: { relatedPlaylists: { uploads: "UUaaaaaaaaaaaaaaaaaaaaaa" } }, brandingSettings: { image: { bannerExternalUrl: "https://yt3.googleusercontent.com/b" } } }] }), { status: 200 });
+  };
+  const ok = await call({ action: "channel", handle: "@basmagi-quiz" }, { fetchImpl });
+  assert.equal(ok.statusCode, 200);
+  assert.equal(ok.body.channel.uploadsPlaylistId, "UUaaaaaaaaaaaaaaaaaaaaaa");
+  assert.equal(ok.body.channel.avatarUrl, "https://yt3.ggpht.com/a");
+  assert.match(ok.body.channel.bannerUrl, /=w1138$/);
+  assert.match(url, /forHandle=%40basmagi-quiz/);
+  const bad = await call({ action: "channel", handle: "basmagi" }, { fetchImpl });
+  assert.equal(bad.statusCode, 400);
+});
