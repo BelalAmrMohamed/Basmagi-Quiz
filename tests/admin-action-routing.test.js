@@ -33,6 +33,6 @@ test("every youtube/notebook/lesson branch in handleItemActions is routable", ()
   const body = src.slice(src.indexOf("async function handleItemActions"), src.indexOf("// admin-stats handlers"));
   const dispatched = [...body.matchAll(/action === "([a-z-]+)"/g)].map((m) => m[1]);
   const routed = new Set([...setItems("ITEM_ACTIONS"), ...setItems("CONTROL_ACTIONS")]);
-  const missing = dispatched.filter((a) => /youtube|notebook|trash|folder|course|item/.test(a) && !routed.has(a));
+  const missing = dispatched.filter((a) => /youtube|notebook|trash|folder|course|item|lesson/.test(a) && !routed.has(a));
   assert.deepEqual(missing, []);
 });

@@ -5,6 +5,7 @@ import { showNotification } from "../../components/notifications/notifications.j
 import { parseYoutubeInput, isAllowedThumbnailUrl } from "../../shared/youtube-rules.js";
 import { BASMAGI_CHANNEL } from "../../shared/youtube-channel.js";
 import { ytApi } from "./youtube-library.js";
+import { suggestVideoForLesson } from "../../shared/lesson-video-match.js";
 
 const ALT = "فيديو شرح الدرس"; // keep equal to LESSON_VIDEO_ALT in api/_lessonVideo.js
 
@@ -110,6 +111,8 @@ export function openLessonVideoModal({ lessonId, title = "", postAdminAction, on
   let ready = false;   // the lesson's current state has loaded
   let busy = false;
   let channelState = null; // { items, next, uploads, error }
+  let suggested = null;    // upload whose title matches the lesson title
+  let hasCurrent = false;
 
   const setStatus = (msg, kind = "info") => { status.textContent = msg || ""; status.dataset.kind = kind; };
   const sync = () => {
@@ -147,6 +150,7 @@ export function openLessonVideoModal({ lessonId, title = "", postAdminAction, on
       const pick = () => select(video);
       li.addEventListener("click", pick);
       li.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } });
+      if (video === suggested) li.append(el("span", "lesson-video-suggest", "مطابق لعنوان الدرس"));
       li.append(el("span", "lesson-video-pick", on ? "✓ محدد" : "اختيار"));
     }
     return li;
@@ -234,6 +238,8 @@ export function openLessonVideoModal({ lessonId, title = "", postAdminAction, on
       st.error = `${err.message} يمكنك لصق الرابط يدوياً.`;
     }
     st.loading = false;
+    suggested = suggestVideoForLesson(title, st.items);
+    if (suggested && !selected && !hasCurrent) { selected = suggested; sync(); }
     if (mode === "channel") render();
   }
 
@@ -245,6 +251,7 @@ export function openLessonVideoModal({ lessonId, title = "", postAdminAction, on
     boxes.top.checked = state.top;
     boxes.bottom.checked = state.bottom;
     ready = true;
+    hasCurrent = Boolean(state.url);
     if (state.url) {
       const parsed = parseYoutubeInput(state.url);
       removeBtn.hidden = false;

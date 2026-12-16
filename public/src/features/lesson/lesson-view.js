@@ -53,6 +53,7 @@ import { lessonIcon } from "./lesson-icons.js";
 import { isLessonProtected, requestLessonPassword, unlockRemoteLesson, verifyLocalLessonPassword } from "./lesson-access.js";
 import { downloadLesson } from "../home/lesson-download.js";
 import { showLessonInfoModal } from "../home/lesson-info-modal.js";
+import { renderLessonVideoCard, bindLessonVideoCard } from "./lesson-video-card.js";
 import { showQuizInfoModal, showUserQuizInfoModal } from "../home/quiz-info-modal.js";
 import { openAIAgentWithAttachment, buildPlatformQuizAttachment, buildPlatformLessonAttachment, buildPlatformNotebookAttachment, resolveUserItemAttachment } from "../../components/ai-agent/ai-agent-attach-launcher.js";
 import { HOME_PAGE_SYSTEM_PROMPT } from "../../components/ai-agent/ai-agent-default-prompts.js";
@@ -1139,6 +1140,7 @@ export async function renderLessonView() {
     `</div>` +
     `</div>` +
     `</header>` +
+    renderLessonVideoCard(lesson) +
     `<div class="lesson-view__layout${tocHtml ? "" : " lesson-view__layout--no-sidebar"}">` +
     mainHtml +
     (tocHtml ? tocHtml : "") +
@@ -1146,6 +1148,7 @@ export async function renderLessonView() {
     `</article>`;
 
   const lessonEl = container.querySelector(".lesson-view");
+  bindLessonVideoCard(container);
 
   const rerenderQuizSlot = () => {
     const slot = container.querySelector("#lesson-ai-quiz-slot");

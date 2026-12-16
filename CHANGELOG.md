@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## Lesson video polish
+- Lesson cards show "▶ فيديو" when a video is linked; the lesson page shows a click-to-play card (skipped when the content already holds that video); the admin dialog suggests the upload whose title matches the lesson; `list-lessons` is routed. Needs the lesson `youtube_url` migration (the catalog falls back without it).
+
 ## YouTube channel, lesson videos, answer countdown (MCP 3.13.0)
 - **About:** new chapter "قناة اليوتيوب" (08; Telegram is 09, creator 10) with a channel button and the latest lessons that have a video. Channel URL: `public/src/shared/youtube-channel.js`.
 - **Admins:** "Add YouTube Video to lesson" (lesson card menu and lesson info dialog) -> `action=set-lesson-video`; `lessons.youtube_url`, shown in the lesson info dialog. Run migration `20261215100000_lesson_youtube_url.sql` BEFORE deploying.
