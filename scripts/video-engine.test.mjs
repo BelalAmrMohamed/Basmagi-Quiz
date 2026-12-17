@@ -956,7 +956,7 @@ test("3.8.1 run_all.sh: CONTINUE from inside a part stops with exit 3 and the ri
 
 // ---------------------------------------------------------------- MCP prompts
 const prompts = await import("../supabase/functions/mcp/prompts.ts");
-const PROMPT_NAMES = ["convert_folder", "matlab_notebook", "lesson_video_with_voice", "lesson_video_youtube"];
+const PROMPT_NAMES = ["convert_folder", "matlab_notebook", "code_notebook", "create_quiz", "create_lesson", "lesson_to_quiz", "youtube_import", "lesson_video_with_voice", "lesson_video_youtube"];
 
 test("MCP prompts: exactly the expected names, well formed, no system prompt", () => {
   const list = prompts.listPrompts();

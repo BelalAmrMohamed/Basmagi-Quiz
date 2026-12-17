@@ -32,7 +32,7 @@
     <meta property="og:image:alt" content="ربط المنصة بـ Claude و ChatGPT (MCP) | منصة امتحانات بصمجي" />
     <meta property="og:site_name" content="منصة امتحانات بصمجي" />
     <meta property="og:locale" content="ar_AR" />
-    <meta property="article:modified_time" content="2026-11-25" />
+    <meta property="article:modified_time" content="2026-12-17" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="ربط المنصة بـ Claude و ChatGPT (MCP) | منصة امتحانات بصمجي" />
     <meta name="twitter:description" content="دليل ربط منصة امتحانات بصمجي بـ Claude أو ChatGPT أو Gemini عبر خادم MCP بالصور خطوة بخطوة، ثم إنشاء امتحان أو درس أو دفتر من محاضرتك وحفظه مباشرة في «محتواي»." />
@@ -61,7 +61,7 @@
   "description": "خطوات إضافة خادم MCP الخاص بمنصة بصمجي كـ Connector في Claude لإنشاء الامتحانات والدروس من محاضراتك.",
   "inLanguage": "ar",
   "totalTime": "PT5M",
-  "dateModified": "2026-11-25",
+  "dateModified": "2026-12-17",
   "step": [
     {
       "@type": "HowToStep",
@@ -191,7 +191,7 @@
                     <span>دليل الربط الخارجي</span>
                     <span>خطوات بالصور</span>
                     <span>٥ دقائق</span>
-                    <span><time datetime="2026-11-25">آخر تحديث: 25 نوفمبر 2026</time></span>
+                    <span><time datetime="2026-12-17">آخر تحديث: 17 ديسمبر 2026</time></span>
                 </div>
             </header>
 
@@ -547,8 +547,32 @@
     </article>
 </section>
 
+<section class="section" aria-labelledby="prompts">
+    <h2 id="prompts">٨. قوالب جاهزة <span class="section-badge">Prompts</span></h2>
+    <p>يقدّم الـ Connector قوالب جاهزة تظهر في المساعدين الذين يدعمون MCP Prompts (مثل Claude). اختر القالب واملأ حقوله
+        فيكتب المساعد الطلب الكامل نيابة عنك. كل رابط مسودة ينتهي إليه قالب يُستخدم <strong>مرة واحدة</strong> ويصلح
+        ٧٢ ساعة، فاطلب التعديل قبل أن تفتحه.</p>
+    <ul>
+        <li><strong><code dir="ltr">convert_folder</code></strong>: يحوّل مجلداً مشتركاً (مثل Google Drive) إلى امتحانات ودروس
+            ودفاتر. يقرأ الملفات فقط ولا يعدّل عليها، ويعرض لك خطة قبل التنفيذ إلا إذا اخترت <code dir="ltr">auto</code>.</li>
+        <li><strong><code dir="ltr">code_notebook</code></strong> (ومعه الاسم القديم <code dir="ltr">matlab_notebook</code>):
+            يحوّل محاضرة أو معملاً إلى دفتر قابل للتشغيل بلغة MATLAB أو C++، مع تمارين برمجية اختيارية.</li>
+        <li><strong><code dir="ltr">create_quiz</code></strong> و<strong><code dir="ltr">create_lesson</code></strong>: ينشئان امتحاناً
+            أو درساً منظماً من رابط أو نص أو ملفات مرفقة.</li>
+        <li><strong><code dir="ltr">lesson_to_quiz</code></strong>: يحوّل درساً منشوراً إلى امتحان مستقل، فيعيد استخدام أسئلة الدرس
+            ويضيف أسئلة للأقسام التي بلا أسئلة.</li>
+        <li><strong><code dir="ltr">youtube_import</code></strong>: يضيف فيديو أو قائمة تشغيل من يوتيوب إلى «محتواي».</li>
+        <li><strong><code dir="ltr">lesson_video_with_voice</code></strong>: يصنع فيديو شرح لدرس منشور بتعليق صوتي من تسجيلك أنت
+            (ElevenLabs).</li>
+        <li><strong><code dir="ltr">lesson_video_youtube</code></strong>: يصنع فيديو جاهزاً لليوتيوب بمقدمة وخاتمة وصورة مصغّرة
+            وفصول وترجمة نصية ووصف.</li>
+    </ul>
+    <p>قالبا الفيديو يحتاجان إلى مساعد يستطيع تشغيل الأوامر (بيئة تنفيذ برمجية)، ويعملان على الدروس المنشورة غير المحمية
+        بكلمة مرور فقط.</p>
+</section>
+
 <section class="section" aria-labelledby="s8">
-    <h2 id="s8">٨. حل المشكلات الشائعة <span class="section-badge">أسئلة شائعة</span></h2>
+    <h2 id="s8">٩. حل المشكلات الشائعة <span class="section-badge">أسئلة شائعة</span></h2>
     <details class="doc-faq">
         <summary>الرابط يقول «انتهت الصلاحية أو استُخدم من قبل»</summary>
         <p>الرابط يعيش ٧٢ ساعة ويُستهلك عند فتحه لأول مرة. افتح «محتواي» في المتصفح الذي فتحت فيه الرابط؛ العنصر هناك.
