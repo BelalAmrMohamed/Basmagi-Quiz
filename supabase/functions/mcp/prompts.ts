@@ -1,7 +1,7 @@
 // MCP prompts exposed by the Basmagi Quiz connector. Pure module (no Deno / npm imports), tested in Node.
 // {name} placeholders in `text` are filled from the prompt's arguments.
 
-import { LIMITS } from "./content-rules.js";
+import { LIMITS, NOTEBOOK_RUNTIMES } from "./content-rules.js";
 import { NOTEBOOK_SAMPLE_IMAGES_TEXT } from "./notebook-samples.ts";
 
 export type PromptArgument = { name: string; description: string; required: boolean; values?: string[]; fallback?: string };
@@ -39,18 +39,20 @@ Read the lesson (get_lesson, format "text"), list the acronyms, course codes, fu
 
 const ONE_USE_LINK = `Each link is ONE-USE and valid 72 hours: opening it saves the item into my «محتواي» (private to my browser, not published) and the draft is gone, so fix anything with update_import_draft BEFORE I open it.`;
 
-// ---- notebook prompt (two names, same text) ---------------------------------------------------------------------
+// ---- notebook prompt (works with every runtime the server supports) -----------------------------------------------
+
+const RUNTIMES_TEXT = NOTEBOOK_RUNTIMES.join(", ");
 
 const NOTEBOOK_ARGS: PromptArgument[] = [
   { name: "material", description: "Lecture/lab material: a link, pasted text, or 'the attached files'", required: true },
-  { name: "runtime", description: "matlab, cpp or auto (default: Claude decides from the material)", required: false, values: ["auto", "matlab", "cpp"], fallback: "auto" },
+  { name: "runtime", description: `auto (Claude decides from the material) or one of: ${RUNTIMES_TEXT}`, required: false, values: ["auto", ...NOTEBOOK_RUNTIMES], fallback: "auto" },
   { name: "challenges", description: "How many coding challenge cells to add (0 = none); empty = a few, where practice helps", required: false, fallback: "auto" },
 ];
 
 const NOTEBOOK_TEXT = `Call get_authoring_guide(topic="notebook") first, then build a notebook and call create_notebook_import_link. ALWAYS run it once with dry_run=true first (errors name the cell; challenge errors are CHALLENGE_* codes), fix everything, then create the real link.
 Runtime: {runtime}
 Coding challenges: {challenges}
-- runtime MUST be "matlab" or "cpp". If the runtime above is "auto", choose from the material (MATLAB code or a MATLAB lab -> matlab; C++ source -> cpp); if the material has no code language and I did not say, ask me. MATLAB is the educational browser subset, not MathWorks MATLAB. C++17 runs on a remote online compiler: it needs internet, has no file I/O or interactive prompts, earlier cells replay on every run (use //@global or const for shared globals), and stdin goes only on C++ cells.
+- runtime is REQUIRED and must be one of: ${RUNTIMES_TEXT} (the guide lists the current ones). If the runtime above is "auto", choose from the code language of the material; if I did not say and the material does not make it clear, ask me. Never force code into a runtime that cannot run it: offer a lesson with code blocks instead. Tell learners the truth about the runtime's limits exactly as the guide describes them (for example "matlab" is an educational browser subset, not MathWorks MATLAB; "cpp" runs on a remote online compiler: it needs internet, has no file I/O or interactive prompts, earlier cells replay on every run, use //@global or const for shared globals, and stdin goes only on cpp cells). For any other runtime follow the guide's notes.
 - Alternate short Arabic-friendly Markdown explanations (math in LaTeX, no raw HTML) with small runnable code cells (code/comments/output stay left-to-right).
 - Images: use the bundled samples (${NOTEBOOK_SAMPLE_IMAGES_TEXT}) or attach my own with add_workspace_asset on the SAME draft code (the guide explains base64 / url / request_upload; names are used exactly as written). If an image cannot be attached, tell me which files I must add myself.
 - Set "language" to "en" or "ar" (the language of the Markdown explanations; it drives the notebook page direction and UI).
@@ -88,13 +90,8 @@ STEPS
 
 Now convert this folder: {source}`,
   },
-  matlab_notebook: {
-    description: "Prompt for turning lecture/lab material into an executable MATLAB-style or C++17 notebook draft (create_notebook_import_link); same as code_notebook",
-    arguments: NOTEBOOK_ARGS,
-    text: NOTEBOOK_TEXT,
-  },
-  code_notebook: {
-    description: "Turn lecture/lab material (MATLAB or C++) into an executable notebook with optional coding challenges; same as matlab_notebook under a clearer name",
+  create_notebook: {
+    description: "Turn lecture/lab material into an executable notebook (any supported runtime, e.g. MATLAB or C++) with optional coding challenges and save it to «محتواي»",
     arguments: NOTEBOOK_ARGS,
     text: NOTEBOOK_TEXT,
   },

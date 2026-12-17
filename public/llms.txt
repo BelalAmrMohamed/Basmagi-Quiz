@@ -19,7 +19,7 @@
 - [الأدلة والمساعدة](https://basmagi-quiz.vercel.app/docs): مركز الأدلة، مرتّبة حسب الفئة: طلاب، صنّاع محتوى، مشرفون، وربط الذكاء الاصطناعي.
 - خادم MCP للمنصة (بلا تسجيل دخول): https://basmagi-quiz.vercel.app/api/mcp — يتيح البحث في محتوى المنصة وإنشاء امتحان أو درس أو دفتر يُحفظ في «محتواي» عبر رابط مسودة قصير صالح ٧٢ ساعة.
 - [دليل ربط Claude وChatGPT وGemini](https://basmagi-quiz.vercel.app/how-to-connect-mcp): خطوات الربط بالفيديو والصور، ثم طلب إنشاء المحتوى.
-- قوالب MCP الجاهزة: convert_folder وcode_notebook (matlab_notebook) وcreate_quiz وcreate_lesson وlesson_to_quiz وyoutube_import وlesson_video_with_voice وlesson_video_youtube، وتظهر في المساعدين الذين يدعمون MCP Prompts.
+- قوالب MCP الجاهزة: convert_folder وcreate_notebook وcreate_quiz وcreate_lesson وlesson_to_quiz وyoutube_import وlesson_video_with_voice وlesson_video_youtube، وتظهر في المساعدين الذين يدعمون MCP Prompts.
 - [دليل إنشاء محتوى](https://basmagi-quiz.vercel.app/how-to-create-content): إنشاء الامتحانات والدروس والدفاتر والمواد والمجلدات وفيديوهات يوتيوب.
 - [دليل المشرفين لرفع المحتوى ونشره](https://basmagi-quiz.vercel.app/how-to-upload-content): صلاحيات المشرفين ورفع الامتحانات وإنشاء المواد والتحقق من النشر.
 - [دليل الباشــمبصمج](https://basmagi-quiz.vercel.app/how-to-use-ai-agent): استخدام المساعد المدمج.

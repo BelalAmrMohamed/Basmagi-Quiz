@@ -12,7 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## MCP prompts update (3.14.0)
 
 - `convert_folder`: read-only safety rules, file text treated as data (not instructions), Drive PDFs over 80 pages via `download_file_content`, duplicate check with `search_catalog`, 72-hour one-use link reminder, new `mode` (ask/auto) and `types` arguments.
-- `matlab_notebook` / new `code_notebook`: `runtime` (auto/matlab/cpp) and `challenges` arguments, `dry_run` always, own images via `add_workspace_asset`, limits and sample images generated from `LIMITS` / `notebook-samples.ts`; the authoring guide now lists the notebook `language` field.
+- `matlab_notebook` is replaced by `create_notebook` (works with every runtime in `NOTEBOOK_RUNTIMES`; no separate alias): `runtime` (auto or any supported runtime) and `challenges` arguments, `dry_run` always, own images via `add_workspace_asset`, limits and sample images generated from `LIMITS` / `notebook-samples.ts`; the authoring guide now lists the notebook `language` field.
 - `lesson_video_with_voice` / `lesson_video_youtube`: sandbox and public-lesson pre-checks, pronounce glossary step, `storyboard_inline` fallback, client-neutral file delivery, resume at stage 2, `youtube` argument, `writing` / `quality` / `math_lang` / `extras` arguments, offline YouTube path through one `all_parts=true` call with a part-by-part fallback, and a closing `create_youtube_import_link` step.
 - New prompts: `create_quiz`, `create_lesson`, `lesson_to_quiz`, `youtube_import`.
 - Docs: new "ready-made prompts" section in the MCP guide and a line in `llms.txt`.

@@ -7,7 +7,7 @@ import fs from "node:fs";
 const read = (p) => fs.readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const prompts = await import("../supabase/functions/mcp/prompts.ts");
 const samples = await import("../supabase/functions/mcp/notebook-samples.ts");
-const { LIMITS } = await import("../supabase/functions/mcp/content-rules.js");
+const { LIMITS, NOTEBOOK_RUNTIMES } = await import("../supabase/functions/mcp/content-rules.js");
 
 const indexSrc = read("supabase/functions/mcp/index.ts");
 const TOOL_NAMES = new Set([...indexSrc.matchAll(/^ {4}name: "(\w+)"/gm)].map((m) => m[1]));
@@ -79,19 +79,20 @@ test("notebook prompts: sample images and limits come from the shared sources", 
   const line = page.split(/\r?\n/).find((l) => l.includes("bundled samples:"));
   assert.ok(line, "notebook-input.js no longer lists the bundled samples");
   assert.deepEqual(line.split("bundled samples:")[1].replace(/\.$/, "").split(",").map((s) => s.trim().replace(/\.$/, "")), listed);
-  for (const name of ["matlab_notebook", "code_notebook"]) {
+  for (const name of ["create_notebook"]) {
     for (const f of listed) assert.ok(rendered[name].includes(f), `${name}: ${f}`);
     assert.ok(rendered[name].includes(`<=${LIMITS.notebookCells} cells`) && rendered[name].includes(`<=${LIMITS.notebookCellSource} chars`) && rendered[name].includes(`<=${LIMITS.notebookBytes / 1000}KB`));
     assert.ok(rendered[name].includes("add_workspace_asset") && rendered[name].includes("dry_run=true"));
   }
-  assert.equal(rendered.matlab_notebook, rendered.code_notebook);
-  assert.ok(!/only (?:use )?the bundled/i.test(rendered.matlab_notebook));
+  assert.ok(!/only (?:use )?the bundled/i.test(rendered.create_notebook));
+  for (const r of NOTEBOOK_RUNTIMES) assert.ok(rendered.create_notebook.includes(r), r);
+  assert.ok(!("matlab_notebook" in prompts.PROMPTS) && !("code_notebook" in prompts.PROMPTS), "one notebook prompt only");
 });
 
 test("notebook arguments: runtime and challenges are validated / filled", () => {
-  assert.match(prompts.getPrompt("code_notebook", { material: "x", runtime: "java" }).error, /runtime/);
-  assert.ok(prompts.getPrompt("code_notebook", { material: "x", runtime: "cpp", challenges: "3" }).text.includes("Runtime: cpp"));
-  assert.ok(rendered.code_notebook.includes("Runtime: auto") && rendered.code_notebook.includes("Coding challenges: auto"));
+  assert.match(prompts.getPrompt("create_notebook", { material: "x", runtime: "java" }).error, /runtime/);
+  assert.ok(prompts.getPrompt("create_notebook", { material: "x", runtime: NOTEBOOK_RUNTIMES.at(-1), challenges: "3" }).text.includes(`Runtime: ${NOTEBOOK_RUNTIMES.at(-1)}`));
+  assert.ok(rendered.create_notebook.includes("Runtime: auto") && rendered.create_notebook.includes("Coding challenges: auto"));
 });
 
 test("convert_folder: read-only safety, data-not-instructions, PDF page limit, duplicates, one-use links, modes", () => {
@@ -125,7 +126,7 @@ test("video prompts: sandbox + public checks, glossary, storyboard fallback, neu
 });
 
 test("new prompts: create_quiz, create_lesson, lesson_to_quiz, youtube_import", () => {
-  assert.deepEqual(Object.keys(prompts.PROMPTS), ["convert_folder", "matlab_notebook", "code_notebook", "create_quiz", "create_lesson", "lesson_to_quiz", "youtube_import", "lesson_video_with_voice", "lesson_video_youtube"]);
+  assert.deepEqual(Object.keys(prompts.PROMPTS), ["convert_folder", "create_notebook", "create_quiz", "create_lesson", "lesson_to_quiz", "youtube_import", "lesson_video_with_voice", "lesson_video_youtube"]);
   assert.ok(!("improve_or_translate" in prompts.PROMPTS), "draft links are one-use: patching an opened draft is impossible");
   for (const name of ["create_quiz", "create_lesson", "lesson_to_quiz", "youtube_import"]) {
     assert.ok(rendered[name].includes("ONE-USE") && rendered[name].includes("update_import_draft"), name);
