@@ -222,15 +222,17 @@ export function buildAll({ write = true, check = false } = {}) {
       throw new Error(`Target file not found: ${target.file}`);
     }
 
-    const originalContent = fs.readFileSync(fullPath, "utf8");
+    const raw = fs.readFileSync(fullPath, "utf8");
+    const eol = raw.includes("\r\n") ? "\r\n" : "\n";
+    const originalContent = raw.replace(/\r\n/g, "\n");
     const rendered = renderAppSidebar({ activeNav: target.activeNav });
     const updatedContent = injectSidebarIntoHtml(originalContent, rendered);
 
-    const isStale = originalContent !== updatedContent;
+    const isStale = originalContent !== updatedContent.replace(/\r\n/g, "\n");
     if (isStale) {
       staleCount++;
       if (write) {
-        fs.writeFileSync(fullPath, updatedContent, "utf8");
+        fs.writeFileSync(fullPath, updatedContent.replace(/\r?\n/g, eol), "utf8");
       }
     }
 
@@ -243,15 +245,17 @@ export function buildAll({ write = true, check = false } = {}) {
   // Process documents-shell.js
   const docShellPath = path.join(ROOT, DOCUMENTS_SHELL_FILE);
   if (fs.existsSync(docShellPath)) {
-    const originalShell = fs.readFileSync(docShellPath, "utf8");
+    const raw = fs.readFileSync(docShellPath, "utf8");
+    const eol = raw.includes("\r\n") ? "\r\n" : "\n";
+    const originalShell = raw.replace(/\r\n/g, "\n");
     const docsMarkup = renderDocsShellSidebar();
     const updatedShell = updateDocumentsShellSource(originalShell, docsMarkup);
 
-    const isStale = originalShell !== updatedShell;
+    const isStale = originalShell !== updatedShell.replace(/\r\n/g, "\n");
     if (isStale) {
       staleCount++;
       if (write) {
-        fs.writeFileSync(docShellPath, updatedShell, "utf8");
+        fs.writeFileSync(docShellPath, updatedShell.replace(/\r?\n/g, eol), "utf8");
       }
     }
 

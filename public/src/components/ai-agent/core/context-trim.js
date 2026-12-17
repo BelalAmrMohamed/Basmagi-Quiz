@@ -25,7 +25,7 @@ export const KEEP_ATTACHMENT_TURNS = 2;
 export const MAX_WIRE_BYTES = 3.5 * 1024 * 1024;
 
 export const HEAVY_INPUT_TOOLS = new Set([
-  "create_quiz", "create_lesson", "create_notebook", "edit_item", "edit_quiz", "create_flashcards",
+  "create_quiz", "create_lesson", "create_notebook", "edit_item", "edit_quiz", "create_flashcards", "create_file", "create_pdf", "edit_pdf",
 ]);
 
 /** Approximate JSON size of the messages (base64 counted at its string length). */

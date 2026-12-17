@@ -95,7 +95,8 @@ import { chargeAgentTurn } from "./_quota.js";
 import { callProvider, openProviderStream, isSupportedProvider } from "./_providerClients.js";
 import { OWN_KEY_DEFAULT_MODELS, resolveModelId, resolvePlatformModelId } from "../../public/src/shared/ai-models.js";
 import { describeProviderError, buildDebugInfo } from "./_providerErrors.js";
-import { SEARCH_YOUTUBE_TOOL, LIST_YOUTUBE_TOOL, ADD_YOUTUBE_TOOL, SUMMARIZE_YOUTUBE_TOOL, REMOVE_YOUTUBE_TOOL } from "./_tools.js";
+import { SEARCH_YOUTUBE_TOOL, LIST_YOUTUBE_TOOL, ADD_YOUTUBE_TOOL, SUMMARIZE_YOUTUBE_TOOL, REMOVE_YOUTUBE_TOOL, CREATE_FILE_TOOL, EDIT_PDF_TOOL, CREATE_PDF_TOOL } from "./_tools.js";
+import { handleCreatePdfRequest } from "./_pdfMarkdown.js";
 import { CREATE_QUIZ_TOOL, ADD_LESSON_QUESTION_TOOL, CREATE_LESSON_TOOL, ADD_LESSON_SECTION_TOOL, EDIT_QUIZ_TOOL, EDIT_CURRENT_QUIZ_TOOL, DELETE_QUIZ_TOOL, RESET_QUIZ_PAGE_TOOL, CREATE_FOLDER_TOOL, CREATE_COURSE_TOOL, MOVE_ITEM_TOOL, FETCH_ATTACHED_QUIZ_TOOL, FETCH_ATTACHED_LESSON_TOOL, SEARCH_LIBRARY_TOOL, PARSE_ITEM_INFO_TOOL, GET_USER_ACTIVITY_TOOL, GET_CREATOR_INFO_TOOL, DISPLAY_CREATOR_CARD_TOOL, CREATE_FLASHCARDS_TOOL, NOTEBOOK_ADD_CELL_TOOL, NOTEBOOK_EDIT_CELL_TOOL, NOTEBOOK_DELETE_CELL_TOOL, NOTEBOOK_RUN_CELL_TOOL, NOTEBOOK_SET_CELLS_TOOL, NOTEBOOK_RUN_ALL_TOOL, NOTEBOOK_CLEAR_OUTPUTS_TOOL, NOTEBOOK_LIST_FILES_TOOL, NOTEBOOK_READ_FILE_TOOL, NOTEBOOK_WRITE_FILE_TOOL, NOTEBOOK_DELETE_FILE_TOOL, NOTEBOOK_RENAME_FILE_TOOL, NOTEBOOK_LIST_SAMPLES_TOOL, NOTEBOOK_ADD_FROM_SAMPLES_TOOL, NOTEBOOK_SEARCH_CELLS_TOOL, CREATE_NOTEBOOK_TOOL, EDIT_ITEM_TOOL, GET_AUTHORING_GUIDE_TOOL } from "./_tools.js";
 import jwt from "jsonwebtoken";
 import mammoth from "mammoth";
@@ -425,6 +426,9 @@ export const TOOLS_BY_NAME = {
   add_youtube: ADD_YOUTUBE_TOOL,
   summarize_youtube: SUMMARIZE_YOUTUBE_TOOL,
   remove_youtube: REMOVE_YOUTUBE_TOOL,
+  create_file: CREATE_FILE_TOOL,
+  create_pdf: CREATE_PDF_TOOL,
+  edit_pdf: EDIT_PDF_TOOL,
 };
 
 // Historical default — the home page's original three tools — kept so
@@ -482,6 +486,10 @@ export default async function handler(req, res) {
   applyCors(req, res);
   if (req.method === "OPTIONS") return res.status(200).end();
   if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
+
+  if (req.body?.action === "createPdf") {
+    return handleCreatePdfRequest(req, res);
+  }
 
   const { provider, model, effort, messages, useOwnKey, ownKey, systemPrompt, enableTools, toolNames, turnId, stream } =
     req.body || {};
@@ -548,7 +556,7 @@ export default async function handler(req, res) {
       // `debug` = full redacted technical text for the UI's "copy details" button.
       const debug = friendly?.debug || buildDebugInfo(err, ctx);
       if (streamState?.opened) {
-        if (err?.name !== "AbortError") streamState.fail(friendly?.message || err.message, { code: friendly?.code, debug });
+        if (err?.name !== "AbortError") streamState.fail(friendly?.message || err.message, { code: friendly?.code, debug, transient: isTransientUpstreamStatus(friendly?.status ?? err.upstreamStatus) || undefined });
         return res;
       }
       console.error(
@@ -649,7 +657,7 @@ export default async function handler(req, res) {
     if (streamState?.opened) {
       const friendly = describeProviderError(err, platformCtx);
       const debug = friendly?.debug || buildDebugInfo(err, platformCtx);
-      if (err?.name !== "AbortError") streamState.fail(friendly?.message || "فشل الاتصال بمزوّد الذكاء الاصطناعي", { code: friendly?.code, debug });
+      if (err?.name !== "AbortError") streamState.fail(friendly?.message || "فشل الاتصال بمزوّد الذكاء الاصطناعي", { code: friendly?.code, debug, transient: isTransientUpstreamStatus(friendly?.status ?? err.upstreamStatus) || undefined });
       return res;
     }
     console.error(

@@ -24,6 +24,8 @@ const BASELINE = new Set([
   '[class*="skel"]', '[class*="skel"] *', '[aria-busy="true"]', '[aria-busy="true"] *', "[data-loading]", "[data-loading] *",
   ".section-icon", ".section-icon *", ".menu-icon-line", ".menu-item svg", ".menu-item svg *", ".bottom-nav-icon svg", ".bottom-nav-icon svg *",
   ".create-quiz-modal__prompt-hint-arrow", ".create-quiz-modal__prompt-hint-arrow *", ".cm-cursorLayer", ".cm-cursorLayer *",
+  // The about page keeps its own motion on purpose (see about.css).
+  ".ab-main", ".ab-main *", ".ab-rail", ".ab-rail *",
 ]);
 
 test("every reduced-motion stripping rule excludes the shared .is-loading-anim marker", () => {

@@ -1,30 +1,40 @@
 // =============================================================================
 // public/src/components/ai-agent/ai-agent-attachment-preview.js
-// Preview of one chat attachment, shown INSIDE the agent window as a layer over the
-// chat area (openWindowLayer, ai-agent-window.js) — never over the whole page.
-//   - image files: the picture, contain-fitted, with a caption bar (name, type, size, pixels)
-//   - platform items (quiz, lesson, notebook, YouTube video/playlist, course, folder): a card
-//     with the kind icon + label from core/chat-attachments.js and the real details
-//   - any other file: an icon card (name, type, size)
-// Where it makes sense there is an "open" action: quiz / lesson / notebook open their page,
-// YouTube opens its floating window (or YouTube itself when the item is not in «محتواي»).
-// All text goes in through textContent; only static icon strings use innerHTML.
+// Claude-style split-pane preview for ALL user attachments:
+//   - image files: contain-fitted preview + dimensions + Download
+//   - PDF / text / code / markdown / HTML files: rich document/code preview + Copy + Download
+//   - notebooks: rendered markdown & code cells + JSON toggle + Open
+//   - quizzes: questions, options, correct markers, explanations + JSON toggle + Open
+//   - lessons: sections, markdown blocks, embedded questions + JSON toggle + Open
+//   - folders & courses: hierarchical tree of subfolders/items + JSON toggle
+//   - YouTube videos & playlists: metadata + video list + Open
+// All text goes in through textContent; only static icon strings & renderMarkdown output use innerHTML.
 // =============================================================================
 
-import { openWindowLayer } from "./ai-agent-window.js";
 import { ATTACHMENT_KIND_LABEL_AR, iconForAttachment, labelForAttachment } from "./core/chat-attachments.js";
 import { isYoutubeAttachment, formatDuration } from "./core/youtube-attachment.js";
+import { openPreviewTab } from "./ai-agent-preview-pane.js";
+import {
+  buildTextOrPdfPreviewSpec,
+  decodeBase64Utf8,
+  downloadGeneratedFile,
+} from "./ai-agent-file-preview.js";
+import { renderMarkdown, detectDirection } from "../../shared/markdown.js";
 
 const svg = (body, size = 18, sw = 2) =>
   `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${body}</svg>`;
-const ICON_CLOSE = svg('<path d="M18 6 6 18"/><path d="m6 6 12 12"/>', 18, 2.25);
-const ICON_OPEN = svg('<path d="M7 17 17 7"/><path d="M8 7h9v9"/>', 16, 2.25);
-const ICON_IMAGE = svg('<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>', 20);
+const ICON_IMAGE = svg('<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>', 18);
 
 const OPEN_LABEL = {
   quiz: "افتح الامتحان", lesson: "افتح الدرس", notebook: "افتح الدفتر",
-  youtube_video: "شغّل الفيديو", youtube_playlist: "افتح قائمة التشغيل",
+  youtube_video: "شغّل الفيديو", youtube_playlist: "افتح القائمة",
 };
+
+const TEXT_FILE_EXTS = new Set([
+  "txt", "md", "markdown", "html", "htm", "css", "js", "mjs", "cjs", "ts", "tsx", "jsx",
+  "py", "m", "cpp", "cc", "c", "h", "hpp", "java", "json", "csv", "tsv", "xml", "svg",
+  "sql", "yaml", "yml", "sh", "ps1", "tex", "ini", "env", "log",
+]);
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -35,6 +45,18 @@ function el(tag, className, text) {
 
 function isImageAttachment(att) {
   return att?.kind === "file" && String(att.mimeType || "").startsWith("image/") && !!att.base64;
+}
+
+function isPdfAttachment(att) {
+  const ext = /\.([a-z0-9]{1,12})$/i.exec(String(att?.name || ""))?.[1]?.toLowerCase() || "";
+  return att?.kind === "file" && (String(att.mimeType || "").includes("pdf") || ext === "pdf");
+}
+
+function isTextAttachment(att) {
+  if (att?.kind !== "file") return false;
+  const mime = String(att.mimeType || "").toLowerCase();
+  const ext = /\.([a-z0-9]{1,12})$/i.exec(String(att.name || ""))?.[1]?.toLowerCase() || "";
+  return mime.startsWith("text/") || mime === "application/json" || mime === "application/xml" || TEXT_FILE_EXTS.has(ext);
 }
 
 function kindKey(att) {
@@ -49,7 +71,6 @@ function kindLabel(att, key) {
   return ATTACHMENT_KIND_LABEL_AR[att.itemType] || ATTACHMENT_KIND_LABEL_AR[att.kind] || "مرفق";
 }
 
-/** Exact size of a base64 payload (not the length of the string). */
 function base64Bytes(b64) {
   if (typeof b64 !== "string" || !b64) return null;
   const pad = b64.endsWith("==") ? 2 : b64.endsWith("=") ? 1 : 0;
@@ -113,7 +134,6 @@ export function pageHrefFor(att) {
   return "";
 }
 
-/** Opens a YouTube attachment in its floating window; true when it did. */
 async function openYoutubeWindow(att) {
   try {
     const { findLibraryItem } = await import("../../features/home/youtube-library.js");
@@ -156,161 +176,433 @@ function textBlock(title, text) {
   return section;
 }
 
-function platformDetails(att, key) {
-  const nodes = [];
-  const origin = att.source === "platform" ? "المنصة" : att.source === "local" ? "محتواي" : "";
-  if (isYoutubeAttachment(att)) {
-    const p = att.payload || {};
-    const rows = [["القناة", p.channel]];
-    if (key === "youtube_playlist") rows.push(["عدد الفيديوهات", p.videoCount ? String(p.videoCount) : ""]);
-    else rows.push(["المدة", p.duration || formatDuration(p.durationSeconds) || ""]);
-    rows.push(["تاريخ النشر", formatDate(p.publishedAt)], ["المصدر", origin]);
-    const list = factsList(rows);
-    if (list) nodes.push(list);
-    if (key === "youtube_playlist" && Array.isArray(p.videoTitles) && p.videoTitles.length) {
-      const shown = p.videoTitles.slice(0, 8);
-      const section = el("section", "ai-att-text");
-      section.appendChild(el("h3", "ai-att-text-title", "فيديوهات القائمة"));
-      const ol = el("ol", "ai-att-videos");
-      shown.forEach((t) => { const li = el("li", null, String(t)); li.dir = "auto"; ol.appendChild(li); });
-      section.appendChild(ol);
-      const rest = (p.videoCount || p.videoTitles.length) - shown.length;
-      if (rest > 0) section.appendChild(el("p", "ai-att-more", `و${rest.toLocaleString("ar-EG")} فيديو آخر`));
-      nodes.push(section);
+function renderJsonStage(container, payload) {
+  const pre = el("pre", "ai-file-preview-code");
+  pre.dir = "ltr";
+  pre.appendChild(el("code", null, JSON.stringify(payload, null, 2)));
+  container.appendChild(pre);
+}
+
+function buildPrimaryAction(att, key) {
+  const openLabel = OPEN_LABEL[key];
+  if (!openLabel) return null;
+  const href = isYoutubeAttachment(att) ? "" : pageHrefFor(att);
+  if (!href && !isYoutubeAttachment(att)) return null;
+  return {
+    label: openLabel,
+    onClick: async (btn) => {
+      if (href) { window.location.href = href; return; }
+      btn.disabled = true;
+      const opened = await openYoutubeWindow(att);
+      if (opened) return;
+      const external = safeExternalUrl(att.payload?.url);
+      if (external) { window.open(external, "_blank", "noopener,noreferrer"); return; }
+      btn.disabled = false;
+    },
+  };
+}
+
+function renderNotebookPreview(container, att) {
+  const nb = att.payload?.content || att.payload || {};
+  const cells = Array.isArray(nb.cells) ? nb.cells : [];
+  const wrap = el("div", "ai-att-doc");
+  wrap.dir = "rtl";
+
+  if (att.payload?.description || nb.description) {
+    wrap.appendChild(textBlock("الوصف", att.payload?.description || nb.description));
+  }
+  if (!cells.length) {
+    wrap.appendChild(el("p", "ai-file-preview-empty", att.summary || "لا توجد خلايا متاحة للعرض."));
+    container.appendChild(wrap);
+    return;
+  }
+
+  const runtime = nb.runtime === "cpp" ? "C++17" : "MATLAB";
+  cells.forEach((cell, idx) => {
+    const card = el("section", `ai-att-cell ai-att-cell--${cell.type === "code" ? "code" : "md"}`);
+    const head = el("div", "ai-att-cell-head");
+    head.append(
+      el("span", "ai-att-cell-num", `#${cell.n || idx + 1}`),
+      el("span", "ai-att-cell-kind", cell.type === "code" ? runtime : "Markdown"),
+    );
+    if (cell.challenge) head.appendChild(el("span", "ai-att-cell-badge", "تحدي برمجي"));
+    card.appendChild(head);
+
+    if (cell.type === "code") {
+      const pre = el("pre", "ai-file-preview-code");
+      pre.dir = "ltr";
+      pre.appendChild(el("code", null, String(cell.source || "")));
+      card.appendChild(pre);
+      if (cell.challenge?.expectedOutput) {
+        const exp = el("div", "ai-att-cell-expected");
+        exp.appendChild(el("span", null, "الناتج المتوقع:"));
+        const outPre = el("pre", "ai-file-preview-code");
+        outPre.dir = "ltr";
+        outPre.appendChild(el("code", null, String(cell.challenge.expectedOutput)));
+        exp.appendChild(outPre);
+        card.appendChild(exp);
+      }
+    } else {
+      const md = el("div", "ai-file-preview-markdown ai-agent-msg-markdown");
+      const src = String(cell.source || "");
+      md.dir = detectDirection(src) || "auto";
+      md.innerHTML = renderMarkdown(src);
+      card.appendChild(md);
     }
-    if (p.description) nodes.push(textBlock("الوصف", p.description));
-    return nodes;
+    wrap.appendChild(card);
+  });
+
+  container.appendChild(wrap);
+}
+
+function renderQuizPreview(container, att) {
+  const questions = Array.isArray(att.payload?.questions) ? att.payload.questions : [];
+  const wrap = el("div", "ai-att-doc");
+  wrap.dir = "rtl";
+
+  if (att.summary) wrap.appendChild(textBlock("ملخص الامتحان", att.summary));
+  if (!questions.length) {
+    wrap.appendChild(el("p", "ai-file-preview-empty", "لا توجد أسئلة متاحة للمعاينة."));
+    container.appendChild(wrap);
+    return;
   }
-  const facts = parseFacts(att.summary, { allowSingle: att.kind !== "lesson" });
-  if (facts) {
-    const list = factsList([...facts, ["المصدر", origin]]);
-    if (list) nodes.push(list);
-  } else {
-    if (att.summary) nodes.push(textBlock(att.kind === "lesson" ? "الوصف" : "تفاصيل", att.summary));
-    const list = factsList([["المصدر", origin]]);
-    if (list) nodes.push(list);
+
+  questions.forEach((q, idx) => {
+    const card = el("section", "ai-att-qcard");
+    const kind = q.questionKind || (Array.isArray(q.options) && q.options.length ? "mcq" : "essay");
+    const kindLabelText = kind === "complete" ? "أكمل" : kind === "essay" ? "مقالي" : q.multiSelect ? "اختيار متعدد" : "اختيار من متعدد";
+
+    const head = el("div", "ai-att-cell-head");
+    head.append(
+      el("span", "ai-att-cell-num", `سؤال ${idx + 1}`),
+      el("span", "ai-att-cell-kind", kindLabelText),
+    );
+    card.appendChild(head);
+
+    const promptText = String(q.q || q.prompt || "");
+    const promptEl = el("div", "ai-att-qcard-prompt ai-agent-msg-markdown");
+    promptEl.dir = detectDirection(promptText) || "auto";
+    promptEl.innerHTML = renderMarkdown(promptText);
+    card.appendChild(promptEl);
+
+    const options = Array.isArray(q.options) ? q.options : [];
+    const correctSet = new Set(
+      Array.isArray(q.correct) ? q.correct.map(Number)
+        : Array.isArray(q.correctIndexes) ? q.correctIndexes.map(Number)
+          : Number.isInteger(q.correctIndex) ? [q.correctIndex] : [],
+    );
+
+    if (options.length) {
+      const ul = el("ul", "ai-att-qcard-opts");
+      options.forEach((opt, optIdx) => {
+        const li = el("li", `ai-att-qcard-opt${correctSet.has(optIdx) ? " is-correct" : ""}`);
+        li.dir = "auto";
+        li.textContent = String(opt);
+        ul.appendChild(li);
+      });
+      card.appendChild(ul);
+    } else if (q.modelAnswer || q.answer) {
+      const ans = el("div", "ai-att-qcard-answer");
+      ans.dir = "auto";
+      ans.textContent = `الإجابة: ${q.modelAnswer || q.answer}`;
+      card.appendChild(ans);
+    }
+
+    if (q.explanation) {
+      const exp = el("div", "ai-att-qcard-exp");
+      exp.dir = "auto";
+      exp.textContent = `التفسير: ${q.explanation}`;
+      card.appendChild(exp);
+    }
+
+    wrap.appendChild(card);
+  });
+
+  container.appendChild(wrap);
+}
+
+function renderLessonPreview(container, att) {
+  const payload = att.payload || {};
+  const content = payload.content || payload;
+  const sections = Array.isArray(content?.sections) ? content.sections : [];
+  const wrap = el("div", "ai-att-doc");
+  wrap.dir = "rtl";
+
+  if (payload.description || att.summary) {
+    wrap.appendChild(textBlock("الوصف", payload.description || att.summary));
   }
-  return nodes;
+
+  if (payload.passwordProtected && !sections.length) {
+    wrap.appendChild(el("p", "ai-file-preview-empty", "هذا الدرس محمي بكلمة مرور."));
+    container.appendChild(wrap);
+    return;
+  }
+
+  if (!sections.length) {
+    wrap.appendChild(el("p", "ai-file-preview-empty", "لا توجد أقسام محملة للمعاينة."));
+    container.appendChild(wrap);
+    return;
+  }
+
+  sections.forEach((sec, idx) => {
+    const secEl = el("section", "ai-att-section");
+    const h = el("h3", "ai-att-section-title", sec.title || `القسم ${idx + 1}`);
+    h.dir = "auto";
+    secEl.appendChild(h);
+
+    const blocks = Array.isArray(sec.blocks) ? sec.blocks : (sec.content ? [{ type: "markdown", body: sec.content }] : []);
+    blocks.forEach((block) => {
+      if (block.type === "question") {
+        const qBox = el("div", "ai-att-qcard");
+        const qText = String(block.prompt || block.q || "");
+        const p = el("div", "ai-att-qcard-prompt ai-agent-msg-markdown");
+        p.dir = detectDirection(qText) || "auto";
+        p.innerHTML = renderMarkdown(qText);
+        qBox.appendChild(p);
+        if (Array.isArray(block.options) && block.options.length) {
+          const ul = el("ul", "ai-att-qcard-opts");
+          block.options.forEach((opt, i) => {
+            const isCorrect = Number(block.correctIndex) === i || (Array.isArray(block.correctIndexes) && block.correctIndexes.includes(i));
+            const li = el("li", `ai-att-qcard-opt${isCorrect ? " is-correct" : ""}`, String(opt));
+            li.dir = "auto";
+            ul.appendChild(li);
+          });
+          qBox.appendChild(ul);
+        }
+        secEl.appendChild(qBox);
+      } else {
+        const mdText = String(block.body || block.markdown || block.text || "");
+        if (!mdText) return;
+        const md = el("div", "ai-file-preview-markdown ai-agent-msg-markdown");
+        md.dir = detectDirection(mdText) || "auto";
+        md.innerHTML = renderMarkdown(mdText);
+        secEl.appendChild(md);
+      }
+    });
+
+    wrap.appendChild(secEl);
+  });
+
+  container.appendChild(wrap);
+}
+
+function renderTreeNodes(nodes, depth = 0) {
+  const ul = el("ul", "ai-att-tree");
+  ul.style.setProperty("--tree-depth", String(depth));
+  for (const node of nodes || []) {
+    const li = el("li", `ai-att-tree-item ai-att-tree-item--${node.kind || "item"}`);
+    const row = el("div", "ai-att-tree-row");
+    const icon = el("span", "ai-att-tree-icon");
+    icon.innerHTML = iconForAttachment({ kind: node.kind === "notebook" ? "lesson" : (node.kind || "folder"), itemType: node.kind === "notebook" ? "notebook" : node.itemType });
+    const title = el("span", "ai-att-tree-title", node.title || node.name || "بدون عنوان");
+    title.dir = "auto";
+    row.append(icon, title);
+    if (node.kind === "quiz" && Number.isFinite(node.questionCount)) {
+      row.appendChild(el("span", "ai-att-tree-meta", `${node.questionCount} سؤال`));
+    } else if (Array.isArray(node.children)) {
+      row.appendChild(el("span", "ai-att-tree-meta", `${node.children.length} عنصر`));
+    }
+    li.appendChild(row);
+    if (Array.isArray(node.children) && node.children.length) {
+      li.appendChild(renderTreeNodes(node.children, depth + 1));
+    }
+    ul.appendChild(li);
+  }
+  return ul;
+}
+
+function renderFolderOrCoursePreview(container, att) {
+  const wrap = el("div", "ai-att-doc");
+  wrap.dir = "rtl";
+  const facts = parseFacts(att.summary, { allowSingle: true });
+  const origin = att.source === "platform" ? "المنصة" : att.source === "local" ? "محتواي" : "";
+  const list = factsList([...(facts || []), ["المصدر", origin]]);
+  if (list) wrap.appendChild(list);
+
+  const tree = Array.isArray(att.payload?.tree) ? att.payload.tree : [];
+  if (tree.length) {
+    wrap.appendChild(el("h3", "ai-att-section-title", "المحتويات"));
+    wrap.appendChild(renderTreeNodes(tree));
+  } else if (!facts && att.summary) {
+    wrap.appendChild(textBlock("التفاصيل", att.summary));
+  }
+  container.appendChild(wrap);
+}
+
+function renderYoutubePreview(container, att, key) {
+  const wrap = el("div", "ai-att-doc");
+  wrap.dir = "rtl";
+  const p = att.payload || {};
+  const origin = att.source === "platform" ? "المنصة" : att.source === "local" ? "محتواي" : "";
+  const rows = [["القناة", p.channel]];
+  if (key === "youtube_playlist") rows.push(["عدد الفيديوهات", p.videoCount ? String(p.videoCount) : ""]);
+  else rows.push(["المدة", p.duration || formatDuration(p.durationSeconds) || ""]);
+  rows.push(["تاريخ النشر", formatDate(p.publishedAt)], ["المصدر", origin]);
+  const list = factsList(rows);
+  if (list) wrap.appendChild(list);
+
+  if (key === "youtube_playlist" && Array.isArray(p.videoTitles) && p.videoTitles.length) {
+    const section = el("section", "ai-att-text");
+    section.appendChild(el("h3", "ai-att-text-title", "فيديوهات القائمة"));
+    const ol = el("ol", "ai-att-videos");
+    p.videoTitles.slice(0, 20).forEach((t) => { const li = el("li", null, String(t)); li.dir = "auto"; ol.appendChild(li); });
+    section.appendChild(ol);
+    const rest = (p.videoCount || p.videoTitles.length) - Math.min(20, p.videoTitles.length);
+    if (rest > 0) section.appendChild(el("p", "ai-att-more", `و${rest.toLocaleString("ar-EG")} فيديو آخر`));
+    wrap.appendChild(section);
+  }
+  if (p.description) wrap.appendChild(textBlock("الوصف", p.description));
+  container.appendChild(wrap);
 }
 
 /**
- * @param {HTMLElement} anchor  any element inside the agent window (the chat panel, the clicked tile)
- * @param {object} att  a pendingAttachments / in-history attachments[] entry
- *   ({kind, title|name, summary?, payload?, mimeType?, base64?, source?, id?, itemType?})
- * @param {{ returnFocus?: HTMLElement }} [opts]
+ * Opens any user attachment inside the Claude-style split preview pane.
+ * @param {HTMLElement} anchor
+ * @param {object} att
  */
-export function openAttachmentPreview(anchor, att, opts = {}) {
-  if (!att) return null;
+export function openAttachmentPreview(anchor, att) {
+  if (!anchor || !att) return null;
   const key = kindKey(att);
   const label = labelForAttachment(att) || "بدون عنوان";
-  let layer = null;
-  const close = () => layer?.close();
+  const tabId = `att:${key}:${att.id || label}:${att.sizeBytes || att.base64?.length || 0}`;
 
-  const root = el("div", "ai-att");
-  root.dataset.kind = key;
-  root.dir = "rtl";
-
-  // ── Top bar: kind + close ──
-  const bar = el("div", "ai-att-bar");
-  const chip = el("span", "ai-att-chip");
-  const chipIcon = el("span", "ai-att-chip-icon");
-  chipIcon.innerHTML = key === "image" ? ICON_IMAGE : iconForAttachment(att.kind ? att : { kind: "file" });
-  chip.append(chipIcon, el("span", null, kindLabel(att, key)));
-  const closeBtn = el("button", "ai-att-close");
-  closeBtn.type = "button";
-  closeBtn.setAttribute("aria-label", "إغلاق المعاينة");
-  closeBtn.title = "إغلاق";
-  closeBtn.innerHTML = ICON_CLOSE;
-  closeBtn.addEventListener("click", close);
-  bar.append(chip, closeBtn);
-  root.appendChild(bar);
-
-  const stage = el("div", "ai-att-stage");
-  root.appendChild(stage);
-  // Clicking the empty area around the content dismisses it (like a lightbox).
-  stage.addEventListener("click", (e) => { if (e.target === stage) close(); });
-
-  // ── Image ──
+  // 1. User-attached image
   if (key === "image") {
-    const figure = el("figure", "ai-att-figure");
-    const img = document.createElement("img");
-    img.className = "ai-att-image";
-    img.alt = label;
-    img.decoding = "async";
-    img.src = `data:${att.mimeType};base64,${att.base64}`;
-    figure.appendChild(img);
-    stage.appendChild(figure);
+    const sizeText = formatBytes(base64Bytes(att.base64));
+    return openPreviewTab(anchor, {
+      id: tabId,
+      title: label,
+      badge: friendlyType(att),
+      meta: sizeText,
+      accent: "image",
+      iconSvg: ICON_IMAGE,
+      modes: [
+        {
+          id: "image",
+          label: "الصورة",
+          render: (container) => {
+            const figure = el("figure", "ai-att-figure ai-att-figure--pane");
+            const img = document.createElement("img");
+            img.className = "ai-att-image";
+            img.alt = label;
+            img.decoding = "async";
+            img.src = `data:${att.mimeType};base64,${att.base64}`;
+            const dims = el("figcaption", "ai-att-caption-meta", sizeText);
+            img.addEventListener("load", () => {
+              dims.textContent = [friendlyType(att), sizeText, `${img.naturalWidth}×${img.naturalHeight}`].filter(Boolean).join(" · ");
+            }, { once: true });
+            figure.append(img, dims);
+            container.appendChild(figure);
+          },
+        },
+      ],
+      onDownload: () => downloadGeneratedFile({
+        filename: label,
+        mimeType: att.mimeType,
+        base64: att.base64,
+      }),
+      downloadLabel: "تحميل الصورة",
+    });
+  }
 
-    const caption = el("div", "ai-att-caption");
-    const name = el("span", "ai-att-caption-name", label);
-    name.dir = "auto";
-    name.title = label;
-    const meta = el("span", "ai-att-caption-meta");
-    const metaParts = [friendlyType(att), formatBytes(base64Bytes(att.base64))].filter(Boolean);
-    const render = (dims) => { meta.textContent = [...metaParts, dims].filter(Boolean).join("  ·  "); };
-    render("");
-    img.addEventListener("load", () => render(`${img.naturalWidth}×${img.naturalHeight}`), { once: true });
-    caption.append(name, meta);
-    root.appendChild(caption);
+  // 2. User-attached PDF file
+  if (isPdfAttachment(att) && att.base64) {
+    const spec = buildTextOrPdfPreviewSpec({
+      tabId,
+      kind: "pdf",
+      filename: label,
+      mimeType: "application/pdf",
+      extension: "pdf",
+      sizeBytes: base64Bytes(att.base64),
+      base64: att.base64,
+    });
+    return openPreviewTab(anchor, spec);
+  }
+
+  // 3. User-attached text/code/markdown/HTML file
+  if (isTextAttachment(att) && (att.base64 || typeof att.content === "string")) {
+    const content = typeof att.content === "string" ? att.content : decodeBase64Utf8(att.base64);
+    const ext = /\.([a-z0-9]{1,12})$/i.exec(String(att.name || ""))?.[1]?.toLowerCase() || "txt";
+    const spec = buildTextOrPdfPreviewSpec({
+      tabId,
+      kind: "text",
+      filename: label,
+      mimeType: att.mimeType || "text/plain",
+      extension: ext,
+      sizeBytes: base64Bytes(att.base64) ?? new Blob([content]).size,
+      content,
+    });
+    return openPreviewTab(anchor, spec);
+  }
+
+  // 4. Other binary file attachment
+  if (att.kind === "file") {
+    const sizeText = formatBytes(base64Bytes(att.base64));
+    return openPreviewTab(anchor, {
+      id: tabId,
+      title: label,
+      badge: friendlyType(att),
+      meta: sizeText,
+      accent: "text",
+      iconSvg: iconForAttachment(att),
+      modes: [
+        {
+          id: "info",
+          label: "التفاصيل",
+          render: (container) => {
+            const card = el("div", "ai-att-doc");
+            card.dir = "rtl";
+            const list = factsList([["الاسم", label], ["النوع", friendlyType(att)], ["الحجم", sizeText]]);
+            if (list) card.appendChild(list);
+            card.appendChild(el("p", "ai-file-preview-empty", "هذا النوع من الملفات غير قابل للمعاينة النصية المباشرة."));
+            container.appendChild(card);
+          },
+        },
+      ],
+      ...(att.base64 ? {
+        onDownload: () => downloadGeneratedFile({
+          filename: label,
+          mimeType: att.mimeType || "application/octet-stream",
+          base64: att.base64,
+        }),
+        downloadLabel: "تحميل الملف",
+      } : {}),
+    });
+  }
+
+  // 5. Platform items: notebook, quiz, lesson, folder, course, youtube
+  const primaryAction = buildPrimaryAction(att, key);
+  const iconSvg = iconForAttachment(att.kind ? att : { kind: "file" });
+  const badge = kindLabel(att, key);
+  const payloadCopy = att.payload ? () => JSON.stringify(att.payload, null, 2) : null;
+
+  const modes = [];
+  if (key === "notebook") {
+    modes.push({ id: "cells", label: "الخلايا", render: (c) => renderNotebookPreview(c, att) });
+  } else if (key === "quiz") {
+    modes.push({ id: "questions", label: "الأسئلة", render: (c) => renderQuizPreview(c, att) });
+  } else if (key === "lesson") {
+    modes.push({ id: "lesson", label: "المحتوى", render: (c) => renderLessonPreview(c, att) });
+  } else if (key === "folder" || key === "course") {
+    modes.push({ id: "tree", label: "المحتويات", render: (c) => renderFolderOrCoursePreview(c, att) });
   } else {
-    // ── Platform item / plain file: one card ──
-    const card = el("article", "ai-att-card");
-    const tile = el("div", "ai-att-tile");
-    tile.innerHTML = iconForAttachment(att.kind ? att : { kind: "file" });
-    const heading = el("h2", "ai-att-title", label);
-    heading.dir = "auto";
-    card.append(tile, heading);
-
-    if (att.kind === "file") {
-      const list = factsList([["النوع", friendlyType(att)], ["الحجم", formatBytes(base64Bytes(att.base64))]]);
-      if (list) card.appendChild(list);
-      if (!list) card.appendChild(el("p", "ai-att-more", "لا توجد معاينة لهذا الملف."));
-    } else {
-      platformDetails(att, key).forEach((n) => card.appendChild(n));
-    }
-    stage.appendChild(card);
+    modes.push({ id: "details", label: "التفاصيل", render: (c) => renderYoutubePreview(c, att, key) });
   }
 
-  // ── Actions ──
-  const status = el("p", "ai-att-status");
-  status.setAttribute("role", "status");
-  const actions = el("div", "ai-att-actions");
-  const openLabel = OPEN_LABEL[key];
-  if (openLabel) {
-    const href = isYoutubeAttachment(att) ? "" : pageHrefFor(att);
-    if (href || isYoutubeAttachment(att)) {
-      const primary = el("button", "ai-att-btn ai-att-btn--primary");
-      primary.type = "button";
-      primary.append(el("span", null, openLabel));
-      primary.insertAdjacentHTML("beforeend", ICON_OPEN);
-      primary.addEventListener("click", async () => {
-        if (href) { window.location.href = href; return; }
-        primary.disabled = true;
-        const opened = await openYoutubeWindow(att);
-        if (opened) { close(); return; }
-        const external = safeExternalUrl(att.payload?.url);
-        if (external) { window.open(external, "_blank", "noopener,noreferrer"); close(); return; }
-        status.textContent = "لم يعد هذا العنصر في «محتواي».";
-        primary.disabled = false;
-      });
-      actions.appendChild(primary);
-    }
+  if (att.payload) {
+    modes.push({ id: "json", label: "JSON", render: (c) => renderJsonStage(c, att.payload) });
   }
-  const dismiss = el("button", "ai-att-btn", "إغلاق");
-  dismiss.type = "button";
-  dismiss.addEventListener("click", close);
-  actions.appendChild(dismiss);
-  const foot = el("div", "ai-att-foot");
-  foot.append(status, actions);
-  if (key !== "image") root.appendChild(foot); // images: the caption bar is the footer
 
-  layer = openWindowLayer(anchor, {
-    content: root,
-    label: `معاينة المرفق: ${label}`,
-    variant: "pop",
-    className: "aiw-layer--attachment",
-    initialFocus: closeBtn, // never the "open" button: a stray Enter must not navigate away
-    returnFocus: opts.returnFocus,
+  return openPreviewTab(anchor, {
+    id: tabId,
+    title: label,
+    badge,
+    meta: att.source === "platform" ? "المنصة" : att.source === "local" ? "محتواي" : "",
+    accent: key,
+    iconSvg,
+    modes,
+    copyText: payloadCopy,
+    copyLabel: "نسخ البيانات (JSON)",
+    primaryAction,
   });
-  return layer;
 }

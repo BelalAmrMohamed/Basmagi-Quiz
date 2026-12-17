@@ -52,6 +52,7 @@ export async function readChatResponse(response, { signal, onAssistantStream } =
     else if (event === "error") {
       const e = new Error(payload.error || "تعذر إكمال الطلب");
       if (payload.debug) e.debug = payload.debug; // technical text for the "copy details" button
+      if (payload.transient) e.transient = true;
       throw e;
     }
     if ((event === "text" || event === "thinking") && typeof onAssistantStream === "function") {
@@ -179,6 +180,7 @@ export async function runAgentLoop(params) {
     onToolCallStart,
     onAssistantMessage,
     onAssistantStream,
+    onUsage,
     onThinking,
     onStepChange,
     onHistoryPersist,
@@ -255,7 +257,7 @@ export async function runAgentLoop(params) {
         if (typeof onHistoryPersist === "function") await onHistoryPersist().catch(() => { });
       }
       if (signal?.aborted || streamErr?.name === "AbortError") return { success: false, aborted: true };
-      return { success: false, error: streamErr.message || "تعذر إكمال الطلب", ...(streamErr.debug ? { debug: streamErr.debug } : {}) };
+      return { success: false, error: streamErr.message || "تعذر إكمال الطلب", ...(streamErr.debug ? { debug: streamErr.debug } : {}), ...(streamErr.transient ? { transient: true } : {}) };
     }
     if (signal?.aborted || data._streamAborted) {
       if (data.text || data.thinking) {
@@ -267,8 +269,10 @@ export async function runAgentLoop(params) {
 
     if (!response.ok) {
       // `debug` (full raw provider error) is shown behind a copy button, not inline.
-      return { success: false, error: data.error || "تعذر إكمال الطلب", ...(data.debug || data.detail ? { debug: data.debug || String(data.detail) } : {}) };
+      return { success: false, error: data.error || "تعذر إكمال الطلب", ...(data.debug || data.detail ? { debug: data.debug || String(data.detail) } : {}), ...(data.transient ? { transient: true } : {}) };
     }
+
+    if (data.usage) onUsage?.(data.usage);
 
     // Thinking
     if (data.thinking && typeof onThinking === "function") {

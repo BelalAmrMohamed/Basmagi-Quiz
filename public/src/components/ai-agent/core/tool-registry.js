@@ -17,11 +17,21 @@ import { applyDraftPatch } from "./item-patch-engine.js";
 import { fingerprint } from "./undo.js";
 import { authoringRulesText } from "../../../shared/ai-agent-authoring.js";
 import { createItemCardResult } from "../ai-agent-result-cards.js";
+export {
+  sanitizeGeneratedFilename,
+  extractFileExtension,
+  handleCreateFileToolCall,
+  handleCreatePdfToolCall,
+  handleBuiltinFileToolCall,
+} from "./file-tools.js";
 
 export const TOOL_METADATA = {
   create_quiz: { label: "إنشاء امتحان", badge: "Quiz", icon: "quiz" },
   create_lesson: { label: "إنشاء درس", badge: "Lesson", icon: "lesson" },
   create_notebook: { label: "إنشاء دفتر", badge: "Notebook", icon: "notebook" },
+  create_file: { label: "إنشاء ملف", badge: "File", icon: "file" },
+  edit_pdf: { label: "تعديل PDF", badge: "PDF", icon: "pdf" },
+  create_pdf: { label: "إنشاء PDF", badge: "PDF", icon: "pdf" },
   edit_quiz: { label: "تعديل الامتحان", badge: "Edit", icon: "edit" },
   edit_current_quiz: { label: "تعديل النموذج", badge: "Edit", icon: "edit" },
   edit_item: { label: "تعديل المحتوى", badge: "Edit", icon: "edit" },

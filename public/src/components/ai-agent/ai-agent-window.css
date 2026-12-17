@@ -951,3 +951,19 @@ html body .aiw.is-minimized.fw-placed.fw-placed.fw-placed:not(.is-dragging) {
 .aiw-layer.is-closing {
   pointer-events: none;
 }
+
+.aiw.aiw-compact .ai-preview-pane {
+  position: absolute;
+  inset: 0;
+  z-index: 12;
+  flex: none;
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  border-inline-start: none;
+}
+
+.aiw.aiw-compact .ai-preview-resizer,
+.aiw.aiw-compact .ai-preview-expand-btn {
+  display: none;
+}

@@ -719,3 +719,94 @@ export const ADD_YOUTUBE_TOOL = {
     required: ["url"],
   },
 };
+
+export const CREATE_FILE_TOOL = {
+  name: "create_file",
+  description:
+    "Create a standalone downloadable and previewable text-based file card in the chat (e.g., .txt, .md, .js, .ts, .py, .m, .html, .css, .json, .csv, .sql, .cpp, .c, .xml, .yaml, etc.). " +
+    "Use this when the user asks to create, write, or export a text/code/markdown/html file. " +
+    "Do NOT use this for .pdf files (use create_pdf instead) and do NOT use this to write files inside an open Notebook workspace (use notebook_write_file for that).",
+  input_schema: {
+    type: "object",
+    properties: {
+      filename: {
+        type: "string",
+        description: "File name including extension, e.g. 'summary.md', 'solver.py', 'matrix.m', 'page.html', 'notes.txt'.",
+      },
+      content: {
+        type: "string",
+        description: "Full UTF-8 text content of the file.",
+      },
+      title: {
+        type: "string",
+        description: "Optional short display title for the file card.",
+      },
+      language: {
+        type: "string",
+        description: "Optional language or format hint (e.g., 'markdown', 'python', 'matlab', 'javascript', 'html').",
+      },
+    },
+    required: ["filename", "content"],
+  },
+};
+
+export const EDIT_PDF_TOOL = {
+  name: "edit_pdf",
+  description:
+    "Change part of a PDF you already created in this conversation without resending its whole Markdown. " +
+    "Prefer this over create_pdf for any modification.",
+  input_schema: {
+    type: "object",
+    properties: {
+      filename: { type: "string", description: "File name of the existing PDF." },
+      edits: {
+        type: "array",
+        description: "Replacements applied in order to the PDF's Markdown source.",
+        items: {
+          type: "object",
+          properties: {
+            old_str: { type: "string", description: "Exact text that occurs once in the source." },
+            new_str: { type: "string", description: "Replacement text (empty to delete)." },
+          },
+          required: ["old_str", "new_str"],
+        },
+      },
+    },
+    required: ["filename", "edits"],
+  },
+};
+
+export const CREATE_PDF_TOOL = {
+  name: "create_pdf",
+  description:
+    "Create a downloadable and previewable PDF file by writing structured Markdown that is converted to PDF. " +
+    "Use this whenever the user asks to create, generate, or export a PDF document (summaries, study guides, cheat sheets, reports, etc.).",
+  input_schema: {
+    type: "object",
+    properties: {
+      filename: {
+        type: "string",
+        description: "Desired PDF file name (e.g., 'study-guide.pdf'). '.pdf' is appended automatically if omitted.",
+      },
+      title: {
+        type: "string",
+        description: "Document title shown on the file card and at the top of the PDF.",
+      },
+      markdown: {
+        type: "string",
+        description: "Structured Markdown content (headings, paragraphs, bullet/numbered lists, code blocks, bold/italic, tables) to convert into PDF.",
+      },
+      direction: {
+        type: "string",
+        enum: ["auto", "rtl", "ltr"],
+        description: "Text direction for the PDF layout. Defaults to 'auto'.",
+      },
+      theme: {
+        type: "string",
+        enum: ["light", "dark"],
+        description: "Page background theme. Defaults to 'light'.",
+      },
+    },
+    required: ["filename", "title", "markdown"],
+  },
+};

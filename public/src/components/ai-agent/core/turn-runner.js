@@ -44,6 +44,7 @@ export const ATTACHMENT_TOOLS = ["fetch_attached_quiz", "fetch_attached_lesson"]
  *   resetToolGroup(), addToolCard(tc) -> card, flushResultCards(cards), showError(msg, debug?), finish()
  */
 export async function runTurn(deps) {
+  const total = { input: 0, output: 0 };
   const {
     history, signal, sessionExecutedTools, pendingUndoNotes, settings, auth, apiUrl, serializeWireMessage,
     onToolCall, getAttachmentToolHandler, renderResultCard, renderCreatorCard, persist, ui,
@@ -102,6 +103,10 @@ export async function runTurn(deps) {
         return wire;
       },
       sessionExecutedTools,
+      onUsage: (usage) => {
+        total.input += usage.input;
+        total.output += usage.output;
+      },
       onThinking: (thinking) => ui.onThinking(thinking),
       onAssistantMessage: (text, thinking) => ui.onAssistantMessage(text, thinking),
       onAssistantStream: ui.onAssistantStream,
@@ -143,7 +148,8 @@ export async function runTurn(deps) {
     });
 
     if (loopResult?.error) {
-      ui.showError(loopResult.error, loopResult.debug);
+      if (loopResult.transient) ui.showError(loopResult.error, loopResult.debug, true);
+      else ui.showError(loopResult.error, loopResult.debug);
     }
     return loopResult;
   } catch (err) {
@@ -157,6 +163,7 @@ export async function runTurn(deps) {
     // Cards go at the very bottom of this response (after the final text),
     // also when the turn errored or was stopped after items were created.
     ui.flushResultCards(pendingResultCards);
+    if (total.input || total.output) ui.showUsage?.(total);
     ui.finish();
   }
 }

@@ -177,13 +177,13 @@ export function createAgentWindow(cfg) {
   win.innerHTML = `
     <div class="aiw-titlebar">
       <div class="aiw-titlebar-start">
-        ${cfg.toggleHtml ? `<button type="button" class="aiw-sidebar-toggle" aria-label="${T.openMenu}" aria-expanded="false" title="${T.openMenu}">${cfg.toggleHtml}</button>` : ""}
         <div class="aiw-title-wrap">
           <img class="aiw-logo" alt="" aria-hidden="true">
           <span class="aiw-title"></span>
           <span class="aiw-working" aria-hidden="true"><i></i><i></i><i></i></span>
           <span class="aiw-working-label">${T.working}</span>
         </div>
+        ${cfg.toggleHtml ? `<button type="button" class="aiw-sidebar-toggle" aria-label="${T.openMenu}" aria-expanded="false" title="${T.openMenu}">${cfg.toggleHtml}</button>` : ""}
       </div>
       <div class="aiw-controls">
         <button type="button" class="aiw-btn btn-min" title="${T.minimize}" aria-label="${T.minimize}"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6h7"/></svg></button>

@@ -46,6 +46,7 @@
 // button in the sidebar as a view INSIDE the agent window (see openSettingsView below).
 // =============================================================================
 
+import { closePreviewPane } from "./ai-agent-preview-pane.js";
 import { createChatPanel } from "./ai-agent-chat.js";
 import { createSettingsPanel } from "./ai-agent-settings.js";
 import { createHistoryPanel } from "./ai-agent-history.js";
@@ -148,6 +149,7 @@ function buildWidgetContent(options = {}, existingChatPanel = null, branchHandle
     // sidebar sheet so the user lands back on the chat immediately
     // instead of having to dismiss the sheet themselves.
     onSelect: (conversation) => {
+      if (conversation.id !== chatPanelSlot.current.getConversationId?.()) closePreviewPane(chatPanelSlot.current);
       chatPanelSlot.current.loadConversation(conversation);
       closeMobileSidebarSheet();
     },
@@ -279,7 +281,7 @@ function buildWidgetContent(options = {}, existingChatPanel = null, branchHandle
   const sidebarBrand = document.createElement("div");
   sidebarBrand.className = "ai-agent-sidebar-brand";
   sidebarBrand.innerHTML =
-    '<span class="ai-agent-sidebar-brand-name">الباشــمبصمج</span><img src="/assets/images/el-bash-mebasmag--no-bg.png" alt="" class="ai-agent-sidebar-brand-img">';
+    '<img src="/assets/images/el-bash-mebasmag--no-bg.png" alt="" class="ai-agent-sidebar-brand-img">';
 
   // Collapse button: two icon siblings (default "panel-left" / hover
   // "panel-left-open" — same lucide icons and same crossfade mechanism
@@ -295,11 +297,12 @@ function buildWidgetContent(options = {}, existingChatPanel = null, branchHandle
 
   sidebarHeader.append(sidebarCollapseBtn, sidebarBrand, sidebarFaviconBtn);
 
-  function applySidebarCollapsedState(collapsed) {
+  function applySidebarCollapsedState(collapsed, { persist = true } = {}) {
     sidebarCollapsed = collapsed;
     sidebar.classList.toggle("ai-agent-sidebar--collapsed", collapsed);
     sidebarCollapseBtn.setAttribute("aria-label", collapsed ? "توسيع الشريط الجانبي" : "طي الشريط الجانبي");
     sidebarCollapseBtn.title = collapsed ? "توسيع الشريط الجانبي" : "طي الشريط الجانبي";
+    if (!persist) return;
     try {
       localStorage.setItem(AI_AGENT_SIDEBAR_STORAGE_KEY, String(!collapsed));
     } catch {
@@ -307,7 +310,26 @@ function buildWidgetContent(options = {}, existingChatPanel = null, branchHandle
     }
   }
 
+  // On narrower screens, make room while a file preview is open. The saved
+  // preference is untouched and the sidebar comes back when the preview closes.
+  let autoCollapsed = false;
+  let previewOpen = false;
+  new MutationObserver(() => {
+    const open = widget.classList.contains("has-preview-pane");
+    if (open === previewOpen) return;
+    previewOpen = open;
+    const desktop = widget.closest(".aiw-card")?.classList.contains("ai-agent-desktop-layout");
+    if (open && desktop && !sidebarCollapsed && widget.clientWidth < 1400) {
+      autoCollapsed = true;
+      applySidebarCollapsedState(true, { persist: false });
+    } else if (!open && autoCollapsed) {
+      autoCollapsed = false;
+      applySidebarCollapsedState(false, { persist: false });
+    }
+  }).observe(widget, { attributes: true, attributeFilter: ["class"] });
+
   sidebarCollapseBtn.addEventListener("click", () => {
+    autoCollapsed = false;
     // Layout is decided by the window width when hosted in the AI window.
     const hostCard = widget.closest(".aiw-card");
     const inDesktop = hostCard
@@ -332,6 +354,7 @@ function buildWidgetContent(options = {}, existingChatPanel = null, branchHandle
   sidebarNewChatBtn.innerHTML = `${NEW_CHAT_ICON_SVG}<span>محادثة جديدة</span>`;
   sidebarNewChatBtn.addEventListener("click", () => {
     if (sidebarNewChatBtn.disabled) return;
+    closePreviewPane(chatPanelSlot.current);
     chatPanelSlot.current.startNewConversation();
     refreshCopyButtonState();
     refreshNewChatButtonState();
