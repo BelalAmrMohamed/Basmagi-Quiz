@@ -9,6 +9,7 @@
 
 export const SITE = "https://basmagi-quiz.vercel.app";
 
+import { NOTEBOOK_SAMPLE_IMAGES_TEXT } from "./notebook-samples.ts";
 import { LIMITS as RULE_LIMITS, EMBED_REF_BY_TYPE, NOTEBOOK_RUNTIMES, checkQuiz, checkLesson, checkNotebook, normalizeNotebookContent } from "./content-rules.js";
 
 // Content limits come from the shared rules (single source of truth, same as the
@@ -459,6 +460,7 @@ Structure tips: one idea per section; a short markdown intro, the explanation, t
   notebook: `# Notebook schema (create_notebook_import_link)
 { title (≤${LIMITS.notebookTitle}), description (≤${LIMITS.notebookDescription}), source ("https://…" or ""),
   runtime: "${NOTEBOOK_RUNTIMES.join('" | "')}"  (REQUIRED — never defaulted; unknown values are rejected),
+  language?: "en" | "ar"  (the language of the Markdown explanations; sets the notebook page direction and UI; other values are rejected),
   cells: [ { id?: "cell-1", type: "markdown" | "code", source: string, stdin?: string, challenge?: Challenge } ]  (≤${LIMITS.notebookCells} cells, each source ≤${LIMITS.notebookCellSource} chars, stdin ≤4000 chars on C++ code cells, whole notebook ≤${LIMITS.notebookBytes / 1000}KB) }
 
 ## Challenges (interactive coding exercises)
@@ -481,7 +483,7 @@ C++ replay example (cells share declarations and run statements in order):
 Authoring tips:
 - Alternate short markdown explanations with small runnable code cells; one idea per cell; prefer 5–40 lines per code cell.
 - Markdown is Arabic-friendly (direction detected per block); code, comments in code and output are always left-to-right. Avoid raw HTML. Math in LaTeX ($...$ / $$...$$).
-- Image examples may only use the bundled sample images (test.png, testgray.png, pepper.png, Test2.png, GrayTest1.png, BinaryImage.png, GrayscaleImage.png, ColorImage.png, test_lookup.gif); learners can upload their own.
+- Image examples may use the bundled sample images (${NOTEBOOK_SAMPLE_IMAGES_TEXT}) or your own files attached with add_workspace_asset (below); learners can upload their own.
 - Your own images (png/jpg/webp/gif; names are used exactly as written, never renamed): after create_notebook_import_link, attach each file the cells use to the SAME draft code with add_workspace_asset — cells then use imread("cat.png") / ![](cat.png). Pick by size: ≤ ~200 KB → pass base64 (you must write every character, so never for bigger files); a public image link or a Drive file shared "Anyone with the link" → pass url (server downloads it, any size ≤10 MB); a file on a disk you can run commands on (user attachment under /mnt/user-data/uploads, Claude Code / Cowork) → pass request_upload: true (or omit base64/url) and run the curl command it returns. If none works (private Drive file, blocked network), do NOT skip silently: tell the user which images to add themselves (workspace panel → Upload, or Import from Google Drive in the editor). Limits: 10 MB per file, 20 MB per draft; files are temporary (they expire with the 72h draft) and are copied into the user's browser workspace for the notebook when they open the link.
 - Only authored source is stored. Learner outputs/edits stay in the learner's browser (autosave) and are never graded or synced.
 - Notebooks need NO admin approval: opening the link saves the notebook into the user's «محتواي» like quizzes and lessons.`,
