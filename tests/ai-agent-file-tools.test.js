@@ -9,7 +9,7 @@ import {
   createGeneratedFileCardResult,
   resultCardModelSummary,
 } from "../public/src/components/ai-agent/ai-agent-result-cards.js";
-import { generateMarkdownPdf, shapeArabicForPdf } from "../api/ai-agent/_pdfMarkdown.js";
+import { generateMarkdownPdf, parseMarkdownBlocks } from "../api/ai-agent/_pdfMarkdown.js";
 
 test("create_file creates cards for text, markdown, code, and html extensions", async () => {
   const samples = [
@@ -93,7 +93,8 @@ test("generateMarkdownPdf produces valid PDF buffers for English and Arabic Mark
   });
   assert.ok(Buffer.isBuffer(arBuf));
   assert.equal(arBuf.subarray(0, 5).toString("ascii"), "%PDF-");
-  assert.notEqual(shapeArabicForPdf("مرحبا"), "مرحبا");
+  const [math] = parseMarkdownBlocks("$$\n\\frac{1}{1+e^{-z}}\n$$");
+  assert.deepEqual(math, { type: "math", text: "\\frac{1}{1+e^{-z}}" });
 });
 
 test("handleCreatePdfToolCall calls apiUrl(path) function and surfaces detailed errors", async () => {
@@ -126,4 +127,9 @@ test("handleCreatePdfToolCall calls apiUrl(path) function and surfaces detailed 
   } finally {
     globalThis.fetch = prevFetch;
   }
+});
+
+test("edit_pdf rejects a file that was never generated", async () => {
+  const { handleEditPdfToolCall } = await import("../public/src/components/ai-agent/core/file-tools.js");
+  await assert.rejects(handleEditPdfToolCall({ input: { filename: "x.pdf", edits: [] } }, { history: [] }));
 });

@@ -10,7 +10,7 @@ import {
 
 const ITEM_CARD_PREFIX = "[PLATFORM_ITEM_CARD]";
 const FLASHCARD_DECK_PREFIX = "[FLASHCARD_DECK]";
-const GENERATED_FILE_CARD_PREFIX = "[GENERATED_FILE_CARD]";
+export const GENERATED_FILE_CARD_PREFIX = "[GENERATED_FILE_CARD]";
 
 export function createItemCardResult(item) {
   return `${ITEM_CARD_PREFIX}${JSON.stringify(item)}`;
@@ -22,6 +22,26 @@ export function createFlashcardDeckResult(deck) {
 
 export function createGeneratedFileCardResult(file) {
   return `${GENERATED_FILE_CARD_PREFIX}${JSON.stringify(file)}`;
+}
+
+// Base64 characters of generated PDFs kept per saved conversation (about 3 MB of files).
+const MAX_STORED_PDF_CHARS = 4 * 1024 * 1024;
+
+/**
+ * Drops the binary of older PDFs before saving (the newest is always kept).
+ * sourceMarkdown stays, so a pruned PDF is regenerated on demand.
+ */
+export function prunePdfPayloads(messages, limit = MAX_STORED_PDF_CHARS) {
+  let used = 0;
+  return [...messages].reverse().map((message) => {
+    const file = parseResult(message.content, GENERATED_FILE_CARD_PREFIX);
+    if (!file?.base64 || file.kind !== "pdf" || !file.sourceMarkdown) return message;
+    const fits = used === 0 || used + file.base64.length <= limit;
+    used += file.base64.length;
+    if (fits) return message;
+    const { base64, ...rest } = file;
+    return { ...message, content: createGeneratedFileCardResult(rest) };
+  }).reverse();
 }
 
 function parseResult(value, prefix) {
@@ -300,7 +320,7 @@ export function renderGeneratedFileCard(value) {
   const sizeText = formatBytes(file.sizeBytes);
   const label = document.createElement("span");
   label.className = "ai-agent-created-item-label";
-  label.textContent = [ext.toUpperCase(), sizeText, "اضغط للمعاينة"].filter(Boolean).join(" · ");
+  label.textContent = [ext.toUpperCase(), sizeText, "معاينة"].filter(Boolean).join(" · ");
   copy.append(title, label);
 
   const actions = document.createElement("div");
@@ -310,7 +330,7 @@ export function renderGeneratedFileCard(value) {
   copyBtn.type = "button";
   copyBtn.className = "ai-agent-created-file-icon-btn";
   copyBtn.innerHTML = ICON_COPY;
-  copyBtn.title = isPdf ? "نسخ نص Markdown" : "نسخ المحتوى";
+  copyBtn.title = isPdf ? "نسخ Markdown" : "نسخ المحتوى";
   copyBtn.setAttribute("aria-label", copyBtn.title);
   copyBtn.addEventListener("click", (e) => {
     e.stopPropagation();
@@ -329,6 +349,18 @@ export function renderGeneratedFileCard(value) {
   });
 
   actions.append(copyBtn, downloadBtn);
+  if (isPdf) {
+    const quizBtn = document.createElement("button");
+    quizBtn.type = "button";
+    quizBtn.className = "ai-agent-created-file-quiz";
+    quizBtn.textContent = "أنشئ امتحان";
+    quizBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      quizBtn.dispatchEvent(new CustomEvent("aiagent:make-quiz", { bubbles: true, detail: { filename: file.filename } }));
+    });
+    quizBtn.addEventListener("keydown", (e) => e.stopPropagation());
+    actions.append(quizBtn);
+  }
   card.append(icon, copy, actions);
 
   const openPreview = () => {

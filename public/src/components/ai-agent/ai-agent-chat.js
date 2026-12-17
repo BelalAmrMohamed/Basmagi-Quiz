@@ -40,7 +40,7 @@ import { createMentionMenu, getQuickAccessMentionDefinitions } from "./ai-agent-
 import { createTelegramBotCard } from "../telegram-bot-card/telegram-bot-card.js";
 import { getPageActions, createSlashMenu } from "./ai-agent-actions.js";
 import { renderCreatorCard, creatorCardModelSummary } from "./ai-agent-creator-tools.js";
-import { renderResultCard, resultCardModelSummary } from "./ai-agent-result-cards.js";
+import { generatedFileModelSummary, prunePdfPayloads, renderResultCard, resultCardModelSummary } from "./ai-agent-result-cards.js";
 import { normalizeSuggestions, refreshEmptyState } from "./ai-agent-suggested-prompts.js";
 import { createToolCallCard } from "./components/tool-call-card.js";
 import { openAttachmentPreview } from "./ai-agent-attachment-preview.js";
@@ -1270,10 +1270,26 @@ export function createChatPanel(options = {}) {
   let lastErrorMessage = null;
   let lastErrorCount = 0;
 
-  function appendError(message, debug) {
+  function attachRetry(errorEl, onRetry) {
+    if (!onRetry || errorEl.querySelector(".ai-agent-msg-error-retry")) return;
+    const retryBtn = document.createElement("button");
+    retryBtn.type = "button";
+    retryBtn.className = "ai-agent-msg-error-copy ai-agent-msg-error-retry";
+    retryBtn.textContent = "إعادة المحاولة";
+    retryBtn.addEventListener("click", () => {
+      if (isGenerating) return;
+      errorEl.remove();
+      resetErrorDedup();
+      onRetry();
+    });
+    errorEl.appendChild(retryBtn);
+  }
+
+  function appendError(message, debug, onRetry) {
     if (lastErrorEl && lastErrorMessage === message && lastErrorEl.isConnected) {
       lastErrorCount += 1;
       renderErrorCount();
+      attachRetry(lastErrorEl, onRetry);
       messagesEl.scrollTop = messagesEl.scrollHeight;
       return;
     }
@@ -1288,7 +1304,7 @@ export function createChatPanel(options = {}) {
       const copyBtn = document.createElement("button");
       copyBtn.type = "button";
       copyBtn.className = "ai-agent-msg-error-copy";
-      copyBtn.textContent = "نسخ تفاصيل الخطأ";
+      copyBtn.textContent = "نسخ الخطأ";
       copyBtn.addEventListener("click", async () => {
         try {
           await navigator.clipboard.writeText(String(debug));
@@ -1296,10 +1312,11 @@ export function createChatPanel(options = {}) {
         } catch {
           copyBtn.textContent = "تعذر النسخ";
         }
-        setTimeout(() => { copyBtn.textContent = "نسخ تفاصيل الخطأ"; }, 2000);
+        setTimeout(() => { copyBtn.textContent = "نسخ الخطأ"; }, 2000);
       });
       el.appendChild(copyBtn);
     }
+    attachRetry(el, onRetry);
     messagesEl.appendChild(el);
     messagesEl.scrollTop = messagesEl.scrollHeight;
 
@@ -1621,13 +1638,26 @@ export function createChatPanel(options = {}) {
    *   a plain error instead once the cap is hit.
    */
   function serializeWireMessage(m) {
-    return buildWireMessage(m, { expandPlatformAttachment, prependUndoNotes });
+    const wire = buildWireMessage(m, { expandPlatformAttachment, prependUndoNotes });
+    // A generated file card carries the whole file (a PDF as base64): the model only needs a summary.
+    if (wire.role === "tool") wire.content = generatedFileModelSummary(wire.content);
+    return wire;
   }
 
-  async function resendLastUserTurn() {
+  /** Re-runs a turn that failed on a transient provider error. */
+  function retryLastTurn() {
+    // A cut-off streamed reply stays in history, so ask the model to carry on from it.
+    if (history[history.length - 1]?.role === "assistant") {
+      history.push({ role: "user", content: "Continue from where you stopped.", hidden: true });
+    }
+    resendLastUserTurn({ isRetry: true });
+  }
+
+  async function resendLastUserTurn({ isRetry = false } = {}) {
+    messagesEl.querySelectorAll(".ai-agent-msg-error-retry").forEach((btn) => btn.remove());
     currentAbortController = new AbortController();
     setGenerating(true);
-    sessionExecutedTools.clear();
+    if (!isRetry) sessionExecutedTools.clear();
     // Tracks the current tool-call group wrapper for this turn (reset each agent step).
     let currentToolGroup = null;
     let streamingMessage = null;
@@ -1639,7 +1669,7 @@ export function createChatPanel(options = {}) {
     let pendingThinkingBlock = null;
     let lastStreamRender = 0;
     // Until the answer arrives, the label/direction follow the user's message.
-    const lastUserMsg = [...history].reverse().find((m) => m.role === "user");
+    const lastUserMsg = [...history].reverse().find((m) => m.role === "user" && !m.hidden);
     const turnDir = detectDirection(typeof lastUserMsg?.content === "string" ? lastUserMsg.content : "");
     const finishThinking = (dir, text) => {
       if (!thinkingBlock) return;
@@ -1676,7 +1706,7 @@ export function createChatPanel(options = {}) {
       apiUrl,
       serializeWireMessage,
       onToolCall: async (toolCall, ctx) => {
-        const builtinResult = handleBuiltinFileToolCall(toolCall, { apiUrl });
+        const builtinResult = handleBuiltinFileToolCall(toolCall, { apiUrl, history });
         if (builtinResult) return builtinResult;
         if (typeof onToolCall === "function") return onToolCall(toolCall, ctx);
         throw new Error(`No handler for tool: ${toolCall?.name}`);
@@ -1691,7 +1721,7 @@ export function createChatPanel(options = {}) {
           title: deriveConversationTitle(history),
           createdAt: conversationCreatedAt,
           updatedAt: Date.now(),
-          messages: toPersistedMessages(history),
+          messages: prunePdfPayloads(toPersistedMessages(history)),
         });
         if (typeof onHistoryChanged === "function") onHistoryChanged();
       },
@@ -1779,8 +1809,16 @@ export function createChatPanel(options = {}) {
           typingController.moveToBottom();
           return card;
         },
+        showUsage: ({ input, output }) => {
+          const line = document.createElement("div");
+          line.className = "ai-agent-msg-usage";
+          line.dir = "ltr";
+          const short = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
+          line.textContent = `Tokens: ${short.format(input)} in · ${short.format(output)} out`;
+          messagesEl.appendChild(line);
+        },
         flushResultCards: (cards) => appendResultCardsGroup(cards),
-        showError: (msg, debug) => appendError(msg, debug),
+        showError: (msg, debug, transient) => appendError(msg, debug, transient ? retryLastTurn : null),
         finish: () => {
           if (thinkingBlock) finishThinking(turnDir);
           typingController.clear();
@@ -2282,6 +2320,16 @@ export function createChatPanel(options = {}) {
    * one starting from freshly opening the AI Helper, chips included, not
    * a chat stuck without them for the rest of the panel's lifetime.
    */
+  // "Quiz from this summary" on a PDF card (only shown where quizzes can be created).
+  panel.classList.toggle("ai-agent-panel--can-quiz", pageKey === "home");
+  panel.addEventListener("aiagent:make-quiz", async (event) => {
+    if (isGenerating) return;
+    const content = `أنشئ امتحانًا من محتوى الملف «${event.detail.filename}».`;
+    history.push({ role: "user", content });
+    appendMessage("user", content, undefined, history.length - 1);
+    await resendLastUserTurn();
+  });
+
   panel.startNewConversation = function startNewConversation() {
     // Cancel a stuck/in-flight request so the new view is never left locked.
     if (isGenerating) abortCurrentTurn("");

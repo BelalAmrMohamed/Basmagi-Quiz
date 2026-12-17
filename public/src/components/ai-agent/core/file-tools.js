@@ -3,7 +3,7 @@
 // Pure (DOM-free) handlers for standalone file & PDF creation tools.
 // =============================================================================
 
-import { createGeneratedFileCardResult } from "../ai-agent-result-cards.js";
+import { createGeneratedFileCardResult, GENERATED_FILE_CARD_PREFIX } from "../ai-agent-result-cards.js";
 
 const MAX_TEXT_FILE_BYTES = 500 * 1024;
 const MAX_PDF_MARKDOWN_BYTES = 200 * 1024;
@@ -195,7 +195,47 @@ export async function handleCreatePdfToolCall(toolCall, { apiUrl = "/api/ai-agen
     sizeBytes: Number(data.sizeBytes) || 0,
     base64: data.base64,
     sourceMarkdown: markdown,
+    direction,
+    theme,
   });
+}
+
+function fail(userMessage, agentMessage) {
+  const err = new Error(userMessage);
+  err.userMessage = userMessage;
+  err.agentMessage = agentMessage;
+  return err;
+}
+
+/** The newest generated PDF with this name in the conversation. */
+function findPdf(history, filename) {
+  const wanted = String(filename || "").toLowerCase().replace(/\.pdf$/, "");
+  for (let i = (history?.length || 0) - 1; i >= 0; i -= 1) {
+    const content = history[i]?.content;
+    if (typeof content !== "string" || !content.startsWith(GENERATED_FILE_CARD_PREFIX)) continue;
+    const file = JSON.parse(content.slice(GENERATED_FILE_CARD_PREFIX.length));
+    if (file.kind === "pdf" && file.filename.toLowerCase().replace(/\.pdf$/, "") === wanted) return file;
+  }
+  return null;
+}
+
+export async function handleEditPdfToolCall(toolCall, opts = {}) {
+  const { filename, edits } = toolCall?.input || {};
+  const file = findPdf(opts.history, filename);
+  if (!file?.sourceMarkdown) {
+    throw fail("لم يتم العثور على ملف PDF المطلوب تعديله.", `No generated PDF named "${filename}" in this conversation. Use create_pdf.`);
+  }
+  if (!Array.isArray(edits) || !edits.length) throw fail("لا توجد تعديلات.", "'edits' must be a non-empty array.");
+  let markdown = file.sourceMarkdown;
+  for (const { old_str: oldStr, new_str: newStr = "" } of edits) {
+    const parts = oldStr ? markdown.split(oldStr) : [];
+    if (parts.length !== 2) {
+      throw fail("تعذر تطبيق التعديل على الملف.", `old_str must occur exactly once (found ${Math.max(0, parts.length - 1)}): ${String(oldStr).slice(0, 80)}`);
+    }
+    markdown = parts.join(String(newStr));
+  }
+  const { title, direction, theme } = file;
+  return handleCreatePdfToolCall({ input: { filename: file.filename, title, direction, theme, markdown } }, opts);
 }
 
 /**
@@ -204,6 +244,7 @@ export async function handleCreatePdfToolCall(toolCall, { apiUrl = "/api/ai-agen
  */
 export function handleBuiltinFileToolCall(toolCall, opts = {}) {
   if (toolCall?.name === "create_file") return handleCreateFileToolCall(toolCall);
+  if (toolCall?.name === "edit_pdf") return handleEditPdfToolCall(toolCall, opts);
   if (toolCall?.name === "create_pdf") return handleCreatePdfToolCall(toolCall, opts);
   return null;
 }

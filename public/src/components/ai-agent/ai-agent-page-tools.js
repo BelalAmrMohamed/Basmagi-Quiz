@@ -17,7 +17,7 @@ export const READONLY_LIBRARY_TOOL_NAMES = ["search_library", "parse_item_info",
 export const CREATOR_TOOL_NAMES = ["get_creator_info", "display_creator_card"];
 
 /** Standalone file & PDF creation tools (handled centrally by tool-registry.js). */
-export const FILE_TOOL_NAMES = ["create_file", "create_pdf"];
+export const FILE_TOOL_NAMES = ["create_file", "create_pdf", "edit_pdf"];
 
 /** Home page («محتواي»). */
 export const HOME_TOOL_NAMES = [

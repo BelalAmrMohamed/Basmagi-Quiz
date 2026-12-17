@@ -32,6 +32,18 @@ function resolveModel(provider, requestedModel) {
   return resolveModelId(provider, requestedModel);
 }
 
+// Token counts in one shape ({ input, output }) for every provider.
+const geminiUsage = (data) => data?.usageMetadata && {
+  input: data.usageMetadata.promptTokenCount || 0,
+  output: (data.usageMetadata.candidatesTokenCount || 0) + (data.usageMetadata.thoughtsTokenCount || 0),
+};
+const openAiUsage = (data) => data?.usage && {
+  input: data.usage.prompt_tokens || 0,
+  output: data.usage.completion_tokens || 0,
+};
+const anthropicInput = (usage) =>
+  (usage?.input_tokens || 0) + (usage?.cache_creation_input_tokens || 0) + (usage?.cache_read_input_tokens || 0);
+
 export function buildGeminiContents(messages) {
   const contents = [];
   for (const m of messages) {
@@ -140,9 +152,11 @@ async function callGoogleAIStudio(apiKey, messages, systemPrompt, tools, request
     let text = "";
     let thinking = "";
     const toolCalls = [];
+    let usage;
     await readSse(res.body, { signal: streamOptions.signal, onEvent: ({ data }) => {
       if (!data || data === "[DONE]") return;
       const payload = JSON.parse(data);
+      usage = geminiUsage(payload) || usage;
       for (const part of payload?.candidates?.[0]?.content?.parts || []) {
         if (part.text && part.thought) {
           thinking += part.text;
@@ -161,6 +175,7 @@ async function callGoogleAIStudio(apiKey, messages, systemPrompt, tools, request
     const result = { text };
     if (thinking.trim()) result.thinking = thinking.trim();
     if (toolCalls.length) result.toolCalls = toolCalls;
+    if (usage) result.usage = usage;
     return result;
   }
 
@@ -177,6 +192,7 @@ async function callGoogleAIStudio(apiKey, messages, systemPrompt, tools, request
     .trim();
   const funcCallParts = parts.filter((p) => p.functionCall);
   const result = { text };
+  if (geminiUsage(data)) result.usage = geminiUsage(data);
   if (thinking) result.thinking = thinking;
   if (funcCallParts.length) {
     result.toolCalls = funcCallParts.map((p, idx) => ({
@@ -222,7 +238,7 @@ async function callDeepSeek(apiKey, messages, systemPrompt, tools, requestedMode
   const body = {
     model: resolveModel("deepseek", requestedModel),
     messages: chatMessages,
-    ...(streamOptions.onEvent ? { stream: true } : {}),
+    ...(streamOptions.onEvent ? { stream: true, stream_options: { include_usage: true } } : {}),
   };
 
   if (Array.isArray(tools) && tools.length) {
@@ -258,9 +274,11 @@ async function callDeepSeek(apiKey, messages, systemPrompt, tools, requestedMode
     let text = "";
     let thinking = "";
     const calls = new Map();
+    let usage;
     await readSse(res.body, { signal: streamOptions.signal, onEvent: ({ data }) => {
       if (!data || data === "[DONE]") return;
       const payload = JSON.parse(data);
+      usage = openAiUsage(payload) || usage;
       const delta = payload?.choices?.[0]?.delta || {};
       if (delta.content) { text += delta.content; streamOptions.onEvent({ type: "text", delta: delta.content }); }
       for (const frag of delta.tool_calls || []) {
@@ -278,13 +296,14 @@ async function callDeepSeek(apiKey, messages, systemPrompt, tools, requestedMode
       return { id: call.id || `call_${Date.now()}_${index}`, name: call.name, input };
     });
     for (const toolCall of toolCalls) streamOptions.onEvent({ type: "toolCall", toolCall });
-    return { text, ...(toolCalls.length ? { toolCalls } : {}) };
+    return { text, ...(toolCalls.length ? { toolCalls } : {}), ...(usage ? { usage } : {}) };
   }
 
   const data = await res.json();
   const message = data?.choices?.[0]?.message;
   const text = message?.content || "";
   const result = { text };
+  if (openAiUsage(data)) result.usage = openAiUsage(data);
   const toolCalls = Array.isArray(message?.tool_calls) ? message.tool_calls : [];
   const parsedCalls = toolCalls
     .filter((tc) => tc?.function)
@@ -407,9 +426,12 @@ async function callClaude(apiKey, messages, systemPrompt, tools, requestedModel,
     let text = "";
     let thinking = "";
     const calls = new Map();
+    const usage = { input: 0, output: 0 };
     await readSse(res.body, { signal: streamOptions.signal, onEvent: ({ event, data }) => {
       if (!data) return;
       const payload = JSON.parse(data);
+      if (event === "message_start") usage.input = anthropicInput(payload.message?.usage);
+      if (event === "message_delta") usage.output = payload.usage?.output_tokens || usage.output;
       if (event === "content_block_start" && payload.content_block?.type === "tool_use") {
         calls.set(payload.index, { id: payload.content_block.id, name: payload.content_block.name, json: "" });
       } else if (event === "content_block_delta") {
@@ -429,7 +451,7 @@ async function callClaude(apiKey, messages, systemPrompt, tools, requestedModel,
       }
     }});
     const toolCalls = [...calls.values()].filter((call) => call.name).map((call) => ({ id: call.id, name: call.name, input: call.input || {} }));
-    return { text, ...(thinking ? { thinking } : {}), ...(toolCalls.length ? { toolCalls } : {}) };
+    return { text, ...(thinking ? { thinking } : {}), ...(toolCalls.length ? { toolCalls } : {}), ...(usage.input ? { usage } : {}) };
   }
 
   const data = await res.json();
@@ -439,6 +461,7 @@ async function callClaude(apiKey, messages, systemPrompt, tools, requestedModel,
     .map((b) => b.text)
     .join("");
   const result = { text };
+  if (data?.usage) result.usage = { input: anthropicInput(data.usage), output: data.usage.output_tokens || 0 };
   const toolUses = blocks.filter((b) => b.type === "tool_use");
   if (toolUses.length) {
     result.toolCalls = toolUses.map((tu) => ({ id: tu.id, name: tu.name, input: tu.input || {} }));

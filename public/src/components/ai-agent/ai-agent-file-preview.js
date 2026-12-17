@@ -6,6 +6,7 @@
 // same rich preview pipeline.
 // =============================================================================
 
+import { apiUrl } from "../../shared/api-base.js";
 import { formatBytes } from "./ai-agent-attachment-preview.js";
 import { openPreviewTab, ICON_COPY, ICON_CHECK, ICON_DOWNLOAD } from "./ai-agent-preview-pane.js";
 import { ATTACHMENT_FILE_ICON_SVG } from "./core/chat-attachments.js";
@@ -46,8 +47,32 @@ export function buildFileBlob(file) {
   return new Blob([String(file?.content ?? "")], { type: `${mime};charset=utf-8` });
 }
 
+/** Rebuilds a PDF whose binary was pruned from saved history. */
+async function restorePdf(file) {
+  if (file.base64) return true;
+  try {
+    const { title, filename, direction, theme, sourceMarkdown: markdown } = file;
+    const response = await fetch(apiUrl("/api/ai-agent/chat"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "createPdf", title, filename, markdown, direction, theme }),
+    });
+    const data = await response.json();
+    if (response.ok && data?.base64) file.base64 = data.base64;
+  } catch (error) {
+    console.error("[ai-agent] failed to regenerate PDF:", error);
+  }
+  return Boolean(file.base64);
+}
+
 export function downloadGeneratedFile(file) {
   if (!file) return;
+  if (file.kind === "pdf" && !file.base64 && file.sourceMarkdown) {
+    restorePdf(file).then((ok) => {
+      if (ok) downloadGeneratedFile(file);
+    });
+    return;
+  }
   const blob = buildFileBlob(file);
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
@@ -120,8 +145,22 @@ export function buildTextOrPdfPreviewSpec(file) {
   if (isPdf) {
     modes.push({
       id: "pdf",
-      label: "عرض PDF",
-      render: (container) => {
+      label: "PDF",
+      render: function render(container) {
+        if (!file.base64 && file.sourceMarkdown) {
+          const status = el("p", "ai-file-preview-empty", "جارٍ إنشاء المعاينة…");
+          container.appendChild(status);
+          restorePdf(file).then((ok) => {
+            if (!status.isConnected) return;
+            if (!ok) {
+              status.textContent = "تعذر تحميل معاينة PDF.";
+              return;
+            }
+            status.remove();
+            render(container);
+          });
+          return;
+        }
         if (!pdfBlobUrl && file.base64) {
           pdfBlobUrl = URL.createObjectURL(buildFileBlob({ ...file, kind: "pdf" }));
         }
@@ -199,7 +238,7 @@ export function buildTextOrPdfPreviewSpec(file) {
     iconSvg: ATTACHMENT_FILE_ICON_SVG,
     modes,
     copyText: isPdf ? (hasSourceMarkdown ? file.sourceMarkdown : "") : String(file.content ?? ""),
-    copyLabel: isPdf ? "نسخ نص Markdown" : "نسخ المحتوى",
+    copyLabel: isPdf ? "نسخ Markdown" : "نسخ المحتوى",
     onDownload: () => downloadGeneratedFile(file),
     downloadLabel: "تحميل الملف",
     onClose: cleanup,

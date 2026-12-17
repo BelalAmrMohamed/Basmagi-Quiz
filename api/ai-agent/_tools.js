@@ -750,6 +750,32 @@ export const CREATE_FILE_TOOL = {
   },
 };
 
+export const EDIT_PDF_TOOL = {
+  name: "edit_pdf",
+  description:
+    "Change part of a PDF you already created in this conversation without resending its whole Markdown. " +
+    "Prefer this over create_pdf for any modification.",
+  input_schema: {
+    type: "object",
+    properties: {
+      filename: { type: "string", description: "File name of the existing PDF." },
+      edits: {
+        type: "array",
+        description: "Replacements applied in order to the PDF's Markdown source.",
+        items: {
+          type: "object",
+          properties: {
+            old_str: { type: "string", description: "Exact text that occurs once in the source." },
+            new_str: { type: "string", description: "Replacement text (empty to delete)." },
+          },
+          required: ["old_str", "new_str"],
+        },
+      },
+    },
+    required: ["filename", "edits"],
+  },
+};
+
 export const CREATE_PDF_TOOL = {
   name: "create_pdf",
   description:

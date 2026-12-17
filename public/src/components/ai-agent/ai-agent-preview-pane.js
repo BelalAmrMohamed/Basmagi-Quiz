@@ -91,45 +91,49 @@ function createPaneState(widget) {
     expanded: false,
   };
 
-  // Resizer drag logic
+  const setExpanded = (expanded) => {
+    state.expanded = expanded;
+    pane.classList.toggle("is-expanded", expanded);
+    expandBtn.innerHTML = expanded ? ICON_RESTORE : ICON_EXPAND;
+    expandBtn.title = expanded ? "استعادة العرض المقسّم" : "توسيع المعاينة";
+    expandBtn.setAttribute("aria-label", expandBtn.title);
+  };
+
+  // Drag the pane's left edge. Past FULL_AT of the row it goes full screen;
+  // released narrower than CLOSE_BELOW it closes.
+  const FULL_AT = 0.75;
+  const CLOSE_BELOW = 240;
+  const MIN_WIDTH = 300;
   resizer.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0 || state.expanded) return;
+    if (e.button !== 0) return;
     e.preventDefault();
     const startX = e.clientX;
-    const rowRect = row.getBoundingClientRect();
+    const rowWidth = row.getBoundingClientRect().width;
     const startWidth = pane.getBoundingClientRect().width;
+    let width = startWidth;
     pane.classList.add("is-resizing");
     resizer.setPointerCapture?.(e.pointerId);
 
     const onMove = (ev) => {
-      // Pane sits on the right side in desktop RTL row-reverse (or left in LTR).
-      const paneRect = pane.getBoundingClientRect();
-      const paneOnRight = paneRect.left > rowRect.left + rowRect.width * 0.25;
-      const delta = paneOnRight ? startX - ev.clientX : ev.clientX - startX;
-      const maxW = Math.max(320, rowRect.width * 0.72);
-      const minW = Math.min(300, rowRect.width * 0.35);
-      const next = Math.max(minW, Math.min(maxW, startWidth + delta));
-      pane.style.setProperty("--ai-preview-width", `${Math.round(next)}px`);
+      width = startWidth + startX - ev.clientX;
+      setExpanded(width > rowWidth * FULL_AT);
+      pane.classList.toggle("is-closing", width < CLOSE_BELOW);
+      if (!state.expanded) pane.style.setProperty("--ai-preview-width", `${Math.round(Math.max(MIN_WIDTH, width))}px`);
     };
 
-    const onUp = () => {
-      pane.classList.remove("is-resizing");
+    const onUp = (ev) => {
+      pane.classList.remove("is-resizing", "is-closing");
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onUp);
+      if (ev.type === "pointerup" && width < CLOSE_BELOW) state.closeAll();
     };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
     window.addEventListener("pointercancel", onUp);
   });
 
-  expandBtn.addEventListener("click", () => {
-    state.expanded = !state.expanded;
-    pane.classList.toggle("is-expanded", state.expanded);
-    expandBtn.innerHTML = state.expanded ? ICON_RESTORE : ICON_EXPAND;
-    expandBtn.title = state.expanded ? "استعادة العرض المقسّم" : "توسيع المعاينة";
-    expandBtn.setAttribute("aria-label", expandBtn.title);
-  });
+  expandBtn.addEventListener("click", () => setExpanded(!state.expanded));
 
   const closeAll = () => {
     while (state.tabs.length) {

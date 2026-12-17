@@ -2,130 +2,18 @@
 // api/ai-agent/_pdfMarkdown.js
 // Converts AI-authored Markdown into a downloadable PDF buffer via PDFKit.
 // Supports headings, lists, blockquotes, fenced code blocks, tables, inline
-// bold/italic/code, light/dark themes, and Arabic/RTL text using the bundled
-// Tajawal-Bold.ttf font with presentation-form glyph shaping.
+// bold/italic/code, LaTeX math, light/dark themes and Arabic/RTL text.
+// Line ordering lives in _pdfLayout.js, formulas in _pdfMath.js.
 // =============================================================================
 
 import fs from "node:fs";
 import path from "node:path";
 
+import { buildAtoms, wrapAtoms, lineMetrics, drawLine } from "./_pdfLayout.js";
+import { texToSvg, drawMath } from "./_pdfMath.js";
+
 const MAX_MARKDOWN_BYTES = 200 * 1024;
 const ARABIC_RE = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/;
-const ARABIC_CHAR_RE = /[\u0621-\u064A\u0671-\u06D3]/;
-const TASHKEEL_RE = /[\u064B-\u065F\u0670]/;
-
-// [isolated, final, initial, medial] — null when the form does not exist.
-const ARABIC_FORMS = {
-  0x0621: [0xfe80, null, null, null], // ء
-  0x0622: [0xfe81, 0xfe82, null, null], // آ
-  0x0623: [0xfe83, 0xfe84, null, null], // أ
-  0x0624: [0xfe85, 0xfe86, null, null], // ؤ
-  0x0625: [0xfe87, 0xfe88, null, null], // إ
-  0x0626: [0xfe89, 0xfe8a, 0xfe8b, 0xfe8c], // ئ
-  0x0627: [0xfe8d, 0xfe8e, null, null], // ا
-  0x0628: [0xfe8f, 0xfe90, 0xfe91, 0xfe92], // ب
-  0x0629: [0xfe93, 0xfe94, null, null], // ة
-  0x062a: [0xfe95, 0xfe96, 0xfe97, 0xfe98], // ت
-  0x062b: [0xfe99, 0xfe9a, 0xfe9b, 0xfe9c], // ث
-  0x062c: [0xfe9d, 0xfe9e, 0xfe9f, 0xfea0], // ج
-  0x062d: [0xfea1, 0xfea2, 0xfea3, 0xfea4], // ح
-  0x062e: [0xfea5, 0xfea6, 0xfea7, 0xfea8], // خ
-  0x062f: [0xfea9, 0xfeaa, null, null], // د
-  0x0630: [0xfeab, 0xfeac, null, null], // ذ
-  0x0631: [0xfead, 0xfeae, null, null], // ر
-  0x0632: [0xfeaf, 0xfeb0, null, null], // ز
-  0x0633: [0xfeb1, 0xfeb2, 0xfeb3, 0xfeb4], // س
-  0x0634: [0xfeb5, 0xfeb6, 0xfeb7, 0xfeb8], // ش
-  0x0635: [0xfeb9, 0xfeba, 0xfebb, 0xfebc], // ص
-  0x0636: [0xfebd, 0xfebe, 0xfebf, 0xfec0], // ض
-  0x0637: [0xfec1, 0xfec2, 0xfec3, 0xfec4], // ط
-  0x0638: [0xfec5, 0xfec6, 0xfec7, 0xfec8], // ظ
-  0x0639: [0xfec9, 0xfeca, 0xfecb, 0xfecc], // ع
-  0x063a: [0xfecd, 0xfece, 0xfecf, 0xfed0], // غ
-  0x0640: [0x0640, 0x0640, 0x0640, 0x0640], // ـ
-  0x0641: [0xfed1, 0xfed2, 0xfed3, 0xfed4], // ف
-  0x0642: [0xfed5, 0xfed6, 0xfed7, 0xfed8], // ق
-  0x0643: [0xfed9, 0xfeda, 0xfedb, 0xfedc], // ك
-  0x0644: [0xfedd, 0xfede, 0xfedf, 0xfee0], // ل
-  0x0645: [0xfee1, 0xfee2, 0xfee3, 0xfee4], // م
-  0x0646: [0xfee5, 0xfee6, 0xfee7, 0xfee8], // ن
-  0x0647: [0xfee9, 0xfeea, 0xfeeb, 0xfeec], // ه
-  0x0648: [0xfeed, 0xfeee, null, null], // و
-  0x0649: [0xfeef, 0xfef0, null, null], // ى
-  0x064a: [0xfef1, 0xfef2, 0xfef3, 0xfef4], // ي
-};
-
-const LAM_ALEF_LIGATURES = {
-  0x0622: [0xfef5, 0xfef6], // لآ
-  0x0623: [0xfef7, 0xfef8], // لأ
-  0x0625: [0xfef9, 0xfefa], // لإ
-  0x0627: [0xfefb, 0xfefc], // لا
-};
-
-function connectsAfter(code) {
-  const forms = ARABIC_FORMS[code];
-  return Boolean(forms && (forms[2] !== null || forms[3] !== null));
-}
-
-function connectsBefore(code) {
-  const forms = ARABIC_FORMS[code];
-  return Boolean(forms && forms[1] !== null);
-}
-
-/**
- * Shapes Arabic characters into Presentation Forms-B and reverses Arabic runs
- * for left-to-right glyph placement in PDFKit.
- */
-export function shapeArabicForPdf(input) {
-  const text = String(input || "");
-  if (!ARABIC_RE.test(text)) return text;
-
-  // Strip combining tashkeel so PDFKit doesn't misalign glyphs, then shape.
-  const chars = [...text].filter((ch) => !TASHKEEL_RE.test(ch));
-  const shaped = [];
-
-  for (let i = 0; i < chars.length; i += 1) {
-    const code = chars[i].charCodeAt(0);
-    const forms = ARABIC_FORMS[code];
-    if (!forms) {
-      shaped.push(chars[i]);
-      continue;
-    }
-
-    const prevCode = i > 0 ? chars[i - 1].charCodeAt(0) : 0;
-    const nextCode = i + 1 < chars.length ? chars[i + 1].charCodeAt(0) : 0;
-    const prevConnects = connectsAfter(prevCode);
-
-    // Handle Lam-Alef ligatures (ل + ا/أ/إ/آ)
-    if (code === 0x0644 && LAM_ALEF_LIGATURES[nextCode]) {
-      const lig = LAM_ALEF_LIGATURES[nextCode];
-      shaped.push(String.fromCharCode(prevConnects ? lig[1] : lig[0]));
-      i += 1;
-      continue;
-    }
-
-    const nextConnects = connectsBefore(nextCode);
-    let glyph = forms[0];
-    if (prevConnects && nextConnects && forms[3] !== null) glyph = forms[3];
-    else if (prevConnects && forms[1] !== null) glyph = forms[1];
-    else if (nextConnects && forms[2] !== null) glyph = forms[2];
-
-    shaped.push(String.fromCharCode(glyph));
-  }
-
-  // Reorder Arabic runs visually for LTR rendering while keeping Latin/numbers LTR.
-  const tokens = shaped.join("").split(/([\uFE70-\uFEFC\u0600-\u06FF]+(?:\s+[\uFE70-\uFEFC\u0600-\u06FF]+)*)/);
-  return tokens
-    .map((tok) => {
-      if (!tok) return "";
-      if (/[\uFE70-\uFEFC\u0600-\u06FF]/.test(tok)) {
-        return [...tok].reverse().join("");
-      }
-      return tok;
-    })
-    .reverse()
-    .join("");
-}
 
 function resolveArabicFonts() {
   const regularPath = path.resolve(process.cwd(), "public/assets/fonts/Tajawal-Regular.ttf");
@@ -136,87 +24,38 @@ function resolveArabicFonts() {
 }
 
 /**
- * Converts common LaTeX math expressions and unsupported emojis into clean,
- * legible PDFKit text so WinAnsi/Tajawal fonts never emit garbled glyphs.
+ * Removes emojis the fonts cannot draw. Math is left untouched here; it is
+ * rendered by MathJax later.
  */
 export function normalizePdfText(input) {
-  const parts = String(input || "").split(/(```[\s\S]*?```)/g);
-  return parts
-    .map((part, idx) => {
-      // Odd indices are fenced code blocks: keep code verbatim (only strip unsupported 4-byte emojis).
-      if (idx % 2 === 1) {
-        return part.replace(/[\u{1F000}-\u{1FAFF}]/gu, "").replace(/[\u2600-\u27BF\uFE0E\uFE0F]/g, "");
-      }
-      return part
-        .replace(/[✅✔]/g, "[✓]")
-        .replace(/[❌✖]/g, "[×]")
-        .replace(/⚠️?/g, "[!]")
-        .replace(/[•●◦]/g, "•")
-        .replace(/[→➔➜]/g, "->")
-        .replace(/[←]/g, "<-")
-        .replace(/[↔]/g, "<->")
-        .replace(/[≤]/g, "<=")
-        .replace(/[≥]/g, ">=")
-        .replace(/[≠]/g, "!=")
-        .replace(/[≈]/g, "~=")
-        .replace(/\$\$([\s\S]+?)\$\$/g, (_, expr) => simplifyLatex(expr))
-        .replace(/\$([^$\n]+?)\$/g, (_, expr) => simplifyLatex(expr))
-        .replace(/[\u{1F000}-\u{1FAFF}]/gu, "")
-        .replace(/[\u2600-\u27BF\uFE0E\uFE0F]/g, "");
-    })
-    .join("");
+  return String(input || "")
+    .replace(/[✅✔]/g, "✓")
+    .replace(/[❌✖]/g, "✗")
+    .replace(/⚠️?/g, "(!)")
+    .replace(/[●◦]/g, "•")
+    .replace(/[\u{1F000}-\u{1FAFF}\u2600-\u2712\u2714-\u2716\u2718-\u27BF\uFE0E\uFE0F]/gu, "");
 }
 
-function simplifyLatex(expr) {
-  return String(expr || "")
-    .replace(/\\frac\s*\{([^{}]+)\}\s*\{([^{}]+)\}/g, "($1)/($2)")
-    .replace(/\\sqrt\s*\{([^{}]+)\}/g, "sqrt($1)")
-    .replace(/\\times\b/g, "×")
-    .replace(/\\cdot\b/g, "·")
-    .replace(/\\div\b/g, "÷")
-    .replace(/\\pm\b/g, "+/-")
-    .replace(/\\leq?\b/g, "<=")
-    .replace(/\\geq?\b/g, ">=")
-    .replace(/\\neq\b/g, "!=")
-    .replace(/\\approx\b/g, "~=")
-    .replace(/\\to\b|\\rightarrow\b/g, "->")
-    .replace(/\\leftarrow\b/g, "<-")
-    .replace(/\\infty\b/g, "inf")
-    .replace(/\\(alpha|beta|gamma|delta|theta|lambda|mu|pi|sigma|omega)\b/gi, "$1")
-    .replace(/\\(?:text|mathrm|mathbf)\s*\{([^{}]+)\}/g, "$1")
-    .replace(/[\^_]\{([^{}]+)\}/g, (_, g) => `^${g}`)
-    .replace(/[{}]/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
-}
+const INLINE_RE = /(`[^`]+`)|\$\$([^$]+)\$\$|\\\(([\s\S]+?)\\\)|\$(?![\s$])((?:\\.|[^$\\])+?)(?<!\s)\$(?!\d)|\*\*((?:(?!\*\*)[\s\S])+)\*\*|\*(?!\s)([^*]+?)\*|\[([^\]]+)\]\([^)]+\)/g;
 
-function parseInlineRuns(text) {
+function parseInlineRuns(text, style = {}) {
   const runs = [];
-  const pattern = /(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`|\[([^\]]+)\]\(([^)]+)\))/g;
   let lastIndex = 0;
-  let match;
 
-  while ((match = pattern.exec(text)) !== null) {
-    if (match.index > lastIndex) {
-      runs.push({ text: text.slice(lastIndex, match.index) });
-    }
-    const token = match[0];
-    if (token.startsWith("**") && token.endsWith("**")) {
-      runs.push({ text: token.slice(2, -2), bold: true });
-    } else if (token.startsWith("*") && token.endsWith("*")) {
-      runs.push({ text: token.slice(1, -1), italic: true });
-    } else if (token.startsWith("`") && token.endsWith("`")) {
-      runs.push({ text: token.slice(1, -1), code: true });
-    } else if (match[2]) {
-      runs.push({ text: match[2], link: true });
-    }
-    lastIndex = pattern.lastIndex;
+  for (const match of text.matchAll(INLINE_RE)) {
+    if (match.index > lastIndex) runs.push({ ...style, text: text.slice(lastIndex, match.index) });
+    const [token, code, display, paren, dollar, bold, italic, link] = match;
+    const math = display ?? paren ?? dollar;
+    if (code) runs.push({ ...style, text: code.slice(1, -1), code: true });
+    else if (math !== undefined) runs.push({ ...style, text: math.trim(), math: true });
+    else if (bold !== undefined) runs.push(...parseInlineRuns(bold, { ...style, bold: true }));
+    else if (italic !== undefined) runs.push(...parseInlineRuns(italic, { ...style, italic: true }));
+    else runs.push({ ...style, text: link, link: true });
+    lastIndex = match.index + token.length;
   }
 
-  if (lastIndex < text.length) {
-    runs.push({ text: text.slice(lastIndex) });
-  }
-  return runs.length ? runs : [{ text: "" }];
+  if (lastIndex < text.length) runs.push({ ...style, text: text.slice(lastIndex) });
+  return runs.length ? runs : [{ ...style, text: "" }];
 }
 
 export function parseMarkdownBlocks(markdown) {
@@ -245,6 +84,24 @@ export function parseMarkdownBlocks(markdown) {
       i += 1; // skip closing ```
       blocks.push({ type: "code", lang, text: codeLines.join("\n") });
       continue;
+    }
+
+    // Display math: $$ ... $$ or \[ ... \], on one line or several
+    const mathOpen = /^(\$\$|\\\[)/.exec(trimmed);
+    if (mathOpen) {
+      const close = mathOpen[1] === "$$" ? "$$" : "\\]";
+      let body = trimmed.slice(2);
+      let end = i;
+      while (!body.includes(close) && end + 1 < lines.length) {
+        end += 1;
+        body += `\n${lines[end].trim()}`;
+      }
+      const closeAt = body.indexOf(close);
+      if (closeAt !== -1 && !body.slice(closeAt + 2).trim()) {
+        blocks.push({ type: "math", text: body.slice(0, closeAt).trim() });
+        i = end + 1;
+        continue;
+      }
     }
 
     // Horizontal rule
@@ -302,7 +159,9 @@ export function parseMarkdownBlocks(markdown) {
       const bullet = /^\d+\./.test(listMatch[1]) ? `${listMatch[1]} ` : "• ";
       blocks.push({
         type: "listItem",
-        runs: [{ text: bullet, bold: true }, ...parseInlineRuns(listMatch[2])],
+        bullet: bullet.trim(),
+        level: Math.min(3, Math.floor((line.length - line.trimStart().length) / 2)),
+        runs: parseInlineRuns(listMatch[2]),
       });
       i += 1;
       continue;
@@ -313,7 +172,7 @@ export function parseMarkdownBlocks(markdown) {
     i += 1;
     while (i < lines.length) {
       const next = lines[i].trim();
-      if (!next || next.startsWith("#") || next.startsWith("```") || next.startsWith(">") || next.startsWith("|") || /^([-*+]|\d+\.)\s+/.test(next) || /^(-{3,}|\*{3,}|_{3,})$/.test(next)) {
+      if (!next || next.startsWith("#") || next.startsWith("```") || next.startsWith(">") || next.startsWith("|") || next.startsWith("$$") || next.startsWith("\\[") || /^([-*+]|\d+\.)\s+/.test(next) || /^(-{3,}|\*{3,}|_{3,})$/.test(next)) {
         break;
       }
       paraLines.push(next);
@@ -380,127 +239,148 @@ export async function generateMarkdownPdf({ title = "Document", markdown = "", d
     doc.on("end", () => resolve(Buffer.concat(chunks)));
     doc.on("error", reject);
 
-    const pickFont = (text, run = {}) => {
-      if (run.code) return "Courier";
-      if (ARABIC_CHAR_RE.test(text) && arabicFonts.regular) {
-        return run.bold && arabicFonts.bold ? "Arabic-Bold" : "Arabic";
+    const left = doc.page.margins.left;
+    const contentWidth = doc.page.width - left - doc.page.margins.right;
+    const baseDir = isRtl ? "rtl" : "ltr";
+
+    const ensureSpace = (height) => {
+      if (doc.y + height > doc.page.height - doc.page.margins.bottom) {
+        doc.addPage();
+        doc.y = doc.page.margins.top;
       }
-      if (run.bold && run.italic) return "Helvetica-BoldOblique";
-      if (run.bold) return "Helvetica-Bold";
-      if (run.italic) return "Helvetica-Oblique";
-      return "Helvetica";
     };
+    const styleFor = (options) => ({ size: 11, color: baseColor, linkColor: accentColor, ...options });
+    const layout = (runs, style, width, dir = baseDir, wrapOptions) =>
+      wrapAtoms(doc, buildAtoms(doc, runs, style), width, dir, wrapOptions);
 
-    const formatText = (text) => (ARABIC_RE.test(text) ? shapeArabicForPdf(text) : text);
-
-    const renderRuns = (runs, { fontSize = 11, color = baseColor, align = defaultAlign, indent = 0 } = {}) => {
-      const orderedRuns = align === "right" ? [...runs].reverse() : runs;
-      orderedRuns.forEach((run, idx) => {
-        const raw = String(run.text || "");
-        const display = formatText(raw);
-        const font = pickFont(raw, run);
-        doc
-          .font(font)
-          .fontSize(fontSize)
-          .fillColor(run.link ? accentColor : color)
-          .text(display, {
-            continued: idx < orderedRuns.length - 1,
-            indent: idx === 0 ? indent : 0,
-            align,
-          });
+    /** Wraps and draws runs; `inset` is the indent on the reading-start side. */
+    const paragraph = (runs, { inset = 0, align = defaultAlign, onLine, ...options } = {}) => {
+      const style = styleFor(options);
+      const width = contentWidth - inset;
+      const x = isRtl ? left : left + inset;
+      layout(runs, style, width).forEach((line, idx) => {
+        const { ascent, height } = lineMetrics(line, style.size);
+        ensureSpace(height);
+        const y = doc.y; // drawing text moves doc.y, so keep the line's top
+        onLine?.(idx, y, ascent, height);
+        drawLine(doc, line, { x, width, baseline: y + ascent, align, baseDir });
+        doc.y = y + height;
       });
     };
+
+    const table = (rows) => {
+      const columns = Math.max(...rows.map((row) => row.length));
+      const cellWidth = contentWidth / columns;
+      const pad = 5;
+      rows.forEach((row, rowIndex) => {
+        const style = styleFor({ size: 10, color: rowIndex === 0 ? accentColor : baseColor });
+        const cells = Array.from({ length: columns }, (_, c) =>
+          layout(parseInlineRuns(row[c] || "", { bold: rowIndex === 0 }), style, cellWidth - pad * 2));
+        const heights = cells.map((lines) => lines.reduce((sum, l) => sum + lineMetrics(l, style.size).height, 0));
+        const rowHeight = Math.max(...heights) + pad * 2;
+        ensureSpace(rowHeight);
+        const top = doc.y;
+        cells.forEach((lines, c) => {
+          const x = left + cellWidth * (isRtl ? columns - 1 - c : c);
+          doc.save().rect(x, top, cellWidth, rowHeight).lineWidth(0.7).stroke(borderColor).restore();
+          let y = top + pad;
+          for (const line of lines) {
+            const { ascent, height } = lineMetrics(line, style.size);
+            drawLine(doc, line, { x: x + pad, width: cellWidth - pad * 2, baseline: y + ascent, align: defaultAlign, baseDir });
+            y += height;
+          }
+        });
+        doc.y = top + rowHeight;
+      });
+    };
+
+    const displayMath = (tex) => {
+      const svg = texToSvg(tex, true);
+      if (!svg) {
+        paragraph([{ text: tex, code: true }], { align: "center" });
+        return;
+      }
+      const size = Math.min(12, (contentWidth * 1000) / svg.width);
+      const height = ((svg.ascent + svg.descent) * size) / 1000;
+      ensureSpace(height + 8);
+      doc.y += 4;
+      drawMath(doc, svg, left + (contentWidth - (svg.width * size) / 1000) / 2, doc.y + (svg.ascent * size) / 1000, size, baseColor);
+      doc.y += height + 4;
+    };
+
+    const gap = (points) => { doc.y += points; };
+    doc.y = doc.page.margins.top;
 
     // Document Title
     if (cleanTitle) {
-      renderRuns([{ text: cleanTitle, bold: true }], {
-        fontSize: 18,
-        color: accentColor,
-        align: "center",
-      });
-      doc.moveDown(0.7);
+      paragraph(parseInlineRuns(cleanTitle, { bold: true }), { size: 18, color: accentColor, align: "center" });
+      gap(10);
     }
 
     for (const block of blocks) {
       if (block.type === "hr") {
-        const y = doc.y + 4;
-        doc
-          .save()
-          .moveTo(doc.page.margins.left, y)
-          .lineTo(doc.page.width - doc.page.margins.right, y)
-          .strokeColor(borderColor)
-          .lineWidth(1)
-          .stroke()
-          .restore();
-        doc.moveDown(0.6);
-        continue;
-      }
-
-      if (block.type === "heading") {
+        ensureSpace(12);
+        doc.save().moveTo(left, doc.y + 4).lineTo(left + contentWidth, doc.y + 4)
+          .strokeColor(borderColor).lineWidth(1).stroke().restore();
+        gap(12);
+      } else if (block.type === "heading") {
         const sizes = { 1: 16, 2: 14, 3: 12, 4: 11 };
-        doc.moveDown(0.25);
-        renderRuns(block.runs.map((r) => ({ ...r, bold: true })), {
-          fontSize: sizes[block.level] || 12,
+        gap(5);
+        ensureSpace(60); // keep a heading with the text that follows it
+        paragraph(block.runs.map((r) => ({ ...r, bold: true })), {
+          size: sizes[block.level] || 12,
           color: block.level <= 2 ? accentColor : baseColor,
         });
-        doc.moveDown(0.35);
-        continue;
-      }
-
-      if (block.type === "code") {
-        const contentWidth = doc.page.width - doc.page.margins.left - doc.page.margins.right;
-        const codeHeight = doc.font("Courier").fontSize(9.5).heightOfString(block.text || " ", {
-          width: contentWidth - 16,
-        });
-        const startY = doc.y;
-        doc.save();
-        doc.roundedRect(doc.page.margins.left, startY, contentWidth, codeHeight + 14, 4).fill(codeBg);
-        doc.restore();
-        doc
-          .font("Courier")
-          .fontSize(9.5)
-          .fillColor(baseColor)
-          .text(block.text || "", doc.page.margins.left + 8, startY + 7, {
-            width: contentWidth - 16,
-            align: "left",
-          });
-        doc.x = doc.page.margins.left;
-        doc.moveDown(0.6);
-        continue;
-      }
-
-      if (block.type === "blockquote") {
-        renderRuns(block.runs.map((r) => ({ ...r, italic: true })), {
-          fontSize: 10.5,
-          color: mutedColor,
-          indent: 14,
-        });
-        doc.moveDown(0.35);
-        continue;
-      }
-
-      if (block.type === "table") {
-        for (let rIdx = 0; rIdx < block.rows.length; rIdx += 1) {
-          const rowText = block.rows[rIdx].join("  |  ");
-          renderRuns([{ text: rowText, bold: rIdx === 0 }], {
-            fontSize: 10,
-            color: rIdx === 0 ? accentColor : baseColor,
-          });
-          doc.moveDown(0.2);
+        gap(4);
+      } else if (block.type === "math") {
+        displayMath(block.text);
+      } else if (block.type === "code") {
+        const style = styleFor({ size: 9.5 });
+        for (const text of (block.text || " ").split("\n")) {
+          for (const line of layout([{ text, code: true }], style, contentWidth - 16, "ltr", { keepSpaces: true })) {
+            const { ascent, height } = lineMetrics(line, style.size);
+            ensureSpace(height);
+            const y = doc.y;
+            doc.save().rect(left, y, contentWidth, height + 0.5).fill(codeBg).restore();
+            drawLine(doc, line, { x: left + 8, width: contentWidth - 16, baseline: y + ascent, align: "left", baseDir: "ltr" });
+            doc.y = y + height;
+          }
         }
-        doc.moveDown(0.3);
-        continue;
+        gap(8);
+      } else if (block.type === "blockquote") {
+        paragraph(block.runs, {
+          size: 10.5,
+          color: mutedColor,
+          inset: 14,
+          onLine: (_, y, ascent, height) => {
+            doc.save().rect(isRtl ? left + contentWidth - 3 : left, y, 2, height).fill(accentColor).restore();
+          },
+        });
+        gap(5);
+      } else if (block.type === "table") {
+        table(block.rows);
+        gap(8);
+      } else if (block.type === "listItem") {
+        const inset = 18 + block.level * 16;
+        paragraph(block.runs, {
+          inset,
+          onLine: (idx, y, ascent) => {
+            if (idx) return;
+            const style = styleFor({ bold: true });
+            drawLine(doc, buildAtoms(doc, [{ text: block.bullet, bold: true }], style).map((a) => ({ ...a, resolved: "ltr" })), {
+              x: isRtl ? left + contentWidth - inset + 4 : left + inset - 18,
+              width: 14,
+              baseline: y + ascent,
+              align: isRtl ? "left" : "right",
+              baseDir: "ltr",
+            });
+          },
+        });
+        gap(3);
+      } else {
+        paragraph(block.runs);
+        gap(5);
       }
-
-      if (block.type === "listItem") {
-        renderRuns(block.runs, { fontSize: 11, indent: 12 });
-        doc.moveDown(0.25);
-        continue;
-      }
-
-      // paragraph
-      renderRuns(block.runs, { fontSize: 11 });
-      doc.moveDown(0.4);
     }
 
     doc.end();

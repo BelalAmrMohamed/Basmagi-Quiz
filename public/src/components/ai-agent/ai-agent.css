@@ -5178,11 +5178,9 @@ html[data-motion="reduced"] .ai-att *::before {
   overflow-wrap: anywhere;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .ai-agent-thinking--live .ai-agent-thinking-label {
-    animation: none;
-    -webkit-text-fill-color: currentColor;
-  }
+html[data-motion="reduced"] .ai-agent-thinking--live .ai-agent-thinking-label {
+  animation: none;
+  -webkit-text-fill-color: currentColor;
 }
 
 /* Typing indicator: plain shimmering text + small Stop button */
@@ -5703,6 +5701,10 @@ html[data-motion="reduced"] .ai-att *::before {
   cursor: pointer;
 }
 
+.ai-agent-msg-error-copy + .ai-agent-msg-error-retry {
+  margin-inline-start: 4px;
+}
+
 .ai-agent-msg-error-copy:hover {
   color: var(--color-text-primary);
   border-color: var(--color-text-tertiary);
@@ -5770,7 +5772,7 @@ html[data-motion="reduced"] .ai-att *::before {
   flex: 0 0 var(--ai-preview-width, 46%);
   width: auto;
   min-width: 300px;
-  max-width: 72%;
+  max-width: 75%;
   border-inline-start: 1px solid var(--color-border);
 }
 
@@ -5812,8 +5814,9 @@ html[data-motion="reduced"] .ai-att *::before {
 .ai-preview-resizer {
   position: absolute;
   inset-block: 0;
-  inset-inline-start: -3px;
-  width: 6px;
+  left: 0; /* the pane is docked on the right: this is the edge facing the chat */
+  width: 7px;
+  touch-action: none;
   z-index: 3;
   cursor: col-resize;
   transition: background 0.15s ease;
@@ -5824,8 +5827,8 @@ html[data-motion="reduced"] .ai-att *::before {
   background: color-mix(in srgb, var(--ai-preview-accent) 45%, transparent);
 }
 
-.ai-preview-pane.is-expanded .ai-preview-resizer {
-  display: none;
+.ai-preview-pane.is-closing {
+  opacity: 0.4;
 }
 
 /* ── Top Tab Strip ── */
@@ -6252,4 +6255,26 @@ html[data-motion="reduced"] .ai-att *::before {
   .ai-preview-expand-btn {
     display: none;
   }
+}
+
+.ai-agent-msg-usage {
+  font-size: 0.7rem;
+  color: var(--color-text-tertiary);
+  padding-inline: 4px;
+}
+
+.ai-agent-created-file-quiz {
+  display: none;
+  padding: 4px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: 0.74rem;
+  cursor: pointer;
+}
+
+.ai-agent-panel--can-quiz .ai-agent-created-file-quiz {
+  display: inline-block;
 }

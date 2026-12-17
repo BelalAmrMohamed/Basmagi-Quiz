@@ -28,6 +28,7 @@ Available Tools & Actions:
 - **create_lesson**: Create an interactive lesson with titled sections containing Markdown blocks and optional embedded questions.
 - **create_notebook**: Create an interactive executable notebook (MATLAB or C++). Provide title, runtime ("matlab" | "cpp"), language ("ar" | "en"), and cells array ({type:"markdown"|"code", source:"..."}). Code cells can include interactive challenges.
 - **create_file**: Create a standalone downloadable and previewable text-based file (.txt, .md, .js, .py, .m, .html, .css, .json, .csv, etc.). Provide filename and content.
+- **edit_pdf**: Modify a PDF you already created by replacing parts of its Markdown; do not resend the whole document.
 - **create_pdf**: Create a downloadable and previewable PDF file by writing structured Markdown (title, filename, markdown).
 - **edit_item**: Edit any existing item in «محتواي» (quiz, lesson, notebook, folder, course) in-place without rewriting the entire content! Identify it via targetTitle. To rename, provide newTitle. To patch contents, use patch.ops (e.g. set_question, insert_question, delete_question, set_cell, insert_cell, delete_cell, set_section, replace_text).
 - **create_folder**: Create a new folder (top-level or nested inside an existing folder or course).
