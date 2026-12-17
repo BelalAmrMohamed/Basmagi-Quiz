@@ -5761,7 +5761,7 @@ html[data-motion="reduced"] .ai-agent-thinking--live .ai-agent-thinking-label {
   min-height: 0;
   background: var(--color-surface);
   color: var(--color-text-primary);
-  border-inline-start: none;
+  border-left: none;
   overflow: hidden;
 }
 
@@ -5773,7 +5773,7 @@ html[data-motion="reduced"] .ai-agent-thinking--live .ai-agent-thinking-label {
   width: auto;
   min-width: 300px;
   max-width: 75%;
-  border-inline-start: 1px solid var(--color-border);
+  border-left: 2px solid var(--color-border); /* physical left: the pane is dir=rtl, so inline-start would be the right side */
 }
 
 .ai-agent-modal-card:not(.ai-agent-desktop-layout) .ai-preview-expand-btn,
@@ -5800,7 +5800,7 @@ html[data-motion="reduced"] .ai-agent-thinking--live .ai-agent-thinking-label {
   flex: none;
   width: 100%;
   max-width: none;
-  border-inline-start: none;
+  border-left: none;
 }
 
 .ai-preview-pane.is-resizing {
@@ -5815,20 +5815,63 @@ html[data-motion="reduced"] .ai-agent-thinking--live .ai-agent-thinking-label {
   position: absolute;
   inset-block: 0;
   left: 0; /* the pane is docked on the right: this is the edge facing the chat */
-  width: 7px;
+  width: 4px;
   touch-action: none;
   z-index: 3;
   cursor: col-resize;
-  transition: background 0.15s ease;
+  outline: none;
+  transition: background 0.08s ease, box-shadow 0.08s ease;
+}
+
+/* Always-visible grip: tells users this edge can be dragged. */
+.ai-preview-resizer-grip {
+  position: absolute;
+  inset-block-start: 50%;
+  left: 1px;
+  width: 3px;
+  height: 36px;
+  border-radius: 2px;
+  transform: translateY(-50%);
+  background: color-mix(in srgb, var(--color-text-secondary) 45%, transparent);
+  pointer-events: none;
+  transition: height 0.08s ease, background 0.08s ease;
 }
 
 .ai-preview-resizer:hover,
+.ai-preview-resizer:focus-visible,
 .ai-preview-pane.is-resizing .ai-preview-resizer {
-  background: color-mix(in srgb, var(--ai-preview-accent) 45%, transparent);
+  background: color-mix(in srgb, var(--ai-preview-accent) 16%, transparent);
+  box-shadow: inset 1px 0 0 var(--ai-preview-accent);
+}
+
+.ai-preview-resizer:hover .ai-preview-resizer-grip,
+.ai-preview-resizer:focus-visible .ai-preview-resizer-grip,
+.ai-preview-pane.is-resizing .ai-preview-resizer-grip {
+  height: 52px;
+  background: var(--ai-preview-accent);
+}
+
+.ai-preview-pane:not(.is-resizing) {
+  transition: flex-basis 0.08s ease;
 }
 
 .ai-preview-pane.is-closing {
   opacity: 0.4;
+}
+
+.ai-preview-pane.is-closing .ai-preview-resizer {
+  box-shadow: inset 1px 0 0 var(--color-error);
+  background: color-mix(in srgb, var(--color-error) 16%, transparent);
+}
+
+.ai-preview-pane.is-closing .ai-preview-resizer-grip {
+  background: var(--color-error);
+}
+
+html[data-motion="reduced"] .ai-preview-pane,
+html[data-motion="reduced"] .ai-preview-resizer,
+html[data-motion="reduced"] .ai-preview-resizer-grip {
+  transition: none;
 }
 
 /* ── Top Tab Strip ── */
@@ -6248,7 +6291,7 @@ html[data-motion="reduced"] .ai-agent-thinking--live .ai-agent-thinking-label {
     width: 100%;
     min-width: 0;
     max-width: none;
-    border-inline-start: none;
+    border-left: none;
   }
 
   .ai-preview-resizer,

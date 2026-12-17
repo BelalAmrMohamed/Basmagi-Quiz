@@ -42,8 +42,16 @@ function createPaneState(widget) {
 
   // ── Drag splitter (desktop split-pane resize) ──
   const resizer = el("div", "ai-preview-resizer");
-  resizer.title = "اسحب لتغيير العرض";
-  resizer.setAttribute("aria-hidden", "true");
+  resizer.title = "اسحب لتغيير العرض (نقر مزدوج للإعادة)";
+  resizer.setAttribute("role", "separator");
+  resizer.setAttribute("aria-orientation", "vertical");
+  resizer.setAttribute("aria-label", "تغيير عرض لوحة المعاينة");
+  resizer.tabIndex = 0;
+  resizer.setAttribute("aria-valuenow", "46");
+  resizer.setAttribute("aria-valuemin", "0");
+  resizer.setAttribute("aria-valuemax", "100");
+  // Visible grip so users can see the edge is draggable.
+  resizer.appendChild(el("span", "ai-preview-resizer-grip"));
 
   // ── Top tab bar (Claude-style artifact tabs) ──
   const tabBar = el("div", "ai-preview-tabbar");
@@ -104,6 +112,18 @@ function createPaneState(widget) {
   const FULL_AT = 0.75;
   const CLOSE_BELOW = 240;
   const MIN_WIDTH = 300;
+  const KEY_STEP = 24;
+
+  const syncValueNow = () => {
+    const rowWidth = row.getBoundingClientRect().width || 1;
+    const w = state.expanded ? rowWidth : pane.getBoundingClientRect().width;
+    resizer.setAttribute("aria-valuenow", String(Math.round((w / rowWidth) * 100)));
+  };
+
+  const setWidth = (px) => {
+    pane.style.setProperty("--ai-preview-width", `${Math.round(Math.max(MIN_WIDTH, px))}px`);
+  };
+
   resizer.addEventListener("pointerdown", (e) => {
     if (e.button !== 0) return;
     e.preventDefault();
@@ -111,29 +131,71 @@ function createPaneState(widget) {
     const rowWidth = row.getBoundingClientRect().width;
     const startWidth = pane.getBoundingClientRect().width;
     let width = startWidth;
+    let lastX = startX;
+    let frame = 0;
     pane.classList.add("is-resizing");
     resizer.setPointerCapture?.(e.pointerId);
 
-    const onMove = (ev) => {
-      width = startWidth + startX - ev.clientX;
+    const apply = () => {
+      frame = 0;
+      width = startWidth + startX - lastX;
       setExpanded(width > rowWidth * FULL_AT);
       pane.classList.toggle("is-closing", width < CLOSE_BELOW);
-      if (!state.expanded) pane.style.setProperty("--ai-preview-width", `${Math.round(Math.max(MIN_WIDTH, width))}px`);
+      if (!state.expanded) setWidth(width);
+    };
+
+    const onMove = (ev) => {
+      lastX = ev.clientX;
+      if (!frame) frame = requestAnimationFrame(apply);
     };
 
     const onUp = (ev) => {
+      if (frame) {
+        cancelAnimationFrame(frame);
+        if (ev.type === "pointerup") { lastX = ev.clientX; apply(); }
+        frame = 0;
+      }
       pane.classList.remove("is-resizing", "is-closing");
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onUp);
       if (ev.type === "pointerup" && width < CLOSE_BELOW) state.closeAll();
+      else syncValueNow();
     };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
     window.addEventListener("pointercancel", onUp);
   });
 
-  expandBtn.addEventListener("click", () => setExpanded(!state.expanded));
+  // Double-click the edge: back to the default split width.
+  resizer.addEventListener("dblclick", () => {
+    setExpanded(false);
+    pane.style.removeProperty("--ai-preview-width");
+    syncValueNow();
+  });
+
+  // Keyboard: Left grows the pane, Right shrinks it (Shift = bigger steps).
+  resizer.addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    e.preventDefault();
+    e.stopPropagation();
+    const rowWidth = row.getBoundingClientRect().width;
+    const step = e.shiftKey ? KEY_STEP * 4 : KEY_STEP;
+    const current = state.expanded ? rowWidth : pane.getBoundingClientRect().width;
+    const next = current + (e.key === "ArrowLeft" ? step : -step);
+    if (next > rowWidth * FULL_AT) {
+      setExpanded(true);
+    } else {
+      setExpanded(false);
+      setWidth(next);
+    }
+    syncValueNow();
+  });
+
+  expandBtn.addEventListener("click", () => {
+    setExpanded(!state.expanded);
+    syncValueNow();
+  });
 
   const closeAll = () => {
     while (state.tabs.length) {
@@ -142,7 +204,7 @@ function createPaneState(widget) {
     }
     state.activeId = null;
     state.expanded = false;
-    pane.classList.remove("is-expanded");
+    pane.classList.remove("is-expanded", "is-resizing", "is-closing");
     expandBtn.innerHTML = ICON_EXPAND;
     widget.classList.remove("has-preview-pane");
     pane.remove();
