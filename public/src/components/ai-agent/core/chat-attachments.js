@@ -48,10 +48,17 @@ export function expandPlatformAttachment(att) {
   const body = att.payload
     ? JSON.stringify(att.payload)
     : att.summary || "(لا تفاصيل إضافية متاحة عن هذا العنصر)";
-  const hint = att.itemType === "youtube_video" && att.payload?.youtubeId
+  let hint = att.itemType === "youtube_video" && att.payload?.youtubeId
     ? `\n(للإجابة عن محتوى الفيديو الفعلي استدعِ الأداة summarize_youtube مع video="${att.payload.youtubeId}"؛ الوصف أعلاه لا يغني عن نص الفيديو.)`
     : "";
-  return `[مرفق ${kindLabelAr}: ${att.title}]\n${body}${hint}`;
+  if ((att.kind === "folder" || att.kind === "course") && Array.isArray(att.payload?.tree)) {
+    hint = "\n(الشجرة أعلاه تضم كل محتويات المرفق. اقرأ ما تحتاجه بنفسك ولا تطلب من المستخدم لصق المحتوى أو إرفاق ملفات: "
+      + "fetch_attached_quiz لأي عنصر kind=quiz، وfetch_attached_lesson لأي عنصر kind=lesson أو kind=notebook (الدفاتر تحوي الأكواد)، "
+      + "وsummarize_youtube لفيديو يوتيوب. استخدم المعرّف id كما هو في الشجرة.)";
+  }
+  // A quiz/lesson attached without its content (e.g. picked with `@`) is only readable through its id.
+  const idLine = att.id && !att.payload ? ` (المعرّف: ${att.id})` : "";
+  return `[مرفق ${kindLabelAr}: ${att.title}]${idLine}\n${body}${hint}`;
 }
 
 export function iconForAttachment(att) {

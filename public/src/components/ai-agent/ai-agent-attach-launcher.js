@@ -11,12 +11,11 @@
 //     user-content-folders.js). Fully resolvable client-side — this module
 //     builds a real summary (question count/types for a quiz, child counts
 //     for a folder/course) from data already on hand.
-//   - Server-hosted main-page courses (see root-view.js): identified only by `.key`/`.name` from the static
-//     category manifest at attach time — their quiz list isn't loaded
-//     client-side at that point, so these resolve to a title-only
-//     attachment (no deep summary). ai-agent-chat.js's own
-//     expandPlatformAttachment() already handles a missing `summary`
-//     gracefully ("لا تفاصيل إضافية متاحة عن هذا العنصر").
+//   - Server-hosted main-page courses/folders (see root-view.js, category-view.js): built from the
+//     already-loaded category manifest, so the attachment carries the WHOLE tree — subfolders,
+//     quizzes, lessons, notebooks and YouTube videos/playlists (core/platform-attachment.js).
+//     The model reads the leaves on demand with fetch_attached_quiz / fetch_attached_lesson
+//     (ai-agent-attachment-tools.js).
 //
 // Deliberately NOT importing quiz-schema/storage helpers into
 // ai-agent-chat.js itself (see that file's own header comment on staying
@@ -27,7 +26,7 @@
 // =============================================================================
 
 import { loadAIAgentModule } from "./ai-agent-lazy.js";
-import { buildYoutubeAttachment, isYoutubeAttachment } from "./core/youtube-attachment.js";
+import { isYoutubeAttachment } from "./core/youtube-attachment.js";
 import { createUnsupportedToolError } from "./ai-agent-panel-options.js";
 import { HOME_TOOL_NAMES } from "./ai-agent-page-tools.js";
 import { ATTACHMENT_TOOLS } from "./core/turn-runner.js";
@@ -37,8 +36,7 @@ import {
   readUserContent,
   buildUserRootAttachment,
 } from "./ai-agent-item-lookup.js";
-import { loadFullQuizData } from "../../features/home/quiz-data-loader.js";
-import { unlockRemoteLesson } from "../../features/lesson/lesson-access.js";
+import { handleAttachmentToolCall } from "./ai-agent-attachment-tools.js";
 
 /**
  * Resolves a user-created quiz/folder/course id (from `user_quizzes`) into
@@ -53,104 +51,20 @@ import { unlockRemoteLesson } from "../../features/lesson/lesson-access.js";
  * @param {string} id
  * @returns {{kind: "quiz"|"course"|"folder", id: string, title: string, summary: string, source: "local"} | null}
  */
-import { summarizeNotebook, notebookAttachmentPayload } from "../../shared/notebook-export.js";
-
 export function resolveUserItemAttachment(id) {
   return resolveUserItemById(id);
 }
 
-/**
- * Builds the attachment shape directly for a server-hosted main-page
- * course — these aren't in `user_quizzes` at
- * all, so there's nothing to look up; just the name the tooltip already
- * has on hand. No `summary` — see this file's own header comment on why
- * that's an acceptable, gracefully-handled gap for this source.
- * @param {{key?: string, name: string}} course
- * @returns {{kind: "course", id: string, title: string, source: "platform"}}
- */
-export function buildPlatformCourseAttachment(course, categoryTree = null) {
-  const buildTree = (node) => {
-    const resolvedNode = typeof node === "string" && categoryTree
-      ? categoryTree[node]
-      : node;
-    return {
-      kind: "folder",
-      id: resolvedNode?.key || resolvedNode?.name || "course",
-      title: resolvedNode?.name || "بدون عنوان",
-      children: [
-        ...(resolvedNode?.subcategories || []).map((child) => buildTree(child)),
-        ...(resolvedNode?.exams || []).map((exam) => ({
-          kind: "quiz",
-          id: exam.id,
-          dbId: exam.dbId,
-          title: exam.title || exam.id,
-          questionCount: exam.questionCount || 0,
-        })),
-      ],
-    };
-  };
-  const tree = buildTree(course);
-  const countQuizzes = (nodes) => nodes.reduce((n, item) => n + (item.kind === "quiz" ? 1 : countQuizzes(item.children || [])), 0);
-  const countFolders = (nodes) => nodes.reduce((n, item) => n + (item.kind === "quiz" ? 0 : 1 + countFolders(item.children || [])), 0);
-  return {
-    kind: "course",
-    id: course.key || course.name,
-    title: course.name,
-    source: "platform",
-    summary: `عدد الامتحانات: ${countQuizzes(tree.children)} — عدد المجلدات: ${countFolders(tree.children)}`,
-    payload: {
-      totalQuizCount: countQuizzes(tree.children),
-      totalFolderCount: countFolders(tree.children),
-      tree: [tree],
-    },
-  };
-}
-
-export function buildPlatformQuizAttachment(exam, payload) {
-  return {
-    kind: "quiz",
-    id: exam.id,
-    dbId: exam.dbId,
-    title: exam.title || exam.id,
-    source: "platform",
-    payload,
-  };
-}
-
-export function buildPlatformLessonAttachment(lesson) {
-  const protectedContent = Boolean(lesson?.passwordProtected || lesson?.password_protected);
-  return {
-    kind: "lesson",
-    id: lesson?.id,
-    title: lesson?.title || lesson?.id || "درس",
-    source: "platform",
-    summary: lesson?.description || (protectedContent ? "هذا الدرس محمي بكلمة مرور." : ""),
-    payload: {
-      description: lesson?.description || "",
-      ...(lesson?.content ? { content: lesson.content } : {}),
-      passwordProtected: protectedContent,
-    },
-  };
-}
-
-/** A published YouTube video / playlist: basic context only (no transcript yet). */
-export function buildPlatformYoutubeAttachment(item) {
-  return buildYoutubeAttachment(item, "platform");
-}
-
-/** A published (platform) notebook row from notebook_public, attached like a lesson. */
-export function buildPlatformNotebookAttachment(nb) {
-  const row = { id: nb?.id, meta: { title: nb?.title, description: nb?.description, source: nb?.source }, notebook: { runtime: nb?.runtime, content: nb?.content } };
-  return {
-    kind: "lesson",
-    itemType: "notebook",
-    id: nb?.id,
-    title: nb?.title || nb?.id || "Notebook",
-    source: "platform",
-    summary: summarizeNotebook(row),
-    payload: notebookAttachmentPayload(row),
-  };
-}
+// The platform attachment builders live in core/platform-attachment.js (pure, no DOM) so the `@` menu
+// and the read-only tools can use them without importing this file. Re-exported for the card buttons.
+export {
+  buildPlatformCourseAttachment,
+  buildPlatformFolderAttachment,
+  buildPlatformQuizAttachment,
+  buildPlatformLessonAttachment,
+  buildPlatformYoutubeAttachment,
+  buildPlatformNotebookAttachment,
+} from "./core/platform-attachment.js";
 
 export function buildUserRootAttachmentForAskAi() {
   return buildUserRootAttachment(readUserContent());
@@ -227,64 +141,8 @@ export async function openAIAgentWithAttachment(attachment, pageOptions = {}) {
         return home.handleHomeToolCall(toolCall, ctx);
       }
       if (isYoutubeAttachment(attachment)) throw createUnsupportedToolError(toolCall?.name);
-      if (attachment.kind === "lesson") {
-        if (toolCall?.name !== "fetch_attached_lesson") throw createUnsupportedToolError(toolCall?.name);
-        const attachmentLabel = attachment.itemType === "notebook" ? "الدفتر" : "الدرس";
-        const requestedId = String(toolCall.input?.lessonId || "");
-        if (![attachment.id].some((id) => String(id || "") === requestedId)) {
-          const local = resolveUserItemById(requestedId, readUserContent());
-          if (!local || local.kind !== "lesson") throw new Error("الدرس المطلوب غير موجود في المرفق الحالي.");
-          const localLabel = local.itemType === "notebook" ? "الدفتر" : "الدرس";
-          return `بيانات ${localLabel} ${local.title} (المعرّف ${requestedId}):\n${JSON.stringify(local.payload || {})}`;
-        }
-        if (attachment.payload?.content) {
-          return `بيانات ${attachmentLabel} ${attachment.title} (المعرّف ${requestedId}):\n${JSON.stringify(attachment.payload)}`;
-        }
-        if (attachment.payload?.passwordProtected) {
-          return `${attachmentLabel} ${attachment.title} محمي بكلمة مرور. لا يمكن لأداة المرفق تجاوز الحماية أو طلب كلمة المرور. افتح العنصر وأدخِل كلمة المرور أولاً، ثم أعد المحاولة.`;
-        }
-        const remote = await unlockRemoteLesson(requestedId, "");
-        if (remote?.content) {
-          return `بيانات ${attachmentLabel} ${attachment.title} (المعرّف ${requestedId}):\n${JSON.stringify({ description: remote.description || "", content: remote.content })}`;
-        }
-        return `معلومات ${attachmentLabel} ${attachment.title} (المعرّف ${requestedId}): لا يتوفر محتوى العنصر في المرفق الحالي.`;
-      }
-      if (toolCall?.name !== "fetch_attached_quiz") {
-        throw createUnsupportedToolError(toolCall?.name);
-      }
-      const requestedId = String(toolCall.input?.quizId || "");
-      const findAttachedQuiz = (node) => {
-        if (!node) return null;
-        if (node.kind === "quiz" && [node.id, node.dbId].some((id) => String(id || "") === requestedId)) {
-          return node;
-        }
-        return (node.children || []).reduce(
-          (found, child) => found || findAttachedQuiz(child),
-          null,
-        );
-      };
-      const attachedQuiz = (attachment.payload?.tree || []).reduce(
-        (found, node) => found || findAttachedQuiz(node),
-        null,
-      );
-      const directAttachedQuiz = attachment.kind === "quiz" &&
-        [attachment.id, attachment.dbId].some((id) => String(id || "") === requestedId)
-        ? attachment
-        : null;
-      const quiz = resolveUserItemById(requestedId, readUserContent());
-      if (!directAttachedQuiz && !attachedQuiz && (!quiz || quiz.kind !== "quiz")) {
-        throw new Error("الامتحان المطلوب غير موجود في المرفق الحالي.");
-      }
-      let payload = directAttachedQuiz?.payload || attachedQuiz?.payload || quiz?.payload;
-      if (!payload && attachedQuiz?.dbId) {
-        const loaded = await loadFullQuizData({ dbId: attachedQuiz.dbId }, { whenLocked: "never" });
-        payload = {
-          meta: loaded.meta || {},
-          stats: loaded.stats || {},
-          questions: loaded.questions || [],
-        };
-      }
-      return `بيانات الامتحان ${directAttachedQuiz?.title || attachedQuiz?.title || quiz?.title} (المعرّف ${requestedId}):\n${JSON.stringify(payload || {})}`;
+      // Folders/courses: the model reads any quiz, lesson or notebook listed in their tree.
+      return handleAttachmentToolCall(toolCall, attachment);
     },
     ...pageOptions,
   };
@@ -303,8 +161,4 @@ export async function openAIAgentWithAttachment(attachment, pageOptions = {}) {
     panel.setAttachmentToolHandler?.(options.onToolCall);
     panel.addPendingAttachment(attachment);
   }
-}
-
-export function buildPlatformFolderAttachment(folder, categoryTree = null) {
-  return { ...buildPlatformCourseAttachment(folder, categoryTree), kind: "folder" };
 }

@@ -69,7 +69,7 @@ export const BOT_TOOLS = [
   {
     name: "get_course_contents",
     description:
-      "Get the folders, quizzes, and lessons inside a specific course. Use after search_courses returns a course_id the user is interested in.",
+      "Get the folders, quizzes, lessons, notebooks, and YouTube videos/playlists inside a specific course. Every item carries its folder_id (null = directly in the course) so you can tell which folder holds what. Use after search_courses returns a course_id the user is interested in.",
     parameters: {
       type: "object",
       properties: {
@@ -327,15 +327,30 @@ async function handleGetCourseContents(args, supabase) {
   // Fetch quizzes
   const { data: quizzes } = await supabase
     .from("quizzes")
-    .select("id, title, data")
+    .select("id, title, data, folder_id")
     .eq("course_id", courseId)
     .limit(50);
 
   // Fetch lessons
   const { data: lessons } = await supabase
     .from("lesson_public")
-    .select("id, title, slug")
+    .select("id, title, slug, folder_id")
     .eq("course_id", courseId)
+    .limit(50);
+
+  // Fetch notebooks and published YouTube items. Their tables arrive with later migrations, so an
+  // error here (table not applied yet) just means an empty list — never a failed call.
+  const { data: notebooks } = await supabase
+    .from("notebook_public")
+    .select("id, title, slug, runtime, cell_count, folder_id")
+    .eq("course_id", courseId)
+    .limit(50);
+
+  const { data: youtube } = await supabase
+    .from("youtube_public")
+    .select("id, kind, title, youtube_id, playlist_id, folder_id")
+    .eq("course_id", courseId)
+    .eq("is_published", true)
     .limit(50);
 
   return {
@@ -351,17 +366,38 @@ async function handleGetCourseContents(args, supabase) {
         db_id: q.id,
         title: q.title,
         questionCount: q.data?.questions?.length || 0,
+        folder_id: q.folder_id || null,
         url: `https://basmagi-quiz.vercel.app/quiz/${metaId}`,
       };
     }),
     lessons: (lessons || []).map((l) => ({
       id: l.id,
       title: l.title,
+      folder_id: l.folder_id || null,
       url: `https://basmagi-quiz.vercel.app/lesson/${l.id}`,
+    })),
+    notebooks: (notebooks || []).map((n) => ({
+      id: n.id,
+      title: n.title,
+      runtime: n.runtime,
+      cellCount: n.cell_count || 0,
+      folder_id: n.folder_id || null,
+      url: `https://basmagi-quiz.vercel.app/notebook/${n.slug || n.id}`,
+    })),
+    youtube: (youtube || []).map((y) => ({
+      id: y.id,
+      kind: y.kind === "playlist" ? "playlist" : "video",
+      title: y.title,
+      folder_id: y.folder_id || null,
+      url: y.kind === "playlist"
+        ? `https://www.youtube.com/playlist?list=${y.playlist_id}`
+        : `https://www.youtube.com/watch?v=${y.youtube_id}`,
     })),
     totalFolders: (folders || []).length,
     totalQuizzes: (quizzes || []).length,
     totalLessons: (lessons || []).length,
+    totalNotebooks: (notebooks || []).length,
+    totalYoutube: (youtube || []).length,
   };
 }
 

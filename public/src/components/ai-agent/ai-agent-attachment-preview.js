@@ -386,6 +386,18 @@ function renderLessonPreview(container, att) {
   container.appendChild(wrap);
 }
 
+/** Short per-kind label for a tree row ("12 سؤال", "5 أقسام", "9 خلية", "1:02:05", …); "" when there is none. */
+function treeNodeMeta(node) {
+  if (node.kind === "quiz") return Number.isFinite(node.questionCount) ? `${node.questionCount} سؤال` : "";
+  if (node.kind === "lesson") return node.sectionCount ? `${node.sectionCount} قسم` : "";
+  if (node.kind === "notebook") return node.cellCount ? `${node.cellCount} خلية` : "";
+  if (node.kind === "youtube") {
+    if (node.itemType === "youtube_playlist") return node.videoCount ? `${node.videoCount} فيديو` : "قائمة تشغيل";
+    return node.duration || "";
+  }
+  return "";
+}
+
 function renderTreeNodes(nodes, depth = 0) {
   const ul = el("ul", "ai-att-tree");
   ul.style.setProperty("--tree-depth", String(depth));
@@ -397,8 +409,9 @@ function renderTreeNodes(nodes, depth = 0) {
     const title = el("span", "ai-att-tree-title", node.title || node.name || "بدون عنوان");
     title.dir = "auto";
     row.append(icon, title);
-    if (node.kind === "quiz" && Number.isFinite(node.questionCount)) {
-      row.appendChild(el("span", "ai-att-tree-meta", `${node.questionCount} سؤال`));
+    const meta = treeNodeMeta(node);
+    if (meta) {
+      row.appendChild(el("span", "ai-att-tree-meta", meta));
     } else if (Array.isArray(node.children)) {
       row.appendChild(el("span", "ai-att-tree-meta", `${node.children.length} عنصر`));
     }
