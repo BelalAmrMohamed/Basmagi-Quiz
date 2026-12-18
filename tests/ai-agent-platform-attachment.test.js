@@ -95,3 +95,49 @@ test("an attachment picked without content still exposes its id to the model", (
   const text = expandPlatformAttachment({ kind: "quiz", id: "EX1", title: "Midterm", source: "platform" });
   assert.match(text, /EX1/);
 });
+
+import { describeAttachment } from "../public/src/components/ai-agent/core/chat-attachments.js";
+import { collectLeafNodes, nodeToAttachment, findNodeInAttachments } from "../public/src/components/ai-agent/core/platform-attachment.js";
+import { findSupersededTreeAttachments, collectConversationAttachments } from "../public/src/components/ai-agent/core/turn-runner.js";
+import { serializeWireMessage } from "../public/src/components/ai-agent/core/chat-messages.js";
+
+test("describeAttachment gives every kind a title, subtitle and accent", () => {
+  assert.deepEqual(
+    (({ accent, badge, subtitle }) => ({ accent, badge, subtitle }))(describeAttachment({ kind: "file", name: "report.pdf", mimeType: "application/pdf", base64: "A".repeat(4096) })),
+    { accent: "pdf", badge: "PDF", subtitle: "PDF · 3 KB" },
+  );
+  const img = describeAttachment({ kind: "file", name: "s.png", mimeType: "image/png", base64: "AAAA" });
+  assert.equal(img.accent, "image");
+  assert.match(img.thumb, /^data:image\/png;base64,/);
+  const nb = describeAttachment({ kind: "lesson", itemType: "notebook", title: "L4", summary: "عدد الخلايا: 12 — x: y" });
+  assert.equal(nb.accent, "notebook");
+  assert.equal(nb.subtitle, "دفتر · عدد الخلايا: 12");
+  assert.equal(describeAttachment({ kind: "folder", title: "F" }).accent, "folder");
+  assert.equal(describeAttachment({ kind: "youtube", itemType: "youtube_video", title: "V" }).accent, "youtube");
+});
+
+test("leaves of an attachment can be listed and attached on their own", () => {
+  const att = buildPlatformCourseAttachment(categoryTree["Image Processing"], categoryTree);
+  assert.deepEqual(collectLeafNodes([att], ["notebook"]).map((n) => n.id), ["nb-1", "nb-2"]);
+  const nb = nodeToAttachment(findNodeInAttachments([att], "nb-2", ["notebook"]));
+  assert.equal(nb.kind, "lesson");
+  assert.equal(nb.itemType, "notebook");
+  assert.equal(nodeToAttachment({ kind: "folder", id: "x" }), null);
+  const yt = nodeToAttachment(findNodeInAttachments([att], "yt-1", ["youtube"]));
+  assert.equal(yt.kind, "youtube");
+  assert.equal(yt.payload.youtubeId, "dQw4w9WgXcQ");
+});
+
+test("a folder attached twice sends its tree once: older copies are compact", () => {
+  const first = buildPlatformFolderAttachment(categoryTree["Image Processing/Lecture Codes"], categoryTree);
+  const again = buildPlatformFolderAttachment(categoryTree["Image Processing/Lecture Codes"], categoryTree);
+  const history = [{ role: "user", content: "a", attachments: [first] }, { role: "assistant", content: "ok" }, { role: "user", content: "b", attachments: [again] }];
+  const superseded = findSupersededTreeAttachments(history);
+  assert.ok(superseded.has(first) && !superseded.has(again));
+  const deps = { expandPlatformAttachment, prependUndoNotes: (c) => c, compactAttachmentIds: superseded };
+  const old = serializeWireMessage(history[0], deps).content;
+  const latest = serializeWireMessage(history[2], deps).content;
+  assert.ok(!old.includes("Lecture 4 - Cropping") && old.includes(String(first.id)));
+  assert.ok(latest.includes("Lecture 4 - Cropping"));
+  assert.equal(collectConversationAttachments(history).length, 2);
+});

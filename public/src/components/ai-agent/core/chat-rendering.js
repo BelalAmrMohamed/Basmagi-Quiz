@@ -1,3 +1,5 @@
+import { describeAttachment } from "./chat-attachments.js";
+
 export function createMessageRenderer(deps) {
   const {
     document, messagesEl, renderMarkdown, decorateMessageTokens, getPageActions, getQuickAccessMentionDefinitions,
@@ -21,29 +23,62 @@ function appendMessage(role, content, attachmentsForDisplay, historyIndex) {
   const el = document.createElement("div");
   el.className = `ai-agent-msg ai-agent-msg--${role}`;
 
-  if (Array.isArray(attachmentsForDisplay) && attachmentsForDisplay.length) {
-    attachmentsForDisplay.forEach((att) => {
-      const label = att?.name || att?.title;
-      if (!label) return;
-      const chip = document.createElement("button");
-      chip.type = "button";
-      chip.className = "ai-agent-msg-attachment";
-      chip.innerHTML = iconForAttachment(att.kind ? att : { kind: "file" });
-      const nameSpan = document.createElement("span");
-      nameSpan.className = "ai-agent-msg-attachment-name";
-      nameSpan.textContent = label;
-      chip.appendChild(nameSpan);
-      // Same preview as a pending tile (see buildAttachmentTile) — a sent
-      // message's attachment carries the same {kind, title|name, summary,
-      // payload} shape, whether it's a fresh in-memory `history` entry or
-      // one reloaded from IndexedDB history (see toPersistedMessages/
-      // loadConversation, which both preserve at least kind+name/title).
-      chip.addEventListener("click", (e) => {
+  // Attachments are cards ABOVE the bubble (not inside it), like claude.ai: image thumbnails stand on
+  // their own, everything else is a card with a coloured icon tile, a title and a one-line subtitle.
+  const attachmentCards = (Array.isArray(attachmentsForDisplay) ? attachmentsForDisplay : []).filter((att) => att?.name || att?.title);
+  if (attachmentCards.length) {
+    const row = document.createElement("div");
+    row.className = "ai-agent-msg-attachments";
+    attachmentCards.forEach((att, index) => {
+      const info = describeAttachment(att);
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = `ai-agent-msg-attachment${info.thumb ? " ai-agent-msg-attachment--thumb" : ""}`;
+      card.dataset.accent = info.accent;
+      card.style.setProperty("--i", String(index));
+      card.title = info.title;
+      const visual = document.createElement("span");
+      visual.className = "ai-agent-msg-attachment-visual";
+      if (info.thumb) {
+        const img = document.createElement("img");
+        img.src = info.thumb;
+        img.alt = info.title;
+        img.decoding = "async";
+        visual.appendChild(img);
+      } else {
+        visual.innerHTML = iconForAttachment(att.kind ? att : { kind: "file" });
+        if (info.badge) {
+          const badge = document.createElement("span");
+          badge.className = "ai-agent-msg-attachment-badge";
+          badge.textContent = info.badge;
+          visual.appendChild(badge);
+        }
+      }
+      card.appendChild(visual);
+      if (!info.thumb) {
+        const text = document.createElement("span");
+        text.className = "ai-agent-msg-attachment-text";
+        const nameSpan = document.createElement("span");
+        nameSpan.className = "ai-agent-msg-attachment-name";
+        nameSpan.textContent = info.title;
+        text.appendChild(nameSpan);
+        if (info.subtitle) {
+          const sub = document.createElement("span");
+          sub.className = "ai-agent-msg-attachment-sub";
+          sub.textContent = info.subtitle;
+          text.appendChild(sub);
+        }
+        card.appendChild(text);
+      }
+      // Same preview as a pending tile (see buildAttachmentTile) — a sent message's attachment carries the
+      // same {kind, title|name, summary, payload} shape, whether fresh or reloaded from IndexedDB history.
+      card.addEventListener("click", (e) => {
         e.stopPropagation();
-        openAttachmentPreviewModal(att);
+        openAttachmentPreviewModal(att, card);
       });
-      el.appendChild(chip);
+      row.appendChild(card);
     });
+    wrap.appendChild(row);
   }
 
   if (content) {
@@ -61,6 +96,8 @@ function appendMessage(role, content, attachmentsForDisplay, historyIndex) {
     });
   }
 
+  // An attachments-only message has no text bubble; the cards stand alone.
+  if (!content && attachmentCards.length) el.hidden = true;
   wrap.appendChild(el);
 
   // Controls row — copy (+ edit, for user messages) — sits BELOW the

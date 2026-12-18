@@ -12,7 +12,30 @@
 import { runAgentLoop, newTurnId } from "./agent-loop.js";
 import { createToolContext } from "./undo.js";
 
-export const ATTACHMENT_TOOLS = ["fetch_attached_quiz", "fetch_attached_lesson"];
+export const ATTACHMENT_TOOLS = ["fetch_attached_quiz", "fetch_attached_lesson", "search_attached_content"];
+
+/** Every platform attachment sent anywhere in the conversation (tools may read any of them). */
+export function collectConversationAttachments(history) {
+  return (history || []).flatMap((m) => (m?.attachments || []).filter((a) => ["quiz", "lesson", "course", "folder", "youtube"].includes(a?.kind)));
+}
+
+/**
+ * Folder/course attachments that appear again in a later message: the older copies are sent in compact
+ * form (the tree travels once, in the latest message that carries it).
+ */
+export function findSupersededTreeAttachments(history) {
+  const latestById = new Map();
+  const all = [];
+  for (const m of history || []) {
+    for (const a of m?.attachments || []) {
+      if ((a?.kind === "folder" || a?.kind === "course") && Array.isArray(a.payload?.tree) && a.id != null) {
+        latestById.set(String(a.id), a);
+        all.push(a);
+      }
+    }
+  }
+  return new Set(all.filter((a) => latestById.get(String(a.id)) !== a));
+}
 
 /**
  * @param {object} deps
@@ -96,7 +119,7 @@ export async function runTurn(deps) {
       signal,
       apiUrl,
       toWireMessage: (m) => {
-        const wire = serializeWireMessage(m);
+        const wire = serializeWireMessage(m, { compactAttachmentIds: findSupersededTreeAttachments(history) });
         if (m === history[0] && combinedContext && wire.role === "user") {
           wire.content = [combinedContext, wire.content].filter(Boolean).join("\n\n");
         }
@@ -127,7 +150,7 @@ export async function runTurn(deps) {
           throw new Error(`لا يوجد معالج متاح للأداة: ${toolCall?.name}`);
         }
         // Second argument: handlers may call ctx.registerUndo(...) (see core/undo.js).
-        const ctx = createToolContext(cardsByCallId.get(toolCall?.id), (label) => pendingUndoNotes.push(label));
+        const ctx = createToolContext(cardsByCallId.get(toolCall?.id), (label) => pendingUndoNotes.push(label), { attachments: collectConversationAttachments(history) });
         const resultText = await handler(toolCall, ctx);
         if (resultText) {
           const resultCard = renderResultCard(resultText);

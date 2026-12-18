@@ -34,6 +34,7 @@ export const PARALLEL_SAFE_TOOLS = new Set([
   "get_authoring_guide",
   "fetch_attached_quiz",
   "fetch_attached_lesson",
+  "search_attached_content",
 ]);
 
 export async function readChatResponse(response, { signal, onAssistantStream } = {}) {

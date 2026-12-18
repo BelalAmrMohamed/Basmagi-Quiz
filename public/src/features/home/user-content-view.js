@@ -661,9 +661,10 @@ async function handleQuizToolCall(toolCall, ctx) {
       return handleReadOnlyLibraryToolCall(toolCall);
     case "fetch_attached_quiz":
     case "fetch_attached_lesson":
+    case "search_attached_content":
       // Offered to this panel too (HOME_TOOL_NAMES) but it used to have no case for them, so every
       // @-attached item failed with "Unknown tool call". Resolved by id, no attachment hint needed.
-      return handleAttachmentToolCall(toolCall);
+      return handleAttachmentToolCall(toolCall, null, ctx);
     case "get_creator_info":
     case "display_creator_card":
       return handleCreatorToolCall(toolCall);

@@ -1357,6 +1357,7 @@ export function createChatPanel(options = {}) {
     "get_creator_info",
     "fetch_attached_quiz",
     "fetch_attached_lesson",
+    "search_attached_content",
   ]);
 
   /**
@@ -1427,6 +1428,7 @@ export function createChatPanel(options = {}) {
     reset_quiz_page: "إعادة تعيين الصفحة",
     fetch_attached_quiz: "استرجاع بيانات الامتحان",
     fetch_attached_lesson: "استرجاع بيانات الدرس",
+    search_attached_content: "بحث في محتوى المرفقات",
     get_creator_info: "قراءة معلومات المطوّر",
     display_creator_card: "عرض بطاقة المطوّر",
   };
@@ -1637,8 +1639,8 @@ export function createChatPanel(options = {}) {
    *   every turn can't recurse indefinitely and hang the panel — it gets
    *   a plain error instead once the cap is hit.
    */
-  function serializeWireMessage(m) {
-    const wire = buildWireMessage(m, { expandPlatformAttachment, prependUndoNotes });
+  function serializeWireMessage(m, options = {}) {
+    const wire = buildWireMessage(m, { expandPlatformAttachment, prependUndoNotes, ...options });
     // A generated file card carries the whole file (a PDF as base64): the model only needs a summary.
     if (wire.role === "tool") wire.content = generatedFileModelSummary(wire.content);
     return wire;
@@ -2156,6 +2158,18 @@ export function createChatPanel(options = {}) {
     if ("suggestedPrompts" in next) suggestedPrompts = next.suggestedPrompts;
     if ("suggestedPrompts" in next && !isGenerating && history.length === 0) renderSuggestions();
   };
+
+  // «＋ إرفاق» on a row of a folder preview: attach just that item (see ai-agent-attachment-preview.js).
+  panel.addEventListener("ai-agent:attach-item", (event) => {
+    const attachment = event.detail?.attachment;
+    if (!attachment || pendingAttachments.length >= MAX_PENDING_ATTACHMENTS) return;
+    if (!pendingAttachments.some((att) => att.id === attachment.id)) {
+      pendingAttachments.push(attachment);
+      renderAttachmentChips();
+      updateSendBtnVisibility();
+    }
+    event.preventDefault(); // tells the preview the item is attached
+  });
 
   panel.setAttachmentToolHandler = function setAttachmentToolHandler(handler) {
     attachmentToolHandler = typeof handler === "function" ? handler : null;

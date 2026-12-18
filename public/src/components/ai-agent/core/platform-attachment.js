@@ -224,6 +224,11 @@ export function buildPlatformNotebookAttachment(nb) {
  * @param {string[]} kinds
  */
 export function findAttachmentNode(attachment, id, kinds) {
+  return findNodeInAttachments([attachment], id, kinds);
+}
+
+/** Same lookup across several attachments (every one attached anywhere in the conversation). */
+export function findNodeInAttachments(attachments, id, kinds) {
   const want = String(id ?? "");
   if (!want) return null;
   const matches = (n) => kinds.includes(n?.kind) && [n.id, n.dbId, n.slug].some((v) => v != null && String(v) === want);
@@ -235,5 +240,48 @@ export function findAttachmentNode(attachment, id, kinds) {
     }
     return null;
   };
-  return walk(attachment?.payload?.tree);
+  for (const attachment of attachments || []) {
+    const found = walk(attachment?.payload?.tree);
+    if (found) return found;
+  }
+  return null;
+}
+
+/** Every node of one of `kinds` below the given attachments (de-duplicated by id), in tree order. */
+export function collectLeafNodes(attachments, kinds) {
+  const out = [];
+  const seen = new Set();
+  const walk = (nodes) => {
+    for (const node of nodes || []) {
+      if (kinds.includes(node?.kind) && node.id != null && !seen.has(String(node.id))) {
+        seen.add(String(node.id));
+        out.push(node);
+      }
+      walk(node?.children);
+    }
+  };
+  for (const attachment of attachments || []) walk(attachment?.payload?.tree);
+  return out;
+}
+
+/**
+ * A tree leaf -> the attachment the chat panel expects, so a row of a folder preview can be attached
+ * on its own. Content stays out: the tools load it by id when the model asks.
+ * @returns {object|null} null for folders/courses (attach those from their card)
+ */
+export function nodeToAttachment(node, source = "platform") {
+  if (!node || node.id == null) return null;
+  const base = { id: node.id, title: node.title || String(node.id), source };
+  if (node.kind === "quiz") return { ...base, kind: "quiz", dbId: node.dbId, summary: Number.isFinite(node.questionCount) ? `عدد الأسئلة: ${node.questionCount}` : "" };
+  if (node.kind === "lesson") return { ...base, kind: "lesson", summary: node.sectionCount ? `عدد الأقسام: ${node.sectionCount}` : "" };
+  if (node.kind === "notebook") return { ...base, kind: "lesson", itemType: "notebook", summary: node.cellCount ? `عدد الخلايا: ${node.cellCount}` : "" };
+  if (node.kind === "youtube") {
+    const playlist = node.itemType === "youtube_playlist";
+    return buildYoutubeAttachment({
+      id: node.id, itemType: node.itemType, title: node.title, channelTitle: node.channel,
+      youtubeId: node.youtubeId, playlistId: node.playlistId, totalCount: node.videoCount,
+      durationSeconds: playlist ? null : undefined,
+    }, source);
+  }
+  return null;
 }

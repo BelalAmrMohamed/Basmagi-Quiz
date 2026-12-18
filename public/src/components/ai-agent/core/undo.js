@@ -26,8 +26,13 @@ export function isUnchangedSince(current, fp) {
  * @param {{ setUndo?: Function } | null | undefined} card
  * @param {(label: string) => void} [onUndone] called after a successful undo
  */
-export function createToolContext(card, onUndone) {
+export function createToolContext(card, onUndone, extras = {}) {
   return {
+    ...extras,
+    /** Shows a short detail ("2/9 — Lecture 4") next to the tool card's title while the tool works. */
+    setDetail(text) {
+      if (card && typeof card.setDetail === "function") card.setDetail(String(text ?? ""));
+    },
     registerUndo({ label, run, isStale } = {}) {
       if (!card || typeof card.setUndo !== "function" || typeof run !== "function") return;
       const wrapped = async () => {

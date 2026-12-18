@@ -37,7 +37,7 @@ export const ATTACHMENT_REMOVE_ICON_SVG =
  * isn't loaded client-side at attach time).
  * @param {{kind: "quiz"|"lesson"|"course"|"folder", itemType?: string, title: string, summary?: string}} att
  */
-export function expandPlatformAttachment(att) {
+export function expandPlatformAttachment(att, { compact = false } = {}) {
   const kindLabelAr = att.itemType === "notebook"
     ? "دفتر"
     : att.itemType === "youtube_playlist"
@@ -45,6 +45,11 @@ export function expandPlatformAttachment(att) {
       : att.itemType === "youtube_video"
         ? "فيديو يوتيوب"
         : { quiz: "امتحان", lesson: "درس", course: "مادة", folder: "مجلد" }[att.kind] || att.kind;
+  // `compact`: the same folder/course is attached again in a LATER message, which carries the full tree —
+  // repeating it here would resend it on every turn.
+  if (compact && (att.kind === "folder" || att.kind === "course") && Array.isArray(att.payload?.tree)) {
+    return `[مرفق ${kindLabelAr}: ${att.title}] (المعرّف: ${att.id})\n${att.summary || ""}\n(الشجرة الكاملة موجودة في آخر رسالة تحمل هذا المرفق، أو اقرأها بـ parse_item_info.)`;
+  }
   const body = att.payload
     ? JSON.stringify(att.payload)
     : att.summary || "(لا تفاصيل إضافية متاحة عن هذا العنصر)";
@@ -82,3 +87,38 @@ export const ATTACHMENT_KIND_LABEL_AR = {
   youtube: "فيديو", youtube_video: "فيديو", youtube_playlist: "قائمة تشغيل",
 };
 
+
+// ── Sent-message attachment cards ───────────────────────────────────────────
+const FILE_ACCENTS = { pdf: "pdf", png: "image", jpg: "image", jpeg: "image", gif: "image", webp: "image", svg: "image", md: "text", txt: "text", csv: "sheet", xlsx: "sheet", json: "code", js: "code", py: "code", html: "code", css: "code", m: "code", cpp: "code" };
+
+/**
+ * Everything the message-attachment card shows, with no DOM: a title, a one-line subtitle, an accent
+ * name (CSS picks the colour from it), a short badge ("PDF", "درس"), and an image thumbnail for
+ * pictures.
+ * @param {object} att
+ * @returns {{title: string, subtitle: string, accent: string, badge: string, thumb: string}}
+ */
+export function describeAttachment(att) {
+  const title = labelForAttachment(att) || "بدون عنوان";
+  if (att?.kind === "file" || (!att?.kind && (att?.name || att?.base64))) {
+    const name = String(att.name || title);
+    const ext = (/\.([a-z0-9]{1,8})$/i.exec(name)?.[1] || "").toLowerCase();
+    const isImage = String(att.mimeType || "").startsWith("image/");
+    const bytes = att.base64 ? Math.floor((att.base64.length * 3) / 4) : att.sizeBytes || 0;
+    const size = !bytes ? "" : bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+    const type = (ext || String(att.mimeType || "").split("/")[1] || "FILE").toUpperCase();
+    return {
+      title,
+      subtitle: [type, size].filter(Boolean).join(" · "),
+      accent: isImage ? "image" : FILE_ACCENTS[ext] || "file",
+      badge: type.slice(0, 4),
+      thumb: isImage && att.base64 && att.mimeType ? `data:${att.mimeType};base64,${att.base64}` : "",
+    };
+  }
+  const key = String(att?.itemType || "").startsWith("youtube_") ? att.itemType : att?.itemType === "notebook" ? "notebook" : att?.kind;
+  const kindLabel = ATTACHMENT_KIND_LABEL_AR[key] || ATTACHMENT_KIND_LABEL_AR[att?.kind] || "";
+  // First fact of "label: value — label: value" summaries ("عدد الدفاتر: 9"), otherwise the summary itself.
+  const fact = String(att?.summary || "").split(/\s+—\s+/)[0].trim();
+  const accent = key === "youtube_video" || key === "youtube_playlist" || key === "youtube" ? "youtube" : key || "file";
+  return { title, subtitle: [kindLabel, fact.length <= 40 ? fact : ""].filter(Boolean).join(" · "), accent, badge: kindLabel, thumb: "" };
+}

@@ -160,6 +160,21 @@ export const BOT_TOOLS = [
   },
 
   {
+    name: "fetch_notebook",
+    description:
+      "Fetch a notebook's cells (markdown explanations and runnable MATLAB/C++ code, in order) by notebook ID. Use it to answer questions about lecture code; get the ID from get_course_contents. Long notebooks are cut at max_cells; ask again with start_cell to continue.",
+    parameters: {
+      type: "object",
+      properties: {
+        notebook_id: { type: "string", description: "The UUID (or slug) of the notebook." },
+        start_cell: { type: "integer", description: "1-based first cell to return. Defaults to 1." },
+        max_cells: { type: "integer", description: "How many cells to return (1-40). Defaults to 25." },
+      },
+      required: ["notebook_id"],
+    },
+  },
+
+  {
     name: "generate_quiz_file",
     description:
       "Generate and send a brand new quiz file to the user from questions created by AI or extracted from user notes. Supported formats: 'html' (standalone interactive), 'pdf', 'markdown', 'json' (platform-importable). Defaults to HTML when the user does not choose a format. Question authoring rules:\n" + authoringRulesText(),
@@ -265,6 +280,8 @@ export async function executeBotTool(toolName, args, chatId, supabase) {
       return await handleExportQuiz(args, chatId, supabase);
     case "fetch_lesson":
       return await handleFetchLesson(args, supabase);
+    case "fetch_notebook":
+      return await handleFetchNotebook(args, supabase);
     case "generate_quiz_file":
       return await handleGenerateQuizFile(args, chatId);
     case "generate_lesson_file":
@@ -532,6 +549,35 @@ async function handleFetchLesson(args, supabase) {
       }))
       : [],
     url: `https://basmagi-quiz.vercel.app/lesson/${data.id}`,
+  };
+}
+
+async function handleFetchNotebook(args, supabase) {
+  const key = String(args.notebook_id || "");
+  const looksLikeId = /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(key);
+  const base = supabase.from("notebook_public").select("id, title, slug, description, runtime, content");
+  const { data, error } = await (looksLikeId ? base.eq("id", key) : base.eq("slug", key)).maybeSingle();
+
+  if (error) return { error: error.message };
+  if (!data) return { error: "Notebook not found." };
+
+  const cells = Array.isArray(data.content?.cells) ? data.content.cells : [];
+  const start = Math.max(1, Math.floor(Number(args.start_cell)) || 1);
+  const count = Math.min(40, Math.max(1, Math.floor(Number(args.max_cells)) || 25));
+  const slice = cells.slice(start - 1, start - 1 + count);
+  return {
+    id: data.id,
+    title: data.title,
+    description: data.description || "",
+    runtime: data.runtime,
+    totalCells: cells.length,
+    cells: slice.map((c, i) => ({
+      n: start + i,
+      type: c.type,
+      source: String(c.source || "").slice(0, 4000),
+    })),
+    ...(start - 1 + slice.length < cells.length ? { nextStartCell: start + slice.length } : {}),
+    url: `https://basmagi-quiz.vercel.app/notebook/${data.slug || data.id}`,
   };
 }
 
