@@ -20,10 +20,11 @@
 
 import { getFromStorage } from "../../shared/storage-helpers.js";
 import { qz } from "../../features/home/quiz-schema.js";
-import { getFolderContentsCount } from "../../features/home/user-content-folders.js";
+import { getFolderContentsCount } from "../../features/home/folder-counts.js";
 import { normalizeLessonContent } from "../../features/lesson/lesson-schema.js";
 import { summarizeNotebook, notebookAttachmentPayload } from "../../shared/notebook-export.js";
 import { buildYoutubeAttachment } from "./core/youtube-attachment.js";
+import { countAttachmentTree, treeCountFacts, treeCountPayload } from "./core/platform-attachment.js";
 
 const isYoutubeType = (type) => type === "youtube_video" || type === "youtube_playlist";
 
@@ -98,29 +99,37 @@ function lessonPayload(lesson) {
  * @returns {string}
  */
 export function summarizeFolder(userContent, folderId) {
-  const { subfolderCount, quizCount, lessonCount } = getFolderContentsCount(userContent, folderId);
+  const { subfolderCount, quizCount, lessonCount, notebookCount, videoCount, playlistCount } = getFolderContentsCount(userContent, folderId);
   const parts = [];
   if (quizCount) parts.push(`${quizCount} امتحان`);
   if (lessonCount) parts.push(`${lessonCount} درس`);
+  if (notebookCount) parts.push(`${notebookCount} دفتر`);
+  if (videoCount) parts.push(`${videoCount} فيديو`);
+  if (playlistCount) parts.push(`${playlistCount} قائمة تشغيل`);
   if (subfolderCount) parts.push(`${subfolderCount} مجلد فرعي`);
   return parts.length ? `يحتوي على: ${parts.join(" و")}` : "مجلد فارغ حاليًا";
 }
 
-function buildItemTree(userContent, parentId) {
+const DRAFT_TYPES = new Set(["draft", "draft-lesson"]);
+
+function buildItemTree(userContent, parentId, visited = new Set()) {
   return userContent
-    .filter((item) => (item.meta?.parentId || null) === parentId)
+    // Drafts never show in the folder tree (see getChildren / getFolderContentsCount), so they are not listed here either.
+    .filter((item) => (item.meta?.parentId || null) === parentId && !DRAFT_TYPES.has(item.meta?.type))
     .map((item) => {
       const id = item.meta?.id || item.id;
-      const kind = item.meta?.type === "course" || item.meta?.type === "folder" || item.meta?.type === "lesson"
-        ? item.meta.type
-        : isYoutubeType(item.meta?.type) ? "youtube"
-        : item.meta?.type === "notebook" ? "lesson" : "quiz"; // notebooks travel as reading material
-      const node = { kind, id, title: qz(item, "title") || item.meta?.title || "بدون عنوان" };
-      if (kind === "youtube") node.itemType = item.meta.type;
-      else if (kind === "quiz") node.questionCount = qz(item, "count");
-      else if (kind === "lesson") node.sectionCount = item.stats?.sectionCount ?? (item.meta?.type === "notebook" ? item.stats?.cellCount ?? 0 : 0);
-      else node.children = buildItemTree(userContent, id);
-      return node;
+      const type = item.meta?.type;
+      const title = qz(item, "title") || item.meta?.title || "بدون عنوان";
+      if (type === "course" || type === "folder") {
+        // `visited` guards against a corrupt parent cycle.
+        if (visited.has(id)) return { kind: type, id, title, children: [] };
+        visited.add(id);
+        return { kind: type, id, title, children: buildItemTree(userContent, id, visited) };
+      }
+      if (isYoutubeType(type)) return { kind: "youtube", itemType: type, id, title };
+      if (type === "notebook") return { kind: "notebook", itemType: "notebook", id, title, cellCount: item.stats?.cellCount ?? 0 };
+      if (type === "lesson") return { kind: "lesson", id, title, sectionCount: item.stats?.sectionCount ?? 0 };
+      return { kind: "quiz", id, title, questionCount: qz(item, "count") };
     });
 }
 
@@ -177,19 +186,14 @@ export function resolveUserItemById(id, userContent = readUserContent()) {
   }
 
   const tree = buildItemTree(userContent, id);
-  const counts = getFolderContentsCount(userContent, id);
+  const counts = countAttachmentTree(tree);
   return {
     kind,
     id,
     title,
-    summary: `عدد الامتحانات: ${counts.quizCount} — عدد الدروس: ${counts.lessonCount} — عدد المجلدات: ${counts.subfolderCount}`,
+    summary: treeCountFacts(counts),
     source: "local",
-    payload: {
-      totalQuizCount: counts.quizCount,
-      totalLessonCount: counts.lessonCount,
-      totalFolderCount: counts.subfolderCount,
-      tree,
-    },
+    payload: { totalQuizCount: 0, totalFolderCount: 0, ...treeCountPayload(counts), tree },
   };
 }
 
@@ -243,36 +247,13 @@ export function listRecentUserItems(query = "", limit = 8) {
 
 export function buildUserRootAttachment(userContent = readUserContent()) {
   const tree = buildItemTree(userContent, null);
-  const quizCount = tree.reduce((count, item) => {
-    if (item.kind === "quiz") return count + 1;
-    if (item.kind === "lesson" || item.kind === "youtube") return count; // neither is a quiz
-    return count + countTreeQuizzes(item.children || []);
-  }, 0);
-  const folderCount = tree.reduce((count, item) => {
-    if (item.kind === "quiz" || item.kind === "lesson" || item.kind === "youtube") return count; // leaves
-    return count + 1 + countTreeFolders(item.children || []);
-  }, 0);
+  const counts = countAttachmentTree(tree);
   return {
     kind: "folder",
     id: "user-content-root",
     title: "محتواي",
-    summary: `عدد الامتحانات: ${quizCount} — عدد المجلدات: ${folderCount}`,
+    summary: treeCountFacts(counts),
     source: "local",
-    payload: { totalQuizCount: quizCount, totalFolderCount: folderCount, tree },
+    payload: { totalQuizCount: 0, totalFolderCount: 0, ...treeCountPayload(counts), tree },
   };
-}
-
-function countTreeQuizzes(nodes) {
-  return nodes.reduce((count, node) => {
-    if (node.kind === "quiz") return count + 1;
-    if (node.kind === "lesson" || node.kind === "youtube") return count;
-    return count + countTreeQuizzes(node.children || []);
-  }, 0);
-}
-
-function countTreeFolders(nodes) {
-  return nodes.reduce((count, node) => {
-    if (node.kind === "quiz" || node.kind === "lesson" || node.kind === "youtube") return count;
-    return count + 1 + countTreeFolders(node.children || []);
-  }, 0);
 }

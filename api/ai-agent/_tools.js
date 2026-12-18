@@ -162,7 +162,7 @@ export const RESET_QUIZ_PAGE_TOOL = {
 export const FETCH_ATTACHED_QUIZ_TOOL = {
   name: "fetch_attached_quiz",
   description:
-    "Fetch the full questions and answers for one quiz listed in an attached course or folder. Use the exact quiz ID from the attached hierarchy, and only when the user asks for details that the hierarchy does not contain.",
+    "Fetch the full questions and answers for one quiz (an attached quiz, or a node with kind \"quiz\" in an attached course/folder hierarchy). Use the exact quiz ID from the attachment, and only when the user asks for details that the hierarchy does not contain.",
   input_schema: {
     type: "object",
     properties: { quizId: { type: "string" } },
@@ -173,7 +173,7 @@ export const FETCH_ATTACHED_QUIZ_TOOL = {
 export const FETCH_ATTACHED_LESSON_TOOL = {
   name: "fetch_attached_lesson",
   description:
-    "Fetch the full readable content and metadata for one lesson attached to the conversation. Use the exact lesson ID from the attached lesson reference, and only when the user asks about details not already included in the attachment summary. Protected lessons cannot be unlocked by this tool; ask the user to open/unlock the lesson first.",
+    "Fetch the full readable content and metadata for one lesson OR one notebook (an attached lesson/notebook, or a node with kind \"lesson\" or \"notebook\" in an attached course/folder hierarchy — notebooks hold the lecture code, cell by cell). Use the exact ID from the attachment, and only when the user asks about details not already included in the attachment summary. To find which item mentions a topic, fetch the candidate items one after another instead of asking the user to paste anything. Protected lessons cannot be unlocked by this tool; ask the user to open/unlock the lesson first.",
   input_schema: {
     type: "object",
     properties: { lessonId: { type: "string" } },
@@ -184,8 +184,8 @@ export const FETCH_ATTACHED_LESSON_TOOL = {
 export const SEARCH_LIBRARY_TOOL = {
   name: "search_library",
   description:
-    "Search both the user's personal quiz library and the platform's main-page content by keyword. Use this when the user asks a conversational question about content that isn't already attached (e.g. \"find some quizzes about data structures\"), instead of asking them to attach something manually. " +
-    "Returns up to a handful of matching quizzes/courses from each source, with id/title/kind. Call parse_item_info afterward with a specific result's id if you need its full contents rather than just its title.",
+    "Search both the user's personal library and the platform's main-page content by keyword: courses, folders, quizzes, lessons, notebooks, and YouTube videos/playlists. Use this when the user asks a conversational question about content that isn't already attached (e.g. \"find some quizzes about data structures\"), instead of asking them to attach something manually. " +
+    "Returns a handful of matches from each source, with kind/id/title. Call parse_item_info afterward with a specific result's id if you need its full contents rather than just its title.",
   input_schema: {
     type: "object",
     properties: {
@@ -203,12 +203,12 @@ export const SEARCH_LIBRARY_TOOL = {
 export const PARSE_ITEM_INFO_TOOL = {
   name: "parse_item_info",
   description:
-    "Fetch full contents and metadata for one specific quiz, folder, course, lesson, or notebook by id or title — from either the user's own library or the platform's catalog. Supports format 'outline' (compact numbered list of questions, sections, or cells) or 'json' / 'text'.",
+    "Fetch full contents and metadata for one specific quiz, folder, course, lesson, notebook, or YouTube video/playlist by id — from either the user's own library or the platform's catalog. A folder or course returns its whole tree (subfolders, quizzes, lessons, notebooks, YouTube items). Supports format 'outline' (compact numbered list of questions, sections, or cells) or 'json' / 'text'.",
   input_schema: {
     type: "object",
     properties: {
       id: { type: "string" },
-      kind: { type: "string", enum: ["quiz", "folder", "course", "lesson", "notebook"] },
+      kind: { type: "string", enum: ["quiz", "folder", "course", "lesson", "notebook", "youtube"] },
       format: { type: "string", enum: ["outline", "text", "json"], description: "Defaults to 'outline' for cheap, structured inspection before editing." },
     },
     required: ["id"],

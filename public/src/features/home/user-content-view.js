@@ -63,6 +63,7 @@ import { consumeAgentOpenIntent, requestMaximizedOpen } from "../../components/a
 import { HOME_PAGE_SYSTEM_PROMPT } from "../../components/ai-agent/ai-agent-default-prompts.js";
 import { HOME_PAGE_SUGGESTED_PROMPTS } from "../../components/ai-agent/ai-agent-suggested-prompts.js";
 import { handleReadOnlyLibraryToolCall } from "../../components/ai-agent/ai-agent-readonly-tools.js";
+import { handleAttachmentToolCall } from "../../components/ai-agent/ai-agent-attachment-tools.js";
 import { handleCreatorToolCall } from "../../components/ai-agent/ai-agent-creator-tools.js";
 import { HOME_TOOL_NAMES } from "../../components/ai-agent/ai-agent-page-tools.js";
 import { createItemCardResult } from "../../components/ai-agent/ai-agent-result-cards.js";
@@ -658,6 +659,11 @@ async function handleQuizToolCall(toolCall, ctx) {
       // module rather than duplicated here. See
       // ai-agent-readonly-tools.js's own header comment.
       return handleReadOnlyLibraryToolCall(toolCall);
+    case "fetch_attached_quiz":
+    case "fetch_attached_lesson":
+      // Offered to this panel too (HOME_TOOL_NAMES) but it used to have no case for them, so every
+      // @-attached item failed with "Unknown tool call". Resolved by id, no attachment hint needed.
+      return handleAttachmentToolCall(toolCall);
     case "get_creator_info":
     case "display_creator_card":
       return handleCreatorToolCall(toolCall);

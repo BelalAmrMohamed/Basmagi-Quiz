@@ -4,8 +4,8 @@
 // `@` mention menu and `search_library`/`parse_item_info` tools need:
 //   - the user's own library (`user_quizzes` in localStorage — via
 //     ai-agent-item-lookup.js, already pure/DOM-free)
-//   - the platform's main-page content (Supabase `courses`/`folders`/
-//     `quizzes`, via the client-side manifest — see quizManifest.js's own
+//   - the platform's main-page content (Supabase courses, folders, quizzes,
+//     lessons, notebooks and YouTube items, via the client-side manifest — see quizManifest.js's own
 //     header comment: this project moved manifest loading off a serverless
 //     function specifically because of Vercel Hobby's 12-function cap, so
 //     there is already a fully client-resolvable path to this data with NO
@@ -23,7 +23,15 @@
 // =============================================================================
 
 import { getManifest } from "../../shared/quizManifest.js";
+import { ensureSharedSupabaseClient } from "../../shared/supabaseClientRegistry.js";
 import { listRecentUserItems, resolveUserItemById, readUserContent } from "./ai-agent-item-lookup.js";
+import {
+    buildPlatformCourseAttachment,
+    buildPlatformFolderAttachment,
+    buildPlatformLessonAttachment,
+    buildPlatformNotebookAttachment,
+    buildPlatformYoutubeAttachment,
+} from "./core/platform-attachment.js";
 
 /**
  * Same substring/AND-across-terms matching search-manager.js's own
@@ -42,42 +50,70 @@ function matchesQuery(query, fields) {
     return terms.every((term) => haystack.includes(term));
 }
 
+const sameId = (value, want) => value != null && String(value) === want;
+
+/** Round-robin over per-kind result lists so one kind (usually quizzes) cannot crowd out the others. */
+function interleave(buckets, limit) {
+    const out = [];
+    for (let round = 0; out.length < limit; round++) {
+        let added = false;
+        for (const bucket of buckets) {
+            if (round < bucket.length && out.length < limit) {
+                out.push(bucket[round]);
+                added = true;
+            }
+        }
+        if (!added) break;
+    }
+    return out;
+}
+
 /**
- * Searches the platform's main-page content (courses + every quiz in the
- * manifest) by keyword. Folders aren't independently searchable here the
- * way they are for the user's own library — the manifest's categoryTree
- * keys folders by a synthetic "Course/Sub/Sub" path rather than a stable
- * id a model could usefully reference, so only top-level courses (which DO
- * have a real db id) and quizzes are returned. A folder can still be
- * reached by attaching its parent course, same as the `@` menu's platform
- * branch already does via buildPlatformCourseAttachment's recursive tree.
+ * Searches the platform's main-page content by keyword: courses, folders,
+ * quizzes, lessons, notebooks and published YouTube videos/playlists.
+ * Folders are keyed by their "Course/Sub/Sub" path (that path IS their id here,
+ * the same one buildPlatformFolderAttachment uses).
  * @param {string} query
  * @param {number} [limit=8]
- * @returns {Promise<Array<{kind: "course"|"quiz", id: string, title: string, source: "platform"}>>}
+ * @returns {Promise<Array<{kind: "course"|"folder"|"quiz"|"lesson"|"notebook"|"youtube", itemType?: string, id: string, dbId?: string, title: string, location?: string, source: "platform"}>>}
  */
 export async function searchPlatformLibrary(query, limit = 8) {
     const { categoryTree, examList } = await getManifest();
+    const nodes = Object.values(categoryTree);
+    const where = (node) => (node?.path || []).join(" / ");
 
-    const courseResults = Object.values(categoryTree)
+    const courses = nodes
         .filter((node) => !node.parent) // top-level nodes only == courses
         .filter((course) => matchesQuery(query, [course.name, course.faculty, course.education_type]))
         .map((course) => ({ kind: "course", id: course.key, title: course.name, source: "platform" }));
 
-    const quizResults = examList
-        .filter((exam) => matchesQuery(query, [exam.title, exam.description, exam.category]))
-        .map((exam) => ({
-            kind: "quiz",
-            id: exam.id,
-            dbId: exam.dbId,
-            title: exam.title,
-            source: "platform",
-        }));
+    const folders = nodes
+        .filter((node) => node.parent)
+        .filter((folder) => matchesQuery(query, [folder.name, where(folder)]))
+        .map((folder) => ({ kind: "folder", id: folder.key, title: folder.name, location: where(folder), source: "platform" }));
 
-    // Courses first — a matching subject is usually what the user means when
-    // a course name and a quiz title both happen to contain the term (e.g.
-    // searching "تشريح" matches the "تشريح" course AND quizzes titled
-    // "امتحان تشريح 1"); quizzes fill the remainder of the limit.
-    return [...courseResults, ...quizResults].slice(0, limit);
+    const quizzes = examList
+        .filter((exam) => matchesQuery(query, [exam.title, exam.description, exam.category]))
+        .map((exam) => ({ kind: "quiz", id: exam.id, dbId: exam.dbId, title: exam.title, location: exam.category, source: "platform" }));
+
+    const lessons = [];
+    const notebooks = [];
+    const youtube = [];
+    for (const node of nodes) {
+        for (const l of node.lessons || []) {
+            if (matchesQuery(query, [l.title, l.description])) lessons.push({ kind: "lesson", id: l.id, title: l.title, location: where(node), source: "platform" });
+        }
+        for (const nb of node.notebooks || []) {
+            if (matchesQuery(query, [nb.title, nb.description, nb.runtime])) notebooks.push({ kind: "notebook", itemType: "notebook", id: nb.id, title: nb.title, location: where(node), source: "platform" });
+        }
+        for (const y of node.youtube || []) {
+            if (matchesQuery(query, [y.title, y.channelTitle, y.description])) youtube.push({ kind: "youtube", itemType: y.itemType, id: y.id, title: y.title, location: where(node), source: "platform" });
+        }
+    }
+
+    // Courses and folders first inside each round — a matching subject is usually what the user
+    // means — but every kind gets a slot before any kind gets a second one.
+    return interleave([courses, folders, quizzes, lessons, notebooks, youtube], limit);
 }
 
 /**
@@ -103,12 +139,108 @@ export function searchMyLibrary(query, limit = 8) {
  * @returns {Promise<{mine: Array<object>, platform: Array<object>}>}
  */
 export async function searchLibrary(query, options = {}) {
-    const { scope = "both", limit = 8 } = options;
+    const { scope = "both", limit = 12 } = options;
 
     const mine = scope === "platform" ? [] : searchMyLibrary(query, limit);
     const platform = scope === "mine" ? [] : await searchPlatformLibrary(query, limit);
 
     return { mine, platform };
+}
+
+/**
+ * Finds one published quiz / lesson / notebook / YouTube item by id (or dbId / slug).
+ * @param {string} id
+ * @param {Array<"quiz"|"lesson"|"notebook"|"youtube">} [kinds]
+ * @returns {Promise<{type: string, item: object, node?: object}|null>}
+ */
+export async function findPlatformItemById(id, kinds = ["quiz", "lesson", "notebook", "youtube"]) {
+    const want = String(id ?? "");
+    if (!want) return null;
+    const { categoryTree, examList } = await getManifest();
+    const same = (it) => [it?.id, it?.dbId, it?.slug].some((v) => sameId(v, want));
+
+    if (kinds.includes("quiz")) {
+        const exam = examList.find(same);
+        if (exam) return { type: "quiz", item: exam };
+    }
+    for (const node of Object.values(categoryTree)) {
+        if (kinds.includes("lesson")) {
+            const item = (node.lessons || []).find(same);
+            if (item) return { type: "lesson", item, node };
+        }
+        if (kinds.includes("notebook")) {
+            const item = (node.notebooks || []).find(same);
+            if (item) return { type: "notebook", item, node };
+        }
+        if (kinds.includes("youtube")) {
+            const item = (node.youtube || []).find(same);
+            if (item) return { type: "youtube", item, node };
+        }
+    }
+    return null;
+}
+
+/** Full published notebook (cells included), attached like a lesson. Throws when it cannot be read. */
+export async function loadPlatformNotebookAttachment(idOrSlug) {
+    const supabase = await ensureSharedSupabaseClient();
+    if (!supabase) throw new Error("تعذّر الاتصال بقاعدة البيانات.");
+    const looksLikeId = /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(String(idOrSlug || ""));
+    const query = supabase.from("notebook_public").select("*");
+    const { data, error } = await (looksLikeId ? query.eq("id", idOrSlug) : query.eq("slug", idOrSlug)).maybeSingle();
+    if (error || !data) throw new Error("الدفتر المطلوب غير موجود.");
+    return buildPlatformNotebookAttachment(data);
+}
+
+/** Lesson body for a published, unprotected lesson (null when protected or unreadable). */
+async function loadPlatformLessonContent(lesson) {
+    if (lesson?.passwordProtected) return null;
+    try {
+        const supabase = await ensureSharedSupabaseClient();
+        if (!supabase) return null;
+        const looksLikeId = /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(String(lesson?.id || ""));
+        const query = supabase.from("lesson_public").select("content");
+        const { data } = await (looksLikeId ? query.eq("id", lesson.id) : query.eq("slug", lesson.slug || lesson.id)).maybeSingle();
+        return data?.content || null;
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * Turns a platform search result (see searchPlatformLibrary) into the full attachment the chat
+ * panel expects — a folder/course carries its whole tree, a lesson/notebook its content — so a
+ * picked `@` item is as useful as one attached from its card.
+ * @param {{kind: string, id: string, dbId?: string}} it
+ * @returns {Promise<object>}
+ */
+export async function resolvePlatformSearchResult(it) {
+    const { categoryTree, examList } = await getManifest();
+    switch (it?.kind) {
+        case "course":
+        case "folder": {
+            const node = categoryTree[it.id];
+            if (!node) return { ...it };
+            return it.kind === "course" ? buildPlatformCourseAttachment(node, categoryTree) : buildPlatformFolderAttachment(node, categoryTree);
+        }
+        case "quiz": {
+            const exam = examList.find((e) => e.id === it.id || (it.dbId && String(e.dbId) === String(it.dbId)));
+            return { kind: "quiz", id: it.id, dbId: exam?.dbId || it.dbId, title: exam?.title || it.title, source: "platform", summary: `عدد الأسئلة: ${exam?.questionCount || 0}` };
+        }
+        case "lesson": {
+            const found = await findPlatformItemById(it.id, ["lesson"]);
+            const lesson = found?.item || it;
+            const content = await loadPlatformLessonContent(lesson);
+            return buildPlatformLessonAttachment(content ? { ...lesson, content } : lesson);
+        }
+        case "notebook":
+            return loadPlatformNotebookAttachment(it.id).catch(() => ({ kind: "lesson", itemType: "notebook", id: it.id, title: it.title, source: "platform" }));
+        case "youtube": {
+            const found = await findPlatformItemById(it.id, ["youtube"]);
+            return buildPlatformYoutubeAttachment(found?.item || it);
+        }
+        default:
+            return { ...it };
+    }
 }
 
 /**
@@ -118,9 +250,7 @@ export async function searchLibrary(query, options = {}) {
  * payload}) so both branches produce something ai-agent-chat.js's
  * addPendingAttachment / the tool-result formatter can treat identically.
  * @param {string} id
- * @param {"quiz"|"course"|"folder"} [kindHint] - narrows platform lookup;
- *   omit to try quiz first, then course (folders aren't independently
- *   resolvable platform-side — see searchPlatformLibrary's own note).
+ * @param {"quiz"|"course"|"folder"|"lesson"|"notebook"|"youtube"} [kindHint] - which kind to try first
  * @returns {Promise<object|null>}
  */
 export async function resolveLibraryItemById(id, kindHint) {
@@ -128,41 +258,41 @@ export async function resolveLibraryItemById(id, kindHint) {
     if (local) return local;
 
     const { categoryTree, examList } = await getManifest();
+    const containerFirst = kindHint === "course" || kindHint === "folder";
 
-    if (kindHint !== "course") {
-        const exam = examList.find((e) => e.id === id || String(e.dbId) === String(id));
-        if (exam) {
-            return {
-                kind: "quiz",
-                id: exam.id,
-                dbId: exam.dbId,
-                title: exam.title,
-                source: "platform",
-                summary: `عدد الأسئلة: ${exam.questionCount || 0}`,
-            };
-        }
+    const asContainer = () => {
+        const node = categoryTree[id];
+        if (!node) return null;
+        return node.parent ? buildPlatformFolderAttachment(node, categoryTree) : buildPlatformCourseAttachment(node, categoryTree);
+    };
+    if (containerFirst) {
+        const container = asContainer();
+        if (container) return container;
     }
 
-    const course = categoryTree[id] && !categoryTree[id].parent ? categoryTree[id] : null;
-    if (course) {
-        const countQuizzes = (node, visited = new Set()) => {
-            if (!node || visited.has(node.key)) return 0;
-            visited.add(node.key);
-            const own = (node.exams || []).length;
-            const nested = (node.subcategories || []).reduce(
-                (n, subKey) => n + countQuizzes(categoryTree[subKey], visited),
-                0,
-            );
-            return own + nested;
-        };
+    const exam = examList.find((e) => e.id === id || String(e.dbId) === String(id));
+    if (exam) {
         return {
-            kind: "course",
-            id: course.key,
-            title: course.name,
+            kind: "quiz",
+            id: exam.id,
+            dbId: exam.dbId,
+            title: exam.title,
             source: "platform",
-            summary: `عدد الامتحانات: ${countQuizzes(course)} — عدد المجلدات: ${(course.subcategories || []).length}`,
+            summary: `عدد الأسئلة: ${exam.questionCount || 0}`,
         };
     }
 
-    return null;
+    const container = asContainer();
+    if (container) return container;
+
+    const found = await findPlatformItemById(id, ["lesson", "notebook", "youtube"]);
+    if (!found) return null;
+    if (found.type === "lesson") {
+        const content = await loadPlatformLessonContent(found.item);
+        return buildPlatformLessonAttachment(content ? { ...found.item, content } : found.item);
+    }
+    if (found.type === "notebook") {
+        return loadPlatformNotebookAttachment(found.item.id).catch(() => null);
+    }
+    return buildPlatformYoutubeAttachment(found.item);
 }

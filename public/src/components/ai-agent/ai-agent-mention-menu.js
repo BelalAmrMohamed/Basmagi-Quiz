@@ -28,7 +28,8 @@
 // ever calls back into it.
 // =============================================================================
 
-import { searchMyLibrary, searchPlatformLibrary } from "./ai-agent-library-search.js";
+import { searchMyLibrary, searchPlatformLibrary, resolvePlatformSearchResult } from "./ai-agent-library-search.js";
+import { escapeHtml } from "../../features/home/escape-html.js";
 import { resolveUserItemById, listRecentUserItems } from "./ai-agent-item-lookup.js";
 
 const PLATFORM_SEARCH_DEBOUNCE_MS = 250;
@@ -181,6 +182,7 @@ export function createMentionMenu(options) {
         if (kind === "course") return icons.course;
         if (kind === "folder") return icons.folder;
         if (kind === "lesson") return icons.lesson || icons.quiz;
+        if (kind === "notebook") return icons.notebook || icons.lesson || icons.quiz;
         if (kind === "youtube") return icons.youtube || icons.quiz;
         return icons.quiz;
     }
@@ -240,8 +242,8 @@ export function createMentionMenu(options) {
         btn.innerHTML = `
       ${iconFor(kind)}
       <span class="ai-agent-mention-row-text">
-        <span class="ai-agent-mention-row-title" dir="auto">${title}</span>
-        ${description ? `<span class="ai-agent-mention-row-desc" dir="auto">${description}</span>` : ""}
+        <span class="ai-agent-mention-row-title" dir="auto">${escapeHtml(title)}</span>
+        ${description ? `<span class="ai-agent-mention-row-desc" dir="auto">${escapeHtml(description)}</span>` : ""}
       </span>
       <span class="ai-agent-mention-row-check" aria-hidden="true">✓</span>
     `;
@@ -281,6 +283,22 @@ export function createMentionMenu(options) {
         onConsumeTriggerText(triggerStart - 1, textarea.selectionStart);
         close();
         textarea.focus();
+    }
+
+    /**
+     * A platform search result is only a stub ({kind, id, title}); resolve it first so the attachment
+     * carries what the card button would attach — a folder's whole tree, a lesson/notebook's content.
+     */
+    async function pickPlatformItem(it) {
+        let attachment;
+        try {
+            attachment = await resolvePlatformSearchResult(it);
+        } catch (error) {
+            console.warn("[ai-agent] could not resolve the picked item, attaching it as a reference", error);
+            attachment = { ...it };
+        }
+        if (menuEl) pickAndClose(attachment);
+        else if (attachment && getPendingCount() < maxPending) onPick(attachment); // menu closed meanwhile
     }
 
     async function render(query) {
@@ -372,8 +390,8 @@ export function createMentionMenu(options) {
                 } else {
                     platformItems.forEach((it) => {
                         const row = buildRow(
-                            { id: it.id, kind: it.kind, title: it.title, checked: isAttached(it.id) },
-                            () => pickAndClose({ ...it }),
+                            { id: it.id, kind: it.kind, title: it.title, description: it.location, checked: isAttached(it.id) },
+                            () => pickPlatformItem(it),
                         );
                         menuEl.appendChild(row);
                     });

@@ -2025,6 +2025,7 @@ export function createChatPanel(options = {}) {
     icons: {
       quiz: ATTACHMENT_QUIZ_ICON_SVG,
       lesson: ATTACHMENT_LESSON_ICON_SVG,
+      notebook: ATTACHMENT_NOTEBOOK_ICON_SVG,
       course: ATTACHMENT_COURSE_ICON_SVG,
       folder: ATTACHMENT_FOLDER_ICON_SVG,
       youtube: ATTACHMENT_YOUTUBE_ICON_SVG,

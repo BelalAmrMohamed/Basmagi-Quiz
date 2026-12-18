@@ -36,6 +36,14 @@ import { listRecentUserItems, resolveUserItemById } from "./ai-agent-item-lookup
  * @param {{name: string, input: {query: string, scope?: string}}} toolCall
  * @returns {Promise<string>}
  */
+const KIND_LABELS_AR = { quiz: "امتحان", course: "مادة", folder: "مجلد", lesson: "درس", notebook: "دفتر", youtube_video: "فيديو يوتيوب", youtube_playlist: "قائمة تشغيل يوتيوب" };
+
+/** "دفتر" for a notebook (kind "lesson" + itemType "notebook"), "فيديو يوتيوب" for a video, … */
+function kindLabelAr(item) {
+    if (item?.itemType === "notebook") return KIND_LABELS_AR.notebook;
+    return KIND_LABELS_AR[item?.itemType] || KIND_LABELS_AR[item?.kind] || item?.kind || "عنصر";
+}
+
 export async function handleSearchLibraryToolCall(toolCall) {
     const { query, scope } = toolCall?.input || {};
     if (!query || !query.trim()) {
@@ -49,8 +57,8 @@ export async function handleSearchLibraryToolCall(toolCall) {
     const formatSection = (label, items) => {
         if (!items.length) return `${label}: لا توجد نتائج.`;
         const lines = items.map((it) => {
-            const kindLabelAr = { quiz: "امتحان", course: "مادة", folder: "مجلد" }[it.kind] || it.kind;
-            return `  - [${kindLabelAr}] ${it.title} (id: ${it.id})`;
+            const where = it.location ? ` — ${it.location}` : "";
+            return `  - [${kindLabelAr(it)}] ${it.title} (id: ${it.id})${where}`;
         });
         return `${label}:\n${lines.join("\n")}`;
     };
@@ -86,9 +94,8 @@ export async function handleParseItemInfoToolCall(toolCall) {
         throw err;
     }
 
-    const kindLabelAr = { quiz: "امتحان", course: "مادة", folder: "مجلد" }[item.kind] || item.kind;
     const body = item.payload ? JSON.stringify(item.payload) : (item.summary || "(لا تفاصيل إضافية متاحة)");
-    return `[${kindLabelAr}: ${item.title}]\n${body}`;
+    return `[${kindLabelAr(item)}: ${item.title}]\n${body}`;
 }
 
 /**
