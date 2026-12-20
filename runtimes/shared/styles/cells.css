@@ -373,6 +373,17 @@
   padding: 0;
 }
 
+/* The menu lives inside .tools, so the compact 18px toolbar-button rule above also matched its items.
+   Give them back normal, easy-to-hit rows (bigger on touch screens, see the media query below). */
+.mlweb .cell .tools .cell-menu-items button {
+  min-height: 20px;
+  height: auto;
+  padding: 6px 12px;
+  font-size: 13px;
+  line-height: 1.3;
+  border-radius: 6px;
+}
+
 .mlweb textarea.src {
   border: 1px solid var(--line);
   border-radius: var(--jp-radius);
@@ -445,6 +456,11 @@
   .mlweb :is(.cell .tools button, .cell-menu > summary) {
     min-height: 34px;
     height: 34px;
+  }
+
+  .mlweb .cell .tools .cell-menu-items button {
+    min-height: 46px;
+    height: auto;
   }
 
   .mlweb .cell-menu-kbd {

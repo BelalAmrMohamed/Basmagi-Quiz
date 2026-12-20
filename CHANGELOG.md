@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The ⋯ cell menu shows keyboard shortcuts (A, B, M/Y, D D) and has "Insert code/text cell below". The pill's tooltip names the B shortcut.
 - Command History entries are keyboard-reachable (Tab, Enter/Space), show a "+" on hover, and put the cursor in the new cell.
 - "Time limit" has a visible label and sits next to Run all.
+- The cell menu items are 40px tall again (46px on touch screens); the compact toolbar-button rule had shrunk them.
 - The cell menu button is an SVG icon (same as the notebook menu). The cell toolbar has no CSS `transform`, because the host page opens the cell menu as `position: fixed` and a transformed parent would misplace it.
 - Needs `npm run build:runtimes` (the built files are included in the patch).
 
