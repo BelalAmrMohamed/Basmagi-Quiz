@@ -3,27 +3,9 @@
 // The top bar: + Code, + Text, Run all, Stop, status, Workspace toggle, Info, "More" menu.
 // =============================================================================
 import type { Ctx } from './ctx';
-import { h } from './dom';
+import { h, moreDotsIcon } from './dom';
 import { hasSidePanels } from './side-panel';
 import { importFile } from './export-dialog';
-
-function moreDotsIcon(): SVGSVGElement {
-  const ns = 'http://www.w3.org/2000/svg';
-  const s = document.createElementNS(ns, 'svg');
-  s.setAttribute('viewBox', '0 0 16 16');
-  s.setAttribute('width', '15');
-  s.setAttribute('height', '15');
-  s.setAttribute('fill', 'currentColor');
-  s.setAttribute('aria-hidden', 'true');
-  for (const cx of [3, 8, 13]) {
-    const c = document.createElementNS(ns, 'circle');
-    c.setAttribute('cx', String(cx));
-    c.setAttribute('cy', '8');
-    c.setAttribute('r', '1.4');
-    s.append(c);
-  }
-  return s;
-}
 
 /** "Reset to published version" is disabled (and says why) while the notebook already is the published one. */
 export function setResetState(b: HTMLButtonElement, local: boolean, t: (s: string) => string) {
@@ -80,12 +62,13 @@ export function renderToolbar(ctx: Ctx, importInput: HTMLInputElement, localNote
     h('button', { class: 'primary', id: 'runall', disabled: state.busy, title: t('Run all code cells'), onclick: () => void ctx.runAll() }, t('▶ Run all')),
     h('button', { id: 'stop', title: t('Stop execution and reset the workspace'), hidden: !state.busy, onclick: () => ctx.stop() }, t('■ Stop')),
     h('span', { id: 'status', role: 'status', 'aria-label': status, 'aria-live': 'polite', title: status }, ''),
+    // Next to Run all, because it is the limit for each run (a label on its own, the select keeps its id).
+    ...(engine.timeLimit ? [h('label', { class: 'timelimit-label', for: 'timelimit' }, t('Time limit')), timeLimitSelect(ctx, engine.timeLimit)] : []),
     ...(hasSidePanels(ctx) ? [h('button', {
       id: 'toggleside', title: t('Show variables, files and history'),
       'aria-pressed': String(ctx.q('layout')?.classList.contains('side-open') ?? false),
       onclick: (e: MouseEvent) => { const open = ctx.q('layout')!.classList.toggle('side-open'); (e.currentTarget as HTMLElement).setAttribute('aria-pressed', String(open)); },
     }, t('Workspace'))] : []),
-    ...(engine.timeLimit ? [timeLimitSelect(ctx, engine.timeLimit)] : []),
     ...((engine as any).toolbarExtra ? [(engine as any).toolbarExtra(ctx)] : []),
     ...(ctx.opts.onInfo ? [h('button', { type: 'button', title: t('Notebook information'), 'aria-label': t('Notebook information'), onclick: () => ctx.opts.onInfo?.() }, t('ⓘ Info'))] : []),
     ...(localNote ? [localNote] : []),

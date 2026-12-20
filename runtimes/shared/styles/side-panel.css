@@ -206,11 +206,12 @@
 }
 
 .mlweb .hist div {
+  position: relative;
   font:
     12px ui-monospace,
     Menlo,
     monospace;
-  padding: 6px;
+  padding: 6px 28px 6px 6px;
   border-radius: 5px;
   cursor: pointer;
   white-space: nowrap;
@@ -222,6 +223,28 @@
 
 .mlweb .hist div:hover {
   background: var(--out);
+}
+
+/* "+" at the end of an entry: clicking (or Enter) adds the command as a new cell. */
+.mlweb .hist div::after {
+  content: "+";
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  transform: translateY(-50%);
+  color: var(--accent);
+  font-weight: 700;
+  opacity: 0;
+}
+
+.mlweb .hist div:is(:hover, :focus-visible)::after {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .mlweb .hist div::after {
+    opacity: 0.6;
+  }
 }
 
 .mlweb

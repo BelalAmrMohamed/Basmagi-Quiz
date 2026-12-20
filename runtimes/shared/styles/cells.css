@@ -14,6 +14,8 @@
 }
 
 .mlweb #nb {
+  --cell-gap: 16px; /* space between cells: the insert pill and the cell toolbar sit in it, see .cell-insert */
+  --tools-h: 24px; /* height of the cell toolbar: 18px buttons + 2 x 2px padding + 2 x 1px border */
   overflow-anchor: none; /* render() restores the reader's place itself, by cell */
   min-width: 0;
 }
@@ -116,6 +118,10 @@
 }
 
 .mlweb .cell-menu-items button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
   min-height: 36px;
   border: 0;
   background: transparent;
@@ -123,15 +129,34 @@
   font-size: 13px;
 }
 
+/* Keyboard shortcut shown at the end of a menu item (the shortcuts work after Esc, see the help dialog). */
+.mlweb .cell-menu-kbd {
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--panel-soft);
+  color: var(--mute);
+  font:
+    11px/1.5 ui-monospace,
+    Menlo,
+    Consolas,
+    monospace;
+  direction: ltr;
+  white-space: nowrap;
+}
+
 .mlweb .cell-menu-items button:hover {
   background: var(--panel-soft);
 }
 
+/* The insert pill lives in the gap between two cells, centred on it, so it never covers a
+   cell's own code. The gap (--cell-gap) is 16px and the pill 24px tall: it overlaps each cell
+   by 4px, which is only the empty line leading above/below a line of code. */
 .mlweb .cell-insert {
   position: absolute;
   z-index: 4;
   left: 50%;
-  bottom: -14px;
+  top: calc(100% + 1px + var(--cell-gap) / 2);
   display: flex;
   gap: 5px;
   padding: 2px;
@@ -141,7 +166,7 @@
   box-shadow: var(--shadow);
   opacity: 0;
   pointer-events: none;
-  transform: translate(-50%, 4px);
+  transform: translate(-50%, calc(-50% + 4px));
   transition:
     opacity 0.12s ease,
     transform 0.12s ease;
@@ -150,12 +175,13 @@
 .mlweb :is(.cell:hover .cell-insert, .cell:focus-within .cell-insert) {
   opacity: 1;
   pointer-events: auto;
-  transform: translate(-50%);
+  transform: translate(-50%, -50%);
 }
 
 .mlweb .cell-insert button {
-  min-height: 30px;
-  padding: 3px 11px;
+  min-height: 18px;
+  padding: 0 11px;
+  line-height: 1;
   border: 0;
   border-radius: 999px;
   background: transparent;
@@ -222,26 +248,6 @@
       height: 40px;
     }
 
-  .mlweb
-      :is(
-        .cell-insert,
-        .cell:hover .cell-insert,
-        .cell:focus-within .cell-insert
-      ) {
-      position: relative;
-      inset: auto;
-      width: max-content;
-      margin: 0 auto 6px;
-      transform: none;
-      opacity: 1;
-      pointer-events: auto;
-    }
-
-  .mlweb .cell-insert button {
-      min-height: 40px;
-      padding-inline: 14px;
-    }
-
 }
 
 @media (max-width: 360px) {
@@ -272,7 +278,7 @@
 }
 
 .mlweb .cell {
-  margin: 0 0 6px;
+  margin: 0 0 var(--cell-gap);
   padding-inline-start: var(--jp-prompt);
   border: 1px solid transparent;
   border-radius: var(--jp-radius);
@@ -339,8 +345,12 @@
   font-weight: 700;
 }
 
+/* Run and the cell menu sit in the gap above the cell, centred on it (like the insert pill below the
+   previous cell), so they never cover the first line of code. Gap 16px, toolbar 24px: 4px overlap.
+   No `transform` here on purpose: a transformed element becomes the containing block of `position: fixed`
+   children, and the host page (notebook-menu-controls.js) opens the cell menu as `position: fixed`. */
 .mlweb .cell .tools {
-  top: -15px;
+  top: calc(-1px - var(--cell-gap) / 2 - var(--tools-h) / 2);
   inset-inline-end: 8px;
   gap: 3px;
   padding: 2px;
@@ -350,9 +360,10 @@
 }
 
 .mlweb :is(.cell .tools button, .cell-menu > summary) {
-  min-height: 28px;
-  height: 28px;
-  padding: 2px 9px;
+  min-height: 18px;
+  height: 18px;
+  padding: 0 9px;
+  line-height: 1;
   font-size: 12px;
   border-radius: 4px;
 }
@@ -362,14 +373,21 @@
   padding: 0;
 }
 
+/* The menu lives inside .tools, so the compact 18px toolbar-button rule above also matched its items.
+   Give them back normal, easy-to-hit rows (bigger on touch screens, see the media query below). */
+.mlweb .cell .tools .cell-menu-items button {
+  min-height: 20px;
+  height: auto;
+  padding: 6px 12px;
+  font-size: 13px;
+  line-height: 1.3;
+  border-radius: 6px;
+}
+
 .mlweb textarea.src {
   border: 1px solid var(--line);
   border-radius: var(--jp-radius);
   padding: 10px 12px;
-}
-
-.mlweb .cell-insert {
-  bottom: -13px;
 }
 
 @media (max-width: 760px) {
@@ -392,7 +410,6 @@
 
   .mlweb .cell .tools {
       position: absolute;
-      top: -13px;
       min-height: 0;
       padding: 2px;
       border: 1px solid var(--line);
@@ -407,15 +424,48 @@
       display: none;
     }
 
-  .mlweb
-      :is(
-        .cell-insert,
-        .cell:hover .cell-insert,
-        .cell:focus-within .cell-insert
-      ) {
-      display: none;
-    }
+}
 
+/* Touch screens have no hover: the pill and the cell toolbar stay visible, the gap grows so both get
+   finger-sized buttons, and the pill moves to the start side so it never meets the toolbar. */
+@media (hover: none), (pointer: coarse) {
+  .mlweb #nb {
+    --cell-gap: 44px;
+    --tools-h: 40px;
+    padding-top: calc(var(--cell-gap) / 2 + 24px); /* the first cell's toolbar hangs into it */
+  }
+
+  .mlweb :is(.cell-insert, .cell:hover .cell-insert, .cell:focus-within .cell-insert) {
+    left: auto;
+    inset-inline-start: 8px;
+    opacity: 1;
+    pointer-events: auto;
+    transform: translateY(-50%);
+  }
+
+  .mlweb .cell-insert button {
+    min-height: 34px;
+    padding-inline: 14px;
+  }
+
+  .mlweb .cell .tools {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .mlweb :is(.cell .tools button, .cell-menu > summary) {
+    min-height: 34px;
+    height: 34px;
+  }
+
+  .mlweb .cell .tools .cell-menu-items button {
+    min-height: 46px;
+    height: auto;
+  }
+
+  .mlweb .cell-menu-kbd {
+    display: none;
+  }
 }
 
 
