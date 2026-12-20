@@ -13,7 +13,7 @@ import {
 } from "../../shared/tts/reader.js";
 import { renderMarkdown, detectDirection } from "../../shared/markdown.js";
 import { MARKDOWN_CSS } from "../../shared/markdown-css.js";
-import { getSelectedProvider, getSelectedModel, getModelsForProvider, setSelectedModel, getOwnKey, getSystemPrompt, isAiHelperAvailable, EFFORT_LEVELS, getSelectedEffort, setSelectedEffort } from "./ai-agent-settings.js";
+import { getSelectedProvider, getSelectedModel, getModelsForProvider, setSelectedModel, getOwnKey, getSystemPrompt, getExportThinking, getReplyLanguage, isAiHelperAvailable, EFFORT_LEVELS, getSelectedEffort, setSelectedEffort } from "./ai-agent-settings.js";
 import { getUserToken } from "../../shared/userLevel.js";
 import { createRichInput } from "../../shared/rich-input/rich-input.js";
 import { createDictation } from "../../shared/rich-input/dictation.js";
@@ -48,10 +48,11 @@ import { runTurn } from "./core/turn-runner.js";
 import { handleBuiltinFileToolCall } from "./core/file-tools.js";
 import { toPersistedMessages, serializeWireMessage as buildWireMessage } from "./core/chat-messages.js";
 import { pruneToolResults } from "./core/stored-results.js";
-import { isQuizDataResult, isCreatorInfoResult, toolErrorMessage } from "./core/model-context.js";
-import { buildHistoryRenderPlan } from "./core/history-render.js";
-import { attachmentsFromPersisted, createAttachmentHydrator, needsHydration } from "./core/attachment-refs.js";
-import { attachmentHydrationResolvers } from "./ai-agent-library-search.js";
+import { isQuizDataResult, isCreatorInfoResult } from "./core/model-context.js";
+import { createHistoryView } from "./core/history-view.js";
+import { createThinkingFlow } from "./core/thinking-flow.js";
+import { attachmentsFromPersisted, createAttachmentHydrator, needsHydration, refreshAttachment } from "./core/attachment-refs.js";
+import { attachmentHydrationResolvers, invalidateAttachmentLookups } from "./ai-agent-library-search.js";
 import { createExportHelpers, escapeHtml } from "./core/chat-export.js";
 import { createMessageRenderer } from "./core/chat-rendering.js";
 import { createChatSettings } from "./core/chat-settings.js";
@@ -252,8 +253,12 @@ export function createChatPanel(options = {}) {
   const attachmentHydrator = createAttachmentHydrator(attachmentHydrationResolvers);
   // The ONE thinking block of the turn being answered (every agent step writes into it). A new user message, or
   // opening / starting / branching a conversation, starts a new turn; a retry of a failed reply keeps the block.
-  const turnThinking = { block: null, steps: 0 };
-  const startNewTurnThinking = () => { turnThinking.block = null; turnThinking.steps = 0; };
+  // (core/thinking-flow.js: also ticks the live label once a second and stops when the step finishes.)
+  const thinkingFlow = createThinkingFlow({
+    appendThinkingBlock: (...args) => appendThinkingBlock(...args),
+    updateThinkingBlock: (...args) => updateThinkingBlock(...args),
+  });
+  const startNewTurnThinking = () => thinkingFlow.newTurn();
 
   /** @type {AbortController | null} */
   let currentAbortController = null;
@@ -366,19 +371,20 @@ export function createChatPanel(options = {}) {
   /** Exports only the user-visible conversation, with tool payloads sanitized. */
   async function exportConversation(format = "copy") {
     if (!history.length) return false;
-    const transcript = getTranscript();
+    const exportOptions = { includeThinking: getExportThinking() };
+    const transcript = getTranscript(exportOptions);
     try {
       if (format === "json") {
-        downloadExport(new Blob([getJsonExport()], { type: "application/json" }), "json");
+        downloadExport(new Blob([getJsonExport(exportOptions)], { type: "application/json" }), "json");
       } else if (format === "md") {
         downloadExport(new Blob([transcript], { type: "text/markdown;charset=utf-8" }), "md");
       } else if (format === "html") {
-        downloadExport(new Blob([getHtmlExport()], { type: "text/html;charset=utf-8" }), "html");
+        downloadExport(new Blob([getHtmlExport(exportOptions)], { type: "text/html;charset=utf-8" }), "html");
       } else if (format === "pdf") {
         printConversation();
       } else {
         try {
-          const copyFormat = format === "copy-json" ? getJsonExport() : format === "copy-html" ? getHtmlExport() : transcript;
+          const copyFormat = format === "copy-json" ? getJsonExport(exportOptions) : format === "copy-html" ? getHtmlExport(exportOptions) : transcript;
           await navigator.clipboard.writeText(copyFormat);
         } catch (clipboardError) {
           console.error("[ai-agent-chat] clipboard write failed:", clipboardError);
@@ -485,12 +491,23 @@ export function createChatPanel(options = {}) {
       openAttachmentPreview(panel, att);
       return;
     }
+    // Open the preview right away with a loading skeleton (att.previewLoading); it draws itself when the item is ready.
     card?.setAttribute("aria-busy", "true");
-    attachmentHydrator.ensureContent(att).finally(() => {
+    const loading = attachmentHydrator.ensureContent(att).catch(() => {}).finally(() => {
       card?.removeAttribute("aria-busy");
-      openAttachmentPreview(panel, att);
+      delete att.previewLoading;
+      syncAttachmentCard(att);
     });
+    att.previewLoading = loading;
+    openAttachmentPreview(panel, att);
   }
+
+  /** "Refresh" in the preview of a restored folder/course (see core/attachment-refs.js::refreshAttachment). */
+  panel.refreshAttachment = async (att) => {
+    const result = await refreshAttachment(att, attachmentHydrator);
+    syncAttachmentCard(att);
+    return result;
+  };
 
   /**
    * Builds one square tile (~64-72px, per Phase 3b) for a single pending
@@ -1273,10 +1290,15 @@ export function createChatPanel(options = {}) {
     textarea.setSelectionRange(textarea.value.length, textarea.value.length);
   }
 
-  const { appendMessage, buildThinkingBlock, appendThinkingBlock, updateThinkingBlock } = createMessageRenderer({
+  const { appendMessage, buildThinkingBlock, appendThinkingBlock, updateThinkingBlock, syncAttachmentCard, syncAttachmentCards } = createMessageRenderer({
     document, messagesEl, renderMarkdown, decorateMessageTokens, getPageActions, getQuickAccessMentionDefinitions,
     pageKey, options, openAttachmentPreviewModal, iconForAttachment, addCopyButton, addSpeakButton, addEditButton,
     onBranchConversation, resetErrorDedup,
+  });
+
+  const historyView = createHistoryView({
+    document, messagesEl, appendMessage, buildThinkingBlock, createToolCallCard, renderResultCard, renderCreatorCard,
+    appendResultCardsGroup: (cards) => appendResultCardsGroup(cards, { scroll: false }), detectDirection,
   });
 
   // Tracks the most recently appended error bubble and its exact message,
@@ -1685,36 +1707,16 @@ export function createChatPanel(options = {}) {
     // Tracks the current tool-call group wrapper for this turn (reset each agent step).
     let currentToolGroup = null;
     let streamingMessage = null;
-    // Thinking of the current agent step: 0 = none yet, 1 = live (streaming), 2 = finished. Every step writes into
-    // the turn's single block (turnThinking), as its own section; durations add up on the block.
-    let thinkingState = 0;
-    let thinkingStart = 0;
+    // Thinking of the current agent step (thinkingFlow.state): 0 = none yet, 1 = live (streaming), 2 = finished. Every
+    // step writes into the turn's single block, as its own section; durations add up on the block.
+    thinkingFlow.newStep();
     let lastThinkingRender = 0;
     let lastStreamRender = 0;
     // Until the answer arrives, the label/direction follow the user's message.
     const lastUserMsg = [...history].reverse().find((m) => m.role === "user" && !m.hidden);
     const turnDir = detectDirection(typeof lastUserMsg?.content === "string" ? lastUserMsg.content : "");
-    const beginThinkingStep = (text, dir) => {
-      thinkingState = 1;
-      thinkingStart = Date.now();
-      if (!turnThinking.block) {
-        turnThinking.block = appendThinkingBlock(text, { dir, live: true });
-        turnThinking.steps = 1;
-      } else {
-        updateThinkingBlock(turnThinking.block, { text, step: turnThinking.steps, dir, live: true });
-        turnThinking.steps += 1;
-      }
-    };
-    const finishThinkingStep = (dir, text) => {
-      if (thinkingState !== 1 || !turnThinking.block) return;
-      updateThinkingBlock(turnThinking.block, {
-        ...(typeof text === "string" ? { text, step: turnThinking.steps - 1 } : {}),
-        dir, live: false, collapse: true,
-        ...(thinkingStart ? { addDurationMs: Date.now() - thinkingStart } : {}),
-      });
-      thinkingState = 2;
-      thinkingStart = 0;
-    };
+    const beginThinkingStep = (text, dir) => thinkingFlow.begin(text, dir);
+    const finishThinkingStep = (dir, text) => thinkingFlow.finish(dir, text);
 
     const { key: ownKey, hasKey: hasOwnKey } = getOwnKey();
     const provider = getSelectedProvider();
@@ -1731,6 +1733,7 @@ export function createChatPanel(options = {}) {
         ownKey,
         hasOwnKey,
         systemPrompt: getSystemPrompt(pageKey, defaultSystemPrompt),
+        replyLanguage: getReplyLanguage(), // "auto" or a language the user chose in the settings
         enableTools,
         toolNames,
         contextPrompt,
@@ -1749,6 +1752,7 @@ export function createChatPanel(options = {}) {
       renderResultCard,
       renderCreatorCard,
       beforeTurn: () => attachmentHydrator.hydrateAll(history),
+      onLibraryChanged: invalidateAttachmentLookups,
       persist: async () => {
         await saveConversation({
           id: conversationId,
@@ -1764,8 +1768,8 @@ export function createChatPanel(options = {}) {
         onThinking: (thinking) => {
           // Streamed steps were drawn (and finished) while they arrived; this only closes a step that is still live
           // or draws the finished thinking of a non-streamed reply.
-          if (thinkingState === 0) beginThinkingStep(thinking, turnDir);
-          if (thinkingState === 1) finishThinkingStep(turnDir, thinking);
+          if (thinkingFlow.state === 0) beginThinkingStep(thinking, turnDir);
+          if (thinkingFlow.state === 1) finishThinkingStep(turnDir, thinking);
         },
         onAssistantMessage: (text, thinking) => {
           let msgEl = streamingMessage;
@@ -1786,18 +1790,18 @@ export function createChatPanel(options = {}) {
           } else msgEl = appendMessage("assistant", text);
           // The thinking block was already rendered by onThinking (it fires first);
           // only align it with the answer's direction.
-          if (turnThinking.block) updateThinkingBlock(turnThinking.block, { dir: detectDirection(text) });
+          thinkingFlow.align(detectDirection(text));
           typingController.moveToBottom();
         },
         onAssistantStream: ({ text, thinking }) => {
           const dir = text ? detectDirection(text) : turnDir;
-          if (thinking && thinkingState === 0) beginThinkingStep(thinking, dir);
-          else if (thinking && thinkingState === 1 && performance.now() - lastThinkingRender >= 50) {
+          if (thinking && thinkingFlow.state === 0) beginThinkingStep(thinking, dir);
+          else if (thinking && thinkingFlow.state === 1 && performance.now() - lastThinkingRender >= 50) {
             lastThinkingRender = performance.now();
-            updateThinkingBlock(turnThinking.block, { text: thinking, step: turnThinking.steps - 1, dir, live: !text });
+            thinkingFlow.stream(thinking, dir, !text);
           }
           // The answer started: this step's thinking is over, so fix its duration, the direction and collapse.
-          if (text && thinkingState === 1) finishThinkingStep(dir, thinking);
+          if (text && thinkingFlow.state === 1) finishThinkingStep(dir, thinking);
           if (!text) return;
           if (!streamingMessage) streamingMessage = appendMessage("assistant", "");
           const now = performance.now();
@@ -1814,7 +1818,7 @@ export function createChatPanel(options = {}) {
         resetToolGroup: () => {
           // A new agent step: its tool cards get their own group, its thinking goes into the SAME block.
           currentToolGroup = null;
-          thinkingState = 0;
+          thinkingFlow.newStep();
         },
         addToolCard: (tc) => {
           const card = createToolCallCard({
@@ -2240,57 +2244,10 @@ export function createChatPanel(options = {}) {
   };
 
   /**
-   * Draws the whole `history` into messagesEl (the area is already cleared). Shared by loadConversation and
-   * loadBranch, so both get the same bubbles, tool cards, result-card groups and ONE thinking block per turn.
-   * What to draw comes from the pure buildHistoryRenderPlan (core/history-render.js).
+   * Draws the whole `history` into messagesEl (already cleared). Shared by loadConversation and loadBranch: same
+   * bubbles, tool cards, result-card groups and ONE thinking block per turn (core/history-view.js).
    */
-  function renderHistory() {
-    // Same placement as live turns: a response's result cards are shown as one group after its last message
-    // (i.e. right before the next user message, or at the end of the conversation).
-    const pendingCards = [];
-    const flushPendingCards = () => appendResultCardsGroup(pendingCards.splice(0), { scroll: false });
-    const thinkingBlockFor = (thinking) => buildThinkingBlock(thinking.parts, { dir: detectDirection(thinking.directionText), durationMs: thinking.durationMs });
-    for (const entry of buildHistoryRenderPlan(history)) {
-      const m = history[entry.index];
-      if (entry.kind === "tool") {
-        const card = createToolCallCard({
-          id: m.toolCallId,
-          name: m.toolName || "tool",
-          input: entry.toolInput || {},
-          status: m.isError ? "error" : "success",
-          result: !m.isError ? m.content : "",
-          error: m.isError ? toolErrorMessage(m.content) : "",
-        });
-        // Group consecutive tool cards into a shared wrapper (matches live rendering)
-        const prevGroup = messagesEl.lastElementChild;
-        if (prevGroup && prevGroup.classList.contains("ai-agent-tool-group")) {
-          prevGroup.appendChild(card);
-        } else {
-          const group = document.createElement("div");
-          group.className = "ai-agent-msg-wrap ai-agent-msg-wrap--assistant ai-agent-tool-group";
-          group.appendChild(card);
-          messagesEl.appendChild(group);
-        }
-        const resultCard = renderResultCard(m.content);
-        const creatorCard = resultCard ? null : renderCreatorCard(m.content);
-        if (resultCard || creatorCard) pendingCards.push(resultCard || creatorCard);
-      } else if (entry.kind === "tool-call") {
-        // Empty assistant message representing the tool-call trigger, rendered by its tool card (its thinking,
-        // when it starts the turn's thinking, is drawn here as the turn's block).
-        if (entry.thinking) {
-          const wrap = document.createElement("div");
-          wrap.className = "ai-agent-msg-wrap ai-agent-msg-wrap--assistant";
-          wrap.appendChild(thinkingBlockFor(entry.thinking));
-          messagesEl.appendChild(wrap);
-        }
-      } else {
-        if (entry.flushCardsFirst) flushPendingCards();
-        const msgEl = appendMessage(m.role, m.content, m.attachments, entry.index);
-        if (entry.thinking) msgEl.parentElement.insertBefore(thinkingBlockFor(entry.thinking), msgEl);
-      }
-    }
-    flushPendingCards();
-  }
+  const renderHistory = () => historyView.render(history);
 
   panel.loadConversation = function loadConversation(conversation) {
     // Cancel a stuck/in-flight request so the new view is never left locked.
@@ -2338,7 +2295,8 @@ export function createChatPanel(options = {}) {
       renderHistory();
     }
     // Resolve the restored attachments without blocking the UI (failures keep the stored summary).
-    void attachmentHydrator.hydrateAll(history);
+    // The cards were drawn from stubs; when the lookups end, mark the ones whose item no longer exists.
+    void attachmentHydrator.hydrateAll(history).then(() => syncAttachmentCards(history));
     // Tells the History tab / sidebar recents which entry is now active
     // (see getConversationId above) so they can re-render their
     // highlight to follow the freshly-loaded conversation.

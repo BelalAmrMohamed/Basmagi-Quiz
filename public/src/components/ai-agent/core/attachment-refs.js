@@ -310,14 +310,15 @@ export function createAttachmentHydrator(resolvers = {}, { timeoutMs = 10000, co
   const contentInflight = new WeakMap();
   let batchCache = null; // shares one lookup between identical references of a single hydrateAll()
 
-  const lookup = async (att) => {
+  // `opts.force` reaches the resolvers, so a cached lookup is skipped (see ai-agent-library-search.js).
+  const lookup = async (att, opts = {}) => {
     const ref = att;
     if (att.id != null) {
-      if (att.source === "local") return (await resolvers.resolveLocal?.(ref)) || null;
-      if (att.source === "platform") return (await resolvers.resolvePlatform?.(ref)) || null;
-      return (await resolvers.resolveLocal?.(ref)) || (await resolvers.resolvePlatform?.(ref)) || null;
+      if (att.source === "local") return (await resolvers.resolveLocal?.(ref, opts)) || null;
+      if (att.source === "platform") return (await resolvers.resolvePlatform?.(ref, opts)) || null;
+      return (await resolvers.resolveLocal?.(ref, opts)) || (await resolvers.resolvePlatform?.(ref, opts)) || null;
     }
-    return (await resolvers.findLocalByTitle?.(ref)) || (await resolvers.findPlatformByTitle?.(ref)) || null;
+    return (await resolvers.findLocalByTitle?.(ref, opts)) || (await resolvers.findPlatformByTitle?.(ref, opts)) || null;
   };
 
   const cacheKey = (att) => (att.id != null
@@ -331,13 +332,16 @@ export function createAttachmentHydrator(resolvers = {}, { timeoutMs = 10000, co
     return batchCache.get(key);
   };
 
-  /** Resolves one stub in place. Never throws. */
-  function hydrate(att) {
-    if (!att || isDone(att.hydration) || !isPlatformAttachment(att)) return Promise.resolve(att);
+  /**
+   * Resolves one stub in place. Never throws. `force` resolves it again even when it is already done, and skips
+   * every cache (used by "Refresh attachment").
+   */
+  function hydrate(att, { force = false } = {}) {
+    if (!att || (!force && isDone(att.hydration)) || !isPlatformAttachment(att)) return Promise.resolve(att);
     if (inflight.has(att)) return inflight.get(att);
     const run = (async () => {
       try {
-        const found = await withTimeout(lookupShared(att), timeoutMs);
+        const found = await withTimeout(force ? lookup(att, { force: true }) : lookupShared(att), timeoutMs);
         if (found) {
           const { hydration: _h, legacy: _l, ...real } = found;
           const changed = attachmentChangedSinceAttach(att, real); // compare BEFORE the stored summary/fp are overwritten
@@ -400,4 +404,28 @@ export function createAttachmentHydrator(resolvers = {}, { timeoutMs = 10000, co
   }
 
   return { hydrate, hydrateAll, ensureContent };
+}
+
+// ── refresh a restored folder/course ─────────────────────────────────────────
+
+/** Folders and courses that came from the platform or the user's library can be refreshed. */
+export const canRefreshAttachment = (att) => isContainer(att) && att.id != null;
+
+/**
+ * Re-resolves a folder/course from the library NOW (no cache) and replaces its tree/summary in place, so the next
+ * turn carries the current tree. The stored fingerprint moves to the current tree and the "changed since attached"
+ * flag is cleared (the model gets the current tree from now on).
+ * @returns {Promise<{status: "updated"|"unchanged"|"missing"|"failed"|"unsupported"}>}
+ */
+export async function refreshAttachment(att, hydrator) {
+  if (!canRefreshAttachment(att) || !hydrator?.hydrate) return { status: "unsupported" };
+  const before = treeFingerprint(att.payload?.tree) || att.fp || "";
+  await hydrator.hydrate(att, { force: true });
+  if (att.hydration === HYDRATION.MISSING || att.hydration === HYDRATION.UNMATCHED) return { status: "missing" };
+  if (att.hydration !== HYDRATION.READY) return { status: "failed" };
+  const now = treeFingerprint(att.payload?.tree);
+  att.fp = now || att.fp;
+  const wasStale = att.changedSinceAttach === true;
+  delete att.changedSinceAttach;
+  return { status: (before && now && before !== now) || wasStale ? "updated" : "unchanged" };
 }

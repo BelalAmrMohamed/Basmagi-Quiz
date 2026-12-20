@@ -137,3 +137,15 @@ export function describeAttachment(att) {
   const accent = key === "youtube_video" || key === "youtube_playlist" || key === "youtube" ? "youtube" : key || "file";
   return { title, subtitle: [kindLabel, fact.length <= 40 ? fact : ""].filter(Boolean).join(" · "), accent, badge: kindLabel, thumb: "" };
 }
+
+/**
+ * A small chip on an attachment card, visible without opening the preview: set when the restored item no longer
+ * exists (or an old chat's attachment could not be matched). Bilingual text; the card picks by UI language.
+ * @returns {{kind: "unavailable", label: {ar: string, en: string}}|null}
+ */
+export function attachmentFlag(att) {
+  if (att?.hydration === "missing" || att?.hydration === "unmatched") {
+    return { kind: "unavailable", label: { ar: "غير متاح", en: "Unavailable" } };
+  }
+  return null;
+}

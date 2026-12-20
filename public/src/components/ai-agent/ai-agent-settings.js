@@ -15,6 +15,8 @@
 import { createTelegramBotCard } from "../telegram-bot-card/telegram-bot-card.js";
 import { getFromStorage, setInStorage } from "../../shared/storage-helpers.js";
 import { isAdminAuthenticated } from "../../shared/adminAuth.js";
+import { normalizeReplyLanguage, REPLY_LANGUAGE_AUTO, REPLY_LANGUAGE_MAX_LENGTH, REPLY_LANGUAGE_PRESETS, replyLanguageChoice } from "./core/reply-language.js";
+import { pick } from "./core/ui-strings.js";
 import { getModels, getModelMeta, getEffortLevels, DEFAULT_MODELS, OWN_KEY_DEFAULT_MODELS } from "../../shared/ai-models.js";
 
 const PROVIDER_STORAGE_KEY = "ai_agent_provider";
@@ -118,6 +120,26 @@ export function getSelectedEffort(provider = getSelectedProvider()) {
 
 export function setSelectedEffort(provider, effort) {
   setInStorage(`${EFFORT_STORAGE_PREFIX}${provider}`, effort || "auto");
+}
+
+// ── per-install options (localStorage, with the other settings) ──
+const EXPORT_THINKING_KEY = "ai_agent_export_thinking";
+const REPLY_LANGUAGE_KEY = "ai_agent_reply_language";
+
+/** Whether a chat export includes the thinking (one block per turn). Off by default. */
+export function getExportThinking() {
+  return getFromStorage(EXPORT_THINKING_KEY, "0") === "1";
+}
+export function setExportThinking(value) {
+  setInStorage(EXPORT_THINKING_KEY, value ? "1" : "0");
+}
+
+/** The reply-language setting: "auto" (default), or a language name. See core/reply-language.js. */
+export function getReplyLanguage() {
+  return normalizeReplyLanguage(getFromStorage(REPLY_LANGUAGE_KEY, REPLY_LANGUAGE_AUTO));
+}
+export function setReplyLanguage(value) {
+  setInStorage(REPLY_LANGUAGE_KEY, normalizeReplyLanguage(value));
 }
 
 /**
@@ -441,6 +463,62 @@ export function createSettingsPanel(options = {}) {
   promptCard.append(promptTop, promptArea, promptMeta, promptActions, promptStatus);
   promptGroup.appendChild(promptCard);
   content.appendChild(promptGroup);
+
+  // ══ 2b) Reply language ══
+  const langGroup = group(
+    `${id}-g-lang`,
+    pick({ ar: "لغة الرد", en: "Reply language" }),
+    pick({ ar: "تلقائي: يرد المساعد بلغة رسالتك. اختر لغة لتفرضها على كل الردود.", en: "Auto: the assistant answers in the language of your message. Pick a language to force it on every reply." }),
+  );
+  const langCard = el("div", "ai-set-card");
+  const langSet = el("fieldset", "ai-set-fieldset");
+  langSet.appendChild(el("legend", "ai-set-label", pick({ ar: "اللغة", en: "Language" })));
+  const langRow = el("div", "ai-set-segments");
+  const langChoices = [...REPLY_LANGUAGE_PRESETS.map((p) => ({ value: p.value, label: pick(p.label) })), { value: "custom", label: pick({ ar: "لغة أخرى", en: "Other language" }) }];
+  const langRadios = new Map();
+  const currentLang = getReplyLanguage();
+  const currentChoice = replyLanguageChoice(currentLang);
+  langChoices.forEach(({ value, label }) => {
+    const choice = el("label", "ai-set-segment");
+    const radio = document.createElement("input");
+    radio.type = "radio";
+    radio.name = `${id}-lang`;
+    radio.value = value;
+    radio.checked = value === currentChoice;
+    choice.append(radio, el("span", "ai-set-segment-name", label));
+    langRadios.set(value, radio);
+    langRow.appendChild(choice);
+  });
+  langSet.appendChild(langRow);
+  langCard.appendChild(langSet);
+  const langInput = document.createElement("input");
+  langInput.type = "text";
+  langInput.className = "ai-set-input";
+  langInput.maxLength = REPLY_LANGUAGE_MAX_LENGTH;
+  langInput.placeholder = pick({ ar: "مثال: Français أو 中文", en: "e.g. Français or 中文" });
+  langInput.setAttribute("aria-label", pick({ ar: "اسم اللغة", en: "Language name" }));
+  langInput.dir = "auto";
+  langInput.value = currentChoice === "custom" ? currentLang : "";
+  langInput.hidden = currentChoice !== "custom";
+  langCard.appendChild(langInput);
+  const langStatus = el("div", "ai-set-status");
+  langStatus.setAttribute("role", "status");
+  langCard.appendChild(langStatus);
+  const saveLang = () => {
+    const picked = [...langRadios].find(([, r]) => r.checked)?.[0] || REPLY_LANGUAGE_AUTO;
+    langInput.hidden = picked !== "custom";
+    const value = picked === "custom" ? langInput.value : picked;
+    setReplyLanguage(value);
+    const saved = getReplyLanguage();
+    langStatus.className = "ai-set-status ai-set-status--ok";
+    langStatus.textContent = saved === REPLY_LANGUAGE_AUTO
+      ? pick({ ar: "تم الحفظ: تلقائي.", en: "Saved: Auto." })
+      : pick({ ar: `تم الحفظ: الرد بلغة ${saved}.`, en: `Saved: replies in ${saved}.` });
+  };
+  langRadios.forEach((r) => r.addEventListener("change", saveLang));
+  langInput.addEventListener("change", saveLang);
+  langGroup.appendChild(langCard);
+  content.appendChild(langGroup);
 
   // ══ 3) Phone / external apps ══
   const phoneGroup = group(`${id}-g-phone`, "الوصول من الهاتف والتطبيقات الخارجية");

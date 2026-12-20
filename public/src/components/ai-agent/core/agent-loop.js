@@ -14,6 +14,7 @@
 import { trimContext } from "./context-trim.js";
 import { readSse } from "./sse.js";
 import { TOOL_ERROR_HEADER } from "./model-context.js";
+import { installWireDebugActions, isWireDebugEnabled, wireRecorder } from "./wire-debug.js";
 
 export const DEFAULT_MAX_DEPTH = 50;
 // If the model keeps re-issuing calls that were all already executed, stop after
@@ -225,23 +226,29 @@ export async function runAgentLoop(params) {
 
     let response;
     try {
+      const requestBody = {
+        provider,
+        model: model || undefined,
+        effort: effort || undefined,
+        messages: wireMessages,
+        useOwnKey: !!useOwnKey,
+        ownKey: useOwnKey ? ownKey : undefined,
+        systemPrompt,
+        enableTools,
+        toolNames: toolNames || undefined,
+        turnId,
+        stream: true,
+      };
+      // Debug switch (off by default): remembers / logs exactly what the model gets, never the API key.
+      if (isWireDebugEnabled()) {
+        installWireDebugActions();
+        wireRecorder.record({ ...requestBody, ownKey: undefined });
+      }
       response = await fetch(apiUrl("/api/ai-agent/chat"), {
         method: "POST",
         headers,
         signal,
-        body: JSON.stringify({
-          provider,
-          model: model || undefined,
-          effort: effort || undefined,
-          messages: wireMessages,
-          useOwnKey: !!useOwnKey,
-          ownKey: useOwnKey ? ownKey : undefined,
-          systemPrompt,
-          enableTools,
-          toolNames: toolNames || undefined,
-          turnId,
-          stream: true,
-        }),
+        body: JSON.stringify(requestBody),
       });
     } catch (fetchErr) {
       if (signal?.aborted || fetchErr?.name === "AbortError") {
@@ -467,7 +474,8 @@ export async function runAgentLoop(params) {
         // Remove from sessionExecutedTools so the model is allowed to retry with fixed args
         sessionExecutedTools.delete(p.sig);
 
-        const errorMsg = err?.userMessage || err?.agentMessage || err?.message || "فشل تنفيذ الأداة.";
+        // The card shows the user-facing text: userMessage, else message (often Arabic), else the model-facing agentMessage.
+        const errorMsg = err?.userMessage || err?.message || err?.agentMessage || "فشل تنفيذ الأداة.";
         // An error that changing arguments cannot fix (nonRetryable) must not show the
         // auto-correct badge nor invite the model to retry.
         const canRetry = !err?.nonRetryable;

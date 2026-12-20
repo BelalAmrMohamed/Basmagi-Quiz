@@ -38,15 +38,19 @@ export function wrapTag(tag, body, attrs = {}) {
 export const wrapLibraryContext = (text) => wrapTag("library_context", text);
 export const wrapUserMessage = (text) => wrapTag("user_message", text);
 
+import { buildReplyLanguageLine } from "./reply-language.js";
+
 // ── reply language ──────────────────────────────────────────────────────────
 
 /**
- * The one line appended to the turn being answered. It names NO language: the model reads <user_message> itself
- * (a script detector cannot know Chinese, Persian, French… and was wrong for them).
+ * The one line appended to the turn being answered. In Auto (the default) it names NO language: the model reads
+ * <user_message> itself (a script detector cannot know Chinese, Persian, French… and was wrong for them). Only a
+ * language the user explicitly chose in the settings is named (see core/reply-language.js).
  */
-export const REPLY_LANGUAGE_LINE = "[Reply language: same as <user_message> — ignore the language of context, attachments and tool results.]";
+export const REPLY_LANGUAGE_LINE = buildReplyLanguageLine();
 
-export const replyLanguageLine = () => REPLY_LANGUAGE_LINE;
+/** @param {string} [setting] the reply-language setting ("auto" or a language name) */
+export const replyLanguageLine = (setting) => buildReplyLanguageLine(setting);
 
 /** The last user message of the conversation (the one this turn answers), hidden "continue" prompts included. */
 export function lastUserMessage(history) {

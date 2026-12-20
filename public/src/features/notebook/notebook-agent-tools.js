@@ -31,7 +31,8 @@ export const NOTEBOOK_AGENT_TOOLS = [
 const SOURCE_CAP = 1500;
 const CONTEXT_CAP = 14000;
 const clip = (s, n) => (s.length > n ? `${s.slice(0, n)}\n…[truncated ${s.length - n} chars]` : s);
-const fail = (message) => Object.assign(new Error(message), { userMessage: message });
+// `message` is what the user sees (Arabic); `agentMessage` is what the model reads (English). Without one, both are `message`.
+const fail = (message, agentMessage = message) => Object.assign(new Error(agentMessage), { userMessage: message, agentMessage });
 
 /** Text sent with every turn: what the notebook currently contains. */
 export function buildNotebookContext({ title, runtime, language, cells }) {
@@ -57,7 +58,7 @@ function validateCells(runtime, cells) {
 
 function cellNumber(value, count) {
   const n = Number(value);
-  if (!Number.isInteger(n) || n < 1 || n > count) throw fail(`رقم الخلية غير صالح: ${value}. المتاح من 1 إلى ${count}.`);
+  if (!Number.isInteger(n) || n < 1 || n > count) throw fail(`رقم الخلية غير صالح: ${value}. المتاح من 1 إلى ${count}.`, `Invalid cell number: ${value}. Valid range: 1 to ${count}.`);
   return n;
 }
 
@@ -68,7 +69,7 @@ function normalizeInputCell(raw, runtime) {
   const cell = { type, source: String(raw?.source ?? "") };
   if (type === "code" && typeof raw?.stdin === "string") cell.stdin = raw.stdin;
   if (raw?.challenge !== undefined && raw?.challenge !== null) {
-    if (type !== "code") throw fail("التحدي مسموح لخلايا الكود فقط.");
+    if (type !== "code") throw fail("التحدي مسموح لخلايا الكود فقط.", "A challenge is allowed on code cells only.");
     cell.challenge = normalizeChallenge(raw.challenge, runtime);
   }
   return cell;
@@ -91,7 +92,7 @@ function isTextMime(mime, path) {
 
 function cleanFilePath(raw) {
   const p = String(raw || "").trim().replace(/\\/g, "/").replace(/^\/+/, "");
-  if (!p || p.includes("..") || p.includes("/")) throw fail("اسم الملف غير صالح: يجب أن يكون اسماً مباشراً بدون مسارات فرعية.");
+  if (!p || p.includes("..") || p.includes("/")) throw fail("اسم الملف غير صالح: يجب أن يكون اسماً مباشراً بدون مسارات فرعية.", "Invalid file name: it must be a plain name without sub-paths.");
   return p;
 }
 
@@ -114,7 +115,7 @@ function describeRuntimeFile(path, file) {
  * Pure with respect to the DOM so it can be unit-tested with a fake handle.
  */
 export async function runNotebookTool(toolCall, { handle, runtime, bridge = null, assets = [], runtimeFiles = null, mlweb = null, ctx = null } = {}) {
-  if (!handle) throw fail("الدفتر غير جاهز بعد.");
+  if (!handle) throw fail("الدفتر غير جاهز بعد.", "The notebook is not ready yet.");
   const input = toolCall?.input || {};
   const name = toolCall?.name;
   const rtApi = mlweb || globalThis.window?.__mlweb || null;
@@ -140,7 +141,7 @@ export async function runNotebookTool(toolCall, { handle, runtime, bridge = null
       seen.add(a.path);
       lines.push(`- ${a.path} (${a.mime || "unknown"}, ${a.size ?? 0} bytes, published asset)`);
     }
-    return lines.length ? `ملفات الدفتر (${lines.length}):\n${lines.join("\n")}` : "لا توجد ملفات في مساحة عمل الدفتر.";
+    return lines.length ? `Notebook files (${lines.length}):\n${lines.join("\n")}` : "There are no files in the notebook workspace.";
   }
 
   if (name === "notebook_read_file") {
@@ -148,79 +149,79 @@ export async function runNotebookTool(toolCall, { handle, runtime, bridge = null
     const rt = rtFiles?.get(path);
     if (rt) {
       if (typeof rt.width === "number" && typeof rt.height === "number") {
-        return `الملف "${path}" صورة (${rt.width}×${rt.height}, ${rt.channels === 1 ? "grayscale" : "RGB"}, ${rt.fileSize ?? 0} bytes).`;
+        return `The file "${path}" is an image (${rt.width}×${rt.height}, ${rt.channels === 1 ? "grayscale" : "RGB"}, ${rt.fileSize ?? 0} bytes).`;
       }
-      if (typeof rt.text === "string") return `محتوى "${path}":\n${clip(rt.text, 8000)}`;
-      if (rt.data instanceof Uint8Array) return `محتوى "${path}":\n${clip(new TextDecoder().decode(rt.data), 8000)}`;
+      if (typeof rt.text === "string") return `Content of "${path}":\n${clip(rt.text, 8000)}`;
+      if (rt.data instanceof Uint8Array) return `Content of "${path}":\n${clip(new TextDecoder().decode(rt.data), 8000)}`;
     }
     const wsFiles = bridge ? await bridge.list().catch(() => []) : [];
     const ws = wsFiles.find((f) => f.path === path);
     if (ws) {
-      if (!isTextMime(ws.mime, path)) return `الملف "${path}" ملف ثنائي/صورة (${ws.mime || "binary"}, ${ws.size ?? ws.blob?.size ?? 0} bytes).`;
+      if (!isTextMime(ws.mime, path)) return `The file "${path}" is a binary file/image (${ws.mime || "binary"}, ${ws.size ?? ws.blob?.size ?? 0} bytes).`;
       const text = await ws.blob.text();
-      return `محتوى "${path}":\n${clip(text, 8000)}`;
+      return `Content of "${path}":\n${clip(text, 8000)}`;
     }
     const pub = (assets || []).find((a) => a.path === path);
     if (pub) {
-      if (!isTextMime(pub.mime, path)) return `الملف "${path}" ملف ثنائي/صورة منشور (${pub.mime || "binary"}, ${pub.size ?? 0} bytes).`;
+      if (!isTextMime(pub.mime, path)) return `The file "${path}" is a published binary file/image (${pub.mime || "binary"}, ${pub.size ?? 0} bytes).`;
       const res = await fetch(pub.url);
-      if (!res.ok) throw fail(`تعذر قراءة الملف "${path}".`);
-      return `محتوى "${path}":\n${clip(await res.text(), 8000)}`;
+      if (!res.ok) throw fail(`تعذر قراءة الملف "${path}".`, `Could not read the file "${path}".`);
+      return `Content of "${path}":\n${clip(await res.text(), 8000)}`;
     }
-    throw fail(`الملف "${path}" غير موجود في مساحة عمل الدفتر.`);
+    throw fail(`الملف "${path}" غير موجود في مساحة عمل الدفتر.`, `The file "${path}" does not exist in the notebook workspace.`);
   }
 
   if (name === "notebook_write_file") {
     const addRtFile = rtApi?.addFile;
-    if (!bridge?.addFiles && !addRtFile) throw fail("مساحة عمل الملفات غير متاحة حالياً.");
+    if (!bridge?.addFiles && !addRtFile) throw fail("مساحة عمل الملفات غير متاحة حالياً.", "The file workspace is not available right now.");
     const path = cleanFilePath(input.path);
     const content = String(input.content ?? "");
     const mime = String(input.mime || "text/plain");
     const file = new File([content], path, { type: mime });
     if (bridge?.addFiles) await bridge.addFiles([file]);
     else await addRtFile(file);
-    return `✅ تم حفظ الملف "${path}" (${file.size} bytes) في مساحة عمل الدفتر.`;
+    return `Saved the file "${path}" (${file.size} bytes) in the notebook workspace.`;
   }
 
   if (name === "notebook_delete_file") {
     const path = cleanFilePath(input.path);
-    if (!rtApi?.removeFile) throw fail("أداة حذف الملفات غير متاحة في هذه الصفحة.");
+    if (!rtApi?.removeFile) throw fail("أداة حذف الملفات غير متاحة في هذه الصفحة.", "The delete-file tool is not available on this page.");
     const ok = rtApi.removeFile(path);
-    if (!ok) throw fail(`الملف "${path}" غير موجود في المجلد الحالي.`);
-    return `✅ تم حذف الملف "${path}" من المجلد الحالي.`;
+    if (!ok) throw fail(`الملف "${path}" غير موجود في المجلد الحالي.`, `The file "${path}" does not exist in the current folder.`);
+    return `Deleted the file "${path}" from the current folder.`;
   }
 
   if (name === "notebook_rename_file") {
     const from = cleanFilePath(input.from);
     const to = cleanFilePath(input.to);
-    if (!rtApi?.renameFile) throw fail("أداة إعادة تسمية الملفات غير مدعومة في بيئة التشغيل هذه.");
-    if (!rtFiles?.has(from)) throw fail(`الملف "${from}" غير موجود في المجلد الحالي.`);
-    if (rtFiles?.has(to)) throw fail(`يوجد ملف باسم "${to}" بالفعل.`);
+    if (!rtApi?.renameFile) throw fail("أداة إعادة تسمية الملفات غير مدعومة في بيئة التشغيل هذه.", "Renaming files is not supported in this runtime.");
+    if (!rtFiles?.has(from)) throw fail(`الملف "${from}" غير موجود في المجلد الحالي.`, `The file "${from}" does not exist in the current folder.`);
+    if (rtFiles?.has(to)) throw fail(`يوجد ملف باسم "${to}" بالفعل.`, `A file named "${to}" already exists.`);
     const ok = rtApi.renameFile(from, to);
-    if (!ok) throw fail(`تعذرت إعادة تسمية "${from}" إلى "${to}".`);
-    return `✅ تم تغيير اسم الملف من "${from}" إلى "${to}".`;
+    if (!ok) throw fail(`تعذرت إعادة تسمية "${from}" إلى "${to}".`, `Could not rename "${from}" to "${to}".`);
+    return `Renamed the file "${from}" to "${to}".`;
   }
 
   if (name === "notebook_list_samples") {
-    if (!rtApi?.listSamples) throw fail("قائمة الصور الجاهزة غير متاحة في بيئة التشغيل هذه.");
+    if (!rtApi?.listSamples) throw fail("قائمة الصور الجاهزة غير متاحة في بيئة التشغيل هذه.", "The sample image list is not available in this runtime.");
     const allSamples = await rtApi.listSamples();
-    if (!allSamples.length) return "لا توجد صور جاهزة متاحة في بيئة التشغيل هذه.";
-    const lines = allSamples.map((s) => `- ${s}${rtFiles?.has(s) ? " (موجودة بالفعل في المجلد)" : " (متاحة للإضافة)"}`);
-    return `الصور الجاهزة في Samples (${allSamples.length}):\n${lines.join("\n")}`;
+    if (!allSamples.length) return "No sample images are available in this runtime.";
+    const lines = allSamples.map((s) => `- ${s}${rtFiles?.has(s) ? " (already in the folder)" : " (available to add)"}`);
+    return `Sample images in Samples (${allSamples.length}):\n${lines.join("\n")}`;
   }
 
   if (name === "notebook_add_from_samples") {
-    if (!rtApi?.listSamples || !rtApi?.addSamples) throw fail("إضافة الصور الجاهزة غير متاحة في بيئة التشغيل هذه.");
+    if (!rtApi?.listSamples || !rtApi?.addSamples) throw fail("إضافة الصور الجاهزة غير متاحة في بيئة التشغيل هذه.", "Adding sample images is not available in this runtime.");
     const allSamples = await rtApi.listSamples();
-    if (!allSamples.length) throw fail("لا توجد صور جاهزة متاحة في بيئة التشغيل هذه.");
+    if (!allSamples.length) throw fail("لا توجد صور جاهزة متاحة في بيئة التشغيل هذه.", "No sample images are available in this runtime.");
     const requested = input.all
       ? allSamples.filter((s) => !rtFiles?.has(s))
       : (Array.isArray(input.names) ? input.names : [input.names]).filter(Boolean).map(cleanFilePath);
-    if (!requested.length) return input.all ? "كل الصور الجاهزة موجودة بالفعل في المجلد الحالي." : "يرجى تحديد اسم صورة واحد على الأقل أو تمرير all: true.";
+    if (!requested.length) return input.all ? "All sample images are already in the current folder." : "Specify at least one image name or pass all: true.";
     const invalid = requested.filter((n) => !allSamples.includes(n));
-    if (invalid.length) throw fail(`صور غير موجودة في Samples: ${invalid.join(", ")}. المتاح: ${allSamples.join(", ")}`);
+    if (invalid.length) throw fail(`صور غير موجودة في Samples: ${invalid.join(", ")}. المتاح: ${allSamples.join(", ")}`, `Images not found in Samples: ${invalid.join(", ")}. Available: ${allSamples.join(", ")}`);
     await rtApi.addSamples(requested);
-    return `✅ أُضيفت الصور الجاهزة إلى المجلد الحالي: ${requested.join(", ")}.`;
+    return `Added the sample images to the current folder: ${requested.join(", ")}.`;
   }
 
   const cells = handle.getCells().map(plain);
@@ -233,7 +234,7 @@ export async function runNotebookTool(toolCall, { handle, runtime, bridge = null
       validateCells(runtime, cells);
       handle.setCells(cells);
       registerCellsUndo(ctx, handle, before, cells, `التراجع عن إضافة خلية ${at + 1}`);
-      return `✅ أُضيفت خلية ${cell.type === "code" ? "كود" : "نص"}${cell.challenge ? " (تحدي)" : ""} برقم ${at + 1}.`;
+      return `Added a ${cell.type === "code" ? "code" : "text"} cell${cell.challenge ? " (challenge)" : ""} as cell ${at + 1}.`;
     }
     case "notebook_edit_cell": {
       const before = cells.map((c) => structuredClone(c));
@@ -245,12 +246,12 @@ export async function runNotebookTool(toolCall, { handle, runtime, bridge = null
       }
       if (input.source !== undefined) cell.source = String(input.source);
       if (input.stdin !== undefined) {
-        if (cell.type !== "code") throw fail("إدخال stdin مسموح لخلايا الكود فقط.");
+        if (cell.type !== "code") throw fail("إدخال stdin مسموح لخلايا الكود فقط.", "stdin input is allowed on code cells only.");
         cell.stdin = String(input.stdin);
       }
       if (input.removeChallenge) delete cell.challenge;
       else if (input.challenge !== undefined && input.challenge !== null) {
-        if (cell.type !== "code") throw fail("التحدي مسموح لخلايا الكود فقط.");
+        if (cell.type !== "code") throw fail("التحدي مسموح لخلايا الكود فقط.", "A challenge is allowed on code cells only.");
         cell.challenge = normalizeChallenge(input.challenge, runtime);
       }
       let targetIdx = n - 1;
@@ -264,37 +265,37 @@ export async function runNotebookTool(toolCall, { handle, runtime, bridge = null
       validateCells(runtime, cells);
       handle.setCells(cells);
       registerCellsUndo(ctx, handle, before, cells, `التراجع عن تعديل خلية ${n}`);
-      return `✅ عُدّلت الخلية ${n}${targetIdx !== n - 1 ? ` ونُقلت إلى الموضع ${targetIdx + 1}` : ""}.`;
+      return `Edited cell ${n}${targetIdx !== n - 1 ? ` and moved it to position ${targetIdx + 1}` : ""}.`;
     }
     case "notebook_delete_cell": {
       const before = cells.map((c) => structuredClone(c));
       const n = cellNumber(input.cell, cells.length);
-      if (cells.length === 1) throw fail("لا يمكن حذف الخلية الوحيدة في الدفتر.");
+      if (cells.length === 1) throw fail("لا يمكن حذف الخلية الوحيدة في الدفتر.", "The only cell in the notebook cannot be deleted.");
       cells.splice(n - 1, 1);
       handle.setCells(cells);
       registerCellsUndo(ctx, handle, before, cells, `استعادة الخلية ${n}`);
-      return `✅ حُذفت الخلية ${n}.`;
+      return `Deleted cell ${n}.`;
     }
     case "notebook_set_cells": {
       const rawCells = Array.isArray(input.cells) ? input.cells : [];
-      if (!rawCells.length) throw fail("يجب أن يحتوي الدفتر على خلية واحدة على الأقل.");
+      if (!rawCells.length) throw fail("يجب أن يحتوي الدفتر على خلية واحدة على الأقل.", "The notebook must contain at least one cell.");
       const before = cells.map((c) => structuredClone(c));
       const next = rawCells.map((c) => normalizeInputCell(c, runtime));
       validateCells(runtime, next);
       handle.setCells(next);
       registerCellsUndo(ctx, handle, before, next, `التراجع عن تحديث الدفتر (${before.length} خلية)`);
-      return `✅ تم تحديث الدفتر بالكامل (${next.length} خلية).`;
+      return `Replaced the whole notebook (${next.length} cells).`;
     }
     case "notebook_search_cells": {
       const q = String(input.query ?? "");
-      if (!q) throw fail("يرجى إدخال نص للبحث.");
+      if (!q) throw fail("يرجى إدخال نص للبحث.", "Please enter text to search for.");
       const cellType = input.cellType === "code" || input.cellType === "markdown" ? input.cellType : "all";
       const flags = input.caseSensitive ? "g" : "gi";
       let re;
       try {
         re = new RegExp(input.regexp ? q : q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), flags);
       } catch (e) {
-        throw fail(`تعبير بحثي غير صالح: ${e.message}`);
+        throw fail(`تعبير بحثي غير صالح: ${e.message}`, `Invalid search expression: ${e.message}`);
       }
       const hits = [];
       cells.forEach((c, idx) => {
@@ -305,16 +306,16 @@ export async function runNotebookTool(toolCall, { handle, runtime, bridge = null
           re.lastIndex = 0;
           if (re.test(line)) matched.push(`  L${li + 1}: ${clip(line.trim(), 120)}`);
         });
-        if (matched.length) hits.push(`خلية ${idx + 1} [${c.type}] (${matched.length} سطر):\n${matched.slice(0, 8).join("\n")}${matched.length > 8 ? `\n  … +${matched.length - 8} أسطر أخرى` : ""}`);
+        if (matched.length) hits.push(`Cell ${idx + 1} [${c.type}] (${matched.length} lines):\n${matched.slice(0, 8).join("\n")}${matched.length > 8 ? `\n  … +${matched.length - 8} more lines` : ""}`);
       });
-      return hits.length ? `نتائج البحث عن "${q}" (${hits.length} خلية):\n${hits.join("\n")}` : `لا توجد نتائج مطابقة لـ "${q}".`;
+      return hits.length ? `Search results for "${q}" (${hits.length} cells):\n${hits.join("\n")}` : `No matches for "${q}".`;
     }
     case "notebook_run_cell": {
       const n = cellNumber(input.cell, cells.length);
       const r = await handle.runCellAt(n);
-      if (!r) throw fail(`الخلية ${n} ليست خلية كود.`);
-      const status = r.challenge ? `\nحالة التحدي: ${r.challenge.status}` : "";
-      return `▶ شُغّلت الخلية ${n}${r.failed ? " (فيها أخطاء)" : ""}.${status}\nالناتج:\n${r.output || "(لا يوجد ناتج)"}`;
+      if (!r) throw fail(`الخلية ${n} ليست خلية كود.`, `Cell ${n} is not a code cell.`);
+      const status = r.challenge ? `\nChallenge status: ${r.challenge.status}` : "";
+      return `Ran cell ${n}${r.failed ? " (with errors)" : ""}.${status}\nOutput:\n${r.output || "(no output)"}`;
     }
     case "notebook_run_all": {
       const results = [];
@@ -323,23 +324,23 @@ export async function runNotebookTool(toolCall, { handle, runtime, bridge = null
         const r = await handle.runCellAt(i + 1);
         if (!r) continue;
         const status = r.challenge ? ` [${r.challenge.status}]` : "";
-        results.push(`خلية ${i + 1}${r.failed ? " (خطأ)" : ""}${status}: ${clip(r.output || "(لا يوجد ناتج)", 300)}`);
+        results.push(`Cell ${i + 1}${r.failed ? " (error)" : ""}${status}: ${clip(r.output || "(no output)", 300)}`);
       }
-      return results.length ? `▶ تم تشغيل ${results.length} خلية كود:\n${results.join("\n")}` : "لا توجد خلايا كود في الدفتر.";
+      return results.length ? `Ran ${results.length} code cells:\n${results.join("\n")}` : "There are no code cells in the notebook.";
     }
     case "notebook_clear_outputs": {
       if (input.cell !== undefined && input.cell !== null) {
         const n = cellNumber(input.cell, cells.length);
         if (handle.clearOutputs) handle.clearOutputs(n);
         else handle.setCells(cells);
-        return `✅ تم مسح مخرجات الخلية ${n}.`;
+        return `Cleared the output of cell ${n}.`;
       }
       if (handle.clearOutputs) handle.clearOutputs();
       else handle.setCells(cells);
-      return "✅ تم مسح مخرجات جميع الخلايا.";
+      return "Cleared the outputs of all cells.";
     }
     default:
-      throw fail(`أداة غير معروفة: ${name}`);
+      throw fail(`أداة غير معروفة: ${name}`, `Unknown tool: ${name}`);
   }
 }
 

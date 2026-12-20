@@ -58,3 +58,38 @@ test("summarize_youtube result is English and no longer forces Arabic", () => {
   assert.match(out, /Reply in the language of the user's message/);
   assert.doesNotMatch(out, /بالعربية/);
 });
+
+test("notebook tool errors: the model reads English, the card shows Arabic", async () => {
+  const { runNotebookTool } = await import("../public/src/features/notebook/notebook-agent-tools.js");
+  const handle = { getCells: () => [{ type: "code", source: "a" }], setCells() {}, getRuntime: () => "matlab" };
+  let err;
+  try { await runNotebookTool({ name: "notebook_edit_cell", input: { cell: 9, source: "z" } }, { handle, runtime: "matlab" }); } catch (e) { err = e; }
+  assert.ok(err, "expected an error");
+  assert.match(err.agentMessage, /Invalid cell number/);
+  assert.match(err.message, /Invalid cell number/);
+  assert.match(err.userMessage, /رقم الخلية/);
+});
+
+test("a tool error card shows the Arabic message while the model gets the English one", async () => {
+  const { runTurn } = await import("../public/src/components/ai-agent/core/turn-runner.js");
+  const { serializeWireMessage } = await import("../public/src/components/ai-agent/core/chat-messages.js");
+  const { installFakeChat } = await import("./helpers/fake-chat.js");
+  const shown = [];
+  const history = [{ role: "user", content: "edit it" }];
+  const fake = installFakeChat([{ toolCalls: [{ id: "1", name: "edit_item", input: { x: 1 } }] }, { text: "sorry" }]);
+  try {
+    await runTurn({
+      history, signal: new AbortController().signal, sessionExecutedTools: new Set(), pendingUndoNotes: [],
+      settings: { provider: "google", model: "m", hasOwnKey: false, systemPrompt: "s", enableTools: true },
+      auth: { isAdminAuthenticated: () => false, getAdminToken: () => null, isJwtExpired: () => false, getUserToken: async () => "T" },
+      apiUrl: (p) => p, serializeWireMessage: (m) => serializeWireMessage(m, {}),
+      onToolCall: async () => { throw Object.assign(new Error("لم يتم العثور على العنصر"), { agentMessage: "Item not found" }); },
+      getAttachmentToolHandler: () => null, renderResultCard: () => null, renderCreatorCard: () => null, persist: async () => {},
+      ui: { onThinking() {}, onAssistantMessage() {}, setStep() {}, resetToolGroup() {}, flushResultCards() {}, showError() {}, finish() {},
+        addToolCard: () => ({ updateStatus: (status, data) => shown.push([status, data?.error]) }) },
+    });
+  } finally { fake.restore(); }
+  assert.ok(shown.some(([status, error]) => status === "error" && /لم يتم العثور/.test(error)));
+  const toolMsg = history.find((m) => m.role === "tool");
+  assert.match(toolMsg.content, /^\[Tool error\]: Item not found/);
+});

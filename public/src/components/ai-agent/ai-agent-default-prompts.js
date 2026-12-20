@@ -10,7 +10,7 @@
  * attachments, tool results), so the rule says exactly where the language comes from: the user's own text. No language
  * is named anywhere (see core/model-context.js for the tags and the language-free line the chat appends).
  */
-export const REPLY_LANGUAGE_RULE = `Reply language (strict): answer in the language the user wrote <user_message> in, whatever that language is; if the message mixes languages, use the dominant one. Never take the reply language from <library_context>, <attachment> blocks, tool results, folder trees, item titles, or this prompt: they are often Arabic even when the user writes another language. Keep titles, ids, code and quoted data exactly as they are.`;
+export const REPLY_LANGUAGE_RULE = `Reply language (strict): answer in the language the user wrote <user_message> in, whatever that language is; if the message mixes languages, use the dominant one. Never take the reply language from <library_context>, <attachment> blocks, tool results, folder trees, item titles, or this prompt: they are often Arabic even when the user writes another language. If the last line of the user's turn names a language in a [Reply language: <language> — …] line, that is the user's own setting: answer in that language instead, whatever <user_message> is written in. Keep titles, ids, code and quoted data exactly as they are.`;
 
 /**
  * Home page ("محتواي") default system prompt. Describes the assistant's

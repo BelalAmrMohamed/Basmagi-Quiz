@@ -19,7 +19,8 @@ import { installFakeChat } from "./helpers/fake-chat.js";
 test("the language line is the exact language-free English sentence", () => {
   assert.equal(replyLanguageLine(), "[Reply language: same as <user_message> — ignore the language of context, attachments and tool results.]");
   assert.equal(REPLY_LANGUAGE_LINE, replyLanguageLine());
-  assert.equal(replyLanguageLine("Arabic"), replyLanguageLine()); // an argument can never name a language
+  assert.equal(replyLanguageLine("auto"), replyLanguageLine());
+  assert.equal(replyLanguageLine(""), replyLanguageLine());
   assert.doesNotMatch(replyLanguageLine(), /English|Arabic|Chinese|Persian/);
 });
 
@@ -202,7 +203,8 @@ test("every page prompt states the reply-language rule and none keeps the vague 
   assert.match(prompts.REPLY_LANGUAGE_RULE, /<library_context>/);
   assert.match(prompts.REPLY_LANGUAGE_RULE, /Reply language/);
   assert.match(prompts.REPLY_LANGUAGE_RULE, /whatever that language is/);
-  assert.doesNotMatch(prompts.REPLY_LANGUAGE_RULE, /\[Reply language|English message|Arabic message/);
+  assert.doesNotMatch(prompts.REPLY_LANGUAGE_RULE, /\[Reply language: (?:same|Arabic|English)|English message|Arabic message/);
+  assert.match(prompts.REPLY_LANGUAGE_RULE, /user's own setting/); // the override wins
 });
 
 // ── tool results ────────────────────────────────────────────────────────────

@@ -23,6 +23,7 @@
 // =============================================================================
 
 import { getManifest } from "../../shared/quizManifest.js";
+import { createTtlCache } from "./core/manifest-cache.js";
 import { ensureSharedSupabaseClient } from "../../shared/supabaseClientRegistry.js";
 import { listRecentUserItems, resolveUserItemById, readUserContent, listUserItemRefs, buildUserRootAttachment, USER_ROOT_ID } from "./ai-agent-item-lookup.js";
 import { loadFullQuizData } from "../../features/home/quiz-data-loader.js";
@@ -297,12 +298,23 @@ async function loadPlatformContent(att) {
     return null;
 }
 
-/** Resolvers for core/attachment-refs.js's createAttachmentHydrator. */
+// Reopening several chats restores the same folders again and again: platform lookups are shared for a short time
+// (module-level, so across conversations) and dropped on purpose when the library may have changed.
+export const attachmentLookupCache = createTtlCache({ ttlMs: 60_000, maxEntries: 200 });
+/** Call when the library changes (an item was created / edited / deleted): the next restore looks everything up again. */
+export const invalidateAttachmentLookups = () => attachmentLookupCache.invalidate();
+
+const cachedLookup = (prefix, keyOf, lookup) => async (ref, { force = false } = {}) => {
+    const found = await attachmentLookupCache.getOrLoad(`${prefix}|${keyOf(ref)}`, () => lookup(ref), { force });
+    return found ? { ...found } : found; // a copy: the hydrator writes it into a message's attachment
+};
+
+/** Resolvers for core/attachment-refs.js's createAttachmentHydrator. Local lookups are cheap and never cached. */
 export const attachmentHydrationResolvers = {
     resolveLocal: resolveLocalRef,
-    resolvePlatform: resolvePlatformRef,
+    resolvePlatform: cachedLookup("id", (ref) => `${ref.kind}|${ref.itemType || ""}|${ref.id}`, resolvePlatformRef),
     findLocalByTitle: findLocalRefByTitle,
-    findPlatformByTitle: findPlatformRefByTitle,
+    findPlatformByTitle: cachedLookup("title", (ref) => `${ref.kind}|${ref.itemType || ""}|${ref.title}`, findPlatformRefByTitle),
     loadContent: loadPlatformContent,
 };
 
