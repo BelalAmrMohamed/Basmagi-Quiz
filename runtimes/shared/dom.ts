@@ -21,6 +21,25 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<s
   return e;
 }
 
+/** The three-dots icon of the notebook menu and the cell menu (an SVG, so it looks the same in every font). */
+export function moreDotsIcon(size = 15): SVGSVGElement {
+  const ns = 'http://www.w3.org/2000/svg';
+  const s = document.createElementNS(ns, 'svg');
+  s.setAttribute('viewBox', '0 0 16 16');
+  s.setAttribute('width', String(size));
+  s.setAttribute('height', String(size));
+  s.setAttribute('fill', 'currentColor');
+  s.setAttribute('aria-hidden', 'true');
+  for (const cx of [3, 8, 13]) {
+    const c = document.createElementNS(ns, 'circle');
+    c.setAttribute('cx', String(cx));
+    c.setAttribute('cy', '8');
+    c.setAttribute('r', '1.4');
+    s.append(c);
+  }
+  return s;
+}
+
 export function openDialog(d: HTMLDialogElement) {
   if (d.open) return;
   if (typeof d.showModal === 'function') d.showModal(); else d.setAttribute('open', '');

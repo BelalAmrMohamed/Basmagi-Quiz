@@ -42,8 +42,15 @@
   max-width: none;
 }
 
-.mlweb .actions > :is(button, select, .toolbar-menu, #status, .local-note, .nb-course-nav) {
+.mlweb .actions > :is(button, select, .toolbar-menu, #status, .local-note, .nb-course-nav, .timelimit-label) {
   flex: 0 0 auto;
+}
+
+.mlweb .timelimit-label {
+  margin-inline: 8px 2px; /* the flex gap is 4px, so 6px to the select and 12px to the status dot */
+  color: var(--mute);
+  font-size: 12px;
+  white-space: nowrap;
 }
 
 .mlweb #status {
@@ -193,5 +200,9 @@
 
   .mlweb .toolbar-menu-items {
     min-width: min(220px, calc(100vw - 24px));
+  }
+
+  .mlweb .timelimit-label {
+    display: none; /* no room; the select keeps its tooltip and aria-label */
   }
 }

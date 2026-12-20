@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## Notebook UI polish
+
+- The "+ Code / + Text" pill under a cell sat on the cell's bottom edge and hid the last line of code while typing. It now sits in the gap between two cells (the gap on wide screens is 16px instead of 6px), so no code is covered.
+- The cell's Run / ⋯ toolbar moved the same way (centred on the gap above the cell), so it no longer covers the end of the first line.
+- Phones and tablets (no hover): the pill is back and always visible, the toolbar too; the gap is 44px so the buttons are finger-sized.
+- The ⋯ cell menu shows keyboard shortcuts (A, B, M/Y, D D) and has "Insert code/text cell below". The pill's tooltip names the B shortcut.
+- Command History entries are keyboard-reachable (Tab, Enter/Space), show a "+" on hover, and put the cursor in the new cell.
+- "Time limit" has a visible label and sits next to Run all.
+- The cell menu button is an SVG icon (same as the notebook menu). The cell toolbar has no CSS `transform`, because the host page opens the cell menu as `position: fixed` and a transformed parent would misplace it.
+- Needs `npm run build:runtimes` (the built files are included in the patch).
+
 ## MCP prompts update (3.14.0)
 
 - `convert_folder`: read-only safety rules, file text treated as data (not instructions), Drive PDFs over 80 pages via `download_file_content`, duplicate check with `search_catalog`, 72-hour one-use link reminder, new `mode` (ask/auto) and `types` arguments.

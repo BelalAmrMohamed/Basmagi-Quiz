@@ -236,7 +236,13 @@ function historyPanel(ctx: Ctx): HTMLElement {
   const body = h('div', { class: 'body hist' });
   if (!state.hist.length) body.append(h('div', { class: 'empty' }, t('Executed commands appear here. Select one to add it as a cell.')));
   for (const cmd of state.hist.slice().reverse().slice(0, 60)) {
-    body.append(h('div', { title: cmd, onclick: () => { state.cells.push(ctx.mkCell('code', cmd)); state.sel = state.cells.length - 1; ctx.save(); ctx.render(); } }, cmd));
+    // Adds the command as a new cell at the end and moves the cursor into it (focusEditor re-renders and scrolls there).
+    const add = () => { const c = ctx.mkCell('code', cmd); state.cells.push(c); state.sel = state.cells.length - 1; ctx.save(); ctx.focusEditor(c.id); };
+    body.append(h('div', {
+      role: 'button', tabindex: 0, title: cmd + '\n\n' + t('Click to add as a cell'), 'aria-label': t('Add as a cell: {cmd}', { cmd }),
+      onclick: add,
+      onkeydown: (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); add(); } },
+    }, cmd));
   }
   return h('div', { class: 'panel' }, h('h3', {}, t('Command History'), h('button', { title: t('Clear command history'), onclick: () => ctx.clearHistory() }, t('Clear'))), body);
 }

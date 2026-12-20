@@ -5,7 +5,7 @@
 // =============================================================================
 import { EditorView } from '@codemirror/view';
 import type { Ctx, UiCell } from './ctx';
-import { h } from './dom';
+import { h, moreDotsIcon } from './dom';
 import { createEditorState } from './editor';
 import { renderMarkdown, mdDirection } from './markdown';
 import { renderOut } from './outputs';
@@ -36,8 +36,10 @@ export function renderCell(ctx: Ctx, c: UiCell, i: number): HTMLElement {
     state.sel = at; ctx.save(); ctx.render();
     if (added.type === 'code') ctx.focusEditor(added.id);
   };
-  const menuItem = (label: string, action: () => void) =>
-    h('button', { onclick: (e: MouseEvent) => { action(); (e.currentTarget as HTMLElement).closest('details')?.removeAttribute('open'); } }, label);
+  // `hint` is the keyboard shortcut (works after Esc, see the help dialog); it is shown at the end of the item.
+  const menuItem = (label: string, action: () => void, hint?: string) =>
+    h('button', { onclick: (e: MouseEvent) => { action(); (e.currentTarget as HTMLElement).closest('details')?.removeAttribute('open'); } },
+      label, hint ? h('kbd', { class: 'cell-menu-kbd' }, hint) : null);
   const duplicate = () => {
     const copy = ctx.mkCell(c.type, c.src);
     if (c.stdin !== undefined) copy.stdin = c.stdin;
@@ -53,10 +55,12 @@ export function renderCell(ctx: Ctx, c: UiCell, i: number): HTMLElement {
     state.sel = Math.min(state.sel, cells.length - 1); ctx.save(); ctx.render();
   };
   const options = h('details', { class: 'cell-menu' },
-    h('summary', { title: t('Cell options'), 'aria-label': t('Cell options') }, '⋯'),
+    h('summary', { title: t('Cell options'), 'aria-label': t('Cell options') }, moreDotsIcon(14)),
     h('div', { class: 'cell-menu-items' },
-      menuItem(t('Insert code cell above'), insertAt('code', 0)),
+      menuItem(t('Insert code cell above'), insertAt('code', 0), 'A'),
       menuItem(t('Insert text cell above'), insertAt('md', 0)),
+      menuItem(t('Insert code cell below'), insertAt('code', 1), 'B'),
+      menuItem(t('Insert text cell below'), insertAt('md', 1)),
       menuItem(t('Duplicate cell'), duplicate),
       menuItem(t('Move cell up'), mv(-1)),
       menuItem(t('Move cell down'), mv(1)),
@@ -73,8 +77,8 @@ export function renderCell(ctx: Ctx, c: UiCell, i: number): HTMLElement {
         c.type = c.type === 'md' ? 'code' : 'md'; c.outs = []; c.mdEdit = c.type === 'md';
         if (c.type === 'md') { delete c.stdin; delete c.challenge; c.result = undefined; }
         ctx.save(); ctx.render();
-      })]),
-      menuItem(t('Delete cell'), remove)));
+      }, c.type === 'md' ? 'Y' : 'M')]),
+      menuItem(t('Delete cell'), remove, 'D D')));
   tools.append(h('span', { class: 'sp' }), options);
 
   const el = h('section', {
@@ -150,7 +154,8 @@ export function renderCell(ctx: Ctx, c: UiCell, i: number): HTMLElement {
   if (pend) outs.append(inputRow(ctx, c, pend, inlinePrompt ? inlinePrompt.s : ''));
   if (c.challenge && c.type === 'code' && !c.running) { const banner = challengeResult(ctx, c); if (banner) outs.append(banner); }
   const insert = h('div', { class: 'cell-insert', role: 'group', 'aria-label': t('Insert a cell below') },
-    h('button', { onclick: insertAt('code', 1) }, t('+ Code')), h('button', { onclick: insertAt('md', 1) }, t('+ Text')));
+    h('button', { title: t('Insert a code cell below · Esc, then B'), onclick: insertAt('code', 1) }, t('+ Code')),
+    h('button', { title: t('Insert a text cell below'), onclick: insertAt('md', 1) }, t('+ Text')));
   // Filled in by the shell while the cell runs (shell.ts paintProgress); hidden until the run takes more than 1.5 s.
   const footer = c.running ? h('div', { class: 'run-progress', hidden: true },
     h('div', { class: 'run-bar', role: 'progressbar', 'aria-label': t('Running…') }, h('span', { class: 'run-fill' })),
