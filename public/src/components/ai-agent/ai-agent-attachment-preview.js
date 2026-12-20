@@ -13,6 +13,8 @@
 
 import { ATTACHMENT_KIND_LABEL_AR, iconForAttachment, labelForAttachment } from "./core/chat-attachments.js";
 import { isYoutubeAttachment, formatDuration } from "./core/youtube-attachment.js";
+import { nodeToAttachment } from "./core/platform-attachment.js";
+import { hydrationNote } from "./core/attachment-refs.js";
 import { openPreviewTab } from "./ai-agent-preview-pane.js";
 import {
   buildTextOrPdfPreviewSpec,
@@ -398,7 +400,7 @@ function treeNodeMeta(node) {
   return "";
 }
 
-function renderTreeNodes(nodes, depth = 0) {
+function renderTreeNodes(nodes, depth = 0, onAttach = null) {
   const ul = el("ul", "ai-att-tree");
   ul.style.setProperty("--tree-depth", String(depth));
   for (const node of nodes || []) {
@@ -415,16 +417,36 @@ function renderTreeNodes(nodes, depth = 0) {
     } else if (Array.isArray(node.children)) {
       row.appendChild(el("span", "ai-att-tree-meta", `${node.children.length} عنصر`));
     }
+    // Leaves (quiz / lesson / notebook / YouTube) can be attached to the message on their own.
+    const leafAttachment = onAttach ? nodeToAttachment(node) : null;
+    if (leafAttachment) {
+      const add = el("button", "ai-att-tree-attach", "＋ إرفاق");
+      add.type = "button";
+      add.title = "إرفاق هذا العنصر وحده بالرسالة";
+      add.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (onAttach(leafAttachment)) { add.textContent = "✓ أُرفق"; add.disabled = true; }
+      });
+      row.appendChild(add);
+    }
     li.appendChild(row);
     if (Array.isArray(node.children) && node.children.length) {
-      li.appendChild(renderTreeNodes(node.children, depth + 1));
+      li.appendChild(renderTreeNodes(node.children, depth + 1, onAttach));
     }
     ul.appendChild(li);
   }
   return ul;
 }
 
-function renderFolderOrCoursePreview(container, att) {
+function renderFolderOrCoursePreview(container, att, anchor = null) {
+  // The chat panel listens for this event on its root (the anchor chip lives inside it).
+  const onAttach = anchor
+    ? (attachment) => {
+      const event = new CustomEvent("ai-agent:attach-item", { bubbles: true, cancelable: true, detail: { attachment } });
+      anchor.dispatchEvent(event);
+      return event.defaultPrevented; // the panel calls preventDefault() once it took the item
+    }
+    : null;
   const wrap = el("div", "ai-att-doc");
   wrap.dir = "rtl";
   const facts = parseFacts(att.summary, { allowSingle: true });
@@ -435,7 +457,7 @@ function renderFolderOrCoursePreview(container, att) {
   const tree = Array.isArray(att.payload?.tree) ? att.payload.tree : [];
   if (tree.length) {
     wrap.appendChild(el("h3", "ai-att-section-title", "المحتويات"));
-    wrap.appendChild(renderTreeNodes(tree));
+    wrap.appendChild(renderTreeNodes(tree, 0, onAttach));
   } else if (!facts && att.summary) {
     wrap.appendChild(textBlock("التفاصيل", att.summary));
   }
@@ -597,13 +619,26 @@ export function openAttachmentPreview(anchor, att) {
   } else if (key === "lesson") {
     modes.push({ id: "lesson", label: "المحتوى", render: (c) => renderLessonPreview(c, att) });
   } else if (key === "folder" || key === "course") {
-    modes.push({ id: "tree", label: "المحتويات", render: (c) => renderFolderOrCoursePreview(c, att) });
+    modes.push({ id: "tree", label: "المحتويات", render: (c) => renderFolderOrCoursePreview(c, att, anchor) });
   } else {
     modes.push({ id: "details", label: "التفاصيل", render: (c) => renderYoutubePreview(c, att, key) });
   }
 
   if (att.payload) {
     modes.push({ id: "json", label: "JSON", render: (c) => renderJsonStage(c, att.payload) });
+  }
+
+  // A saved chat whose item is gone, an old chat that could not be matched, or a failed lookup: say so above the
+  // summary instead of showing an empty preview.
+  const note = hydrationNote(att);
+  if (note) {
+    modes.forEach((mode) => {
+      const render = mode.render;
+      mode.render = (c) => {
+        c.appendChild(el("p", "ai-file-preview-empty ai-att-hydration-note", note));
+        render(c);
+      };
+    });
   }
 
   return openPreviewTab(anchor, {

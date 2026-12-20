@@ -30,7 +30,7 @@ import { isYoutubeAttachment } from "./core/youtube-attachment.js";
 import { createUnsupportedToolError } from "./ai-agent-panel-options.js";
 import { HOME_TOOL_NAMES } from "./ai-agent-page-tools.js";
 import { ATTACHMENT_TOOLS } from "./core/turn-runner.js";
-import { HOME_PAGE_SUGGESTED_PROMPTS } from "./ai-agent-suggested-prompts.js";
+import { HOME_PAGE_SUGGESTED_PROMPTS, CONTAINER_ATTACHMENT_SUGGESTED_PROMPTS } from "./ai-agent-suggested-prompts.js";
 import {
   resolveUserItemById,
   readUserContent,
@@ -116,7 +116,7 @@ export async function openAIAgentWithAttachment(attachment, pageOptions = {}) {
     // Transient options: if the real «محتواي» panel already exists (or opens
     // later) its own options win — see ai-agent-panel-options.js.
     launcher: true,
-    suggestedPrompts: HOME_PAGE_SUGGESTED_PROMPTS,
+    suggestedPrompts: attachment.kind === "folder" || attachment.kind === "course" ? CONTAINER_ATTACHMENT_SUGGESTED_PROMPTS : HOME_PAGE_SUGGESTED_PROMPTS,
     enableFileUpload: true,
     enableTools: true,
     // This panel shares pageKey "home" with the main home-page panel, so
@@ -142,7 +142,7 @@ export async function openAIAgentWithAttachment(attachment, pageOptions = {}) {
       }
       if (isYoutubeAttachment(attachment)) throw createUnsupportedToolError(toolCall?.name);
       // Folders/courses: the model reads any quiz, lesson or notebook listed in their tree.
-      return handleAttachmentToolCall(toolCall, attachment);
+      return handleAttachmentToolCall(toolCall, attachment, ctx);
     },
     ...pageOptions,
   };

@@ -1,0 +1,1145 @@
+diff --git a/public/src/components/ai-agent/ai-agent-attachment-preview.js b/public/src/components/ai-agent/ai-agent-attachment-preview.js
+index 97a264c480ccecd90a48080d5605c88cc9a3a458..fc36a2f3e332b86072149afc09ff9617a0aa7425 100644
+--- a/public/src/components/ai-agent/ai-agent-attachment-preview.js
++++ b/public/src/components/ai-agent/ai-agent-attachment-preview.js
+@@ -14,6 +14,7 @@
+ import { ATTACHMENT_KIND_LABEL_AR, iconForAttachment, labelForAttachment } from "./core/chat-attachments.js";
+ import { isYoutubeAttachment, formatDuration } from "./core/youtube-attachment.js";
+ import { nodeToAttachment } from "./core/platform-attachment.js";
++import { hydrationNote } from "./core/attachment-refs.js";
+ import { openPreviewTab } from "./ai-agent-preview-pane.js";
+ import {
+   buildTextOrPdfPreviewSpec,
+@@ -627,6 +628,19 @@ export function openAttachmentPreview(anchor, att) {
+     modes.push({ id: "json", label: "JSON", render: (c) => renderJsonStage(c, att.payload) });
+   }
+ 
++  // A saved chat whose item is gone, an old chat that could not be matched, or a failed lookup: say so above the
++  // summary instead of showing an empty preview.
++  const note = hydrationNote(att);
++  if (note) {
++    modes.forEach((mode) => {
++      const render = mode.render;
++      mode.render = (c) => {
++        c.appendChild(el("p", "ai-file-preview-empty ai-att-hydration-note", note));
++        render(c);
++      };
++    });
++  }
++
+   return openPreviewTab(anchor, {
+     id: tabId,
+     title: label,
+diff --git a/public/src/components/ai-agent/ai-agent-chat.js b/public/src/components/ai-agent/ai-agent-chat.js
+index ce720e1fe7fb1fe89081ec429be815fabe4fe2c3..06c6c24dec92cbe72b1ec2a641a4fba3e305f27f 100644
+--- a/public/src/components/ai-agent/ai-agent-chat.js
++++ b/public/src/components/ai-agent/ai-agent-chat.js
+@@ -47,6 +47,8 @@ import { openAttachmentPreview } from "./ai-agent-attachment-preview.js";
+ import { runTurn } from "./core/turn-runner.js";
+ import { handleBuiltinFileToolCall } from "./core/file-tools.js";
+ import { toPersistedMessages, serializeWireMessage as buildWireMessage } from "./core/chat-messages.js";
++import { attachmentsFromPersisted, createAttachmentHydrator, needsHydration } from "./core/attachment-refs.js";
++import { attachmentHydrationResolvers } from "./ai-agent-library-search.js";
+ import { createExportHelpers, escapeHtml } from "./core/chat-export.js";
+ import { createMessageRenderer } from "./core/chat-rendering.js";
+ import { createChatSettings } from "./core/chat-settings.js";
+@@ -243,6 +245,8 @@ export function createChatPanel(options = {}) {
+ 
+   /** @type {Array<{role: "user"|"assistant", content: string}>} */
+   const history = [];
++  // Restores the attachments of a reopened chat (references -> real items); see core/attachment-refs.js.
++  const attachmentHydrator = createAttachmentHydrator(attachmentHydrationResolvers);
+ 
+   /** @type {AbortController | null} */
+   let currentAbortController = null;
+@@ -467,8 +471,18 @@ export function createChatPanel(options = {}) {
+    * @param {object} att - a pendingAttachments entry OR a persisted/in-history attachments[]
+    *   entry; both share the same {kind, title|name, summary?, payload?, mimeType?, base64?} shape.
+    */
+-  function openAttachmentPreviewModal(att) {
+-    openAttachmentPreview(panel, att);
++  function openAttachmentPreviewModal(att, card = null) {
++    // An attachment restored from a saved chat may still be a stub (the item is being looked up, or its
++    // lesson / notebook / quiz body loads on demand): finish that first, then open it with what we have.
++    if (!att || (!needsHydration(att) && !att.needsContent)) {
++      openAttachmentPreview(panel, att);
++      return;
++    }
++    card?.setAttribute("aria-busy", "true");
++    attachmentHydrator.ensureContent(att).finally(() => {
++      card?.removeAttribute("aria-busy");
++      openAttachmentPreview(panel, att);
++    });
+   }
+ 
+   /**
+@@ -1716,6 +1730,7 @@ export function createChatPanel(options = {}) {
+       getAttachmentToolHandler: () => attachmentToolHandler,
+       renderResultCard,
+       renderCreatorCard,
++      beforeTurn: () => attachmentHydrator.hydrateAll(history),
+       persist: async () => {
+         await saveConversation({
+           id: conversationId,
+@@ -2225,26 +2240,15 @@ export function createChatPanel(options = {}) {
+     conversationId = conversation.id;
+     conversationCreatedAt = conversation.createdAt || Date.now();
+     history.length = 0;
+-    // Reconstruct the `attachments` shape appendMessage/openAttachmentPreviewModal
+-    // expect from the persisted attachmentName/attachmentKind/attachmentItemType/attachmentSummary
+-    // (see toPersistedMessages' own comment on why kind+summary are now
+-    // saved too, not just the name) — no base64 data available after a
+-    // reload for a real file, but everything the PREVIEW actually shows
+-    // (title, kind badge/icon, context text) survives. `name` vs `title`
+-    // is picked based on the persisted kind so labelForAttachment (which
+-    // branches on att.kind === "file") keeps working the same way it does
+-    // for a live, never-reloaded attachment.
++    // Reconstruct the `attachments` shape appendMessage/openAttachmentPreviewModal expect from the
++    // stored references (one per attachment, see toPersistedMessages) or, for chats saved before those
++    // existed, from the flat attachmentName/Kind/ItemType/Summary fields of the first attachment. Each
++    // platform attachment comes back as a stub (`hydration: "pending"`) that is resolved to the real item
++    // in the background right after the render below — before the next send and when a preview opens (see
++    // attachmentHydrator). A file's bytes are never stored, so a file stays name/type/size only.
+     history.push(
+-      ...conversation.messages.map(({ role, content, attachmentName, attachmentKind, attachmentItemType, attachmentSummary, type, toolName, toolCallId, toolCalls, isError, input, thinking }) => {
+-        const kind = attachmentKind || "file";
+-        const attachment = attachmentName
+-          ? {
+-            kind,
+-            ...(attachmentItemType ? { itemType: attachmentItemType } : {}),
+-            ...(kind === "file" ? { name: attachmentName } : { title: attachmentName }),
+-            ...(attachmentSummary ? { summary: attachmentSummary } : {}),
+-          }
+-          : null;
++      ...conversation.messages.map(({ role, content, attachments: storedAttachments, attachmentName, attachmentKind, attachmentItemType, attachmentSummary, type, toolName, toolCallId, toolCalls, isError, input, thinking }) => {
++        const restoredAttachments = attachmentsFromPersisted({ attachments: storedAttachments, attachmentName, attachmentKind, attachmentItemType, attachmentSummary });
+         return {
+           role,
+           content,
+@@ -2255,7 +2259,7 @@ export function createChatPanel(options = {}) {
+           ...(isError ? { isError: true } : {}),
+           ...(input ? { input } : {}),
+           ...(thinking ? { thinking } : {}),
+-          ...(attachment ? { attachments: [attachment] } : {}),
++          ...(restoredAttachments.length ? { attachments: restoredAttachments } : {}),
+         };
+       }),
+     );
+@@ -2320,6 +2324,8 @@ export function createChatPanel(options = {}) {
+       });
+       flushPendingCards();
+     }
++    // Resolve the restored attachments without blocking the UI (failures keep the stored summary).
++    void attachmentHydrator.hydrateAll(history);
+     // Tells the History tab / sidebar recents which entry is now active
+     // (see getConversationId above) so they can re-render their
+     // highlight to follow the freshly-loaded conversation.
+diff --git a/public/src/components/ai-agent/ai-agent-history-idb.js b/public/src/components/ai-agent/ai-agent-history-idb.js
+index 56423781fff3ce329b3939c45a628d02c5f28806..72fb16beb71e1f3aa703246aafa998eca0d278c3 100644
+--- a/public/src/components/ai-agent/ai-agent-history-idb.js
++++ b/public/src/components/ai-agent/ai-agent-history-idb.js
+@@ -56,7 +56,9 @@ function openHistoryIDB() {
+  *   on the next save of any older record).
+  * @property {number} createdAt
+  * @property {number} updatedAt
+- * @property {Array<{role: "user"|"assistant", content: string, type?: "tool-result"}>} messages
++ * @property {Array<{role: "user"|"assistant", content: string, type?: "tool-result", attachments?: Array<{kind: string, itemType?: string, id?: string, dbId?: string, title?: string, name?: string, source?: string, summary?: string}>}>} messages
++ *   `attachments` holds one light reference per attachment (never a payload or file bytes — see
++ *   core/attachment-refs.js); records saved before it existed carry the flat attachmentName/… fields instead.
+  */
+ 
+ /**
+diff --git a/public/src/components/ai-agent/ai-agent-item-lookup.js b/public/src/components/ai-agent/ai-agent-item-lookup.js
+index 7a33200db5967f36949907d83706054a511b7552..d95c95ea7b05cacdc84de4e9972cbd59bea1dad1 100644
+--- a/public/src/components/ai-agent/ai-agent-item-lookup.js
++++ b/public/src/components/ai-agent/ai-agent-item-lookup.js
+@@ -28,6 +28,9 @@ import { countAttachmentTree, treeCountFacts, treeCountPayload } from "./core/pl
+ 
+ const isYoutubeType = (type) => type === "youtube_video" || type === "youtube_playlist";
+ 
++/** Id of the synthetic «محتواي» root folder attachment (see buildUserRootAttachment). */
++export const USER_ROOT_ID = "user-content-root";
++
+ /**
+  * Reads the flat user_quizzes array from localStorage. Failure-safe (bad
+  * JSON, storage unavailable) — callers degrade to an empty list rather
+@@ -245,12 +248,34 @@ export function listRecentUserItems(query = "", limit = 8) {
+   return items.slice(0, limit);
+ }
+ 
++/**
++ * Every non-draft item of the user's library as a light {kind, itemType?, id, title} reference — the
++ * candidate list for matching a chat saved before attachment ids were persisted (kind + title only).
++ * Same kind/itemType mapping the attachments themselves use (notebooks are kind "lesson").
++ * @param {object[]} [userContent]
++ * @returns {Array<{kind: string, itemType?: string, id: string, title: string}>}
++ */
++export function listUserItemRefs(userContent = readUserContent()) {
++  const out = [];
++  for (const item of userContent) {
++    const id = item?.meta?.id || item?.id;
++    const type = item?.meta?.type;
++    if (!id || DRAFT_TYPES.has(type)) continue;
++    const title = qz(item, "title") || item.meta?.title || "بدون عنوان";
++    if (isYoutubeType(type)) out.push({ kind: "youtube", itemType: type, id, title });
++    else if (type === "notebook") out.push({ kind: "lesson", itemType: "notebook", id, title });
++    else if (type === "lesson" || type === "folder" || type === "course") out.push({ kind: type, id, title });
++    else out.push({ kind: "quiz", id, title });
++  }
++  return out;
++}
++
+ export function buildUserRootAttachment(userContent = readUserContent()) {
+   const tree = buildItemTree(userContent, null);
+   const counts = countAttachmentTree(tree);
+   return {
+     kind: "folder",
+-    id: "user-content-root",
++    id: USER_ROOT_ID,
+     title: "محتواي",
+     summary: treeCountFacts(counts),
+     source: "local",
+diff --git a/public/src/components/ai-agent/ai-agent-library-search.js b/public/src/components/ai-agent/ai-agent-library-search.js
+index 311ee0faf5b8bccb9517bdc061aa18728812e7e8..1c67fb955d9b4788e01bcf89b16241c1ee05f530 100644
+--- a/public/src/components/ai-agent/ai-agent-library-search.js
++++ b/public/src/components/ai-agent/ai-agent-library-search.js
+@@ -24,7 +24,9 @@
+ 
+ import { getManifest } from "../../shared/quizManifest.js";
+ import { ensureSharedSupabaseClient } from "../../shared/supabaseClientRegistry.js";
+-import { listRecentUserItems, resolveUserItemById, readUserContent } from "./ai-agent-item-lookup.js";
++import { listRecentUserItems, resolveUserItemById, readUserContent, listUserItemRefs, buildUserRootAttachment, USER_ROOT_ID } from "./ai-agent-item-lookup.js";
++import { loadFullQuizData } from "../../features/home/quiz-data-loader.js";
++import { listPlatformRefs, matchRefByKindAndTitle, resolvePlatformRefFromManifest } from "./core/attachment-refs.js";
+ import {
+     buildPlatformCourseAttachment,
+     buildPlatformFolderAttachment,
+@@ -243,6 +245,67 @@ export async function resolvePlatformSearchResult(it) {
+     }
+ }
+ 
++// ── restoring the attachments of a saved chat (see core/attachment-refs.js) ──
++
++/** A stored reference to an item of the user's own library, with its full payload; null when it is gone. */
++function resolveLocalRef(ref) {
++    if (ref?.id === USER_ROOT_ID) return buildUserRootAttachment();
++    return resolveUserItemById(ref.id);
++}
++
++/** Old chats (no id stored): the library item with this kind + title, when exactly one matches. */
++function findLocalRefByTitle(ref) {
++    if (ref.kind === "folder" && !ref.itemType && ref.title === "محتواي") return buildUserRootAttachment();
++    const hit = matchRefByKindAndTitle(listUserItemRefs(), ref);
++    return hit ? resolveUserItemById(hit.id) : null;
++}
++
++/** A stored reference to a platform item: a folder/course with its tree, others as metadata (manifest only, no network). */
++async function resolvePlatformRef(ref) {
++    return resolvePlatformRefFromManifest(ref, await getManifest());
++}
++
++/** Old chats (no id stored): the platform item with this kind + title, when exactly one matches. */
++async function findPlatformRefByTitle(ref) {
++    const manifest = await getManifest();
++    const hit = matchRefByKindAndTitle(listPlatformRefs(manifest), ref);
++    return hit ? resolvePlatformRefFromManifest(hit, manifest) : null;
++}
++
++/**
++ * The lazy part: the body of a restored lesson / notebook (resolvePlatformSearchResult) or the questions of a
++ * quiz, for a platform item whose stub carries `needsContent`. Returns null when there is nothing to load
++ * (a password-protected quiz or lesson); throws on a network error so the caller can try again later.
++ */
++async function loadPlatformContent(att) {
++    if (att.source !== "platform") return null;
++    if (att.kind === "quiz") {
++        if (!att.dbId) return null;
++        try {
++            const full = await loadFullQuizData({ dbId: att.dbId, id: att.id, title: att.title }, { whenLocked: "never" });
++            if (full.locked) return null;
++            return { payload: { meta: full.meta || {}, stats: full.stats || {}, questions: full.questions || [] } };
++        } catch (error) {
++            if (error?.code === "QUIZ_LOCKED") return null;
++            throw error;
++        }
++    }
++    if (att.kind === "lesson") {
++        const full = await resolvePlatformSearchResult({ kind: att.itemType === "notebook" ? "notebook" : "lesson", itemType: att.itemType, id: att.id, title: att.title });
++        return full?.payload ? { payload: full.payload, ...(full.summary ? { summary: full.summary } : {}) } : null;
++    }
++    return null;
++}
++
++/** Resolvers for core/attachment-refs.js's createAttachmentHydrator. */
++export const attachmentHydrationResolvers = {
++    resolveLocal: resolveLocalRef,
++    resolvePlatform: resolvePlatformRef,
++    findLocalByTitle: findLocalRefByTitle,
++    findPlatformByTitle: findPlatformRefByTitle,
++    loadContent: loadPlatformContent,
++};
++
+ /**
+  * Resolves one item by id, trying the user's own library first (instant,
+  * no network) and falling back to platform content. Mirrors
+diff --git a/public/src/components/ai-agent/ai-agent.css b/public/src/components/ai-agent/ai-agent.css
+index fcafd8476fbcdadbf48f07ef6aec7280316a8d39..025e9766671b3ccccc5914e607c2210a3a97c864 100644
+--- a/public/src/components/ai-agent/ai-agent.css
++++ b/public/src/components/ai-agent/ai-agent.css
+@@ -5167,6 +5167,12 @@ html[data-motion="reduced"] .ai-att *::before {
+   --ai-token: var(--color-success, #10b981);
+ }
+ 
++/* A reopened chat's card is looking up its item / body before the preview opens. */
++.ai-agent-msg-attachments button.ai-agent-msg-attachment[aria-busy="true"] {
++  cursor: progress;
++  opacity: 0.7;
++}
++
+ /* ── Attachment cards (sent messages) ────────────────────────────────────────
+    Rendered ABOVE the bubble in their own row (see core/chat-rendering.js), like claude.ai. Each card has
+    a gradient icon tile in the colour of its kind (--att-a), a title, a one-line subtitle and a small
+diff --git a/public/src/components/ai-agent/core/attachment-refs.js b/public/src/components/ai-agent/core/attachment-refs.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..4a82ab34233a0e5ccd93b6e956f88889a868e882
+--- /dev/null
++++ b/public/src/components/ai-agent/core/attachment-refs.js
+@@ -0,0 +1,345 @@
++// =============================================================================
++// core/attachment-refs.js
++// PURE (no DOM / network / storage). How a message's attachments survive a saved chat:
++//
++//   1. toPersistedAttachments()  — what goes into IndexedDB: a light REFERENCE per attachment
++//      ({kind, itemType, id, dbId, title, source, summary}); never the payload (a folder tree, a
++//      quiz, a lesson, a notebook, a transcript are large and go stale). Files keep only their
++//      name/type/size — their bytes are never stored.
++//   2. attachmentsFromPersisted() — the reverse, on load: a stub per reference, marked `pending`.
++//      Chats saved before this change carry only the flat attachmentName/… fields of the FIRST
++//      attachment (no id): they come back as `legacy` stubs.
++//   3. createAttachmentHydrator() — turns pending stubs back into full attachments, best effort and
++//      in place (the same object stays in history and behind its card), using resolvers the caller
++//      supplies (local library, platform manifest, lazy content loader), so this file stays
++//      testable in plain Node.
++//
++// `hydration` and `needsContent` live only in memory (toAttachmentRef never copies them).
++// =============================================================================
++
++import {
++  buildPlatformCourseAttachment,
++  buildPlatformFolderAttachment,
++  buildPlatformLessonAttachment,
++  buildPlatformYoutubeAttachment,
++} from "./platform-attachment.js";
++
++/** Attachment kinds that come from the platform / the user's library (everything but plain files). */
++export const PLATFORM_ATTACHMENT_KINDS = ["quiz", "lesson", "course", "folder", "youtube"];
++
++/** Longest summary kept in a stored reference (summaries are one-liners; a lesson's description may not be). */
++export const REF_SUMMARY_MAX = 600;
++
++export const HYDRATION = Object.freeze({
++  PENDING: "pending", // loaded from history, not resolved yet
++  READY: "ready", // merged with the real item
++  MISSING: "missing", // the id is known but the item no longer exists
++  UNMATCHED: "unmatched", // old chat with no id and no unique kind+title match
++  FAILED: "failed", // a lookup errored or timed out: try again later
++});
++
++const isDone = (state) => state === HYDRATION.READY || state === HYDRATION.MISSING || state === HYDRATION.UNMATCHED;
++
++const clean = (obj) => Object.fromEntries(
++  Object.entries(obj).filter(([, v]) => v !== undefined && v !== null && v !== ""),
++);
++
++const base64Bytes = (b64) => {
++  if (typeof b64 !== "string" || !b64) return 0;
++  const pad = b64.endsWith("==") ? 2 : b64.endsWith("=") ? 1 : 0;
++  return Math.max(0, Math.floor((b64.length * 3) / 4) - pad);
++};
++
++export const isPlatformAttachment = (att) => PLATFORM_ATTACHMENT_KINDS.includes(att?.kind);
++
++/**
++ * One attachment -> its stored reference, or null when there is nothing worth storing.
++ * @param {object} att
++ */
++export function toAttachmentRef(att) {
++  if (!att || typeof att !== "object") return null;
++  if (isPlatformAttachment(att)) {
++    const title = att.title || att.name || (att.id != null ? String(att.id) : "");
++    if (!title) return null;
++    return clean({
++      kind: att.kind,
++      itemType: att.itemType,
++      id: att.id != null ? String(att.id) : undefined,
++      dbId: att.dbId != null ? String(att.dbId) : undefined,
++      title,
++      source: att.source,
++      summary: att.summary ? String(att.summary).slice(0, REF_SUMMARY_MAX) : undefined,
++    });
++  }
++  if (att.kind === "file" || (!att.kind && (att.name || att.base64))) {
++    const name = att.name || att.title;
++    if (!name) return null;
++    const size = att.sizeBytes || base64Bytes(att.base64);
++    return clean({ kind: "file", name, mimeType: att.mimeType, sizeBytes: size || undefined });
++  }
++  return null;
++}
++
++/** Every attachment of a message -> stored references (order kept, nothing dropped but the unstorable). */
++export function toPersistedAttachments(attachments) {
++  return (Array.isArray(attachments) ? attachments : []).map(toAttachmentRef).filter(Boolean);
++}
++
++function refToAttachment(ref) {
++  const kind = ref.kind || "file";
++  if (kind === "file") return clean({ kind: "file", name: ref.name || ref.title, mimeType: ref.mimeType, sizeBytes: ref.sizeBytes });
++  const att = clean({
++    kind,
++    itemType: ref.itemType,
++    id: ref.id != null ? String(ref.id) : undefined,
++    dbId: ref.dbId != null ? String(ref.dbId) : undefined,
++    title: ref.title || ref.name,
++    source: ref.source,
++    summary: ref.summary,
++  });
++  att.hydration = HYDRATION.PENDING;
++  if (att.id == null) att.legacy = true; // saved before references carried an id
++  return att;
++}
++
++/**
++ * The live attachments of a stored message: from `attachments` (new format) or, for chats saved
++ * before it existed, from the flat attachmentName/Kind/ItemType/Summary fields (first attachment only).
++ * @param {{attachments?: object[], attachmentName?: string, attachmentKind?: string, attachmentItemType?: string, attachmentSummary?: string}} stored
++ * @returns {object[]}
++ */
++export function attachmentsFromPersisted(stored) {
++  if (Array.isArray(stored?.attachments) && stored.attachments.length) {
++    return stored.attachments.filter((r) => r && (r.title || r.name)).map(refToAttachment);
++  }
++  if (stored?.attachmentName) {
++    const kind = stored.attachmentKind || "file";
++    return [refToAttachment({
++      kind,
++      itemType: stored.attachmentItemType,
++      ...(kind === "file" ? { name: stored.attachmentName } : { title: stored.attachmentName }),
++      summary: stored.attachmentSummary,
++    })];
++  }
++  return [];
++}
++
++/** True for a stub that still has to be resolved (also retried after a transient failure). */
++export const needsHydration = (att) => att?.hydration === HYDRATION.PENDING || att?.hydration === HYDRATION.FAILED;
++
++/** The note the preview shows when the real content could not be restored; "" when there is nothing to say. */
++export function hydrationNote(att) {
++  if (att?.hydration === HYDRATION.MISSING) return "المحتوى لم يعد متاحًا";
++  if (att?.hydration === HYDRATION.UNMATCHED) return "أعد إرفاق العنصر لعرض محتواه";
++  if (att?.hydration === HYDRATION.FAILED) return "تعذّر تحميل المحتوى حاليًا";
++  return "";
++}
++
++// ── matching a chat saved before ids were stored ────────────────────────────
++
++/** Title comparison key: NFKC, no tatweel/diacritics, collapsed spaces, lower case. */
++export function normalizeTitle(value) {
++  return String(value ?? "")
++    .normalize("NFKC")
++    .replace(/[\u0640\u064B-\u065F\u0670]/g, "")
++    .replace(/\s+/g, " ")
++    .trim()
++    .toLowerCase();
++}
++
++const typeKey = (x) => String(x?.itemType || "");
++
++/**
++ * The ONE candidate with the ref's kind (+ itemType) and title; null when there is none or when several
++ * match (guessing the wrong folder is worse than asking the user to attach it again).
++ * @param {Array<{kind: string, itemType?: string, id: string, title: string}>} candidates
++ * @param {{kind: string, itemType?: string, title: string}} ref
++ */
++export function matchRefByKindAndTitle(candidates, ref) {
++  const want = normalizeTitle(ref?.title);
++  if (!want) return null;
++  const hits = (candidates || []).filter((c) => c.kind === ref.kind && typeKey(c) === typeKey(ref) && normalizeTitle(c.title) === want);
++  return hits.length === 1 ? hits[0] : null;
++}
++
++// ── platform manifest (the shape quizManifest.js returns: {categoryTree, examList}) ──
++
++const sameId = (it, want) => [it?.id, it?.dbId, it?.slug].some((v) => v != null && String(v) === String(want));
++
++/**
++ * Light references to everything in the platform manifest (courses, folders, quizzes, lessons,
++ * notebooks, YouTube items) for kind+title matching.
++ */
++export function listPlatformRefs({ categoryTree = {}, examList = [] } = {}) {
++  const out = [];
++  for (const node of Object.values(categoryTree)) {
++    out.push({ kind: node.parent ? "folder" : "course", id: node.key, title: node.name });
++    for (const l of node.lessons || []) out.push({ kind: "lesson", id: l.id, title: l.title });
++    for (const nb of node.notebooks || []) out.push({ kind: "lesson", itemType: "notebook", id: nb.id, title: nb.title });
++    for (const y of node.youtube || []) out.push({ kind: "youtube", itemType: y.itemType, id: y.id, title: y.title });
++  }
++  for (const e of examList) out.push({ kind: "quiz", id: e.id, title: e.title });
++  return out;
++}
++
++/**
++ * Rebuilds the attachment of a platform reference from the manifest alone (no network): a folder or
++ * course gets its whole tree; a quiz, lesson or notebook gets its metadata and `needsContent: true`
++ * (the questions / body load when the preview opens, or through the fetch_attached_* tools).
++ * @returns {object|null} null when the item is no longer in the manifest
++ */
++export function resolvePlatformRefFromManifest(ref, { categoryTree = {}, examList = [] } = {}) {
++  const id = ref?.id;
++  if (id == null) return null;
++  const nodes = Object.values(categoryTree);
++  const findIn = (key, matcher = sameId) => {
++    for (const node of nodes) {
++      const item = (node[key] || []).find((it) => matcher(it, id));
++      if (item) return item;
++    }
++    return null;
++  };
++
++  if (ref.kind === "course" || ref.kind === "folder") {
++    const node = categoryTree[id];
++    if (!node) return null;
++    return ref.kind === "course" ? buildPlatformCourseAttachment(node, categoryTree) : buildPlatformFolderAttachment(node, categoryTree);
++  }
++  if (ref.kind === "quiz") {
++    const exam = examList.find((e) => sameId(e, id));
++    if (!exam) return null;
++    return clean({
++      kind: "quiz", id: exam.id, dbId: exam.dbId, title: exam.title || ref.title, source: "platform",
++      summary: `عدد الأسئلة: ${exam.questionCount || 0}`, needsContent: true,
++    });
++  }
++  if (ref.kind === "lesson" && ref.itemType === "notebook") {
++    const nb = findIn("notebooks");
++    if (!nb) return null;
++    return clean({
++      kind: "lesson", itemType: "notebook", id: nb.id, title: nb.title || ref.title, source: "platform",
++      summary: ref.summary || (nb.cellCount ? `عدد الخلايا: ${nb.cellCount}` : ""), needsContent: true,
++    });
++  }
++  if (ref.kind === "lesson") {
++    const lesson = findIn("lessons");
++    if (!lesson) return null;
++    return { ...buildPlatformLessonAttachment(lesson), needsContent: !lesson.passwordProtected };
++  }
++  if (ref.kind === "youtube") {
++    const item = findIn("youtube");
++    return item ? buildPlatformYoutubeAttachment(item) : null;
++  }
++  return null;
++}
++
++// ── hydrator ────────────────────────────────────────────────────────────────
++
++const withTimeout = (promise, ms) => new Promise((resolve, reject) => {
++  const timer = setTimeout(() => reject(new Error("attachment lookup timed out")), ms);
++  Promise.resolve(promise).then((v) => { clearTimeout(timer); resolve(v); }, (e) => { clearTimeout(timer); reject(e); });
++});
++
++/**
++ * @param {object} resolvers  every one optional, sync or async; `null`/`undefined` = "not found"
++ * @param {(ref: object) => object|null} [resolvers.resolveLocal]        item of the user's library by id
++ * @param {(ref: object) => object|null} [resolvers.resolvePlatform]     platform item by id (manifest only)
++ * @param {(ref: object) => object|null} [resolvers.findLocalByTitle]    legacy: unique kind+title match in the library
++ * @param {(ref: object) => object|null} [resolvers.findPlatformByTitle] legacy: unique kind+title match on the platform
++ * @param {(att: object) => object|null} [resolvers.loadContent]         lazy body of a ready stub (`needsContent`)
++ * @param {{timeoutMs?: number, contentTimeoutMs?: number, concurrency?: number}} [options]
++ */
++export function createAttachmentHydrator(resolvers = {}, { timeoutMs = 10000, contentTimeoutMs = 25000, concurrency = 3 } = {}) {
++  const inflight = new WeakMap();
++  const contentInflight = new WeakMap();
++  let batchCache = null; // shares one lookup between identical references of a single hydrateAll()
++
++  const lookup = async (att) => {
++    const ref = att;
++    if (att.id != null) {
++      if (att.source === "local") return (await resolvers.resolveLocal?.(ref)) || null;
++      if (att.source === "platform") return (await resolvers.resolvePlatform?.(ref)) || null;
++      return (await resolvers.resolveLocal?.(ref)) || (await resolvers.resolvePlatform?.(ref)) || null;
++    }
++    return (await resolvers.findLocalByTitle?.(ref)) || (await resolvers.findPlatformByTitle?.(ref)) || null;
++  };
++
++  const cacheKey = (att) => (att.id != null
++    ? `id|${att.source || ""}|${att.kind}|${att.itemType || ""}|${att.id}`
++    : `title|${att.kind}|${att.itemType || ""}|${normalizeTitle(att.title)}`);
++
++  const lookupShared = (att) => {
++    if (!batchCache) return lookup(att);
++    const key = cacheKey(att);
++    if (!batchCache.has(key)) batchCache.set(key, lookup(att));
++    return batchCache.get(key);
++  };
++
++  /** Resolves one stub in place. Never throws. */
++  function hydrate(att) {
++    if (!att || isDone(att.hydration) || !isPlatformAttachment(att)) return Promise.resolve(att);
++    if (inflight.has(att)) return inflight.get(att);
++    const run = (async () => {
++      try {
++        const found = await withTimeout(lookupShared(att), timeoutMs);
++        if (found) {
++          const { hydration: _h, legacy: _l, ...real } = found;
++          Object.assign(att, real);
++          delete att.legacy;
++          att.hydration = HYDRATION.READY;
++        } else {
++          att.hydration = att.id != null ? HYDRATION.MISSING : HYDRATION.UNMATCHED;
++        }
++      } catch {
++        att.hydration = HYDRATION.FAILED;
++      } finally {
++        inflight.delete(att);
++      }
++      return att;
++    })();
++    inflight.set(att, run);
++    return run;
++  }
++
++  /** Resolves every unresolved platform stub in the conversation, a few at a time. */
++  async function hydrateAll(history) {
++    const list = (history || []).flatMap((m) => (m?.attachments || []).filter((a) => isPlatformAttachment(a) && needsHydration(a)));
++    if (!list.length) return 0;
++    const ownsCache = !batchCache;
++    if (ownsCache) batchCache = new Map();
++    try {
++      let cursor = 0;
++      const worker = async () => { while (cursor < list.length) await hydrate(list[cursor++]); };
++      await Promise.all(Array.from({ length: Math.min(concurrency, list.length) }, worker));
++    } finally {
++      if (ownsCache) batchCache = null;
++    }
++    return list.length;
++  }
++
++  /** Makes sure a stub is resolved AND its lazy content (lesson body, notebook cells, quiz questions) is loaded. */
++  async function ensureContent(att) {
++    await hydrate(att);
++    if (!att || att.hydration !== HYDRATION.READY || !att.needsContent || !resolvers.loadContent) return att;
++    if (contentInflight.has(att)) return contentInflight.get(att);
++    const run = (async () => {
++      try {
++        const full = await withTimeout(resolvers.loadContent(att), contentTimeoutMs);
++        if (full) {
++          const { hydration: _h, legacy: _l, needsContent: _n, ...real } = full;
++          Object.assign(att, real);
++        }
++        att.needsContent = false; // loaded, or nothing to load (e.g. password-protected): do not ask again
++      } catch {
++        // keep needsContent: the next preview open or tool call tries again
++      } finally {
++        contentInflight.delete(att);
++      }
++      return att;
++    })();
++    contentInflight.set(att, run);
++    return run;
++  }
++
++  return { hydrate, hydrateAll, ensureContent };
++}
+diff --git a/public/src/components/ai-agent/core/chat-attachments.js b/public/src/components/ai-agent/core/chat-attachments.js
+index 71124992b3027d4aed13adce325e8ec9ab3941a1..0a03acb36718477ee0839cefa3e693dc0c023ae8 100644
+--- a/public/src/components/ai-agent/core/chat-attachments.js
++++ b/public/src/components/ai-agent/core/chat-attachments.js
+@@ -50,6 +50,13 @@ export function expandPlatformAttachment(att, { compact = false } = {}) {
+   if (compact && (att.kind === "folder" || att.kind === "course") && Array.isArray(att.payload?.tree)) {
+     return `[مرفق ${kindLabelAr}: ${att.title}] (المعرّف: ${att.id})\n${att.summary || ""}\n(الشجرة الكاملة موجودة في آخر رسالة تحمل هذا المرفق، أو اقرأها بـ parse_item_info.)`;
+   }
++  // A reopened chat: the item is gone, or an old chat that could not be matched — the model gets title + summary only.
++  const unavailable = att.hydration === "missing"
++    ? "\n(المحتوى لم يعد متاحًا؛ المتوفر هنا العنوان والملخص فقط.)"
++    : att.hydration === "unmatched"
++      ? "\n(مرفق من محادثة قديمة تعذّر استرجاع محتواه؛ المتوفر هنا العنوان والملخص فقط. اطلب من المستخدم إعادة إرفاقه إن احتجت محتواه.)"
++      : "";
++  if (unavailable) return `[مرفق ${kindLabelAr}: ${att.title}]\n${att.summary || "(لا تفاصيل إضافية متاحة عن هذا العنصر)"}${unavailable}`;
+   const body = att.payload
+     ? JSON.stringify(att.payload)
+     : att.summary || "(لا تفاصيل إضافية متاحة عن هذا العنصر)";
+@@ -61,8 +68,17 @@ export function expandPlatformAttachment(att, { compact = false } = {}) {
+       + "fetch_attached_quiz لأي عنصر kind=quiz، وfetch_attached_lesson لأي عنصر kind=lesson أو kind=notebook (الدفاتر تحوي الأكواد)، "
+       + "وsummarize_youtube لفيديو يوتيوب. استخدم المعرّف id كما هو في الشجرة.)";
+   }
+-  // A quiz/lesson attached without its content (e.g. picked with `@`) is only readable through its id.
+-  const idLine = att.id && !att.payload ? ` (المعرّف: ${att.id})` : "";
++  // A quiz/lesson attached without its content (e.g. picked with `@`, or restored from a saved chat whose body
++  // loads on demand) is only readable through its id.
++  const contentPending = att.needsContent === true;
++  const idLine = att.id && (!att.payload || contentPending) ? ` (المعرّف: ${att.id})` : "";
++  if (contentPending && att.id) {
++    hint = att.kind === "quiz"
++      ? "\n(أسئلة هذا الامتحان لم تُرسَل مع الرسالة؛ اقرأها بـ fetch_attached_quiz بالمعرّف أعلاه.)"
++      : att.kind === "lesson"
++        ? "\n(محتوى هذا العنصر لم يُرسَل مع الرسالة؛ اقرأه بـ fetch_attached_lesson بالمعرّف أعلاه.)"
++        : hint;
++  }
+   return `[مرفق ${kindLabelAr}: ${att.title}]${idLine}\n${body}${hint}`;
+ }
+ 
+diff --git a/public/src/components/ai-agent/core/chat-messages.js b/public/src/components/ai-agent/core/chat-messages.js
+index f08cf42b5cbbbc1bbb95f2b643b0ff3c94fcdc95..6f652789af9b0208361fbf5b29de63fb9bf9cf92 100644
+--- a/public/src/components/ai-agent/core/chat-messages.js
++++ b/public/src/components/ai-agent/core/chat-messages.js
+@@ -1,7 +1,16 @@
++import { REF_SUMMARY_MAX, toPersistedAttachments } from "./attachment-refs.js";
++
++/**
++ * Messages as stored in IndexedDB. Attachments become light references (see core/attachment-refs.js):
++ * `attachments` holds one for EVERY attachment of the message and never a payload (tree, quiz, lesson,
++ * notebook, transcript) or file bytes; the flat attachmentName/Kind/ItemType/Summary fields of the
++ * first one stay for readers of older builds.
++ */
+ export function toPersistedMessages(historyToPersist) {
+   return historyToPersist.filter((message) => !message.hidden).map(({ role, content, attachments, type, toolName, toolCallId, toolCalls, isError, input, thinking }) => {
+     const first = attachments?.[0];
+     const firstLabel = first?.name || first?.title;
++    const refs = toPersistedAttachments(attachments);
+     return {
+       role, content,
+       ...(type ? { type } : {}),
+@@ -14,7 +23,8 @@ export function toPersistedMessages(historyToPersist) {
+       ...(firstLabel ? { attachmentName: firstLabel } : {}),
+       ...(first?.kind ? { attachmentKind: first.kind } : {}),
+       ...(first?.itemType ? { attachmentItemType: first.itemType } : {}),
+-      ...(first?.summary ? { attachmentSummary: first.summary } : {}),
++      ...(first?.summary ? { attachmentSummary: String(first.summary).slice(0, REF_SUMMARY_MAX) } : {}),
++      ...(refs.length ? { attachments: refs } : {}),
+     };
+   });
+ }
+diff --git a/public/src/components/ai-agent/core/turn-runner.js b/public/src/components/ai-agent/core/turn-runner.js
+index 82bb55e8d5d5ef54dadc3746c489002400ef60d9..20e6048c761d9e585bf2253462e63b32c80d8a04 100644
+--- a/public/src/components/ai-agent/core/turn-runner.js
++++ b/public/src/components/ai-agent/core/turn-runner.js
+@@ -62,6 +62,9 @@ export function findSupersededTreeAttachments(history) {
+  * @param {(text: string) => (HTMLElement|null)} deps.renderResultCard
+  * @param {(text: string) => (HTMLElement|null)} deps.renderCreatorCard
+  * @param {() => Promise<void>} deps.persist  saves the conversation
++ * @param {() => Promise<unknown>} [deps.beforeTurn]  awaited before the first model call (best effort, errors are
++ *   ignored): the chat panel uses it to finish restoring the attachments of a reopened chat, so the model gets
++ *   the real folder trees and not just their titles
+  * @param {object} deps.ui  DOM-side callbacks:
+  *   onThinking(thinking), onAssistantMessage(text, thinking), setStep({label,kind,step}),
+  *   resetToolGroup(), addToolCard(tc) -> card, flushResultCards(cards), showError(msg, debug?), finish()
+@@ -70,7 +73,7 @@ export async function runTurn(deps) {
+   const total = { input: 0, output: 0 };
+   const {
+     history, signal, sessionExecutedTools, pendingUndoNotes, settings, auth, apiUrl, serializeWireMessage,
+-    onToolCall, getAttachmentToolHandler, renderResultCard, renderCreatorCard, persist, ui,
++    onToolCall, getAttachmentToolHandler, renderResultCard, renderCreatorCard, persist, ui, beforeTurn,
+   } = deps;
+ 
+   // One id per user message: the server charges the daily quota once per turnId
+@@ -104,6 +107,11 @@ export async function runTurn(deps) {
+     }
+     const useOwnKeyNow = hasOwnKey && !authToken;
+ 
++    if (typeof beforeTurn === "function") {
++      try { await beforeTurn(); } catch (prepError) { console.warn("[ai-agent-chat] beforeTurn failed:", prepError); }
++      if (signal?.aborted) return { success: false, aborted: true };
++    }
++
+     const loopResult = await runAgentLoop({
+       history,
+       systemPrompt: settings.systemPrompt,
+diff --git a/tests/ai-agent-attachment-refs.test.js b/tests/ai-agent-attachment-refs.test.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..2687dad2218242193780124f07b3afb331948f85
+--- /dev/null
++++ b/tests/ai-agent-attachment-refs.test.js
+@@ -0,0 +1,383 @@
++import test from "node:test";
++import assert from "node:assert/strict";
++import {
++  HYDRATION,
++  REF_SUMMARY_MAX,
++  attachmentsFromPersisted,
++  createAttachmentHydrator,
++  hydrationNote,
++  listPlatformRefs,
++  matchRefByKindAndTitle,
++  needsHydration,
++  normalizeTitle,
++  resolvePlatformRefFromManifest,
++  toAttachmentRef,
++  toPersistedAttachments,
++} from "../public/src/components/ai-agent/core/attachment-refs.js";
++import { toPersistedMessages, serializeWireMessage } from "../public/src/components/ai-agent/core/chat-messages.js";
++import { expandPlatformAttachment } from "../public/src/components/ai-agent/core/chat-attachments.js";
++import { buildPlatformFolderAttachment, findNodeInAttachments, collectLeafNodes } from "../public/src/components/ai-agent/core/platform-attachment.js";
++import { collectConversationAttachments, findSupersededTreeAttachments } from "../public/src/components/ai-agent/core/turn-runner.js";
++
++// Shaped like quizManifest.js's categoryTree / examList.
++const categoryTree = {
++  Course: {
++    key: "Course", name: "Course", path: ["Course"],
++    subcategories: ["Course/Codes"],
++    exams: [{ id: "EX1", dbId: "db-1", title: "Midterm", questionCount: 20 }],
++    lessons: [{ id: "les-1", slug: "intro", title: "Intro", sectionCount: 4, description: "Basics" }, { id: "les-2", title: "Locked", passwordProtected: true }],
++    notebooks: [], youtube: [],
++  },
++  "Course/Codes": {
++    key: "Course/Codes", name: "Codes", path: ["Course", "Codes"], parent: "Course",
++    subcategories: [], exams: [], lessons: [],
++    notebooks: [
++      { id: "nb-1", title: "Lecture 4", runtime: "matlab", cellCount: 12 },
++      { id: "nb-2", title: "Lecture 5", runtime: "matlab", cellCount: 8 },
++    ],
++    youtube: [{ itemType: "youtube_video", id: "yt-1", title: "Cropping", youtubeId: "dQw4w9WgXcQ", durationSeconds: 125, channelTitle: "Ch" }],
++  },
++};
++const examList = [{ id: "EX1", dbId: "db-1", title: "Midterm", questionCount: 20 }];
++const manifest = { categoryTree, examList };
++
++const folderAtt = () => buildPlatformFolderAttachment(categoryTree["Course/Codes"], categoryTree);
++const roundTrip = (messages) => JSON.parse(JSON.stringify(toPersistedMessages(messages)));
++
++// ── persisting ──────────────────────────────────────────────────────────────
++
++test("a platform attachment is stored as a light reference, never its payload", () => {
++  const ref = toAttachmentRef(folderAtt());
++  assert.deepEqual(ref, { kind: "folder", id: "Course/Codes", title: "Codes", source: "platform", summary: folderAtt().summary });
++  assert.equal("payload" in ref, false);
++  const quiz = toAttachmentRef({ kind: "quiz", id: "EX1", dbId: "db-1", title: "Midterm", source: "platform", summary: "عدد الأسئلة: 20", payload: { questions: new Array(500).fill("q") } });
++  assert.deepEqual(quiz, { kind: "quiz", id: "EX1", dbId: "db-1", title: "Midterm", source: "platform", summary: "عدد الأسئلة: 20" });
++  const nb = toAttachmentRef({ kind: "lesson", itemType: "notebook", id: "nb-1", title: "L4", source: "platform", payload: { content: "x" } });
++  assert.equal(nb.itemType, "notebook");
++});
++
++test("a long summary is capped; an empty one is omitted", () => {
++  const ref = toAttachmentRef({ kind: "lesson", id: "l", title: "T", summary: "x".repeat(5000) });
++  assert.equal(ref.summary.length, REF_SUMMARY_MAX);
++  assert.equal("summary" in toAttachmentRef({ kind: "lesson", id: "l", title: "T", summary: "" }), false);
++});
++
++test("a file keeps its name, type and size but never its bytes", () => {
++  const ref = toAttachmentRef({ kind: "file", name: "a.pdf", mimeType: "application/pdf", base64: "A".repeat(4096) });
++  assert.deepEqual(ref, { kind: "file", name: "a.pdf", mimeType: "application/pdf", sizeBytes: 3072 });
++  assert.equal(toAttachmentRef({ kind: "file" }), null);
++  assert.equal(toAttachmentRef(null), null);
++  assert.equal(toAttachmentRef({ kind: "weird", title: "x" }), null);
++});
++
++test("every attachment of a message survives, in order, and the flat fields of the first stay", () => {
++  const [stored] = roundTrip([{
++    role: "user", content: "hi",
++    attachments: [folderAtt(), { kind: "quiz", id: "EX1", title: "Midterm", source: "platform", payload: { questions: [1] } }, { kind: "file", name: "n.txt", base64: "AAAA" }],
++  }]);
++  assert.deepEqual(stored.attachments.map((a) => a.kind), ["folder", "quiz", "file"]);
++  assert.equal(stored.attachments[0].id, "Course/Codes");
++  assert.equal(stored.attachmentName, "Codes");
++  assert.equal(stored.attachmentKind, "folder");
++  assert.ok(!JSON.stringify(stored).includes("payload"));
++  assert.ok(!JSON.stringify(stored).includes("AAAA"));
++});
++
++test("a stored folder message is far smaller than the folder it references", () => {
++  const big = { ...folderAtt(), payload: { tree: Array.from({ length: 400 }, (_, i) => ({ kind: "notebook", id: `n${i}`, title: `Notebook number ${i}` })) } };
++  const live = JSON.stringify(big).length;
++  const stored = JSON.stringify(toPersistedMessages([{ role: "user", content: "q", attachments: [big] }])).length;
++  assert.ok(live > 15000);
++  assert.ok(stored < 600, `stored ${stored} bytes`);
++});
++
++test("a message without attachments gets no attachments field; hidden messages are skipped", () => {
++  const out = toPersistedMessages([{ role: "user", content: "a" }, { role: "user", content: "b", hidden: true }]);
++  assert.equal(out.length, 1);
++  assert.equal("attachments" in out[0], false);
++});
++
++// ── loading ─────────────────────────────────────────────────────────────────
++
++test("references come back as pending stubs; a file needs no lookup", () => {
++  const stored = roundTrip([{ role: "user", content: "x", attachments: [folderAtt(), { kind: "file", name: "n.txt", mimeType: "text/plain", base64: "AAAA" }] }])[0];
++  const [folder, file] = attachmentsFromPersisted(stored);
++  assert.equal(folder.hydration, HYDRATION.PENDING);
++  assert.equal(folder.id, "Course/Codes");
++  assert.equal(folder.payload, undefined);
++  assert.equal(file.kind, "file");
++  assert.equal(file.hydration, undefined);
++  assert.equal(file.base64, undefined);
++});
++
++test("a chat saved before references existed comes back from the flat fields, as a legacy stub", () => {
++  const [att] = attachmentsFromPersisted({ attachmentName: "Lecture 4", attachmentKind: "lesson", attachmentItemType: "notebook", attachmentSummary: "عدد الخلايا: 12" });
++  assert.deepEqual(att, { kind: "lesson", itemType: "notebook", title: "Lecture 4", summary: "عدد الخلايا: 12", hydration: "pending", legacy: true });
++  const [file] = attachmentsFromPersisted({ attachmentName: "a.png" });
++  assert.deepEqual(file, { kind: "file", name: "a.png" });
++  assert.deepEqual(attachmentsFromPersisted({}), []);
++  assert.deepEqual(attachmentsFromPersisted(null), []);
++});
++
++test("hydration notes", () => {
++  assert.equal(hydrationNote({ hydration: "missing" }), "المحتوى لم يعد متاحًا");
++  assert.equal(hydrationNote({ hydration: "unmatched" }), "أعد إرفاق العنصر لعرض محتواه");
++  assert.equal(hydrationNote({ hydration: "ready" }), "");
++  assert.equal(hydrationNote({}), "");
++});
++
++// ── matching old chats ──────────────────────────────────────────────────────
++
++test("kind + title matching ignores case, spaces and Arabic diacritics, and refuses to guess", () => {
++  assert.equal(normalizeTitle("  Lecture   4 "), "lecture 4");
++  assert.equal(normalizeTitle("مُحَاضَرة"), normalizeTitle("محاضرة"));
++  const candidates = [
++    { kind: "folder", id: "a", title: "Codes" }, { kind: "folder", id: "b", title: "Other" },
++    { kind: "lesson", itemType: "notebook", id: "n1", title: "Same" }, { kind: "lesson", id: "l1", title: "Same" },
++    { kind: "quiz", id: "q1", title: "Dup" }, { kind: "quiz", id: "q2", title: "dup" },
++  ];
++  assert.equal(matchRefByKindAndTitle(candidates, { kind: "folder", title: "codes" }).id, "a");
++  assert.equal(matchRefByKindAndTitle(candidates, { kind: "lesson", itemType: "notebook", title: "Same" }).id, "n1");
++  assert.equal(matchRefByKindAndTitle(candidates, { kind: "lesson", title: "Same" }).id, "l1");
++  assert.equal(matchRefByKindAndTitle(candidates, { kind: "quiz", title: "Dup" }), null); // two matches
++  assert.equal(matchRefByKindAndTitle(candidates, { kind: "course", title: "Codes" }), null);
++  assert.equal(matchRefByKindAndTitle(candidates, { kind: "folder", title: "" }), null);
++});
++
++test("listPlatformRefs covers courses, folders, quizzes, lessons, notebooks and youtube", () => {
++  const refs = listPlatformRefs(manifest);
++  const kinds = (k) => refs.filter((r) => r.kind === k).map((r) => r.id);
++  assert.deepEqual(kinds("course"), ["Course"]);
++  assert.deepEqual(kinds("folder"), ["Course/Codes"]);
++  assert.deepEqual(kinds("quiz"), ["EX1"]);
++  assert.deepEqual(refs.filter((r) => r.itemType === "notebook").map((r) => r.id), ["nb-1", "nb-2"]);
++  assert.deepEqual(kinds("youtube"), ["yt-1"]);
++});
++
++// ── manifest resolution ─────────────────────────────────────────────────────
++
++test("a folder reference is rebuilt with its whole tree from the manifest", () => {
++  const att = resolvePlatformRefFromManifest({ kind: "folder", id: "Course/Codes" }, manifest);
++  assert.equal(att.kind, "folder");
++  assert.deepEqual(collectLeafNodes([att], ["notebook"]).map((n) => n.id), ["nb-1", "nb-2"]);
++  assert.match(att.summary, /عدد الدفاتر: 2/);
++  assert.equal(resolvePlatformRefFromManifest({ kind: "course", id: "Course" }, manifest).kind, "course");
++  assert.equal(resolvePlatformRefFromManifest({ kind: "folder", id: "Gone" }, manifest), null);
++});
++
++test("quiz, lesson, notebook and youtube references are rebuilt as metadata with their content pending", () => {
++  const quiz = resolvePlatformRefFromManifest({ kind: "quiz", id: "EX1" }, manifest);
++  assert.deepEqual([quiz.dbId, quiz.needsContent, quiz.payload], ["db-1", true, undefined]);
++  assert.equal(resolvePlatformRefFromManifest({ kind: "quiz", id: "db-1" }, manifest).id, "EX1"); // by dbId too
++  const lesson = resolvePlatformRefFromManifest({ kind: "lesson", id: "les-1" }, manifest);
++  assert.equal(lesson.needsContent, true);
++  assert.equal(lesson.summary, "Basics");
++  assert.equal(resolvePlatformRefFromManifest({ kind: "lesson", id: "intro" }, manifest).id, "les-1"); // by slug
++  assert.equal(resolvePlatformRefFromManifest({ kind: "lesson", id: "les-2" }, manifest).needsContent, false); // protected
++  const nb = resolvePlatformRefFromManifest({ kind: "lesson", itemType: "notebook", id: "nb-2" }, manifest);
++  assert.deepEqual([nb.kind, nb.itemType, nb.needsContent, nb.summary], ["lesson", "notebook", true, "عدد الخلايا: 8"]);
++  const yt = resolvePlatformRefFromManifest({ kind: "youtube", id: "yt-1" }, manifest);
++  assert.equal(yt.payload.youtubeId, "dQw4w9WgXcQ");
++  for (const gone of [{ kind: "quiz", id: "x" }, { kind: "lesson", id: "x" }, { kind: "lesson", itemType: "notebook", id: "x" }, { kind: "youtube", id: "x" }, { kind: "quiz" }]) {
++    assert.equal(resolvePlatformRefFromManifest(gone, manifest), null);
++  }
++});
++
++// ── the hydrator ────────────────────────────────────────────────────────────
++
++const stub = (over = {}) => ({ kind: "folder", id: "Course/Codes", title: "Codes", source: "platform", summary: "عدد الدفاتر: 2", hydration: "pending", ...over });
++const platformResolvers = (over = {}) => ({ resolvePlatform: async (ref) => resolvePlatformRefFromManifest(ref, manifest), ...over });
++
++test("a platform folder stub is resolved in place: tree and JSON payload are back", async () => {
++  const h = createAttachmentHydrator(platformResolvers());
++  const att = stub();
++  const same = att;
++  await h.hydrate(att);
++  assert.equal(att, same);
++  assert.equal(att.hydration, HYDRATION.READY);
++  assert.equal(att.payload.tree[0].children.length, 3);
++  assert.equal(needsHydration(att), false);
++});
++
++test("source decides where to look; an unknown source tries the library first", async () => {
++  const calls = [];
++  const h = createAttachmentHydrator({
++    resolveLocal: async (r) => { calls.push(`local:${r.id}`); return r.id === "mine" ? { kind: "quiz", id: "mine", title: "Mine", source: "local", payload: { questions: [] } } : null; },
++    resolvePlatform: async (r) => { calls.push(`platform:${r.id}`); return r.id === "pub" ? { kind: "quiz", id: "pub", title: "Pub", source: "platform" } : null; },
++  });
++  const a = stub({ kind: "quiz", id: "mine", source: "local" });
++  const b = stub({ kind: "quiz", id: "pub", source: "platform" });
++  const c = stub({ kind: "quiz", id: "pub", source: undefined });
++  await Promise.all([h.hydrate(a), h.hydrate(b), h.hydrate(c)]);
++  assert.deepEqual(calls.sort(), ["local:mine", "local:pub", "platform:pub", "platform:pub"].sort());
++  assert.deepEqual([a.hydration, b.hydration, c.hydration], ["ready", "ready", "ready"]);
++  assert.ok(a.payload);
++});
++
++test("an item that no longer exists keeps its reference and is marked missing", async () => {
++  const h = createAttachmentHydrator(platformResolvers());
++  const att = stub({ id: "Gone" });
++  await h.hydrate(att);
++  assert.equal(att.hydration, HYDRATION.MISSING);
++  assert.equal(att.title, "Codes");
++  assert.equal(att.summary, "عدد الدفاتر: 2");
++  assert.equal(att.payload, undefined);
++  assert.equal(needsHydration(att), false); // settled: not retried
++});
++
++test("an old chat without an id is matched by kind + title, library first, then the platform", async () => {
++  const h = createAttachmentHydrator({
++    findLocalByTitle: (r) => (r.title === "Mine" ? { kind: r.kind, id: "m1", title: "Mine", source: "local", payload: { questions: [] } } : null),
++    findPlatformByTitle: async (r) => { const hit = matchRefByKindAndTitle(listPlatformRefs(manifest), r); return hit ? resolvePlatformRefFromManifest(hit, manifest) : null; },
++  });
++  const local = { kind: "quiz", title: "Mine", hydration: "pending", legacy: true };
++  const platform = { kind: "folder", title: "codes", hydration: "pending", legacy: true };
++  const nobody = { kind: "folder", title: "Nope", summary: "عدد الدفاتر: 9", hydration: "pending", legacy: true };
++  await h.hydrateAll([{ attachments: [local, platform, nobody] }]);
++  assert.equal(local.id, "m1");
++  assert.equal(local.legacy, undefined);
++  assert.equal(platform.id, "Course/Codes");
++  assert.equal(platform.payload.tree.length, 1);
++  assert.equal(nobody.hydration, HYDRATION.UNMATCHED);
++  assert.equal(nobody.summary, "عدد الدفاتر: 9"); // summary-only behaviour is kept
++  assert.equal(nobody.payload, undefined);
++});
++
++test("a failing or hanging lookup leaves the stub retryable and never throws", async () => {
++  let mode = "throw";
++  const h = createAttachmentHydrator({
++    resolvePlatform: async (ref) => {
++      if (mode === "throw") throw new Error("offline");
++      if (mode === "hang") return new Promise(() => {});
++      return resolvePlatformRefFromManifest(ref, manifest);
++    },
++  }, { timeoutMs: 30 });
++  const att = stub();
++  await h.hydrate(att);
++  assert.equal(att.hydration, HYDRATION.FAILED);
++  assert.equal(needsHydration(att), true);
++  mode = "hang";
++  await h.hydrate(att);
++  assert.equal(att.hydration, HYDRATION.FAILED);
++  mode = "ok";
++  await h.hydrate(att);
++  assert.equal(att.hydration, HYDRATION.READY);
++});
++
++test("hydrateAll resolves every attachment of every message, shares identical lookups, and skips files and settled stubs", async () => {
++  let lookups = 0;
++  const h = createAttachmentHydrator(platformResolvers({ resolvePlatform: async (ref) => { lookups++; return resolvePlatformRefFromManifest(ref, manifest); } }));
++  const history = [
++    { role: "user", attachments: [stub(), { kind: "file", name: "a.txt" }, stub({ kind: "quiz", id: "EX1", title: "Midterm" })] },
++    { role: "assistant", content: "ok" },
++    { role: "user", attachments: [stub()] },
++    { role: "user", attachments: [stub({ id: "Done", hydration: "ready" })] },
++  ];
++  assert.equal(await h.hydrateAll(history), 3);
++  assert.equal(lookups, 2); // the folder referenced twice is looked up once
++  assert.deepEqual(history[0].attachments.map((a) => a.hydration), ["ready", undefined, "ready"]);
++  assert.equal(history[2].attachments[0].hydration, "ready");
++  assert.equal(await h.hydrateAll(history), 0);
++});
++
++test("concurrent hydrate calls on one stub share a single lookup", async () => {
++  let lookups = 0;
++  const h = createAttachmentHydrator(platformResolvers({ resolvePlatform: async (ref) => { lookups++; return resolvePlatformRefFromManifest(ref, manifest); } }));
++  const att = stub();
++  await Promise.all([h.hydrate(att), h.hydrate(att), h.ensureContent(att)]);
++  assert.equal(lookups, 1);
++});
++
++test("ensureContent loads a lesson / quiz body once, then stops asking", async () => {
++  let loads = 0;
++  const h = createAttachmentHydrator({
++    ...platformResolvers(),
++    loadContent: async () => { loads++; return { payload: { content: { sections: [1] } } }; },
++  });
++  const att = stub({ kind: "lesson", id: "les-1", title: "Intro" });
++  await Promise.all([h.ensureContent(att), h.ensureContent(att)]);
++  await h.ensureContent(att);
++  assert.equal(loads, 1);
++  assert.deepEqual(att.payload.content.sections, [1]);
++  assert.equal(att.needsContent, false);
++  assert.equal(att.hydration, "ready");
++});
++
++test("a content load that fails is retried next time; one that has nothing to load is not", async () => {
++  let fail = true;
++  const h = createAttachmentHydrator({ ...platformResolvers(), loadContent: async () => { if (fail) throw new Error("net"); return null; } });
++  const att = stub({ kind: "lesson", id: "les-1", title: "Intro" });
++  await h.ensureContent(att);
++  assert.equal(att.needsContent, true);
++  fail = false;
++  await h.ensureContent(att);
++  assert.equal(att.needsContent, false);
++  assert.equal(att.payload.passwordProtected, false); // still the metadata payload
++});
++
++test("ensureContent does nothing for a missing item or a plain file", async () => {
++  let loads = 0;
++  const h = createAttachmentHydrator({ ...platformResolvers(), loadContent: async () => { loads++; return {}; } });
++  const gone = stub({ kind: "lesson", id: "nope", title: "x" });
++  await h.ensureContent(gone);
++  const file = { kind: "file", name: "a.txt" };
++  await h.ensureContent(file);
++  assert.equal(loads, 0);
++  assert.equal(gone.hydration, "missing");
++});
++
++// ── what the model sees ─────────────────────────────────────────────────────
++
++test("a reopened chat with a rehydrated folder sends the real tree and its notebooks stay readable", async () => {
++  const stored = roundTrip([{ role: "user", content: "اقرأ الدفاتر", attachments: [folderAtt()] }])[0];
++  const message = { role: stored.role, content: stored.content, attachments: attachmentsFromPersisted(stored) };
++  const before = serializeWireMessage(message, { expandPlatformAttachment, prependUndoNotes: (c) => c }).content;
++  assert.ok(!before.includes("nb-1")); // a stub: summary only
++
++  await createAttachmentHydrator(platformResolvers()).hydrateAll([message]);
++  const after = serializeWireMessage(message, { expandPlatformAttachment, prependUndoNotes: (c) => c }).content;
++  assert.ok(after.includes("nb-1") && after.includes("Lecture 4") && after.includes("fetch_attached_lesson"));
++  // what fetch_attached_lesson / search_attached_content look in:
++  assert.equal(findNodeInAttachments(collectConversationAttachments([message]), "nb-2", ["lesson", "notebook"]).title, "Lecture 5");
++});
++
++test("tree compaction still works between rehydrated attachments", async () => {
++  const messages = ["a", "b"].map((content) => {
++    const stored = roundTrip([{ role: "user", content, attachments: [folderAtt()] }])[0];
++    return { role: "user", content, attachments: attachmentsFromPersisted(stored) };
++  });
++  await createAttachmentHydrator(platformResolvers()).hydrateAll(messages);
++  const history = [messages[0], { role: "assistant", content: "ok" }, messages[1]];
++  const superseded = findSupersededTreeAttachments(history);
++  assert.ok(superseded.has(messages[0].attachments[0]));
++  assert.ok(!superseded.has(messages[1].attachments[0]));
++  const deps = { expandPlatformAttachment, prependUndoNotes: (c) => c, compactAttachmentIds: superseded };
++  assert.ok(!serializeWireMessage(messages[0], deps).content.includes("Lecture 4"));
++  assert.ok(serializeWireMessage(messages[1], deps).content.includes("Lecture 4"));
++});
++
++test("a missing or unmatched attachment tells the model only the title and summary", () => {
++  const missing = expandPlatformAttachment({ kind: "folder", id: "Gone", title: "Old", summary: "عدد الدفاتر: 9", source: "platform", hydration: "missing" });
++  assert.match(missing, /Old/);
++  assert.match(missing, /عدد الدفاتر: 9/);
++  assert.match(missing, /لم يعد متاحًا/);
++  assert.ok(!missing.includes("Gone")); // no id to chase with the tools
++  const unmatched = expandPlatformAttachment({ kind: "folder", title: "Old", summary: "عدد الدفاتر: 9", hydration: "unmatched" });
++  assert.match(unmatched, /إعادة إرفاقه/);
++});
++
++test("a restored lesson / quiz stub exposes its id and how to read it", () => {
++  const lesson = expandPlatformAttachment({ kind: "lesson", id: "les-1", title: "Intro", payload: { description: "d" }, needsContent: true, hydration: "ready" });
++  assert.match(lesson, /les-1/);
++  assert.match(lesson, /fetch_attached_lesson/);
++  const quiz = expandPlatformAttachment({ kind: "quiz", id: "EX1", title: "Midterm", summary: "عدد الأسئلة: 20", needsContent: true, hydration: "ready" });
++  assert.match(quiz, /fetch_attached_quiz/);
++  // once the body is loaded it is sent inline again, like a freshly attached one
++  const loaded = expandPlatformAttachment({ kind: "lesson", id: "les-1", title: "Intro", payload: { content: { sections: [] } }, needsContent: false, hydration: "ready" });
++  assert.ok(!loaded.includes("fetch_attached_lesson"));
++});
++
++test("toPersistedAttachments tolerates junk input", () => {
++  assert.deepEqual(toPersistedAttachments(undefined), []);
++  assert.deepEqual(toPersistedAttachments([null, {}, { kind: "file" }]), []);
++});

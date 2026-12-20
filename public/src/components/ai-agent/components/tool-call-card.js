@@ -57,8 +57,12 @@ export function createToolCallCard(cfg) {
 
   const title = document.createElement("span");
   title.className = "ai-agent-tool-card__title";
-  const primaryInput = input.title || input.name || input.targetTitle || input.itemName || input.id || input.folder || "";
+  const primaryInput = input.title || input.name || input.targetTitle || input.itemName || input.query || input.id || input.lessonId || input.quizId || input.folder || "";
   title.textContent = primaryInput ? `${meta.label}: ${primaryInput}` : meta.label;
+  // A handler can replace the raw id with something readable while it works ("3/9 — Lecture 4").
+  card.setDetail = function setDetail(text) {
+    title.textContent = text ? `${meta.label}: ${text}` : meta.label;
+  };
 
   const badge = document.createElement("span");
   badge.className = "ai-agent-tool-card__badge";

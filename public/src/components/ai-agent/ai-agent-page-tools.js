@@ -32,6 +32,7 @@ export const HOME_TOOL_NAMES = [
   "move_item",
   "fetch_attached_quiz",
   "fetch_attached_lesson",
+  "search_attached_content",
   "get_authoring_guide",
   ...READONLY_LIBRARY_TOOL_NAMES,
   "search_youtube",

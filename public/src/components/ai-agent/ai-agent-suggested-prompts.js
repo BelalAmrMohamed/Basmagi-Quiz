@@ -145,3 +145,11 @@ export function refreshEmptyState({ historyLength, renderEmptyState, renderSugge
   renderSuggestions();
   return true;
 }
+
+/** Shown when a folder or course is attached (its «اسأل الباشـمبصمج» button): ready-made questions about it. */
+export const CONTAINER_ATTACHMENT_SUGGESTED_PROMPTS = [
+  "لخّص لي محتويات هذا المجلد: ما الذي يغطيه كل درس ودفتر وفيديو؟",
+  "اقترح خطة مذاكرة مرتبة لمحتوى هذا المجلد مع تقدير الوقت لكل جزء.",
+  "في أي درس أو دفتر يُشرح (اكتب هنا الموضوع)؟ ابحث في محتواها وأخبرني بالموضع.",
+  "أنشئ امتحانًا من اختيار متعدد من دروس ودفاتر هذا المجلد.",
+];

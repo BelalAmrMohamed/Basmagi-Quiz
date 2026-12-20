@@ -165,7 +165,7 @@ export const FETCH_ATTACHED_QUIZ_TOOL = {
     "Fetch the full questions and answers for one quiz (an attached quiz, or a node with kind \"quiz\" in an attached course/folder hierarchy). Use the exact quiz ID from the attachment, and only when the user asks for details that the hierarchy does not contain.",
   input_schema: {
     type: "object",
-    properties: { quizId: { type: "string" } },
+    properties: { quizId: { type: "string" }, part: { type: "integer", description: "Only for very long results: which numbered part to read (1-based). The result tells you when more parts exist." } },
     required: ["quizId"],
   },
 };
@@ -176,8 +176,19 @@ export const FETCH_ATTACHED_LESSON_TOOL = {
     "Fetch the full readable content and metadata for one lesson OR one notebook (an attached lesson/notebook, or a node with kind \"lesson\" or \"notebook\" in an attached course/folder hierarchy — notebooks hold the lecture code, cell by cell). Use the exact ID from the attachment, and only when the user asks about details not already included in the attachment summary. To find which item mentions a topic, fetch the candidate items one after another instead of asking the user to paste anything. Protected lessons cannot be unlocked by this tool; ask the user to open/unlock the lesson first.",
   input_schema: {
     type: "object",
-    properties: { lessonId: { type: "string" } },
+    properties: { lessonId: { type: "string" }, part: { type: "integer", description: "Only for very long lessons/notebooks: which numbered part to read (1-based). The result tells you when more parts exist." } },
     required: ["lessonId"],
+  },
+};
+
+export const SEARCH_ATTACHED_CONTENT_TOOL = {
+  name: "search_attached_content",
+  description:
+    "Search INSIDE the lessons and notebooks of everything attached to the conversation (a folder/course attachment lists them in its tree). Returns which items mention the word or phrase, with short snippets and cell/section positions — use it for questions like \"which lecture covers X?\" or \"where is the code that does Y?\" instead of fetching every item one by one, then call fetch_attached_lesson only for the items that matched. Any one of the space-separated words may match.",
+  input_schema: {
+    type: "object",
+    properties: { query: { type: "string", description: "Word(s) to look for, e.g. \"crop\" or \"imcrop\" or \"histogram\"." } },
+    required: ["query"],
   },
 };
 

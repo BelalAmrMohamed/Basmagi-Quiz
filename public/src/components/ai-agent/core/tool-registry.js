@@ -69,6 +69,7 @@ export const TOOL_METADATA = {
   reset_quiz_page: { label: "إعادة ضبط", badge: "Reset", icon: "trash" },
   fetch_attached_quiz: { label: "قراءة امتحان مرفق", badge: "Read", icon: "info" },
   fetch_attached_lesson: { label: "قراءة درس مرفق", badge: "Read", icon: "info" },
+  search_attached_content: { label: "بحث في المرفقات", badge: "Search", icon: "search" },
 };
 
 export function getToolMeta(toolName) {

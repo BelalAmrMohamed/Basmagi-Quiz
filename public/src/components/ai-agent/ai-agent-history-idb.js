@@ -56,7 +56,9 @@ function openHistoryIDB() {
  *   on the next save of any older record).
  * @property {number} createdAt
  * @property {number} updatedAt
- * @property {Array<{role: "user"|"assistant", content: string, type?: "tool-result"}>} messages
+ * @property {Array<{role: "user"|"assistant", content: string, type?: "tool-result", attachments?: Array<{kind: string, itemType?: string, id?: string, dbId?: string, title?: string, name?: string, source?: string, summary?: string}>}>} messages
+ *   `attachments` holds one light reference per attachment (never a payload or file bytes — see
+ *   core/attachment-refs.js); records saved before it existed carry the flat attachmentName/… fields instead.
  */
 
 /**

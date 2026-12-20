@@ -92,8 +92,10 @@ test("page context is prepended to history[0] on the wire only", async () => {
     deps.settings = { ...deps.settings, contextPrompt: () => "CTX", contextSummary: [{ title: "T", questionCount: 3 }] };
     await runTurn(deps);
     const sent = fake.requests[0].body.messages[0].content;
-    assert.match(sent, /^CTX/);
-    assert.match(sent, /- T \(3 سؤال/);
+    assert.match(sent, /^<library_context>\nCTX/);
+    assert.match(sent, /- T \(3 questions/);
+    // (this test's serializer is a stub, so the user's text is not wrapped here; the language line follows it)
+    assert.match(sent, /<\/library_context>\n\nhi\n\n\[Reply language: English — follow the language of <user_message>/);
     assert.equal(deps.history[0].content, "hi");
   } finally { fake.restore(); }
 });

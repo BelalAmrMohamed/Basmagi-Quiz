@@ -1,3 +1,5 @@
+import { isQuizDataResult } from "./model-context.js";
+
 export function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, (character) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
@@ -25,7 +27,7 @@ export function createExportHelpers({ getHistory, creatorCardModelSummary, resul
     const resultSummary = resultCardModelSummary(content);
     if (resultSummary !== content) return resultSummary;
     const trimmed = content.trim();
-    const looksLikeQuizPayload = trimmed.startsWith("بيانات الامتحان") ||
+    const looksLikeQuizPayload = isQuizDataResult(trimmed) ||
       (trimmed.startsWith("{") && /questions|quiz|امتحان/i.test(trimmed)) ||
       (trimmed.length > 800 && /questions|quiz|امتحان|أسئلة/i.test(trimmed));
     if (!looksLikeQuizPayload) return content;
@@ -33,7 +35,7 @@ export function createExportHelpers({ getHistory, creatorCardModelSummary, resul
     const lastBrace = trimmed.lastIndexOf("}");
     const jsonCandidate = firstBrace >= 0 && lastBrace > firstBrace
       ? trimmed.slice(firstBrace, lastBrace + 1)
-      : trimmed.replace(/^بيانات الامتحان\s*:?\s*/i, "");
+      : trimmed.replace(/^(?:بيانات الامتحان|Quiz data)\s*:?\s*/i, "");
     try { return `[تم الحصول على بيانات امتحان: ${extractQuizTitle(JSON.parse(jsonCandidate))}]`; }
     catch {
       const titleMatch = content.match(/(?:title|name|اسم الامتحان)\s*["'=:]+\s*([^,"'{}\n]+)/i);
