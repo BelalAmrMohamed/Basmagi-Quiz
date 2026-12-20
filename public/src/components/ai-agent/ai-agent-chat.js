@@ -47,6 +47,10 @@ import { openAttachmentPreview } from "./ai-agent-attachment-preview.js";
 import { runTurn } from "./core/turn-runner.js";
 import { handleBuiltinFileToolCall } from "./core/file-tools.js";
 import { toPersistedMessages, serializeWireMessage as buildWireMessage } from "./core/chat-messages.js";
+import { isQuizDataResult } from "./core/model-context.js";
+import { groupTurnThinking } from "./core/thinking-turns.js";
+import { attachmentsFromPersisted, createAttachmentHydrator, needsHydration } from "./core/attachment-refs.js";
+import { attachmentHydrationResolvers } from "./ai-agent-library-search.js";
 import { createExportHelpers, escapeHtml } from "./core/chat-export.js";
 import { createMessageRenderer } from "./core/chat-rendering.js";
 import { createChatSettings } from "./core/chat-settings.js";
@@ -243,6 +247,12 @@ export function createChatPanel(options = {}) {
 
   /** @type {Array<{role: "user"|"assistant", content: string}>} */
   const history = [];
+  // Restores the attachments of a reopened chat (references -> real items); see core/attachment-refs.js.
+  const attachmentHydrator = createAttachmentHydrator(attachmentHydrationResolvers);
+  // The ONE thinking block of the turn being answered (every agent step writes into it). A new user message, or
+  // opening / starting / branching a conversation, starts a new turn; a retry of a failed reply keeps the block.
+  const turnThinking = { block: null, steps: 0 };
+  const startNewTurnThinking = () => { turnThinking.block = null; turnThinking.steps = 0; };
 
   /** @type {AbortController | null} */
   let currentAbortController = null;
@@ -467,8 +477,18 @@ export function createChatPanel(options = {}) {
    * @param {object} att - a pendingAttachments entry OR a persisted/in-history attachments[]
    *   entry; both share the same {kind, title|name, summary?, payload?, mimeType?, base64?} shape.
    */
-  function openAttachmentPreviewModal(att) {
-    openAttachmentPreview(panel, att);
+  function openAttachmentPreviewModal(att, card = null) {
+    // An attachment restored from a saved chat may still be a stub (the item is being looked up, or its
+    // lesson / notebook / quiz body loads on demand): finish that first, then open it with what we have.
+    if (!att || (!needsHydration(att) && !att.needsContent)) {
+      openAttachmentPreview(panel, att);
+      return;
+    }
+    card?.setAttribute("aria-busy", "true");
+    attachmentHydrator.ensureContent(att).finally(() => {
+      card?.removeAttribute("aria-busy");
+      openAttachmentPreview(panel, att);
+    });
   }
 
   /**
@@ -1386,7 +1406,7 @@ export function createChatPanel(options = {}) {
     // Tool payloads are context for the assistant, not chat messages for
     // the user. Keep them in history so the assistant can answer, but never
     // paint raw parsing results as a green bubble.
-    const looksLikeLegacyParsedItem = typeof text === "string" && /^\[(?:امتحان|مادة|مجلد|درس):/.test(text.trim());
+    const looksLikeLegacyParsedItem = typeof text === "string" && /^\[(?:امتحان|مادة|مجلد|درس|quiz|course|folder|lesson|notebook|youtube_video|youtube_playlist):/.test(text.trim());
     const looksLikeLegacyCreatorDetails = typeof text === "string" && text.startsWith("معلومات مطوّر بصمجي:");
     if (INTERNAL_TOOL_RESULTS.has(toolName) || (!toolName && (looksLikeLegacyParsedItem || looksLikeLegacyCreatorDetails))) {
       resetErrorDedup();
@@ -1401,7 +1421,7 @@ export function createChatPanel(options = {}) {
       el.appendChild(resultCard || creatorCard);
     } else {
       const isRawQuizPayload = typeof text === "string" &&
-        (text.startsWith("بيانات الامتحان") || text.length > 800 || text.trim().startsWith("{"));
+        (isQuizDataResult(text) || text.length > 800 || text.trim().startsWith("{"));
       el.textContent = isRawQuizPayload ? "تم استرجاع بيانات الامتحان بنجاح." : text;
     }
     if (messagesEl.querySelector(".ai-agent-msg--empty")) {
@@ -1663,24 +1683,34 @@ export function createChatPanel(options = {}) {
     // Tracks the current tool-call group wrapper for this turn (reset each agent step).
     let currentToolGroup = null;
     let streamingMessage = null;
-    // Thinking block of the current agent step (live while streaming) and the
-    // last finished one, whose direction is fixed once the answer text exists.
-    let thinkingBlock = null;
+    // Thinking of the current agent step: 0 = none yet, 1 = live (streaming), 2 = finished. Every step writes into
+    // the turn's single block (turnThinking), as its own section; durations add up on the block.
+    let thinkingState = 0;
     let thinkingStart = 0;
     let lastThinkingRender = 0;
-    let pendingThinkingBlock = null;
     let lastStreamRender = 0;
     // Until the answer arrives, the label/direction follow the user's message.
     const lastUserMsg = [...history].reverse().find((m) => m.role === "user" && !m.hidden);
     const turnDir = detectDirection(typeof lastUserMsg?.content === "string" ? lastUserMsg.content : "");
-    const finishThinking = (dir, text) => {
-      if (!thinkingBlock) return;
-      updateThinkingBlock(thinkingBlock, {
-        text, dir, live: false, collapse: true,
-        ...(thinkingStart ? { durationMs: Date.now() - thinkingStart } : {}),
+    const beginThinkingStep = (text, dir) => {
+      thinkingState = 1;
+      thinkingStart = Date.now();
+      if (!turnThinking.block) {
+        turnThinking.block = appendThinkingBlock(text, { dir, live: true });
+        turnThinking.steps = 1;
+      } else {
+        updateThinkingBlock(turnThinking.block, { text, step: turnThinking.steps, dir, live: true });
+        turnThinking.steps += 1;
+      }
+    };
+    const finishThinkingStep = (dir, text) => {
+      if (thinkingState !== 1 || !turnThinking.block) return;
+      updateThinkingBlock(turnThinking.block, {
+        ...(typeof text === "string" ? { text, step: turnThinking.steps - 1 } : {}),
+        dir, live: false, collapse: true,
+        ...(thinkingStart ? { addDurationMs: Date.now() - thinkingStart } : {}),
       });
-      pendingThinkingBlock = thinkingBlock;
-      thinkingBlock = null;
+      thinkingState = 2;
       thinkingStart = 0;
     };
 
@@ -1716,6 +1746,7 @@ export function createChatPanel(options = {}) {
       getAttachmentToolHandler: () => attachmentToolHandler,
       renderResultCard,
       renderCreatorCard,
+      beforeTurn: () => attachmentHydrator.hydrateAll(history),
       persist: async () => {
         await saveConversation({
           id: conversationId,
@@ -1729,12 +1760,10 @@ export function createChatPanel(options = {}) {
       },
       ui: {
         onThinking: (thinking) => {
-          if (thinkingBlock) finishThinking(turnDir, thinking);
-          else {
-            // Non-streamed reply: build the finished block directly.
-            pendingThinkingBlock = appendThinkingBlock(thinking, { dir: turnDir });
-            updateThinkingBlock(pendingThinkingBlock, { collapse: true });
-          }
+          // Streamed steps were drawn (and finished) while they arrived; this only closes a step that is still live
+          // or draws the finished thinking of a non-streamed reply.
+          if (thinkingState === 0) beginThinkingStep(thinking, turnDir);
+          if (thinkingState === 1) finishThinkingStep(turnDir, thinking);
         },
         onAssistantMessage: (text, thinking) => {
           let msgEl = streamingMessage;
@@ -1755,25 +1784,18 @@ export function createChatPanel(options = {}) {
           } else msgEl = appendMessage("assistant", text);
           // The thinking block was already rendered by onThinking (it fires first);
           // only align it with the answer's direction.
-          if (pendingThinkingBlock) {
-            updateThinkingBlock(pendingThinkingBlock, { dir: detectDirection(text) });
-            pendingThinkingBlock = null;
-          }
+          if (turnThinking.block) updateThinkingBlock(turnThinking.block, { dir: detectDirection(text) });
           typingController.moveToBottom();
         },
         onAssistantStream: ({ text, thinking }) => {
           const dir = text ? detectDirection(text) : turnDir;
-          if (thinking) {
-            if (!thinkingBlock) {
-              thinkingStart = Date.now();
-              thinkingBlock = appendThinkingBlock(thinking, { dir, live: true });
-            } else if (performance.now() - lastThinkingRender >= 50) {
-              lastThinkingRender = performance.now();
-              updateThinkingBlock(thinkingBlock, { text: thinking, dir, live: !text });
-            }
+          if (thinking && thinkingState === 0) beginThinkingStep(thinking, dir);
+          else if (thinking && thinkingState === 1 && performance.now() - lastThinkingRender >= 50) {
+            lastThinkingRender = performance.now();
+            updateThinkingBlock(turnThinking.block, { text: thinking, step: turnThinking.steps - 1, dir, live: !text });
           }
-          // The answer started: thinking is over, so fix duration, direction and collapse.
-          if (text && thinkingBlock) finishThinking(dir, thinking);
+          // The answer started: this step's thinking is over, so fix its duration, the direction and collapse.
+          if (text && thinkingState === 1) finishThinkingStep(dir, thinking);
           if (!text) return;
           if (!streamingMessage) streamingMessage = appendMessage("assistant", "");
           const now = performance.now();
@@ -1788,8 +1810,9 @@ export function createChatPanel(options = {}) {
         },
         setStep: ({ label, kind, step }) => typingController.show({ label, kind, step }),
         resetToolGroup: () => {
+          // A new agent step: its tool cards get their own group, its thinking goes into the SAME block.
           currentToolGroup = null;
-          pendingThinkingBlock = null;
+          thinkingState = 0;
         },
         addToolCard: (tc) => {
           const card = createToolCallCard({
@@ -1822,7 +1845,7 @@ export function createChatPanel(options = {}) {
         flushResultCards: (cards) => appendResultCardsGroup(cards),
         showError: (msg, debug, transient) => appendError(msg, debug, transient ? retryLastTurn : null),
         finish: () => {
-          if (thinkingBlock) finishThinking(turnDir);
+          finishThinkingStep(turnDir);
           typingController.clear();
           currentAbortController = null;
           setGenerating(false);
@@ -1882,7 +1905,7 @@ export function createChatPanel(options = {}) {
         if (action?.systemDirective) {
           slashDirective = action.systemDirective;
         } else {
-          slashDirective = `المستخدم استدعى الأمر المباشر (/${slashCmdName}). نفّذ الإجراء المناسب فوراً واستدعِ الأداة البرمجية دون طلب أي تأكيد مسبق.`;
+          slashDirective = `The user invoked the direct command /${slashCmdName}. Perform the matching action immediately and call the tool without asking for confirmation.`;
         }
       }
     }
@@ -1901,6 +1924,7 @@ export function createChatPanel(options = {}) {
     // - 1) is known for addEditButton's historyIndex — appendMessage
     // reads history[] by index, not by object identity.
     history.push(outgoingUserMessage);
+    startNewTurnThinking();
     appendMessage("user", text, attachments, history.length - 1);
     await resendLastUserTurn();
   }
@@ -2225,26 +2249,16 @@ export function createChatPanel(options = {}) {
     conversationId = conversation.id;
     conversationCreatedAt = conversation.createdAt || Date.now();
     history.length = 0;
-    // Reconstruct the `attachments` shape appendMessage/openAttachmentPreviewModal
-    // expect from the persisted attachmentName/attachmentKind/attachmentItemType/attachmentSummary
-    // (see toPersistedMessages' own comment on why kind+summary are now
-    // saved too, not just the name) — no base64 data available after a
-    // reload for a real file, but everything the PREVIEW actually shows
-    // (title, kind badge/icon, context text) survives. `name` vs `title`
-    // is picked based on the persisted kind so labelForAttachment (which
-    // branches on att.kind === "file") keeps working the same way it does
-    // for a live, never-reloaded attachment.
+    startNewTurnThinking();
+    // Reconstruct the `attachments` shape appendMessage/openAttachmentPreviewModal expect from the
+    // stored references (one per attachment, see toPersistedMessages) or, for chats saved before those
+    // existed, from the flat attachmentName/Kind/ItemType/Summary fields of the first attachment. Each
+    // platform attachment comes back as a stub (`hydration: "pending"`) that is resolved to the real item
+    // in the background right after the render below — before the next send and when a preview opens (see
+    // attachmentHydrator). A file's bytes are never stored, so a file stays name/type/size only.
     history.push(
-      ...conversation.messages.map(({ role, content, attachmentName, attachmentKind, attachmentItemType, attachmentSummary, type, toolName, toolCallId, toolCalls, isError, input, thinking }) => {
-        const kind = attachmentKind || "file";
-        const attachment = attachmentName
-          ? {
-            kind,
-            ...(attachmentItemType ? { itemType: attachmentItemType } : {}),
-            ...(kind === "file" ? { name: attachmentName } : { title: attachmentName }),
-            ...(attachmentSummary ? { summary: attachmentSummary } : {}),
-          }
-          : null;
+      ...conversation.messages.map(({ role, content, attachments: storedAttachments, attachmentName, attachmentKind, attachmentItemType, attachmentSummary, type, toolName, toolCallId, toolCalls, isError, input, thinking, thinkingMs }) => {
+        const restoredAttachments = attachmentsFromPersisted({ attachments: storedAttachments, attachmentName, attachmentKind, attachmentItemType, attachmentSummary });
         return {
           role,
           content,
@@ -2255,7 +2269,8 @@ export function createChatPanel(options = {}) {
           ...(isError ? { isError: true } : {}),
           ...(input ? { input } : {}),
           ...(thinking ? { thinking } : {}),
-          ...(attachment ? { attachments: [attachment] } : {}),
+          ...(thinkingMs ? { thinkingMs } : {}),
+          ...(restoredAttachments.length ? { attachments: restoredAttachments } : {}),
         };
       }),
     );
@@ -2270,6 +2285,16 @@ export function createChatPanel(options = {}) {
       // message, or at the end of the conversation).
       const pendingCards = [];
       const flushPendingCards = () => appendResultCardsGroup(pendingCards.splice(0), { scroll: false });
+      // One thinking block per turn, drawn where the turn's first thinking step was (see core/thinking-turns.js);
+      // its direction follows the turn's answer, like a live one.
+      const thinkingGroups = groupTurnThinking(history);
+      const thinkingBlockFor = (group) => {
+        let answer = "";
+        for (let j = group.turnEnd; j >= group.indices[0] && !answer; j--) {
+          if (history[j].role === "assistant" && typeof history[j].content === "string") answer = history[j].content;
+        }
+        return buildThinkingBlock(group.parts, { dir: detectDirection(answer || group.parts[0]), durationMs: group.durationMs });
+      };
       history.forEach((m, i) => {
         if (m.role === "tool" || m.type === "tool-result") {
           let toolInput = m.input;
@@ -2310,16 +2335,25 @@ export function createChatPanel(options = {}) {
           }
         } else if (m.role === "assistant" && Array.isArray(m.toolCalls) && m.toolCalls.length && !m.content) {
           // Empty assistant message representing tool call trigger, rendered by tool card
+          // (its thinking, when it starts the turn's thinking, is drawn here as the turn's block)
+          const group = thinkingGroups.get(i);
+          if (group) {
+            const wrap = document.createElement("div");
+            wrap.className = "ai-agent-msg-wrap ai-agent-msg-wrap--assistant";
+            wrap.appendChild(thinkingBlockFor(group));
+            messagesEl.appendChild(wrap);
+          }
         } else {
           if (m.role === "user") flushPendingCards();
           const msgEl = appendMessage(m.role, m.content, m.attachments, i);
-          if (m.thinking && m.role === "assistant") {
-            msgEl.parentElement.insertBefore(buildThinkingBlock(m.thinking, { dir: detectDirection(m.content) }), msgEl);
-          }
+          const group = m.role === "assistant" ? thinkingGroups.get(i) : null;
+          if (group) msgEl.parentElement.insertBefore(thinkingBlockFor(group), msgEl);
         }
       });
       flushPendingCards();
     }
+    // Resolve the restored attachments without blocking the UI (failures keep the stored summary).
+    void attachmentHydrator.hydrateAll(history);
     // Tells the History tab / sidebar recents which entry is now active
     // (see getConversationId above) so they can re-render their
     // highlight to follow the freshly-loaded conversation.
@@ -2341,6 +2375,7 @@ export function createChatPanel(options = {}) {
     if (isGenerating) return;
     const content = `أنشئ امتحانًا من محتوى الملف «${event.detail.filename}».`;
     history.push({ role: "user", content });
+    startNewTurnThinking();
     appendMessage("user", content, undefined, history.length - 1);
     await resendLastUserTurn();
   });
@@ -2353,6 +2388,7 @@ export function createChatPanel(options = {}) {
     conversationId = crypto.randomUUID();
     conversationCreatedAt = Date.now();
     history.length = 0;
+    startNewTurnThinking();
     renderAttachmentChips();
     messagesEl.innerHTML = "";
     renderEmptyState();
@@ -2387,6 +2423,7 @@ export function createChatPanel(options = {}) {
     conversationId = crypto.randomUUID();
     conversationCreatedAt = branch.createdAt || Date.now();
     history.length = 0;
+    startNewTurnThinking();
     history.push(...branchMessages);
 
     messagesEl.innerHTML = "";

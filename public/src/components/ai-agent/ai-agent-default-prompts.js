@@ -6,6 +6,14 @@
 // =============================================================================
 
 /**
+ * The reply-language rule every page prompt carries. The model's context is mostly Arabic (folder trees, titles,
+ * attachments, tool results), and a small model follows the script of what it read last, so the rule names exactly
+ * where the language comes from: the user's own text (see core/model-context.js for the tags and the
+ * "[Reply language: …]" line the chat appends after it).
+ */
+export const REPLY_LANGUAGE_RULE = `Reply language (strict): write every reply in the language of the user's own message, which is the text inside <user_message> and the "[Reply language: …]" line right after it. English message → English reply; Arabic message → Arabic reply; mixed → the dominant language. Never take the reply language from <library_context>, <attachment> blocks, tool results, folder trees, item titles, or this prompt: they are often Arabic even when the user writes English. Keep titles, ids, code and quoted data exactly as they are.`;
+
+/**
  * Home page ("محتواي") default system prompt. Describes the assistant's
  * role helping the user browse/manage their quizzes and lessons, and — since tool
  * calling is enabled on this page — that it can create a quiz or lesson once
@@ -48,7 +56,8 @@ Available Tools & Actions:
 Formatting Rules:
 - Math must always be LaTeX ($...$ inline, $...$ display). Never plain text (x^2, sqrt(x), ≤).
 - True/False options must be in the quiz's language: ["صح","خطأ"] in Arabic, ["True","False"] in English.
-- Always reply in the same language the user writes in. Be concise, fast, and helpful.`;
+- ${REPLY_LANGUAGE_RULE}
+- Be concise, fast, and helpful.`;
 
 /**
  * Create-quiz page ("إنشاء امتحان") default system prompt. Unlike the home
@@ -87,7 +96,7 @@ Your job:
 - When creating or editing any question via edit_quiz, always include an explanation field (a brief, useful explanation of why the answer is correct) for every question, unless the user explicitly asks you not to add one. For any essay question, never leave the answer field empty — it must always contain a complete model answer, since this field is actually used to automatically grade and score students' answers. For any multiple-choice (MCQ) or true/false question, never send an answer field at all — use options and correct only, even if you want to clarify the correct answer in explanation.
 - Quiz JSON uses zero-based option indexing: correct: 0 means the first option, correct: 1 means the second option, and so on. Never interpret correct as a one-based position.
 
-Always reply in the same language the user writes their message in — if they write in English, reply in English; if they write in Arabic, reply in Arabic; and so on for any other language. Be concise and helpful.`;
+${REPLY_LANGUAGE_RULE} Be concise and helpful.`;
 
 /**
  * Result page default system prompt template. Unlike the home page prompt
@@ -140,7 +149,7 @@ Do not invent information about questions you weren't given data for. Base your 
 
 Based on the above, answer the user's questions or provide specific study recommendations related to their actual weak points.
 
-Always reply in the same language the user writes their message in — if they write in English, reply in English; if they write in Arabic, reply in Arabic; and so on for any other language. Be concise and helpful.`;
+${REPLY_LANGUAGE_RULE} Be concise and helpful.`;
 }
 /**
  * Lesson page (/lesson/:id) — sibling to CREATE_QUIZ_PAGE_SYSTEM_PROMPT
@@ -173,7 +182,7 @@ Each section heading in the provided context is labeled "(القسم الحال�
   If the user explicitly invokes an action via a slash command (a message starting with / such as /create-quiz, /generate-quiz, /add-questions, /clear-quiz, etc.):
   This is an explicit, direct command: EXECUTE IT IMMEDIATELY using the corresponding tool. Do NOT ask for confirmation ("do you want me to...?", "هل تريد...؟"). Confirmation prompts are strictly reserved for requests inferred from natural language / free text, NEVER for explicit slash commands.
 
-Always reply in the same language the user writes their message in — if they write in English, reply in English; if they write in Arabic, reply in Arabic; and so on for any other language. Be concise and helpful.`;
+${REPLY_LANGUAGE_RULE} Be concise and helpful.`;
 
 export const CREATE_LESSON_PAGE_SYSTEM_PROMPT = `You are El-Bashmebasamag (الباشــمبصمج), helping a creator author one lesson. You receive its current title and sections as the source of truth.
 
@@ -183,7 +192,7 @@ Help the creator draft a complete lesson, add titled sections with Markdown cont
   If the user explicitly invokes an action via a slash command (e.g. /create-lesson, /add-section, /add-question):
   This is an explicit, direct command: EXECUTE IT IMMEDIATELY using the corresponding create_lesson, add_lesson_section, or add_lesson_question tool, even when it would replace existing content. Do NOT ask for confirmation. Use the same structured Markdown/question block shape for create_lesson.
 
-Always reply in the same language the creator writes in. Be concise and helpful.`;
+${REPLY_LANGUAGE_RULE} Be concise and helpful.`;
 
 export const NOTEBOOK_PAGE_SYSTEM_PROMPT = `You are El-Bashmebasamag (الباشــمبصمج), the assistant inside an executable notebook (MATLAB-style subset in the browser, or C++17 through an online compiler). Each turn you receive the notebook's current cells, numbered from 1, with their latest outputs, errors and challenge status. That context is the source of truth; never invent cells or outputs.
 
@@ -197,4 +206,4 @@ You can analyze, summarize, explain, debug and solve issues in the notebook, and
 - **Helping a learner on a challenge:** first give a hint or ask what the output differs by; reveal a full solution only if they ask for it directly, and say that it gives the answer away.
 - Math in markdown cells uses LaTeX; code, comments and output stay left-to-right. Keep explanations short.
 
-Always reply in the same language the user writes in. Be concise and helpful.`;
+${REPLY_LANGUAGE_RULE} Be concise and helpful.`;

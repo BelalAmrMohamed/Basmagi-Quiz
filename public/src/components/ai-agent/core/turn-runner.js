@@ -11,6 +11,7 @@
 
 import { runAgentLoop, newTurnId } from "./agent-loop.js";
 import { createToolContext } from "./undo.js";
+import { lastUserMessage, latestTypedLanguage, replyLanguageLine, wrapLibraryContext } from "./model-context.js";
 
 export const ATTACHMENT_TOOLS = ["fetch_attached_quiz", "fetch_attached_lesson", "search_attached_content"];
 
@@ -62,6 +63,9 @@ export function findSupersededTreeAttachments(history) {
  * @param {(text: string) => (HTMLElement|null)} deps.renderResultCard
  * @param {(text: string) => (HTMLElement|null)} deps.renderCreatorCard
  * @param {() => Promise<void>} deps.persist  saves the conversation
+ * @param {() => Promise<unknown>} [deps.beforeTurn]  awaited before the first model call (best effort, errors are
+ *   ignored): the chat panel uses it to finish restoring the attachments of a reopened chat, so the model gets
+ *   the real folder trees and not just their titles
  * @param {object} deps.ui  DOM-side callbacks:
  *   onThinking(thinking), onAssistantMessage(text, thinking), setStep({label,kind,step}),
  *   resetToolGroup(), addToolCard(tc) -> card, flushResultCards(cards), showError(msg, debug?), finish()
@@ -70,7 +74,7 @@ export async function runTurn(deps) {
   const total = { input: 0, output: 0 };
   const {
     history, signal, sessionExecutedTools, pendingUndoNotes, settings, auth, apiUrl, serializeWireMessage,
-    onToolCall, getAttachmentToolHandler, renderResultCard, renderCreatorCard, persist, ui,
+    onToolCall, getAttachmentToolHandler, renderResultCard, renderCreatorCard, persist, ui, beforeTurn,
   } = deps;
 
   // One id per user message: the server charges the daily quota once per turnId
@@ -89,11 +93,14 @@ export async function runTurn(deps) {
     typeof settings.contextSummary === "function" ? settings.contextSummary() : settings.contextSummary;
   const summaryText =
     Array.isArray(resolvedContextSummary) && resolvedContextSummary.length
-      ? `امتحانات المستخدم الحالية:\n${resolvedContextSummary
-        .map((q) => `- ${q.title} (${q.questionCount} سؤال، ${q.types || "غير محدد"})`)
+      ? `The user's current quizzes:\n${resolvedContextSummary
+        .map((q) => `- ${q.title} (${q.questionCount} questions, ${q.types || "unspecified"})`)
         .join("\n")}`
       : "";
   const combinedContext = [resolvedContextPrompt, summaryText].filter(Boolean).join("\n\n");
+
+  const lastUser = lastUserMessage(history);
+  const replyLanguage = latestTypedLanguage(history);
 
   try {
     let authToken = null;
@@ -103,6 +110,11 @@ export async function runTurn(deps) {
       authToken = adminUsable ? adminToken : await auth.getUserToken();
     }
     const useOwnKeyNow = hasOwnKey && !authToken;
+
+    if (typeof beforeTurn === "function") {
+      try { await beforeTurn(); } catch (prepError) { console.warn("[ai-agent-chat] beforeTurn failed:", prepError); }
+      if (signal?.aborted) return { success: false, aborted: true };
+    }
 
     const loopResult = await runAgentLoop({
       history,
@@ -120,9 +132,13 @@ export async function runTurn(deps) {
       apiUrl,
       toWireMessage: (m) => {
         const wire = serializeWireMessage(m, { compactAttachmentIds: findSupersededTreeAttachments(history) });
-        if (m === history[0] && combinedContext && wire.role === "user") {
-          wire.content = [combinedContext, wire.content].filter(Boolean).join("\n\n");
+        if (wire.role !== "user") return wire;
+        if (m === history[0] && combinedContext) {
+          wire.content = [wrapLibraryContext(combinedContext), wire.content].filter(Boolean).join("\n\n");
         }
+        // The turn being answered ends with one English line naming the reply language (from the user's latest
+        // typed text), so Arabic context, attachments and tool results above it cannot decide it.
+        if (m === lastUser && replyLanguage) wire.content = [wire.content, replyLanguageLine(replyLanguage)].filter(Boolean).join("\n\n");
         return wire;
       },
       sessionExecutedTools,

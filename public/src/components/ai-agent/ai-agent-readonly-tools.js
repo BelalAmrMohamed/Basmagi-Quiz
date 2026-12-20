@@ -36,12 +36,13 @@ import { listRecentUserItems, resolveUserItemById } from "./ai-agent-item-lookup
  * @param {{name: string, input: {query: string, scope?: string}}} toolCall
  * @returns {Promise<string>}
  */
-const KIND_LABELS_AR = { quiz: "امتحان", course: "مادة", folder: "مجلد", lesson: "درس", notebook: "دفتر", youtube_video: "فيديو يوتيوب", youtube_playlist: "قائمة تشغيل يوتيوب" };
+// English labels: the model reads these results, and Arabic headers around the data would pull its reply towards Arabic.
+const KIND_LABELS = { quiz: "quiz", course: "course", folder: "folder", lesson: "lesson", notebook: "notebook", youtube_video: "youtube_video", youtube_playlist: "youtube_playlist" };
 
-/** "دفتر" for a notebook (kind "lesson" + itemType "notebook"), "فيديو يوتيوب" for a video, … */
-function kindLabelAr(item) {
-    if (item?.itemType === "notebook") return KIND_LABELS_AR.notebook;
-    return KIND_LABELS_AR[item?.itemType] || KIND_LABELS_AR[item?.kind] || item?.kind || "عنصر";
+/** "notebook" for a notebook (kind "lesson" + itemType "notebook"), "youtube_video" for a video, … */
+function kindLabel(item) {
+    if (item?.itemType === "notebook") return KIND_LABELS.notebook;
+    return KIND_LABELS[item?.itemType] || KIND_LABELS[item?.kind] || item?.kind || "item";
 }
 
 export async function handleSearchLibraryToolCall(toolCall) {
@@ -55,19 +56,19 @@ export async function handleSearchLibraryToolCall(toolCall) {
     const { mine, platform } = await searchLibrary(query.trim(), { scope });
 
     const formatSection = (label, items) => {
-        if (!items.length) return `${label}: لا توجد نتائج.`;
+        if (!items.length) return `${label}: no results.`;
         const lines = items.map((it) => {
             const where = it.location ? ` — ${it.location}` : "";
-            return `  - [${kindLabelAr(it)}] ${it.title} (id: ${it.id})${where}`;
+            return `  - [${kindLabel(it)}] ${it.title} (id: ${it.id})${where}`;
         });
         return `${label}:\n${lines.join("\n")}`;
     };
 
     const sections = [];
-    if (scope !== "platform") sections.push(formatSection("نتائج من مكتبتك", mine));
-    if (scope !== "mine") sections.push(formatSection("نتائج من الصفحة الرئيسية", platform));
+    if (scope !== "platform") sections.push(formatSection("Results from the user's library", mine));
+    if (scope !== "mine") sections.push(formatSection("Results from the platform's main page", platform));
 
-    return `نتائج البحث عن "${query.trim()}":\n\n${sections.join("\n\n")}`;
+    return `Search results for "${query.trim()}":\n\n${sections.join("\n\n")}`;
 }
 
 /**
@@ -94,8 +95,8 @@ export async function handleParseItemInfoToolCall(toolCall) {
         throw err;
     }
 
-    const body = item.payload ? JSON.stringify(item.payload) : (item.summary || "(لا تفاصيل إضافية متاحة)");
-    return `[${kindLabelAr(item)}: ${item.title}]\n${body}`;
+    const body = item.payload ? JSON.stringify(item.payload) : (item.summary || "(no further details are available)");
+    return `[${kindLabel(item)}: ${item.title}]\n${body}`;
 }
 
 /**
@@ -116,9 +117,9 @@ export async function handleGetUserActivityToolCall(toolCall) {
 
     if (which === "last_created") {
         const [latest] = listRecentUserItems("", 1);
-        if (!latest) return "لم ينشئ المستخدم أي امتحان بعد.";
+        if (!latest) return "The user has not created any quiz yet.";
         const item = resolveUserItemById(latest.id);
-        return `آخر امتحان تم إنشاؤه: ${item?.title || latest.title}${item?.summary ? ` — ${item.summary}` : ""}`;
+        return `Last created quiz: ${item?.title || latest.title}${item?.summary ? ` — ${item.summary}` : ""}`;
     }
 
     if (which === "last_taken_or_result") {
@@ -128,8 +129,8 @@ export async function handleGetUserActivityToolCall(toolCall) {
         } catch {
             result = null;
         }
-        if (!result) return "لم يقم المستخدم بحل أي امتحان على هذا الجهاز بعد.";
-        return `آخر امتحان تم حله: ${result.examTitle || "امتحان"} — الدرجة: ${result.score ?? "?"}/${result.total ?? "?"} — عدد الأسئلة: ${result.totalQuestions ?? result.questions?.length ?? 0}`;
+        if (!result) return "The user has not taken any quiz on this device yet.";
+        return `Last quiz taken: ${result.examTitle || "quiz"} — score: ${result.score ?? "?"}/${result.total ?? "?"} — questions: ${result.totalQuestions ?? result.questions?.length ?? 0}`;
     }
 
     const err = new Error(`get_user_activity called with unknown which="${which}"`);

@@ -669,15 +669,15 @@ async function embeddedQuizToolResult(requestedId) {
   if (entry) {
     const protectedQuiz = Boolean(entry.passwordProtected || entry.meta?.password || entry.meta?.passwordProtected || entry.password);
     if (protectedQuiz) {
-      return `الامتحان ${entry.title || requestedId} محمي بكلمة مرور، لذلك لا يمكن قراءة أسئلته من هنا. اطلب من المستخدم فتحه بنفسه.`;
+      return `The quiz "${entry.title || requestedId}" is password-protected, so its questions cannot be read from here. Ask the user to open it themselves.`;
     }
     let data = entry.fullData;
     if (!data && entry.dbId) data = await loadFullQuizData({ dbId: entry.dbId }, { whenLocked: "never" });
     const { password: _pw, passwordHash: _ph, ...meta } = data?.meta || entry.meta || {};
-    return `بيانات الامتحان ${entry.title || requestedId} (المعرّف ${requestedId}):\n${JSON.stringify({ meta, stats: data?.stats || {}, questions: data?.questions || [] })}`;
+    return `Quiz data — "${entry.title || requestedId}" (id: ${requestedId}):\n${JSON.stringify({ meta, stats: data?.stats || {}, questions: data?.questions || [] })}`;
   }
   const local = resolveUserItemById(requestedId, readUserContent());
-  if (local?.kind === "quiz") return `بيانات الامتحان ${local.title} (المعرّف ${requestedId}):\n${JSON.stringify(local.payload || {})}`;
+  if (local?.kind === "quiz") return `Quiz data — "${local.title}" (id: ${requestedId}):\n${JSON.stringify(local.payload || {})}`;
   throw new Error("الامتحان المطلوب غير مدمج في هذا الدرس.");
 }
 
@@ -685,18 +685,18 @@ async function embeddedLessonToolResult(requestedId) {
   const entry = lessonEmbeds.lessonLookup.get(requestedId);
   if (entry?.localRow) {
     const local = resolveUserItemById(requestedId, readUserContent());
-    if (local?.kind === "lesson") return `بيانات الدرس ${local.title} (المعرّف ${requestedId}):\n${JSON.stringify(local.payload || {})}`;
+    if (local?.kind === "lesson") return `Lesson data — "${local.title}" (id: ${requestedId}):\n${JSON.stringify(local.payload || {})}`;
   }
   if (!entry) throw new Error("الدرس المطلوب غير مدمج في هذا الدرس.");
   if (entry.password_protected) {
-    return `الدرس ${entry.title || requestedId} محمي بكلمة مرور. افتح الدرس وأدخِل كلمة المرور أولاً ثم أعد المحاولة.`;
+    return `The lesson "${entry.title || requestedId}" is password-protected. Tell the user to open the lesson, enter the password, and try again.`;
   }
   const supabase = await ensureSharedSupabaseClient();
   const { data, error } = supabase
     ? await supabase.from("lesson_public").select("id, title, description, content").eq("id", requestedId).maybeSingle()
     : { data: null, error: new Error("no client") };
-  if (error || !data?.content) return `تعذّر تحميل محتوى الدرس ${entry.title || requestedId}.`;
-  return `بيانات الدرس ${data.title || requestedId} (المعرّف ${requestedId}):\n${JSON.stringify({ description: data.description || "", content: data.content })}`;
+  if (error || !data?.content) return `The content of the lesson "${entry.title || requestedId}" could not be loaded.`;
+  return `Lesson data — "${data.title || requestedId}" (id: ${requestedId}):\n${JSON.stringify({ description: data.description || "", content: data.content })}`;
 }
 
 let rerenderLessonQuiz = null;

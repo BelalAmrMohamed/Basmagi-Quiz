@@ -5167,15 +5167,24 @@ html[data-motion="reduced"] .ai-att *::before {
   --ai-token: var(--color-success, #10b981);
 }
 
+/* A reopened chat's card is looking up its item / body before the preview opens. */
+.ai-agent-msg-attachments button.ai-agent-msg-attachment[aria-busy="true"] {
+  cursor: progress;
+  opacity: 0.7;
+}
+
 /* ── Attachment cards (sent messages) ────────────────────────────────────────
    Rendered ABOVE the bubble in their own row (see core/chat-rendering.js), like claude.ai. Each card has
    a gradient icon tile in the colour of its kind (--att-a), a title, a one-line subtitle and a small
    type badge; pictures are standalone thumbnails. Cards rise in one after another. */
 .ai-agent-msg-attachments {
-  align-self: flex-end;
+  /* Same edge as the user bubble: .ai-agent-msg-wrap--user is a column whose cross-axis start is the
+     inline-start edge (right in RTL, left in LTR). `flex-end` here used to push the row to the opposite
+     (left) edge in the RTL panel; start values follow the direction in both. */
+  align-self: flex-start;
   display: flex;
   flex-wrap: wrap;
-  justify-content: flex-end;
+  justify-content: flex-start;
   gap: 8px;
   max-width: 100%;
   margin-bottom: 6px;
@@ -5449,6 +5458,13 @@ html[data-motion="reduced"] .ai-att *::before {
   font-size: 0.8rem;
   line-height: 1.7;
   overflow-wrap: anywhere;
+}
+
+/* One block per turn, one section per agent step: a thin divider between them. */
+.ai-agent-thinking-step + .ai-agent-thinking-step {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--color-border) 65%, transparent);
 }
 
 html[data-motion="reduced"] .ai-agent-thinking--live .ai-agent-thinking-label {

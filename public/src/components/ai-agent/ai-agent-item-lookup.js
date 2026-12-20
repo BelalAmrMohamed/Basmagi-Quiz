@@ -28,6 +28,9 @@ import { countAttachmentTree, treeCountFacts, treeCountPayload } from "./core/pl
 
 const isYoutubeType = (type) => type === "youtube_video" || type === "youtube_playlist";
 
+/** Id of the synthetic «محتواي» root folder attachment (see buildUserRootAttachment). */
+export const USER_ROOT_ID = "user-content-root";
+
 /**
  * Reads the flat user_quizzes array from localStorage. Failure-safe (bad
  * JSON, storage unavailable) — callers degrade to an empty list rather
@@ -245,12 +248,34 @@ export function listRecentUserItems(query = "", limit = 8) {
   return items.slice(0, limit);
 }
 
+/**
+ * Every non-draft item of the user's library as a light {kind, itemType?, id, title} reference — the
+ * candidate list for matching a chat saved before attachment ids were persisted (kind + title only).
+ * Same kind/itemType mapping the attachments themselves use (notebooks are kind "lesson").
+ * @param {object[]} [userContent]
+ * @returns {Array<{kind: string, itemType?: string, id: string, title: string}>}
+ */
+export function listUserItemRefs(userContent = readUserContent()) {
+  const out = [];
+  for (const item of userContent) {
+    const id = item?.meta?.id || item?.id;
+    const type = item?.meta?.type;
+    if (!id || DRAFT_TYPES.has(type)) continue;
+    const title = qz(item, "title") || item.meta?.title || "بدون عنوان";
+    if (isYoutubeType(type)) out.push({ kind: "youtube", itemType: type, id, title });
+    else if (type === "notebook") out.push({ kind: "lesson", itemType: "notebook", id, title });
+    else if (type === "lesson" || type === "folder" || type === "course") out.push({ kind: type, id, title });
+    else out.push({ kind: "quiz", id, title });
+  }
+  return out;
+}
+
 export function buildUserRootAttachment(userContent = readUserContent()) {
   const tree = buildItemTree(userContent, null);
   const counts = countAttachmentTree(tree);
   return {
     kind: "folder",
-    id: "user-content-root",
+    id: USER_ROOT_ID,
     title: "محتواي",
     summary: treeCountFacts(counts),
     source: "local",

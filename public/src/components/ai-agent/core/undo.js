@@ -46,9 +46,9 @@ export function createToolContext(card, onUndone, extras = {}) {
   };
 }
 
-/** Prepends «[the user undid: …]» lines to a user message so the model knows. */
+/** Prepends «[The user undid: …]» lines to a user message so the model knows. */
 export function prependUndoNotes(content, notes) {
   if (!Array.isArray(notes) || notes.length === 0) return content;
-  const lines = notes.map((n) => `[قام المستخدم بالتراجع عن: ${n}]`).join("\n");
+  const lines = notes.map((n) => `[The user undid: ${n}]`).join("\n");
   return `${lines}\n\n${content || ""}`;
 }

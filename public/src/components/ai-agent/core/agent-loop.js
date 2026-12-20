@@ -249,12 +249,28 @@ export async function runAgentLoop(params) {
       throw fetchErr;
     }
 
+    // How long this step thought: from its first thinking delta to its first answer delta (or the end of the
+    // stream). Stored as `thinkingMs` so a reopened chat can show "Thought for Ns" (see core/thinking-turns.js).
+    let thinkFrom = 0;
+    let thinkTo = 0;
+    const trackStream = (partial) => {
+      const now = Date.now();
+      if (partial.thinking && !thinkFrom) thinkFrom = now;
+      if (partial.text && thinkFrom && !thinkTo) thinkTo = now;
+      if (typeof onAssistantStream === "function") onAssistantStream(partial);
+    };
+    const thinkingFields = (thinking) => {
+      if (!thinking) return {};
+      const ms = thinkFrom ? Math.max(0, (thinkTo || Date.now()) - thinkFrom) : 0;
+      return { thinking, ...(ms ? { thinkingMs: ms } : {}) };
+    };
+
     let data;
     try {
-      data = await readChatResponse(response, { signal, onAssistantStream });
+      data = await readChatResponse(response, { signal, onAssistantStream: trackStream });
     } catch (streamErr) {
       if (streamErr.partial?.text || streamErr.partial?.thinking) {
-        history.push({ role: "assistant", content: streamErr.partial.text || "", ...(streamErr.partial.thinking ? { thinking: streamErr.partial.thinking } : {}) });
+        history.push({ role: "assistant", content: streamErr.partial.text || "", ...thinkingFields(streamErr.partial.thinking) });
         if (typeof onHistoryPersist === "function") await onHistoryPersist().catch(() => { });
       }
       if (signal?.aborted || streamErr?.name === "AbortError") return { success: false, aborted: true };
@@ -262,7 +278,7 @@ export async function runAgentLoop(params) {
     }
     if (signal?.aborted || data._streamAborted) {
       if (data.text || data.thinking) {
-        history.push({ role: "assistant", content: data.text || "", ...(data.thinking ? { thinking: data.thinking } : {}) });
+        history.push({ role: "assistant", content: data.text || "", ...thinkingFields(data.thinking) });
         if (typeof onHistoryPersist === "function") await onHistoryPersist().catch(() => { });
       }
       return { success: false, aborted: true };
@@ -288,7 +304,7 @@ export async function runAgentLoop(params) {
       history.push({
         role: "assistant",
         content: data.text,
-        ...(data.thinking ? { thinking: data.thinking } : {}),
+        ...thinkingFields(data.thinking),
       });
       if (typeof onHistoryPersist === "function") {
         await onHistoryPersist().catch(() => { });
@@ -313,7 +329,7 @@ export async function runAgentLoop(params) {
         role: "assistant",
         content: "",
         toolCalls: toolCallsToRun,
-        ...(data.thinking ? { thinking: data.thinking } : {}),
+        ...thinkingFields(data.thinking),
       });
       if (typeof onHistoryPersist === "function") {
         await onHistoryPersist().catch(() => { });

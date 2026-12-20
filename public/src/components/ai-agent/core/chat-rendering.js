@@ -150,21 +150,38 @@ const THINKING_CHEVRON =
 
 /**
  * Updates a thinking block in place. Direction and label language follow the
- * same `dir` (rtl -> Arabic label, ltr -> English label).
+ * same `dir` (rtl -> Arabic label, ltr -> English label). A turn has ONE block: each agent step writes its
+ * thinking into its own section (`step`), and `addDurationMs` adds that step's time to the total the label shows
+ * ("Thinking…" while a step is live, "Thought for Ns" with the sum once none is).
  * @param {HTMLDetailsElement} block
- * @param {{text?: string, dir?: "rtl"|"ltr", live?: boolean, durationMs?: number, collapse?: boolean}} patch
+ * @param {{text?: string, step?: number, dir?: "rtl"|"ltr", live?: boolean, durationMs?: number, addDurationMs?: number, collapse?: boolean}} patch
  */
 function updateThinkingBlock(block, patch = {}) {
   if (!block) return;
   const body = block.querySelector(".ai-agent-thinking-body");
   const label = block.querySelector(".ai-agent-thinking-label");
   if (patch.dir) block.dir = patch.dir;
-  if (typeof patch.live === "boolean") block.classList.toggle("ai-agent-thinking--live", patch.live);
+  if (typeof patch.live === "boolean") {
+    block.classList.toggle("ai-agent-thinking--live", patch.live);
+    // A later step of the same turn starts thinking again: open it back up unless the reader closed it by hand.
+    if (patch.live && !block.dataset.userToggled) block.open = true;
+  }
   if (typeof patch.durationMs === "number") block.dataset.durationMs = String(patch.durationMs);
+  if (typeof patch.addDurationMs === "number" && patch.addDurationMs > 0) {
+    block.dataset.durationMs = String((Number(block.dataset.durationMs) || 0) + patch.addDurationMs);
+  }
   if (typeof patch.text === "string" && body) {
     // Only auto-follow the stream when the reader hasn't scrolled up.
     const stick = body.scrollHeight - body.scrollTop - body.clientHeight < 24;
-    body.innerHTML = renderMarkdown(patch.text);
+    // The body holds one section per agent step, in order (a thin divider sits between them, see the CSS).
+    // `step` picks the section (a new index appends one); omitted -> the latest one.
+    const index = Number.isInteger(patch.step) ? patch.step : Math.max(0, body.children.length - 1);
+    while (body.children.length <= index) {
+      const section = document.createElement("div");
+      section.className = "ai-agent-thinking-step";
+      body.appendChild(section);
+    }
+    body.children[index].innerHTML = renderMarkdown(patch.text);
     if (stick) body.scrollTop = body.scrollHeight;
   }
   if (label) {
@@ -179,7 +196,7 @@ function updateThinkingBlock(block, patch = {}) {
 }
 
 /**
- * @param {string} text
+ * @param {string|string[]} text one step's thinking, or the thinking of every step of a turn (one section each)
  * @param {{dir?: "rtl"|"ltr", live?: boolean, durationMs?: number}} [opts]
  */
 function buildThinkingBlock(text, opts = {}) {
@@ -194,7 +211,12 @@ function buildThinkingBlock(text, opts = {}) {
   body.className = "ai-agent-thinking-body";
   d.append(sum, body);
   if (opts.live) d.open = true;
-  updateThinkingBlock(d, { text, dir: opts.dir || "ltr", live: !!opts.live, durationMs: opts.durationMs });
+  const parts = Array.isArray(text) ? text : [text];
+  parts.forEach((part, i) => {
+    updateThinkingBlock(d, i === 0
+      ? { text: part, step: 0, dir: opts.dir || "ltr", live: !!opts.live, durationMs: opts.durationMs }
+      : { text: part, step: i });
+  });
   return d;
 }
 

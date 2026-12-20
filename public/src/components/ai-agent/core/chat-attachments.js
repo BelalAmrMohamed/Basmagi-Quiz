@@ -1,3 +1,5 @@
+import { wrapTag } from "./model-context.js";
+
 // PHASE 3 icons for the attachment tiles — a generic file glyph (used for
 // any file attachment that isn't an image; images get a real thumbnail
 // instead, built in buildAttachmentTile below) and one glyph per
@@ -38,32 +40,43 @@ export const ATTACHMENT_REMOVE_ICON_SVG =
  * @param {{kind: "quiz"|"lesson"|"course"|"folder", itemType?: string, title: string, summary?: string}} att
  */
 export function expandPlatformAttachment(att, { compact = false } = {}) {
-  const kindLabelAr = att.itemType === "notebook"
-    ? "دفتر"
-    : att.itemType === "youtube_playlist"
-      ? "قائمة تشغيل يوتيوب"
-      : att.itemType === "youtube_video"
-        ? "فيديو يوتيوب"
-        : { quiz: "امتحان", lesson: "درس", course: "مادة", folder: "مجلد" }[att.kind] || att.kind;
+  // The block is an English-labelled tag around the data (summary / JSON stay as they are): the user's own text
+  // is the last thing the model reads, and the surrounding labels do not pull the reply towards Arabic.
+  const kind = att.itemType === "notebook" ? "notebook" : String(att.itemType || "").startsWith("youtube_") ? att.itemType : att.kind;
+  const block = (...lines) => wrapTag("attachment", lines.filter(Boolean).join("\n"), { kind, id: att.id, title: att.title, source: att.source });
+  const noDetails = "(no further details are available for this item)";
   // `compact`: the same folder/course is attached again in a LATER message, which carries the full tree —
   // repeating it here would resend it on every turn.
   if (compact && (att.kind === "folder" || att.kind === "course") && Array.isArray(att.payload?.tree)) {
-    return `[مرفق ${kindLabelAr}: ${att.title}] (المعرّف: ${att.id})\n${att.summary || ""}\n(الشجرة الكاملة موجودة في آخر رسالة تحمل هذا المرفق، أو اقرأها بـ parse_item_info.)`;
+    return block(att.summary, "(The full tree is in the latest message that carries this attachment, or read it with parse_item_info.)");
   }
-  const body = att.payload
-    ? JSON.stringify(att.payload)
-    : att.summary || "(لا تفاصيل إضافية متاحة عن هذا العنصر)";
+  // A reopened chat: the item is gone, or an old chat that could not be matched — the model gets title + summary only.
+  if (att.hydration === "missing") {
+    // No id here: the tools could only fail on it.
+    return wrapTag("attachment", [att.summary || noDetails, "(The content is no longer available; only the title and summary are known.)"].join("\n"), { kind, title: att.title, source: att.source });
+  }
+  if (att.hydration === "unmatched") {
+    return block(att.summary || noDetails, "(Attachment from an old chat whose content could not be restored; only the title and summary are known. Ask the user to attach it again if you need its content.)");
+  }
+  const body = att.payload ? JSON.stringify(att.payload) : att.summary || noDetails;
   let hint = att.itemType === "youtube_video" && att.payload?.youtubeId
-    ? `\n(للإجابة عن محتوى الفيديو الفعلي استدعِ الأداة summarize_youtube مع video="${att.payload.youtubeId}"؛ الوصف أعلاه لا يغني عن نص الفيديو.)`
+    ? `(To answer about what the video actually says, call summarize_youtube with video="${att.payload.youtubeId}"; the description above is not a substitute for the transcript.)`
     : "";
   if ((att.kind === "folder" || att.kind === "course") && Array.isArray(att.payload?.tree)) {
-    hint = "\n(الشجرة أعلاه تضم كل محتويات المرفق. اقرأ ما تحتاجه بنفسك ولا تطلب من المستخدم لصق المحتوى أو إرفاق ملفات: "
-      + "fetch_attached_quiz لأي عنصر kind=quiz، وfetch_attached_lesson لأي عنصر kind=lesson أو kind=notebook (الدفاتر تحوي الأكواد)، "
-      + "وsummarize_youtube لفيديو يوتيوب. استخدم المعرّف id كما هو في الشجرة.)";
+    hint = "(The tree above lists everything in this attachment. Read what you need yourself and never ask the user to paste content or attach files: "
+      + "fetch_attached_quiz for any node with kind=quiz, fetch_attached_lesson for any node with kind=lesson or kind=notebook (notebooks hold the code), "
+      + "summarize_youtube for a YouTube video. Use the node id exactly as it appears in the tree.)";
   }
-  // A quiz/lesson attached without its content (e.g. picked with `@`) is only readable through its id.
-  const idLine = att.id && !att.payload ? ` (المعرّف: ${att.id})` : "";
-  return `[مرفق ${kindLabelAr}: ${att.title}]${idLine}\n${body}${hint}`;
+  // A quiz/lesson attached without its content (e.g. picked with `@`, or restored from a saved chat whose body
+  // loads on demand) is only readable through its id.
+  if (att.needsContent === true && att.id) {
+    hint = att.kind === "quiz"
+      ? `(The questions of this quiz were not sent with the message; read them with fetch_attached_quiz using id="${att.id}".)`
+      : att.kind === "lesson"
+        ? `(The content of this item was not sent with the message; read it with fetch_attached_lesson using id="${att.id}".)`
+        : hint;
+  }
+  return block(body, hint);
 }
 
 export function iconForAttachment(att) {

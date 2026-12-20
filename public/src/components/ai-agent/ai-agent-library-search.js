@@ -24,7 +24,9 @@
 
 import { getManifest } from "../../shared/quizManifest.js";
 import { ensureSharedSupabaseClient } from "../../shared/supabaseClientRegistry.js";
-import { listRecentUserItems, resolveUserItemById, readUserContent } from "./ai-agent-item-lookup.js";
+import { listRecentUserItems, resolveUserItemById, readUserContent, listUserItemRefs, buildUserRootAttachment, USER_ROOT_ID } from "./ai-agent-item-lookup.js";
+import { loadFullQuizData } from "../../features/home/quiz-data-loader.js";
+import { listPlatformRefs, matchRefByKindAndTitle, resolvePlatformRefFromManifest } from "./core/attachment-refs.js";
 import {
     buildPlatformCourseAttachment,
     buildPlatformFolderAttachment,
@@ -242,6 +244,67 @@ export async function resolvePlatformSearchResult(it) {
             return { ...it };
     }
 }
+
+// ── restoring the attachments of a saved chat (see core/attachment-refs.js) ──
+
+/** A stored reference to an item of the user's own library, with its full payload; null when it is gone. */
+function resolveLocalRef(ref) {
+    if (ref?.id === USER_ROOT_ID) return buildUserRootAttachment();
+    return resolveUserItemById(ref.id);
+}
+
+/** Old chats (no id stored): the library item with this kind + title, when exactly one matches. */
+function findLocalRefByTitle(ref) {
+    if (ref.kind === "folder" && !ref.itemType && ref.title === "محتواي") return buildUserRootAttachment();
+    const hit = matchRefByKindAndTitle(listUserItemRefs(), ref);
+    return hit ? resolveUserItemById(hit.id) : null;
+}
+
+/** A stored reference to a platform item: a folder/course with its tree, others as metadata (manifest only, no network). */
+async function resolvePlatformRef(ref) {
+    return resolvePlatformRefFromManifest(ref, await getManifest());
+}
+
+/** Old chats (no id stored): the platform item with this kind + title, when exactly one matches. */
+async function findPlatformRefByTitle(ref) {
+    const manifest = await getManifest();
+    const hit = matchRefByKindAndTitle(listPlatformRefs(manifest), ref);
+    return hit ? resolvePlatformRefFromManifest(hit, manifest) : null;
+}
+
+/**
+ * The lazy part: the body of a restored lesson / notebook (resolvePlatformSearchResult) or the questions of a
+ * quiz, for a platform item whose stub carries `needsContent`. Returns null when there is nothing to load
+ * (a password-protected quiz or lesson); throws on a network error so the caller can try again later.
+ */
+async function loadPlatformContent(att) {
+    if (att.source !== "platform") return null;
+    if (att.kind === "quiz") {
+        if (!att.dbId) return null;
+        try {
+            const full = await loadFullQuizData({ dbId: att.dbId, id: att.id, title: att.title }, { whenLocked: "never" });
+            if (full.locked) return null;
+            return { payload: { meta: full.meta || {}, stats: full.stats || {}, questions: full.questions || [] } };
+        } catch (error) {
+            if (error?.code === "QUIZ_LOCKED") return null;
+            throw error;
+        }
+    }
+    if (att.kind === "lesson") {
+        const full = await resolvePlatformSearchResult({ kind: att.itemType === "notebook" ? "notebook" : "lesson", itemType: att.itemType, id: att.id, title: att.title });
+        return full?.payload ? { payload: full.payload, ...(full.summary ? { summary: full.summary } : {}) } : null;
+    }
+    return null;
+}
+
+/** Resolvers for core/attachment-refs.js's createAttachmentHydrator. */
+export const attachmentHydrationResolvers = {
+    resolveLocal: resolveLocalRef,
+    resolvePlatform: resolvePlatformRef,
+    findLocalByTitle: findLocalRefByTitle,
+    findPlatformByTitle: findPlatformRefByTitle,
+    loadContent: loadPlatformContent,
+};
 
 /**
  * Resolves one item by id, trying the user's own library first (instant,

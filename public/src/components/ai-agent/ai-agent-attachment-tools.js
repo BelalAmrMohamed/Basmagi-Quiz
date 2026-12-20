@@ -28,7 +28,7 @@ const SNIPPETS_PER_ITEM = 3;
 
 const sameId = (value, want) => value != null && String(value) === want;
 const isNotebook = (x) => x?.itemType === "notebook" || x?.kind === "notebook";
-const labelOf = (x) => (isNotebook(x) ? "الدفتر" : "الدرس");
+const labelOf = (x) => (isNotebook(x) ? "notebook" : "lesson");
 const attachmentList = (attachment, ctx) => [attachment, ...(ctx?.attachments || [])].filter(Boolean);
 
 /** Splits a long tool result into parts; `part` is 1-based. Short results come back untouched. */
@@ -37,12 +37,12 @@ export function paginateResult(text, part = 1, size = PART_SIZE) {
   const total = Math.ceil(text.length / size);
   const n = Math.min(Math.max(Math.floor(Number(part)) || 1, 1), total);
   const chunk = text.slice((n - 1) * size, n * size);
-  const next = n < total ? `استدعِ الأداة نفسها مرة أخرى مع part=${n + 1} لقراءة الباقي.` : "هذا هو الجزء الأخير.";
-  return `[الجزء ${n} من ${total} — النتيجة طويلة. ${next}]\n${chunk}`;
+  const next = n < total ? `Call the same tool again with part=${n + 1} to read the rest.` : "This is the last part.";
+  return `[Part ${n} of ${total} — the result is long. ${next}]\n${chunk}`;
 }
 
 const protectedReply = (x, title, id) =>
-  `${labelOf(x)} ${title} محمي بكلمة مرور. لا يمكن لأداة المرفق تجاوز الحماية أو طلب كلمة المرور. افتح العنصر وأدخِل كلمة المرور أولاً، ثم أعد المحاولة. (المعرّف ${id})`;
+  `The ${labelOf(x)} "${title}" (id: ${id}) is password-protected. The attachment tools cannot bypass the protection or ask for the password. Tell the user to open the item, enter the password, and then try again.`;
 
 /**
  * Loads one lesson or notebook.
@@ -124,7 +124,7 @@ export async function handleAttachedQuizToolCall(toolCall, attachment = null, ct
     payload = { meta: loaded.meta || {}, stats: loaded.stats || {}, questions: loaded.questions || [] };
   }
   if (!title && !payload) throw new Error("الامتحان المطلوب غير موجود.");
-  return paginateResult(`بيانات الامتحان ${title || requestedId} (المعرّف ${requestedId}):\n${JSON.stringify(payload || {})}`, toolCall?.input?.part);
+  return paginateResult(`Quiz data — "${title || requestedId}" (id: ${requestedId}):\n${JSON.stringify(payload || {})}`, toolCall?.input?.part);
 }
 
 /** fetch_attached_lesson — lessons and notebooks; long ones are served in parts (input.part). */
@@ -133,8 +133,8 @@ export async function handleAttachedLessonToolCall(toolCall, attachment = null, 
   const loaded = await loadLessonOrNotebook(requestedId, attachmentList(attachment, ctx));
   ctx?.setDetail?.(loaded.title);
   if (loaded.kind === "protected") return protectedReply(loaded.hint, loaded.title, requestedId);
-  if (loaded.kind === "empty") return `معلومات ${labelOf(loaded.hint)} ${loaded.title} (المعرّف ${requestedId}): لا يتوفر محتوى العنصر حاليًا.`;
-  const text = `بيانات ${labelOf(loaded.hint)} ${loaded.title} (المعرّف ${requestedId}):\n${JSON.stringify(loaded.payload)}`;
+  if (loaded.kind === "empty") return `The ${labelOf(loaded.hint)} "${loaded.title}" (id: ${requestedId}) has no content available right now.`;
+  const text = `${labelOf(loaded.hint) === "notebook" ? "Notebook" : "Lesson"} data — "${loaded.title}" (id: ${requestedId}):\n${JSON.stringify(loaded.payload)}`;
   return paginateResult(text, toolCall?.input?.part);
 }
 
@@ -146,14 +146,14 @@ export function extractSearchPieces(payload) {
   const cells = payload?.content?.cells;
   if (Array.isArray(cells)) {
     cells.forEach((c, i) => {
-      if (c?.source) pieces.push({ where: `خلية ${c.n || i + 1} (${c.type === "code" ? "كود" : "نص"})`, text: String(c.source) });
+      if (c?.source) pieces.push({ where: `cell ${c.n || i + 1} (${c.type === "code" ? "code" : "text"})`, text: String(c.source) });
     });
     return pieces;
   }
   const sections = payload?.content?.sections || payload?.sections;
   if (Array.isArray(sections)) {
     sections.forEach((sec, i) => {
-      const where = `قسم ${i + 1}${sec?.title ? ` «${sec.title}»` : ""}`;
+      const where = `section ${i + 1}${sec?.title ? ` «${sec.title}»` : ""}`;
       if (sec?.title) pieces.push({ where, text: String(sec.title) });
       for (const block of sec?.blocks || []) {
         const text = [block?.body, block?.markdown, block?.text, block?.prompt, ...(Array.isArray(block?.options) ? block.options : []), block?.explanation].filter(Boolean).join("\n");
@@ -164,7 +164,7 @@ export function extractSearchPieces(payload) {
     if (pieces.length) return pieces;
   }
   const flat = payload?.content ? JSON.stringify(payload.content) : "";
-  return flat ? [{ where: "المحتوى", text: flat }] : [];
+  return flat ? [{ where: "content", text: flat }] : [];
 }
 
 /** Matches of `terms` (case-insensitive, ANY term) in the pieces, as short snippets. Pure. */
@@ -198,7 +198,7 @@ export async function handleSearchAttachedContentToolCall(toolCall, attachment =
   const attachments = attachmentList(attachment, ctx);
   const leaves = collectLeafNodes(attachments, ["lesson", "notebook"]);
   for (const a of attachments) if (a.kind === "lesson" && !leaves.some((l) => sameId(l.id, String(a.id)))) leaves.push({ kind: isNotebook(a) ? "notebook" : "lesson", id: a.id, title: a.title });
-  if (!leaves.length) return "لا توجد دروس أو دفاتر داخل المرفقات للبحث فيها.";
+  if (!leaves.length) return "There are no lessons or notebooks inside the attachments to search.";
 
   const list = leaves.slice(0, SEARCH_MAX_ITEMS);
   const results = new Array(list.length);
@@ -214,9 +214,9 @@ export async function handleSearchAttachedContentToolCall(toolCall, attachment =
           const { total, snippets } = findSnippets(extractSearchPieces(loaded.payload), terms);
           const titleHit = terms.some((t) => String(node.title || "").toLowerCase().includes(t.toLowerCase()));
           results[i] = { node, total, snippets, titleHit };
-        } else results[i] = { node, skipped: loaded.kind === "protected" ? "محمي بكلمة مرور" : "بلا محتوى" };
+        } else results[i] = { node, skipped: loaded.kind === "protected" ? "password-protected" : "no content" };
       } catch {
-        results[i] = { node, skipped: "تعذّرت القراءة" };
+        results[i] = { node, skipped: "could not be read" };
       }
       ctx?.setDetail?.(`${++done}/${list.length} — ${node.title || node.id}`);
     }
@@ -226,13 +226,13 @@ export async function handleSearchAttachedContentToolCall(toolCall, attachment =
   const hits = results.filter((r) => r && !r.skipped && (r.total || r.titleHit));
   const skipped = results.filter((r) => r?.skipped);
   const lines = hits.map((r) => {
-    const kind = r.node.kind === "notebook" ? "دفتر" : "درس";
-    const head = `- [${kind}] ${r.node.title} (id: ${r.node.id}) — ${r.total} موضع${r.titleHit ? " + في العنوان" : ""}`;
+    const kind = r.node.kind === "notebook" ? "notebook" : "lesson";
+    const head = `- [${kind}] ${r.node.title} (id: ${r.node.id}) — ${r.total} match${r.total === 1 ? "" : "es"}${r.titleHit ? " + in the title" : ""}`;
     return [head, ...r.snippets.map((s) => `    ${s}`)].join("\n");
   });
-  const header = `نتائج البحث عن «${query}» في ${list.length} عنصر${leaves.length > list.length ? ` (من ${leaves.length}؛ اقتُصر على أول ${SEARCH_MAX_ITEMS})` : ""}:`;
-  const footer = skipped.length ? `\nتعذّر فحص ${skipped.length} عنصر: ${skipped.map((r) => `${r.node.title} (${r.skipped})`).join("، ")}` : "";
-  return `${header}\n${lines.length ? lines.join("\n") : "لا توجد نتائج."}${footer}\n(للتفاصيل استدعِ fetch_attached_lesson بمعرّف العنصر.)`;
+  const header = `Search results for "${query}" in ${list.length} item${list.length === 1 ? "" : "s"}${leaves.length > list.length ? ` (of ${leaves.length}; limited to the first ${SEARCH_MAX_ITEMS})` : ""}:`;
+  const footer = skipped.length ? `\n${skipped.length} item${skipped.length === 1 ? "" : "s"} could not be searched: ${skipped.map((r) => `${r.node.title} (${r.skipped})`).join(", ")}` : "";
+  return `${header}\n${lines.length ? lines.join("\n") : "No results."}${footer}\n(For details call fetch_attached_lesson with the item id.)`;
 }
 
 /** Dispatches the attachment tools. `ctx` is the tool context (attachments of the whole conversation, setDetail). */

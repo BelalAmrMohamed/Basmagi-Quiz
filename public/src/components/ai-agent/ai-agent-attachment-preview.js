@@ -14,6 +14,7 @@
 import { ATTACHMENT_KIND_LABEL_AR, iconForAttachment, labelForAttachment } from "./core/chat-attachments.js";
 import { isYoutubeAttachment, formatDuration } from "./core/youtube-attachment.js";
 import { nodeToAttachment } from "./core/platform-attachment.js";
+import { hydrationNote } from "./core/attachment-refs.js";
 import { openPreviewTab } from "./ai-agent-preview-pane.js";
 import {
   buildTextOrPdfPreviewSpec,
@@ -625,6 +626,19 @@ export function openAttachmentPreview(anchor, att) {
 
   if (att.payload) {
     modes.push({ id: "json", label: "JSON", render: (c) => renderJsonStage(c, att.payload) });
+  }
+
+  // A saved chat whose item is gone, an old chat that could not be matched, or a failed lookup: say so above the
+  // summary instead of showing an empty preview.
+  const note = hydrationNote(att);
+  if (note) {
+    modes.forEach((mode) => {
+      const render = mode.render;
+      mode.render = (c) => {
+        c.appendChild(el("p", "ai-file-preview-empty ai-att-hydration-note", note));
+        render(c);
+      };
+    });
   }
 
   return openPreviewTab(anchor, {
