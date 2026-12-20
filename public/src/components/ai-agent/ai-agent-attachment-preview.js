@@ -14,7 +14,8 @@
 import { ATTACHMENT_KIND_LABEL_AR, iconForAttachment, labelForAttachment } from "./core/chat-attachments.js";
 import { isYoutubeAttachment, formatDuration } from "./core/youtube-attachment.js";
 import { nodeToAttachment } from "./core/platform-attachment.js";
-import { hydrationNote } from "./core/attachment-refs.js";
+import { canRefreshAttachment, hydrationNote } from "./core/attachment-refs.js";
+import { pick } from "./core/ui-strings.js";
 import { openPreviewTab } from "./ai-agent-preview-pane.js";
 import {
   buildTextOrPdfPreviewSpec,
@@ -495,6 +496,49 @@ function renderYoutubePreview(container, att, key) {
  * @param {HTMLElement} anchor
  * @param {object} att
  */
+/** A skeleton with a spinner for a preview whose item is still being restored. Keeps aria-busy for assistive tech. */
+export function buildPreviewLoading() {
+  const box = el("div", "ai-att-loading");
+  box.setAttribute("role", "status");
+  box.setAttribute("aria-busy", "true");
+  const spinner = el("span", "ai-att-loading-spinner");
+  spinner.setAttribute("aria-hidden", "true");
+  box.append(spinner, el("span", "ai-att-loading-text", pick({ ar: "جارِ تحميل المحتوى…", en: "Loading content…" })));
+  for (let i = 0; i < 3; i++) {
+    const line = el("span", "ai-att-skeleton-line");
+    line.setAttribute("aria-hidden", "true");
+    box.appendChild(line);
+  }
+  return box;
+}
+
+/** "Refresh" for a restored folder/course: re-reads it from the library and redraws the preview. */
+function buildRefreshButton(att, anchor, container, redraw) {
+  const btn = el("button", "ai-att-refresh-btn", pick({ ar: "تحديث المحتوى", en: "Refresh content" }));
+  btn.type = "button";
+  const status = el("span", "ai-att-refresh-status");
+  status.setAttribute("role", "status");
+  const row = el("div", "ai-att-refresh");
+  row.append(btn, status);
+  btn.addEventListener("click", async () => {
+    btn.disabled = true;
+    row.setAttribute("aria-busy", "true");
+    const { status: result } = await anchor.refreshAttachment(att);
+    row.removeAttribute("aria-busy");
+    container.replaceChildren();
+    redraw(container);
+    const message = {
+      updated: pick({ ar: "تم تحديث المحتوى.", en: "Content refreshed." }),
+      unchanged: pick({ ar: "المحتوى محدّث بالفعل.", en: "Already up to date." }),
+      missing: pick({ ar: "العنصر لم يعد متاحًا.", en: "This item is no longer available." }),
+      failed: pick({ ar: "تعذّر التحديث. حاول مرة أخرى.", en: "Could not refresh. Try again." }),
+    }[result];
+    const fresh = container.querySelector?.(".ai-att-refresh-status");
+    if (fresh && message) fresh.textContent = message;
+  });
+  return row;
+}
+
 export function openAttachmentPreview(anchor, att) {
   if (!anchor || !att) return null;
   const key = kindKey(att);
@@ -630,16 +674,23 @@ export function openAttachmentPreview(anchor, att) {
 
   // A saved chat whose item is gone, an old chat that could not be matched, or a failed lookup: say so above the
   // summary instead of showing an empty preview.
-  const note = hydrationNote(att);
-  if (note) {
-    modes.forEach((mode) => {
-      const render = mode.render;
-      mode.render = (c) => {
-        c.appendChild(el("p", "ai-file-preview-empty ai-att-hydration-note", note));
-        render(c);
-      };
-    });
-  }
+  // Every mode is wrapped once: while a restored item is still loading (att.previewLoading, set by the chat) it shows a
+  // skeleton and draws itself when the load ends; the note / refresh button are read at draw time so they stay current.
+  const canRefresh = canRefreshAttachment(att) && typeof anchor?.refreshAttachment === "function";
+  modes.forEach((mode) => {
+    const render = mode.render;
+    const draw = (c) => {
+      const note = hydrationNote(att);
+      if (note) c.appendChild(el("p", "ai-file-preview-empty ai-att-hydration-note", note));
+      if (canRefresh) c.appendChild(buildRefreshButton(att, anchor, c, draw));
+      render(c);
+    };
+    mode.render = (c) => {
+      if (!att.previewLoading) return draw(c);
+      c.appendChild(buildPreviewLoading());
+      att.previewLoading.then(() => { if (c.isConnected !== false) { c.replaceChildren(); draw(c); } });
+    };
+  });
 
   return openPreviewTab(anchor, {
     id: tabId,

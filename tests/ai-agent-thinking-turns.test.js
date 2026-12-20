@@ -90,7 +90,7 @@ test("one block holds every step in order; the label is live while a step thinks
   const r = makeRenderer();
   const block = r.appendThinkingBlock("step one", { dir: "ltr", live: true });
   assert.equal(r.messagesEl.children.length, 1);
-  assert.equal(label(block), "Thinking…");
+  assert.match(label(block), /^Thinking…( \d+s)?$/); // live: with the elapsed seconds once there are some
   assert.equal(block.open, true);
 
   r.updateThinkingBlock(block, { dir: "ltr", live: false, collapse: true, addDurationMs: 2400 });
@@ -100,7 +100,7 @@ test("one block holds every step in order; the label is live while a step thinks
   // a later step of the same turn: appended into the SAME block, re-opened, live again
   r.updateThinkingBlock(block, { text: "step two", step: 1, live: true });
   assert.equal(r.messagesEl.children.length, 1);
-  assert.equal(label(block), "Thinking…");
+  assert.match(label(block), /^Thinking…( \d+s)?$/); // live: with the elapsed seconds once there are some
   assert.equal(block.open, true);
   r.updateThinkingBlock(block, { text: "step two, longer", step: 1, live: false, collapse: true, addDurationMs: 3700 });
   r.updateThinkingBlock(block, { text: "step three", step: 2, live: true });

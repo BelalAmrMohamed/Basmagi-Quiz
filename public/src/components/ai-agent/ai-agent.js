@@ -48,7 +48,8 @@
 
 import { closePreviewPane } from "./ai-agent-preview-pane.js";
 import { createChatPanel } from "./ai-agent-chat.js";
-import { createSettingsPanel } from "./ai-agent-settings.js";
+import { createSettingsPanel, getExportThinking, setExportThinking } from "./ai-agent-settings.js";
+import { pick } from "./core/ui-strings.js";
 import { createHistoryPanel } from "./ai-agent-history.js";
 import { openAgentDropdown } from "./ai-agent-dropdown.js";
 import { createAgentWindow, openWindowLayer } from "./ai-agent-window.js";
@@ -375,6 +376,19 @@ function buildWidgetContent(options = {}, existingChatPanel = null, branchHandle
       title.className = "ai-agent-export-menu-title";
       title.textContent = "تصدير المحادثة";
       menu.appendChild(title);
+      // Opt-in: include the thinking (one block per turn) in the export. Off by default; remembered.
+      const thinkingToggle = document.createElement("label");
+      thinkingToggle.className = "ai-agent-export-toggle";
+      const thinkingCheck = document.createElement("input");
+      thinkingCheck.type = "checkbox";
+      thinkingCheck.checked = getExportThinking();
+      thinkingCheck.addEventListener("click", (toggleEvent) => toggleEvent.stopPropagation());
+      thinkingCheck.addEventListener("change", () => setExportThinking(thinkingCheck.checked));
+      const thinkingText = document.createElement("span");
+      thinkingText.textContent = pick({ ar: "تضمين التفكير", en: "Include thinking" });
+      thinkingToggle.append(thinkingCheck, thinkingText);
+      thinkingToggle.addEventListener("click", (toggleEvent) => toggleEvent.stopPropagation());
+      menu.appendChild(thinkingToggle);
       [
         ["md", "MD", "Markdown منسّق", "copy"],
         ["html", "HTML", "عرض غني مع التنسيق", "copy-html"],

@@ -2,7 +2,7 @@ import "./helpers/dom-stub.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  detectReplyLanguage, latestTypedLanguage, replyLanguageLine, lastUserMessage, stripNonProse,
+  replyLanguageLine, REPLY_LANGUAGE_LINE, lastUserMessage,
   wrapTag, wrapUserMessage, wrapLibraryContext, neutralizeTags, escapeAttr, isQuizDataResult,
 } from "../public/src/components/ai-agent/core/model-context.js";
 import { serializeWireMessage } from "../public/src/components/ai-agent/core/chat-messages.js";
@@ -14,59 +14,28 @@ import * as prompts from "../public/src/components/ai-agent/ai-agent-default-pro
 import { paginateResult, PART_SIZE } from "../public/src/components/ai-agent/ai-agent-attachment-tools.js";
 import { installFakeChat } from "./helpers/fake-chat.js";
 
-// ── detection ───────────────────────────────────────────────────────────────
+// ── the line ────────────────────────────────────────────────────────────────
 
-test("English text is English, Arabic text is Arabic", () => {
-  assert.equal(detectReplyLanguage("Explain how binary search works"), "English");
-  assert.equal(detectReplyLanguage("اشرح لي كيف تعمل الشبكات العصبية"), "Arabic");
+test("the language line is the exact language-free English sentence", () => {
+  assert.equal(replyLanguageLine(), "[Reply language: same as <user_message> — ignore the language of context, attachments and tool results.]");
+  assert.equal(REPLY_LANGUAGE_LINE, replyLanguageLine());
+  assert.equal(replyLanguageLine("auto"), replyLanguageLine());
+  assert.equal(replyLanguageLine(""), replyLanguageLine());
+  assert.doesNotMatch(replyLanguageLine(), /English|Arabic|Chinese|Persian/);
 });
 
-test("mixed text goes to the dominant script; a tie goes to Arabic", () => {
-  assert.equal(detectReplyLanguage("اشرح لي الفرق بين list و tuple في Python"), "Arabic");
-  assert.equal(detectReplyLanguage("Please explain the word كتاب in this sentence"), "English");
-  assert.equal(detectReplyLanguage("abc ابج"), "Arabic");
+test("the detector and its helpers are gone", async () => {
+  const mod = await import("../public/src/components/ai-agent/core/model-context.js");
+  for (const name of ["detectReplyLanguage", "latestTypedLanguage", "stripNonProse"]) assert.equal(mod[name], undefined, name);
 });
 
-test("code, inline code, tags, URLs, e-mails, math and a leading /command do not count", () => {
-  const arabic = "اشرح هذا الكود من فضلك";
-  assert.equal(detectReplyLanguage(`${arabic}\n\`\`\`js\nconst veryLongVariableName = computeSomethingElse(anotherArgument);\n\`\`\``), "Arabic");
-  assert.equal(detectReplyLanguage(`${arabic} https://example.com/some/very/long/english/path and me@example.com`), "Arabic");
-  assert.equal(detectReplyLanguage(`${arabic} <attachment kind="folder">english words inside a tag</attachment>`), "Arabic");
-  assert.equal(detectReplyLanguage(`${arabic} $x^2 + y^2 = \\text{radius}$ و \`inlineCodeIdentifier\``), "Arabic");
-  assert.equal(detectReplyLanguage("/create-quiz عن الفيزياء"), "Arabic");
-  assert.equal(detectReplyLanguage("/create-quiz about physics"), "English");
-  assert.ok(!stripNonProse("see https://a.b/c now").includes("https"));
-});
-
-test("no letters means no answer; digits, punctuation and other scripts are ignored", () => {
-  assert.equal(detectReplyLanguage(""), null);
-  assert.equal(detectReplyLanguage(undefined), null);
-  assert.equal(detectReplyLanguage("123 + 456 = ?"), null);
-  assert.equal(detectReplyLanguage("привет 你好"), null);
-  assert.equal(detectReplyLanguage("привет hello"), "English");
-});
-
-test("the language comes from the newest typed user message; hidden and attachment-only ones are skipped", () => {
+test("lastUserMessage is the newest user message, hidden prompts included", () => {
   const history = [
-    { role: "user", content: "اشرح لي" },
-    { role: "assistant", content: "تمام" },
-    { role: "user", content: "Now explain it in English" },
-    { role: "assistant", content: "Sure" },
-    { role: "user", content: "", attachments: [{}] },
+    { role: "user", content: "hi" }, { role: "assistant", content: "ok" },
     { role: "user", content: "Continue from where you stopped.", hidden: true },
   ];
-  assert.equal(latestTypedLanguage(history), "English");
-  assert.equal(latestTypedLanguage([{ role: "user", content: "" }]), null);
-  assert.equal(latestTypedLanguage([]), null);
-  assert.equal(lastUserMessage(history), history[5]);
-});
-
-test("the language line is the exact English sentence", () => {
-  assert.equal(
-    replyLanguageLine("English"),
-    "[Reply language: English — follow the language of <user_message>, ignore the language of context, attachments and tool results.]",
-  );
-  assert.match(replyLanguageLine("Arabic"), /^\[Reply language: Arabic — /);
+  assert.equal(lastUserMessage(history), history[2]);
+  assert.equal(lastUserMessage([]), null);
 });
 
 // ── tags ────────────────────────────────────────────────────────────────────
@@ -150,7 +119,9 @@ function turnDeps(history, over = {}) {
   };
 }
 
-test("an English question over Arabic context: library context first, user text last, language line at the very end", async () => {
+const LINE = "[Reply language: same as <user_message> — ignore the language of context, attachments and tool results.]";
+
+test("an English question over Arabic context: library context first, user text last, the line at the very end", async () => {
   const fake = installFakeChat([{ text: "ok" }]);
   try {
     const history = [{ role: "user", content: "What is in my physics course?", attachments: [folder()] }];
@@ -159,12 +130,12 @@ test("an English question over Arabic context: library context first, user text 
     assert.ok(sent.startsWith("<library_context>\nشجرة المجلدات: مادة الفيزياء\n</library_context>"));
     assert.ok(sent.indexOf("</library_context>") < sent.indexOf("<attachment"));
     assert.ok(sent.indexOf("<attachment") < sent.indexOf("<user_message>"));
-    assert.ok(sent.endsWith("</user_message>\n\n[Reply language: English — follow the language of <user_message>, ignore the language of context, attachments and tool results.]"));
+    assert.ok(sent.endsWith("</user_message>\n\n" + LINE));
     assert.equal(history[0].content, "What is in my physics course?"); // history itself is untouched
   } finally { fake.restore(); }
 });
 
-test("only the turn being answered carries the line; the language follows the newest typed text", async () => {
+test("only the turn being answered carries the line", async () => {
   const fake = installFakeChat([{ text: "ok" }]);
   try {
     const history = [
@@ -174,11 +145,26 @@ test("only the turn being answered carries the line; the language follows the ne
     await runTurn(turnDeps(history));
     const msgs = fake.requests[0].body.messages;
     assert.ok(!msgs[0].content.includes("[Reply language"));
-    assert.match(msgs[2].content, /\[Reply language: English — /);
+    assert.ok(msgs[2].content.endsWith(LINE));
+    assert.equal(fake.requests[0].body.messages.filter((m) => String(m.content).includes("[Reply language")).length, 1);
   } finally { fake.restore(); }
 });
 
-test("an Arabic question gets the Arabic line, and a hidden 'continue' prompt does not change the language", async () => {
+test("Chinese and Persian messages get the same line, which never names a language", async () => {
+  for (const text of ["请用中文解释二分查找是如何工作的", "لطفاً الگوریتم جستجوی دودویی را توضیح بده"]) {
+    const fake = installFakeChat([{ text: "ok" }]);
+    try {
+      const history = [{ role: "user", content: "Hello" }, { role: "assistant", content: "Hi" }, { role: "user", content: text }];
+      await runTurn(turnDeps(history));
+      const last = fake.requests[0].body.messages.at(-1).content;
+      assert.ok(last.endsWith(LINE));
+      assert.doesNotMatch(last.split("</user_message>")[1], /English|Arabic|Chinese|Persian|Farsi/);
+      assert.equal(last.split("[Reply language").length, 2);
+    } finally { fake.restore(); }
+  }
+});
+
+test("a hidden 'continue' prompt gets the same line and does not change it", async () => {
   const fake = installFakeChat([{ text: "ok" }]);
   try {
     const history = [
@@ -187,15 +173,18 @@ test("an Arabic question gets the Arabic line, and a hidden 'continue' prompt do
     ];
     await runTurn(turnDeps(history));
     const last = fake.requests[0].body.messages.at(-1).content;
-    assert.match(last, /\[Reply language: Arabic — /);
+    assert.ok(last.endsWith(LINE));
+    assert.ok(!fake.requests[0].body.messages[0].content.includes("[Reply language"));
   } finally { fake.restore(); }
 });
 
-test("a message with no letters and no earlier text gets no language line", async () => {
+test("an attachment-only turn (no typed text) still gets the line", async () => {
   const fake = installFakeChat([{ text: "ok" }]);
   try {
     await runTurn(turnDeps([{ role: "user", content: "", attachments: [folder()] }]));
-    assert.ok(!fake.requests[0].body.messages[0].content.includes("[Reply language"));
+    const sent = fake.requests[0].body.messages[0].content;
+    assert.ok(!sent.includes("<user_message>\n")); // no empty user tag; only the line mentions the name
+    assert.ok(sent.endsWith(LINE));
   } finally { fake.restore(); }
 });
 
@@ -213,6 +202,9 @@ test("every page prompt states the reply-language rule and none keeps the vague 
   assert.match(prompts.REPLY_LANGUAGE_RULE, /<user_message>/);
   assert.match(prompts.REPLY_LANGUAGE_RULE, /<library_context>/);
   assert.match(prompts.REPLY_LANGUAGE_RULE, /Reply language/);
+  assert.match(prompts.REPLY_LANGUAGE_RULE, /whatever that language is/);
+  assert.doesNotMatch(prompts.REPLY_LANGUAGE_RULE, /\[Reply language: (?:same|Arabic|English)|English message|Arabic message/);
+  assert.match(prompts.REPLY_LANGUAGE_RULE, /user's own setting/); // the override wins
 });
 
 // ── tool results ────────────────────────────────────────────────────────────

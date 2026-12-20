@@ -20,6 +20,8 @@ import {
   displayTitleFor,
 } from "./ai-agent-history-idb.js";
 import { openAgentDropdown } from "./ai-agent-dropdown.js";
+import { createDebouncer, createSearchIndex, highlightSegments, searchConversations } from "./core/chat-search.js";
+import { pick } from "./core/ui-strings.js";
 import { attachHistoryTooltip, hideHistoryTooltip } from "./ai-agent-history-tooltip.js";
 import { _confirm } from "../notifications/notifications.js";
 
@@ -67,9 +69,40 @@ export function createHistoryPanel(options = {}) {
   const panel = document.createElement("div");
   panel.className = "ai-agent-panel ai-agent-history-panel";
 
+  // Search over the saved chats: filters the conversations this tab already loaded (one IndexedDB read), debounced.
+  const searchWrap = document.createElement("div");
+  searchWrap.className = "ai-agent-history-search";
+  const searchInput = document.createElement("input");
+  searchInput.type = "search";
+  searchInput.className = "ai-agent-history-search-input";
+  searchInput.dir = "auto";
+  searchInput.autocomplete = "off";
+  searchInput.placeholder = pick({ ar: "ابحث في المحادثات…", en: "Search chats…" });
+  searchInput.setAttribute("aria-label", pick({ ar: "البحث في المحادثات", en: "Search chats" }));
+  searchInput.addEventListener("keydown", (e) => e.stopPropagation());
+  searchWrap.appendChild(searchInput);
+  panel.appendChild(searchWrap);
+
   const list = document.createElement("div");
   list.className = "ai-agent-history-list";
   panel.appendChild(list);
+
+  const searchIndex = createSearchIndex();
+  let loadedConversations = [];
+  const runSearch = createDebouncer(() => renderList(), 180);
+  searchInput.addEventListener("input", runSearch);
+
+  /** Text with the matched ranges wrapped in <mark> (built with nodes, never innerHTML). */
+  const appendHighlighted = (parent, text, ranges) => {
+    for (const seg of highlightSegments(text, ranges)) {
+      if (seg.match) {
+        const mark = document.createElement("mark");
+        mark.className = "ai-agent-history-mark";
+        mark.textContent = seg.text;
+        parent.appendChild(mark);
+      } else parent.appendChild(document.createTextNode(seg.text));
+    }
+  };
 
   /**
    * PHASE 5: swaps a history item's title text for an inline `<input>`,
@@ -198,16 +231,37 @@ export function createHistoryPanel(options = {}) {
       return;
     }
 
+    loadedConversations = conversations;
+    searchIndex.prune(conversations);
+    searchWrap.hidden = !conversations.length;
+    renderList();
+  }
+
+  /** Draws the loaded conversations, or the ones matching the search box (best match first). */
+  function renderList() {
+    const conversations = loadedConversations;
     if (!conversations.length) {
       list.innerHTML = `<div class="ai-agent-history-empty">لا توجد محادثات سابقة بعد.</div>`;
       return;
     }
+    const query = searchInput.value.trim();
+    const matches = query ? searchConversations(conversations, query, { index: searchIndex }) : null;
+    if (matches && !matches.length) {
+      list.innerHTML = "";
+      const none = document.createElement("div");
+      none.className = "ai-agent-history-empty";
+      none.setAttribute("role", "status");
+      none.textContent = pick({ ar: "لا توجد محادثات مطابقة.", en: "No matching chats." });
+      list.appendChild(none);
+      return;
+    }
+    const rows = matches ? matches : conversations.map((conv) => ({ conv, titleRanges: [], snippet: null }));
 
     const activeId =
       typeof getActiveConversationId === "function" ? getActiveConversationId() : null;
 
     list.innerHTML = "";
-    conversations.forEach((conv) => {
+    rows.forEach(({ conv, titleRanges, snippet }) => {
       const item = document.createElement("button");
       item.type = "button";
       item.className = "ai-agent-history-item";
@@ -229,7 +283,8 @@ export function createHistoryPanel(options = {}) {
       const displayTitle = displayTitleFor(conv);
       const titleEl = document.createElement("div");
       titleEl.className = "ai-agent-history-item-title";
-      titleEl.textContent = displayTitle;
+      if (titleRanges.length && displayTitle === (conv.manualTitle || conv.title)) appendHighlighted(titleEl, displayTitle, titleRanges);
+      else titleEl.textContent = displayTitle;
       // PHASE 5: per-item direction, not a blanket rtl on the whole list —
       // a title can be an English-typed prompt even in an otherwise
       // Arabic-first UI (see detectDirection's own doc: first strong
@@ -243,6 +298,13 @@ export function createHistoryPanel(options = {}) {
       timeEl.textContent = formatRelativeTime(conv.updatedAt || conv.createdAt || Date.now());
 
       textCol.appendChild(titleEl);
+      if (snippet) {
+        const snippetEl = document.createElement("div");
+        snippetEl.className = "ai-agent-history-item-snippet";
+        snippetEl.dir = "auto";
+        appendHighlighted(snippetEl, snippet.text, snippet.ranges);
+        textCol.appendChild(snippetEl);
+      }
       textCol.appendChild(timeEl);
       // Desktop rich tooltip (full title, last-reply preview, message count,
       // time). The time row is hidden on hover-capable devices via CSS because

@@ -34,10 +34,10 @@ export function splitTranscriptParts(lines, maxChars = TRANSCRIPT_PART_CHARS) {
 }
 
 const REASONS = {
-  no_captions: "الفيديو لا يحتوي على ترجمة أو نص مكتوب",
-  blocked: "تعذّر جلب نص الفيديو من الخادم حاليًا",
-  upstream: "تعذّر الاتصال بيوتيوب لجلب النص",
-  service: "خدمة جلب النص غير متاحة حاليًا",
+  no_captions: "the video has no captions or written transcript",
+  blocked: "the transcript could not be fetched from the server right now",
+  upstream: "YouTube could not be reached to fetch the transcript",
+  service: "the transcript service is unavailable right now",
 };
 
 /**
@@ -46,21 +46,21 @@ const REASONS = {
  * @param {{part?:number, maxChars?:number}} [opts]
  */
 export function buildSummarizeResult(details, transcript, { part = 1, maxChars = TRANSCRIPT_PART_CHARS } = {}) {
-  const head = [`الفيديو: ${details?.title || "بدون عنوان"}`];
-  if (details?.channelTitle) head.push(`القناة: ${details.channelTitle}`);
-  if (Number.isInteger(details?.durationSeconds)) head.push(`المدة: ${formatTimestamp(details.durationSeconds)}`);
-  if (details?.publishedAt) head.push(`تاريخ النشر: ${String(details.publishedAt).slice(0, 10)}`);
+  const head = [`Video: ${details?.title || "Untitled"}`];
+  if (details?.channelTitle) head.push(`Channel: ${details.channelTitle}`);
+  if (Number.isInteger(details?.durationSeconds)) head.push(`Duration: ${formatTimestamp(details.durationSeconds)}`);
+  if (details?.publishedAt) head.push(`Published: ${String(details.publishedAt).slice(0, 10)}`);
 
   if (!transcript?.available) {
     const why = REASONS[transcript?.reason] || REASONS.service;
     return [
       ...head,
-      `المصدر: الوصف فقط (${why}).`,
+      `Source: description only (${why}).`,
       "",
-      "وصف الفيديو:",
-      details?.description?.trim() || "(لا يوجد وصف)",
+      "Video description:",
+      details?.description?.trim() || "(no description)",
       "",
-      "المهمة: لا تتوفر نص للفيديو، فاذكر للمستخدم بوضوح أن الملخص مبني على العنوان والوصف فقط، ولا تخمّن ما قيل داخل الفيديو. إن كان الوصف يحوي فصولًا أو نقاطًا فاعرضها.",
+      "Task: no transcript is available, so tell the user clearly that the summary rests on the title and description only, and do not guess what is said in the video. If the description has chapters or bullet points, show them. Reply in the language of the user's message.",
     ].join("\n");
   }
 
@@ -68,17 +68,17 @@ export function buildSummarizeResult(details, transcript, { part = 1, maxChars =
   const total = Math.max(parts.length, 1);
   const n = Math.min(Math.max(Math.floor(Number(part)) || 1, 1), total);
   const lang = transcript.language ? ` · ${transcript.language}` : "";
-  const how = transcript.kind === "auto" ? "مُولَّد تلقائيًا (قد يحتوي أخطاء)" : "ترجمة بشرية";
+  const how = transcript.kind === "auto" ? "auto-generated, may contain errors" : "human-made captions";
   const out = [
     ...head,
-    `المصدر: نص الفيديو (${how}${lang}) — الجزء ${n} من ${total}`,
+    `Source: video transcript (${how}${lang}) — part ${n} of ${total}`,
     "",
     parts[n - 1] || "",
     "",
   ];
   if (n < total) {
-    out.push(`هذا الجزء ${n} من ${total}. للحصول على ملخص كامل استدعِ الأداة مرة أخرى بـ part=${n + 1} (حتى الجزء ${total}) ثم ادمج الأجزاء.`);
+    out.push(`This is part ${n} of ${total}. For a full summary call the tool again with part=${n + 1} (up to part ${total}) and merge the parts.`);
   }
-  out.push("المهمة: لخّص بالعربية اعتمادًا على النص أعلاه فقط (نقاط رئيسية بتسلسل زمني مع الطوابع الزمنية)، ولا تضف معلومات غير موجودة. اذكر للمستخدم أن الملخص مبني على نص الفيديو، وإن طلب حفظه فأنشئ درسًا بـ create_lesson.");
+  out.push("Task: summarize from the transcript above only (key points in time order with timestamps) and add nothing that is not in it. Reply in the language of the user's message. Tell the user the summary is based on the video transcript; if they ask to save it, create a lesson with create_lesson.");
   return out.join("\n");
 }

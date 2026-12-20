@@ -14,7 +14,7 @@
 //      supplies (local library, platform manifest, lazy content loader), so this file stays
 //      testable in plain Node.
 //
-// `hydration` and `needsContent` live only in memory (toAttachmentRef never copies them).
+// `hydration`, `needsContent` and `changedSinceAttach` live only in memory (toAttachmentRef never copies them).
 // =============================================================================
 
 import {
@@ -52,6 +52,57 @@ const base64Bytes = (b64) => {
 
 export const isPlatformAttachment = (att) => PLATFORM_ATTACHMENT_KINDS.includes(att?.kind);
 
+const isContainer = (att) => att?.kind === "folder" || att?.kind === "course";
+
+// ── has a restored folder/course changed since it was attached? ─────────────
+
+/**
+ * A short fingerprint (8 hex chars, FNV-1a) of a folder/course tree: kind, id and title of every node, in order.
+ * Counts alone would miss a renamed or swapped item. Stored in the reference (`fp`), so references stay small.
+ * @param {object[]} tree  payload.tree
+ * @returns {string} "" for an empty or missing tree
+ */
+export function treeFingerprint(tree) {
+  if (!Array.isArray(tree) || !tree.length) return "";
+  let hash = 0x811c9dc5;
+  const feed = (text) => {
+    for (let i = 0; i < text.length; i++) {
+      hash ^= text.charCodeAt(i);
+      hash = Math.imul(hash, 0x01000193) >>> 0;
+    }
+  };
+  const walk = (nodes) => {
+    for (const node of nodes || []) {
+      feed(`${node?.kind || ""}|${node?.id ?? ""}|${node?.title ?? ""}|`);
+      if (node?.children?.length) { feed("("); walk(node.children); feed(")"); }
+    }
+  };
+  walk(tree);
+  return hash.toString(16).padStart(8, "0");
+}
+
+const factsKey = (summary) => String(summary ?? "").replace(/\s+/g, " ").trim();
+
+/**
+ * Did a restored folder/course change since it was attached? `stub` is the reference as stored (its `fp` and
+ * `summary`), `current` the item rebuilt from the manifest. The fingerprint decides when the reference has one;
+ * chats saved before it existed fall back to the summary facts (the counts). Other kinds: always false.
+ */
+export function attachmentChangedSinceAttach(stub, current) {
+  if (!isContainer(stub) || !isContainer(current)) return false;
+  const now = treeFingerprint(current.payload?.tree);
+  if (stub.fp && now) return stub.fp !== now;
+  const before = factsKey(stub.summary);
+  const after = factsKey(current.summary);
+  return Boolean(before && after && before !== after);
+}
+
+/** The note the preview shows for a restored item whose content changed since it was attached. */
+export const CHANGED_SINCE_ATTACH_NOTE = "تم تحديث محتوى هذا العنصر منذ إرفاقه";
+
+/** The line the model reads in the `<attachment>` block when the tree it gets is the current one, not the attached one. */
+export const CHANGED_SINCE_ATTACH_HINT = "(Note: this folder/course changed after the user attached it. The tree above is the CURRENT one; earlier messages or summaries may describe an older state.)";
+
 /**
  * One attachment -> its stored reference, or null when there is nothing worth storing.
  * @param {object} att
@@ -69,6 +120,9 @@ export function toAttachmentRef(att) {
       title,
       source: att.source,
       summary: att.summary ? String(att.summary).slice(0, REF_SUMMARY_MAX) : undefined,
+      // folder/course only: the tree as attached (kept from the stored reference when there is one, so a later save
+      // cannot hide a change), as an 8-char fingerprint.
+      fp: isContainer(att) ? (att.fp || treeFingerprint(att.payload?.tree) || undefined) : undefined,
     });
   }
   if (att.kind === "file" || (!att.kind && (att.name || att.base64))) {
@@ -96,6 +150,7 @@ function refToAttachment(ref) {
     title: ref.title || ref.name,
     source: ref.source,
     summary: ref.summary,
+    fp: ref.fp,
   });
   att.hydration = HYDRATION.PENDING;
   if (att.id == null) att.legacy = true; // saved before references carried an id
@@ -129,6 +184,7 @@ export const needsHydration = (att) => att?.hydration === HYDRATION.PENDING || a
 
 /** The note the preview shows when the real content could not be restored; "" when there is nothing to say. */
 export function hydrationNote(att) {
+  if (att?.hydration === HYDRATION.READY && att.changedSinceAttach) return CHANGED_SINCE_ATTACH_NOTE;
   if (att?.hydration === HYDRATION.MISSING) return "المحتوى لم يعد متاحًا";
   if (att?.hydration === HYDRATION.UNMATCHED) return "أعد إرفاق العنصر لعرض محتواه";
   if (att?.hydration === HYDRATION.FAILED) return "تعذّر تحميل المحتوى حاليًا";
@@ -254,14 +310,15 @@ export function createAttachmentHydrator(resolvers = {}, { timeoutMs = 10000, co
   const contentInflight = new WeakMap();
   let batchCache = null; // shares one lookup between identical references of a single hydrateAll()
 
-  const lookup = async (att) => {
+  // `opts.force` reaches the resolvers, so a cached lookup is skipped (see ai-agent-library-search.js).
+  const lookup = async (att, opts = {}) => {
     const ref = att;
     if (att.id != null) {
-      if (att.source === "local") return (await resolvers.resolveLocal?.(ref)) || null;
-      if (att.source === "platform") return (await resolvers.resolvePlatform?.(ref)) || null;
-      return (await resolvers.resolveLocal?.(ref)) || (await resolvers.resolvePlatform?.(ref)) || null;
+      if (att.source === "local") return (await resolvers.resolveLocal?.(ref, opts)) || null;
+      if (att.source === "platform") return (await resolvers.resolvePlatform?.(ref, opts)) || null;
+      return (await resolvers.resolveLocal?.(ref, opts)) || (await resolvers.resolvePlatform?.(ref, opts)) || null;
     }
-    return (await resolvers.findLocalByTitle?.(ref)) || (await resolvers.findPlatformByTitle?.(ref)) || null;
+    return (await resolvers.findLocalByTitle?.(ref, opts)) || (await resolvers.findPlatformByTitle?.(ref, opts)) || null;
   };
 
   const cacheKey = (att) => (att.id != null
@@ -275,16 +332,21 @@ export function createAttachmentHydrator(resolvers = {}, { timeoutMs = 10000, co
     return batchCache.get(key);
   };
 
-  /** Resolves one stub in place. Never throws. */
-  function hydrate(att) {
-    if (!att || isDone(att.hydration) || !isPlatformAttachment(att)) return Promise.resolve(att);
+  /**
+   * Resolves one stub in place. Never throws. `force` resolves it again even when it is already done, and skips
+   * every cache (used by "Refresh attachment").
+   */
+  function hydrate(att, { force = false } = {}) {
+    if (!att || (!force && isDone(att.hydration)) || !isPlatformAttachment(att)) return Promise.resolve(att);
     if (inflight.has(att)) return inflight.get(att);
     const run = (async () => {
       try {
-        const found = await withTimeout(lookupShared(att), timeoutMs);
+        const found = await withTimeout(force ? lookup(att, { force: true }) : lookupShared(att), timeoutMs);
         if (found) {
           const { hydration: _h, legacy: _l, ...real } = found;
+          const changed = attachmentChangedSinceAttach(att, real); // compare BEFORE the stored summary/fp are overwritten
           Object.assign(att, real);
+          if (changed) att.changedSinceAttach = true;
           delete att.legacy;
           att.hydration = HYDRATION.READY;
         } else {
@@ -342,4 +404,28 @@ export function createAttachmentHydrator(resolvers = {}, { timeoutMs = 10000, co
   }
 
   return { hydrate, hydrateAll, ensureContent };
+}
+
+// ── refresh a restored folder/course ─────────────────────────────────────────
+
+/** Folders and courses that came from the platform or the user's library can be refreshed. */
+export const canRefreshAttachment = (att) => isContainer(att) && att.id != null;
+
+/**
+ * Re-resolves a folder/course from the library NOW (no cache) and replaces its tree/summary in place, so the next
+ * turn carries the current tree. The stored fingerprint moves to the current tree and the "changed since attached"
+ * flag is cleared (the model gets the current tree from now on).
+ * @returns {Promise<{status: "updated"|"unchanged"|"missing"|"failed"|"unsupported"}>}
+ */
+export async function refreshAttachment(att, hydrator) {
+  if (!canRefreshAttachment(att) || !hydrator?.hydrate) return { status: "unsupported" };
+  const before = treeFingerprint(att.payload?.tree) || att.fp || "";
+  await hydrator.hydrate(att, { force: true });
+  if (att.hydration === HYDRATION.MISSING || att.hydration === HYDRATION.UNMATCHED) return { status: "missing" };
+  if (att.hydration !== HYDRATION.READY) return { status: "failed" };
+  const now = treeFingerprint(att.payload?.tree);
+  att.fp = now || att.fp;
+  const wasStale = att.changedSinceAttach === true;
+  delete att.changedSinceAttach;
+  return { status: (before && now && before !== now) || wasStale ? "updated" : "unchanged" };
 }

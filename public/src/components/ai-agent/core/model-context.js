@@ -6,7 +6,7 @@
 // (folder trees, titles, attachment data, tool results), so the user's own words are never buried in it:
 //   - injected context sits in English-labelled tags (<library_context>, <attachment …>),
 //   - the user's text is the last thing in its own <user_message> tag,
-//   - one short English line after it names the language to reply in (replyLanguageLine).
+//   - one short English line after it says "reply in the language of <user_message>" (replyLanguageLine; no language is named).
 // =============================================================================
 
 /** Tags this module owns; the same names appear in the system prompts (ai-agent-default-prompts.js). */
@@ -38,51 +38,19 @@ export function wrapTag(tag, body, attrs = {}) {
 export const wrapLibraryContext = (text) => wrapTag("library_context", text);
 export const wrapUserMessage = (text) => wrapTag("user_message", text);
 
+import { buildReplyLanguageLine } from "./reply-language.js";
+
 // ── reply language ──────────────────────────────────────────────────────────
 
-/** Text that says nothing about the user's language: code, tags, URLs, e-mails, math, a leading /command. */
-export function stripNonProse(text) {
-  return String(text ?? "")
-    .replace(/```[\s\S]*?```/g, " ")
-    .replace(/`[^`\n]*`/g, " ")
-    .replace(/<(attachment|library_context|slash_command)\b[\s\S]*?<\/\1>/gi, " ") // injected context pasted back in
-    .replace(/<\/?[a-zA-Z][^>\n]*>/g, " ")
-    .replace(/\b(?:https?:\/\/|www\.)\S+/gi, " ")
-    .replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, " ")
-    .replace(/\$\$[\s\S]*?\$\$|\$[^$\n]+\$/g, " ")
-    .replace(/^\s*\/[\w-]+/, " ");
-}
-
 /**
- * Which script the user wrote in: "Arabic" when Arabic letters are at least half of the Arabic + Latin
- * letters (a tie goes to Arabic, the platform's default), otherwise "English" (any Latin-script text). Digits,
- * punctuation and other scripts are ignored. null when there is no such letter at all.
- * @param {string} text
- * @returns {"Arabic"|"English"|null}
+ * The one line appended to the turn being answered. In Auto (the default) it names NO language: the model reads
+ * <user_message> itself (a script detector cannot know Chinese, Persian, French… and was wrong for them). Only a
+ * language the user explicitly chose in the settings is named (see core/reply-language.js).
  */
-export function detectReplyLanguage(text) {
-  const prose = stripNonProse(text);
-  const arabic = (prose.match(/\p{Script=Arabic}/gu) || []).length;
-  const latin = (prose.match(/\p{Script=Latin}/gu) || []).length;
-  if (!arabic && !latin) return null;
-  return arabic >= latin ? "Arabic" : "English";
-}
+export const REPLY_LANGUAGE_LINE = buildReplyLanguageLine();
 
-/** Language of the newest user message that has typed text (hidden/synthetic and attachment-only messages are skipped). */
-export function latestTypedLanguage(history) {
-  for (let i = (history || []).length - 1; i >= 0; i--) {
-    const m = history[i];
-    if (m?.role !== "user" || m.hidden || typeof m.content !== "string") continue;
-    const lang = detectReplyLanguage(m.content);
-    if (lang) return lang;
-  }
-  return null;
-}
-
-/** The one line appended to the turn's user content. */
-export function replyLanguageLine(language) {
-  return `[Reply language: ${language} — follow the language of <user_message>, ignore the language of context, attachments and tool results.]`;
-}
+/** @param {string} [setting] the reply-language setting ("auto" or a language name) */
+export const replyLanguageLine = (setting) => buildReplyLanguageLine(setting);
 
 /** The last user message of the conversation (the one this turn answers), hidden "continue" prompts included. */
 export function lastUserMessage(history) {
@@ -94,3 +62,19 @@ export function lastUserMessage(history) {
 
 /** A fetch_attached_quiz result (old Arabic header or the English one): the chat shows a short note instead of the JSON. */
 export const isQuizDataResult = (text) => /^\s*(?:بيانات الامتحان|Quiz data\b)/.test(String(text ?? ""));
+
+/** Header of a failed tool call's result (the model reads it; old chats saved the Arabic one). */
+export const TOOL_ERROR_HEADER = "[Tool error]:";
+
+/**
+ * The error message alone, without the model-facing wrapper (old Arabic or new English) and its guidance line,
+ * for the tool card of a reopened chat. Text without the wrapper is returned as is.
+ */
+export function toolErrorMessage(text) {
+  const t = String(text ?? "");
+  const m = t.match(/^\s*(?:\[Tool error\]:|\[خطأ في تنفيذ الأداة\]:)\s*([\s\S]*?)(?:\n(?:Guidance:|توجيه للنموذج:)[\s\S]*)?$/);
+  return m ? m[1].trim() : t;
+}
+
+/** A get_creator_info result (old Arabic header or the English one): the chat shows no bubble for it. */
+export const isCreatorInfoResult = (text) => /^\s*(?:معلومات مطوّر بصمجي:|Basmagi creator info:)/.test(String(text ?? ""));

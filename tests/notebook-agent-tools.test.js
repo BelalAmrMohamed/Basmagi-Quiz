@@ -43,8 +43,8 @@ test("add / edit / delete / run work through the handle", async () => {
   assert.equal(h.cells[2].source, "x=10");
   await call("notebook_delete_cell", { cell: 4 }, h);
   assert.equal(h.cells.length, 3);
-  assert.match(await call("notebook_run_cell", { cell: 2 }, h), /الناتج:\n5/);
-  await assert.rejects(call("notebook_run_cell", { cell: 1 }, h), /ليست خلية كود/);
+  assert.match(await call("notebook_run_cell", { cell: 2 }, h), /Output:\n5/);
+  await assert.rejects(call("notebook_run_cell", { cell: 1 }, h), /not a code cell/);
 });
 
 test("challenges: add, normalize, edit, remove; invalid input is rejected without touching the notebook", async () => {
@@ -57,8 +57,8 @@ test("challenges: add, normalize, edit, remove; invalid input is rejected withou
   assert.equal(h.cells[1].challenge, undefined);
   const before = JSON.stringify(h.cells);
   await assert.rejects(call("notebook_add_cell", { type: "code", source: "a", challenge: { expectedOutput: "(", matchMode: "regex" } }, h));
-  await assert.rejects(call("notebook_add_cell", { type: "markdown", source: "a", challenge: { expectedOutput: "1" } }, h), /الكود فقط/);
-  await assert.rejects(call("notebook_edit_cell", { cell: 9, source: "z" }, h), /رقم الخلية/);
+  await assert.rejects(call("notebook_add_cell", { type: "markdown", source: "a", challenge: { expectedOutput: "1" } }, h), /code cells only/);
+  await assert.rejects(call("notebook_edit_cell", { cell: 9, source: "z" }, h), /Invalid cell number/);
   assert.equal(JSON.stringify(h.cells), before);
   await call("notebook_add_cell", { type: "code", source: "a", challenge: { expectedOutput: "1", testStdin: "1" } }, h, "matlab");
   assert.equal(h.cells.at(-1).challenge.testStdin, undefined, "stdin is C++ only and dropped for MATLAB");
@@ -66,7 +66,7 @@ test("challenges: add, normalize, edit, remove; invalid input is rejected withou
 });
 
 test("the last remaining cell cannot be deleted", async () => {
-  await assert.rejects(call("notebook_delete_cell", { cell: 1 }, fakeHandle([{ type: "code", source: "a" }])), /الوحيدة/);
+  await assert.rejects(call("notebook_delete_cell", { cell: 1 }, fakeHandle([{ type: "code", source: "a" }])), /only cell/);
 });
 
 test("notebook_set_cells replaces all cells and registers 1-click undo", async () => {
@@ -101,8 +101,8 @@ test("notebook_run_all and notebook_clear_outputs work through the handle", asyn
   let cleared = null;
   h.clearOutputs = (n) => { cleared = n ?? "all"; };
   const runMsg = await call("notebook_run_all", {}, h);
-  assert.match(runMsg, /خلية 2/);
-  assert.match(runMsg, /خلية 3/);
+  assert.match(runMsg, /Cell 2/);
+  assert.match(runMsg, /Cell 3/);
   await call("notebook_clear_outputs", { cell: 2 }, h);
   assert.equal(cleared, 2);
   await call("notebook_clear_outputs", {}, h);
@@ -132,7 +132,7 @@ test("workspace file tools list, read, and write files", async () => {
   assert.match(imgReadOut, /256×256, grayscale/);
   const readOut = await runNotebookTool({ name: "notebook_read_file", input: { path: "helper.m" } }, { handle: h, runtime: "matlab", bridge, runtimeFiles: rtFiles });
   assert.match(readOut, /y = x \+ 1/);
-  await assert.rejects(runNotebookTool({ name: "notebook_read_file", input: { path: "../secret.txt" } }, { handle: h, runtime: "matlab", bridge }), /غير صالح/);
+  await assert.rejects(runNotebookTool({ name: "notebook_read_file", input: { path: "../secret.txt" } }, { handle: h, runtime: "matlab", bridge }), /Invalid file name/);
 });
 
 test("workspace rename/delete, samples, and search_cells work", async () => {
@@ -159,5 +159,5 @@ test("workspace rename/delete, samples, and search_cells work", async () => {
   assert.ok(files.has("pepper.png"));
 
   const searchOut = await runNotebookTool({ name: "notebook_search_cells", input: { query: "imread" } }, { handle: h, runtime: "matlab" });
-  assert.match(searchOut, /خلية 2 \[code\]/);
+  assert.match(searchOut, /Cell 2 \[code\]/);
 });

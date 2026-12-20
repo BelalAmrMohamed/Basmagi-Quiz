@@ -1,5 +1,6 @@
 import { ATTACHMENT_KIND_LABEL_AR, ATTACHMENT_NOTEBOOK_ICON_SVG, ATTACHMENT_YOUTUBE_ICON_SVG } from "./core/chat-attachments.js";
 import { formatBytes } from "./ai-agent-attachment-preview.js";
+import { creatorCardModelSummary } from "./ai-agent-creator-tools.js";
 import {
   ICON_COPY,
   ICON_DOWNLOAD,
@@ -53,9 +54,19 @@ function parseResult(value, prefix) {
   }
 }
 
-export function platformItemCardModelSummary(value) {
+function itemCardSummaryEn(item) {
+  const names = { quiz: "quiz", lesson: "lesson", notebook: "notebook", folder: "folder", course: "course", youtube_video: "YouTube video", youtube_playlist: "YouTube playlist" };
+  const noun = names[item.kind] || "item";
+  const title = item.title || "Untitled";
+  if (item.existing) return `The ${noun} "${title}" already exists in the user's library (no new copy was added); a card that opens it was shown in the chat.`;
+  if (item.kind === "youtube_video" || item.kind === "youtube_playlist") return `The ${noun} "${title}" was added to the user's library; a card that opens it was shown in the chat.`;
+  return `The ${noun} "${title}" was created and added to the user's library; a card that opens it was shown in the chat.`;
+}
+
+export function platformItemCardModelSummary(value, { lang = "ar" } = {}) {
   const item = parseResult(value, ITEM_CARD_PREFIX);
   if (!item) return value;
+  if (lang === "en") return itemCardSummaryEn(item);
   const names = { quiz: "الامتحان", lesson: "الدرس", notebook: "الدفتر", folder: "المجلد", course: "المادة" };
   if (item.kind === "youtube_video" || item.kind === "youtube_playlist") {
     if (item.existing) {
@@ -67,18 +78,20 @@ export function platformItemCardModelSummary(value) {
   return `تم إنشاء ${names[item.kind] || "العنصر"} «${item.title || "بدون عنوان"}» وإضافته إلى مكتبة المستخدم.`;
 }
 
-export function flashcardDeckModelSummary(value) {
+export function flashcardDeckModelSummary(value, { lang = "ar" } = {}) {
   const deck = parseResult(value, FLASHCARD_DECK_PREFIX);
   if (!deck) return value;
   const count = Array.isArray(deck.cards) ? deck.cards.length : 0;
+  if (lang === "en") return `An interactive deck of ${count} review flashcards titled "${deck.title || "Lesson cards"}" was shown in the chat.`;
   return `تم عرض ${count} بطاقة مراجعة تفاعلية بعنوان «${deck.title || "بطاقات الدرس"}» داخل المحادثة.`;
 }
 
-export function generatedFileModelSummary(value) {
+export function generatedFileModelSummary(value, { lang = "ar" } = {}) {
   const file = parseResult(value, GENERATED_FILE_CARD_PREFIX);
   if (!file) return value;
   const size = formatBytes(file.sizeBytes);
-  const name = file.filename || file.title || "ملف";
+  const name = file.filename || file.title || (lang === "en" ? "file" : "ملف");
+  if (lang === "en") return `The file "${name}"${size ? ` (${size})` : ""} was created and its card (preview, copy, download) was shown to the user.`;
   return `تم إنشاء الملف «${name}»${size ? ` (${size})` : ""} وعرض بطاقته للمستخدم للمعاينة والنسخ والتحميل.`;
 }
 
@@ -378,12 +391,18 @@ export function renderGeneratedFileCard(value) {
   return card;
 }
 
-export function resultCardModelSummary(value) {
-  if (platformItemCardModelSummary(value) !== value) return platformItemCardModelSummary(value);
-  if (flashcardDeckModelSummary(value) !== value) return flashcardDeckModelSummary(value);
-  return generatedFileModelSummary(value);
+/** `lang: "en"` is the wording the MODEL reads (the wire); the default Arabic one is for people (chat export). */
+export function resultCardModelSummary(value, options = {}) {
+  if (platformItemCardModelSummary(value, options) !== value) return platformItemCardModelSummary(value, options);
+  if (flashcardDeckModelSummary(value, options) !== value) return flashcardDeckModelSummary(value, options);
+  return generatedFileModelSummary(value, options);
 }
 
 export function renderResultCard(value) {
   return renderPlatformItemCard(value) || renderFlashcardDeck(value) || renderGeneratedFileCard(value);
+}
+
+/** What the MODEL reads for a tool result: card results (item, flashcards, file, creator) become one English line. */
+export function toolResultForModel(value) {
+  return creatorCardModelSummary(resultCardModelSummary(value, { lang: "en" }), { lang: "en" });
 }

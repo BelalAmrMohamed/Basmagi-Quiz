@@ -1,4 +1,5 @@
 import { wrapTag } from "./model-context.js";
+import { CHANGED_SINCE_ATTACH_HINT } from "./attachment-refs.js";
 
 // PHASE 3 icons for the attachment tiles — a generic file glyph (used for
 // any file attachment that isn't an image; images get a real thumbnail
@@ -67,6 +68,7 @@ export function expandPlatformAttachment(att, { compact = false } = {}) {
       + "fetch_attached_quiz for any node with kind=quiz, fetch_attached_lesson for any node with kind=lesson or kind=notebook (notebooks hold the code), "
       + "summarize_youtube for a YouTube video. Use the node id exactly as it appears in the tree.)";
   }
+  if ((att.kind === "folder" || att.kind === "course") && att.changedSinceAttach === true) hint = `${hint ? `${hint}\n` : ""}${CHANGED_SINCE_ATTACH_HINT}`;
   // A quiz/lesson attached without its content (e.g. picked with `@`, or restored from a saved chat whose body
   // loads on demand) is only readable through its id.
   if (att.needsContent === true && att.id) {
@@ -134,4 +136,16 @@ export function describeAttachment(att) {
   const fact = String(att?.summary || "").split(/\s+—\s+/)[0].trim();
   const accent = key === "youtube_video" || key === "youtube_playlist" || key === "youtube" ? "youtube" : key || "file";
   return { title, subtitle: [kindLabel, fact.length <= 40 ? fact : ""].filter(Boolean).join(" · "), accent, badge: kindLabel, thumb: "" };
+}
+
+/**
+ * A small chip on an attachment card, visible without opening the preview: set when the restored item no longer
+ * exists (or an old chat's attachment could not be matched). Bilingual text; the card picks by UI language.
+ * @returns {{kind: "unavailable", label: {ar: string, en: string}}|null}
+ */
+export function attachmentFlag(att) {
+  if (att?.hydration === "missing" || att?.hydration === "unmatched") {
+    return { kind: "unavailable", label: { ar: "غير متاح", en: "Unavailable" } };
+  }
+  return null;
 }

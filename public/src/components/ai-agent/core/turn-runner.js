@@ -11,7 +11,7 @@
 
 import { runAgentLoop, newTurnId } from "./agent-loop.js";
 import { createToolContext } from "./undo.js";
-import { lastUserMessage, latestTypedLanguage, replyLanguageLine, wrapLibraryContext } from "./model-context.js";
+import { lastUserMessage, replyLanguageLine, wrapLibraryContext } from "./model-context.js";
 
 export const ATTACHMENT_TOOLS = ["fetch_attached_quiz", "fetch_attached_lesson", "search_attached_content"];
 
@@ -51,6 +51,7 @@ export function findSupersededTreeAttachments(history) {
  * @param {string} [deps.settings.ownKey]
  * @param {boolean} deps.settings.hasOwnKey
  * @param {string} deps.settings.systemPrompt
+ * @param {string} [deps.settings.replyLanguage]  the reply-language setting: "auto" (default) or a language name
  * @param {boolean} [deps.settings.enableTools]
  * @param {string[]} [deps.settings.toolNames]
  * @param {string|Function|null} [deps.settings.contextPrompt]
@@ -63,6 +64,7 @@ export function findSupersededTreeAttachments(history) {
  * @param {(text: string) => (HTMLElement|null)} deps.renderResultCard
  * @param {(text: string) => (HTMLElement|null)} deps.renderCreatorCard
  * @param {() => Promise<void>} deps.persist  saves the conversation
+ * @param {() => void} [deps.onLibraryChanged]  called after a tool that changed the library (drops cached lookups)
  * @param {() => Promise<unknown>} [deps.beforeTurn]  awaited before the first model call (best effort, errors are
  *   ignored): the chat panel uses it to finish restoring the attachments of a reopened chat, so the model gets
  *   the real folder trees and not just their titles
@@ -70,11 +72,14 @@ export function findSupersededTreeAttachments(history) {
  *   onThinking(thinking), onAssistantMessage(text, thinking), setStep({label,kind,step}),
  *   resetToolGroup(), addToolCard(tc) -> card, flushResultCards(cards), showError(msg, debug?), finish()
  */
+/** Tools that create / change / remove library items: restored attachments must be looked up again afterwards. */
+export const LIBRARY_MUTATING_TOOL = /^(create|edit|delete|rename|move|add|remove|update)_/;
+
 export async function runTurn(deps) {
   const total = { input: 0, output: 0 };
   const {
     history, signal, sessionExecutedTools, pendingUndoNotes, settings, auth, apiUrl, serializeWireMessage,
-    onToolCall, getAttachmentToolHandler, renderResultCard, renderCreatorCard, persist, ui, beforeTurn,
+    onToolCall, getAttachmentToolHandler, renderResultCard, renderCreatorCard, persist, ui, beforeTurn, onLibraryChanged,
   } = deps;
 
   // One id per user message: the server charges the daily quota once per turnId
@@ -100,7 +105,6 @@ export async function runTurn(deps) {
   const combinedContext = [resolvedContextPrompt, summaryText].filter(Boolean).join("\n\n");
 
   const lastUser = lastUserMessage(history);
-  const replyLanguage = latestTypedLanguage(history);
 
   try {
     let authToken = null;
@@ -136,9 +140,9 @@ export async function runTurn(deps) {
         if (m === history[0] && combinedContext) {
           wire.content = [wrapLibraryContext(combinedContext), wire.content].filter(Boolean).join("\n\n");
         }
-        // The turn being answered ends with one English line naming the reply language (from the user's latest
-        // typed text), so Arabic context, attachments and tool results above it cannot decide it.
-        if (m === lastUser && replyLanguage) wire.content = [wire.content, replyLanguageLine(replyLanguage)].filter(Boolean).join("\n\n");
+        // The turn being answered ends with one English line pointing at <user_message> (language-free in Auto; names the language only when the user chose one), so Arabic
+        // context, attachments and tool results above it cannot decide the reply language. Also on attachment-only turns.
+        if (m === lastUser) wire.content = [wire.content, replyLanguageLine(settings.replyLanguage)].filter(Boolean).join("\n\n");
         return wire;
       },
       sessionExecutedTools,
@@ -168,6 +172,7 @@ export async function runTurn(deps) {
         // Second argument: handlers may call ctx.registerUndo(...) (see core/undo.js).
         const ctx = createToolContext(cardsByCallId.get(toolCall?.id), (label) => pendingUndoNotes.push(label), { attachments: collectConversationAttachments(history) });
         const resultText = await handler(toolCall, ctx);
+        if (LIBRARY_MUTATING_TOOL.test(String(toolCall?.name || ""))) onLibraryChanged?.();
         if (resultText) {
           const resultCard = renderResultCard(resultText);
           const creatorCard = resultCard ? null : renderCreatorCard(resultText);

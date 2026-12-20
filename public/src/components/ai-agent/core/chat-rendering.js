@@ -1,4 +1,6 @@
-import { describeAttachment } from "./chat-attachments.js";
+import { attachmentFlag, describeAttachment } from "./chat-attachments.js";
+import { pick } from "./ui-strings.js";
+import { stepLabel, thinkingLabel } from "./thinking-labels.js";
 
 export function createMessageRenderer(deps) {
   const {
@@ -6,6 +8,30 @@ export function createMessageRenderer(deps) {
     pageKey, options, openAttachmentPreviewModal, iconForAttachment, addCopyButton, addSpeakButton, addEditButton,
     onBranchConversation, resetErrorDedup,
   } = deps;
+
+// attachment object -> its card, so a card can be updated when the item it stands for finishes restoring.
+const cardsByAttachment = new WeakMap();
+
+/** Shows / clears the "unavailable" chip on the card of one attachment (see attachmentFlag). */
+function syncAttachmentCard(att) {
+  const card = att && typeof att === "object" ? cardsByAttachment.get(att) : null;
+  if (!card) return;
+  const flag = attachmentFlag(att);
+  if (att.hydration) card.dataset.hydration = att.hydration;
+  else delete card.dataset.hydration;
+  card.classList.toggle("is-unavailable", !!flag);
+  const chip = card.querySelector(".ai-agent-msg-attachment-flag");
+  if (flag && !chip) {
+    const el = document.createElement("span");
+    el.className = "ai-agent-msg-attachment-flag";
+    el.dataset.flag = flag.kind;
+    el.textContent = pick(flag.label);
+    (card.querySelector(".ai-agent-msg-attachment-text") || card).appendChild(el);
+  } else if (!flag && chip) chip.remove();
+}
+function syncAttachmentCards(history) {
+  for (const m of history || []) for (const att of m?.attachments || []) syncAttachmentCard(att);
+}
 
 function appendMessage(role, content, attachmentsForDisplay, historyIndex) {
   // Wrapper around the bubble itself — copy/edit controls live in this
@@ -77,6 +103,8 @@ function appendMessage(role, content, attachmentsForDisplay, historyIndex) {
         openAttachmentPreviewModal(att, card);
       });
       row.appendChild(card);
+      cardsByAttachment.set(att, card);
+      syncAttachmentCard(att);
     });
     wrap.appendChild(row);
   }
@@ -140,11 +168,6 @@ function appendMessage(role, content, attachmentsForDisplay, historyIndex) {
   return el;
 }
 
-const THINKING_LABELS = {
-  ar: { live: "يفكر…", idle: "تفكير", done: (sec) => `فكّر لمدة ${sec.toLocaleString("ar-EG")} ث` },
-  en: { live: "Thinking…", idle: "Thinking", done: (sec) => `Thought for ${sec}s` },
-};
-
 const THINKING_CHEVRON =
   '<svg class="ai-agent-thinking-chevron" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
 
@@ -162,7 +185,11 @@ function updateThinkingBlock(block, patch = {}) {
   const label = block.querySelector(".ai-agent-thinking-label");
   if (patch.dir) block.dir = patch.dir;
   if (typeof patch.live === "boolean") {
+    const wasLive = block.classList.contains("ai-agent-thinking--live");
     block.classList.toggle("ai-agent-thinking--live", patch.live);
+    // The live step's clock starts when it goes live (not on every streamed update) and stops when it is over.
+    if (patch.live && !wasLive) block.dataset.liveSince = String(Date.now());
+    if (!patch.live) delete block.dataset.liveSince;
     // A later step of the same turn starts thinking again: open it back up unless the reader closed it by hand.
     if (patch.live && !block.dataset.userToggled) block.open = true;
   }
@@ -184,12 +211,24 @@ function updateThinkingBlock(block, patch = {}) {
     body.children[index].innerHTML = renderMarkdown(patch.text);
     if (stick) body.scrollTop = body.scrollHeight;
   }
+  const lang = block.dir === "rtl" ? "ar" : "en";
+  // The divider before every section after the first says which step it is ("Step 2" / "الخطوة 2").
+  if (body && (typeof patch.text === "string" || patch.dir)) {
+    for (let i = 1; i < body.children.length; i++) body.children[i].dataset.stepLabel = stepLabel(i + 1, lang);
+  }
   if (label) {
-    const t = THINKING_LABELS[block.dir === "rtl" ? "ar" : "en"];
-    const ms = Number(block.dataset.durationMs);
-    if (block.classList.contains("ai-agent-thinking--live")) label.textContent = t.live;
-    else if (ms > 0) label.textContent = t.done(Math.max(1, Math.round(ms / 1000)));
-    else label.textContent = t.idle;
+    const ms = Number(block.dataset.durationMs) || 0;
+    const since = Number(block.dataset.liveSince) || 0;
+    // The text only changes when the whole second does, so a streamed update never rewrites it (1 / second at most).
+    // Under reduced motion the live label stays static ("Thinking…") instead of counting.
+    const next = thinkingLabel({
+      lang,
+      live: block.classList.contains("ai-agent-thinking--live"),
+      ms,
+      liveMs: ms + (since ? Date.now() - since : 0),
+      showElapsed: document.documentElement?.dataset?.motion !== "reduced",
+    });
+    if (label.textContent !== next) label.textContent = next;
   }
   // Auto-collapse once thinking is over, unless the reader toggled it by hand.
   if (patch.collapse && !block.dataset.userToggled) block.open = false;
@@ -229,5 +268,5 @@ function appendThinkingBlock(text, opts) {
   return block;
 }
 
-  return { appendMessage, buildThinkingBlock, appendThinkingBlock, updateThinkingBlock };
+  return { appendMessage, buildThinkingBlock, appendThinkingBlock, updateThinkingBlock, syncAttachmentCard, syncAttachmentCards };
 }

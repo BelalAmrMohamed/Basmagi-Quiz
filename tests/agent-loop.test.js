@@ -68,7 +68,7 @@ test("exact duplicate (different key order) gets the already-done result and the
     assert.deepEqual(texts, ["final"]);
     const toolMsgs = history.filter((m) => m.role === "tool");
     assert.equal(toolMsgs.length, 2);
-    assert.match(toolMsgs[1].content, /مسبقاً/);
+    assert.match(toolMsgs[1].content, /already ran/);
   } finally { fake.restore(); }
 });
 
@@ -354,7 +354,7 @@ test("an exact duplicate inside one batch runs once", async () => {
     assert.deepEqual(executed.sort(), ["a", "b"]);
     const tools = history.filter((m) => m.role === "tool");
     assert.deepEqual(tools.map((m) => m.toolCallId), ["d1", "d2", "d3"]);
-    assert.match(tools[1].content, /مسبقاً/);
+    assert.match(tools[1].content, /already ran/);
   } finally { fake.restore(); }
 });
 
