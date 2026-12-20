@@ -9,6 +9,11 @@ Issues in here have to be studies and tested well, then turned into a plan, befo
 
 [No bugs found for now]
 
+### Notebook Page: Annoying UI
+* When the user is typing code in a code cell, the `.cell-insert` makes some of the code invisible.
+![Screenshot](image.png)
+* Same issue but with 
+
 ## New Features
 
 ### Lesson video (noted, not done)

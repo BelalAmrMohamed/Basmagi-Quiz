@@ -1,4 +1,5 @@
 import { wrapTag } from "./model-context.js";
+import { CHANGED_SINCE_ATTACH_HINT } from "./attachment-refs.js";
 
 // PHASE 3 icons for the attachment tiles — a generic file glyph (used for
 // any file attachment that isn't an image; images get a real thumbnail
@@ -67,6 +68,7 @@ export function expandPlatformAttachment(att, { compact = false } = {}) {
       + "fetch_attached_quiz for any node with kind=quiz, fetch_attached_lesson for any node with kind=lesson or kind=notebook (notebooks hold the code), "
       + "summarize_youtube for a YouTube video. Use the node id exactly as it appears in the tree.)";
   }
+  if ((att.kind === "folder" || att.kind === "course") && att.changedSinceAttach === true) hint = `${hint ? `${hint}\n` : ""}${CHANGED_SINCE_ATTACH_HINT}`;
   // A quiz/lesson attached without its content (e.g. picked with `@`, or restored from a saved chat whose body
   // loads on demand) is only readable through its id.
   if (att.needsContent === true && att.id) {

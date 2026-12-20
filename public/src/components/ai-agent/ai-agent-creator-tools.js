@@ -34,14 +34,15 @@ export function parseCreatorCardResult(value) {
   }
 }
 
-export function creatorCardModelSummary(value) {
+export function creatorCardModelSummary(value, { lang = "ar" } = {}) {
   const card = parseCreatorCardResult(value);
-  return card ? `تم عرض بطاقة تفاعلية لمعلومات ${CREATOR.name} داخل المحادثة.` : value;
+  if (!card) return value;
+  return lang === "en" ? `An interactive card with ${CREATOR.name}'s details was shown in the chat.` : `تم عرض بطاقة تفاعلية لمعلومات ${CREATOR.name} داخل المحادثة.`;
 }
 
 export function handleCreatorToolCall(toolCall) {
   if (toolCall?.name === "get_creator_info") {
-    return `معلومات مطوّر بصمجي:\nالاسم: ${CREATOR.name}\nنبذة: ${CREATOR.description}\nالموقع الشخصي: ${CREATOR.portfolio}\nالملف الشخصي على بصمجي: ${CREATOR.platformProfile}\nيوتيوب: ${CREATOR.youtube}\nGitHub: ${CREATOR.github}\nمستقل: ${CREATOR.mostaql}\nUpwork: ${CREATOR.upwork}\nالبريد: ${CREATOR.email}\nواتساب: ${CREATOR.whatsapp}\nتيليجرام: ${CREATOR.telegram}`;
+    return `Basmagi creator info:\nName: ${CREATOR.name}\nAbout: ${CREATOR.description}\nPortfolio: ${CREATOR.portfolio}\nBasmagi profile: ${CREATOR.platformProfile}\nYouTube: ${CREATOR.youtube}\nGitHub: ${CREATOR.github}\nMostaql: ${CREATOR.mostaql}\nUpwork: ${CREATOR.upwork}\nEmail: ${CREATOR.email}\nWhatsApp: ${CREATOR.whatsapp}\nTelegram: ${CREATOR.telegram}`;
   }
 
   if (toolCall?.name === "display_creator_card") {

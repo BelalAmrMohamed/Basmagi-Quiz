@@ -83,10 +83,10 @@ async function searchYoutube({ query }) {
   if (!check.ok) throw userError(check.message);
   const data = await ytApi({ action: "search", q: check.query });
   const items = (data.items || []).slice(0, SEARCH_LIMIT);
-  if (items.length === 0) return `لا توجد نتائج لـ «${check.query}».`;
+  if (items.length === 0) return `No results for "${check.query}".`;
   const lines = items.map((it, i) =>
-    `${i + 1}. ${it.title} — ${it.channelTitle || "بدون قناة"} — ${canonicalWatchUrl(it.videoId)}`);
-  return [`نتائج البحث عن «${check.query}» (${items.length}):`, ...lines].join("\n");
+    `${i + 1}. ${it.title} — ${it.channelTitle || "no channel"} — ${canonicalWatchUrl(it.videoId)}`);
+  return [`Search results for "${check.query}" (${items.length}):`, ...lines].join("\n");
 }
 
 function listYoutube({ kind = "all", query = "" }) {
@@ -100,15 +100,15 @@ function listYoutube({ kind = "all", query = "" }) {
     wanted.includes(r?.meta?.type) &&
     (!needle || String(r.meta?.title || "").toLowerCase().includes(needle)));
   if (rows.length === 0) {
-    return `لا توجد فيديوهات أو قوائم يوتيوب${needle ? ` تطابق «${query}»` : ""} في «محتواي».`;
+    return `No YouTube videos or playlists${needle ? ` matching "${query}"` : ""} in the user's library.`;
   }
   const lines = rows.slice(0, LIST_LIMIT).map((r) => {
     const isPlaylist = r.meta.type === YOUTUBE_PLAYLIST_TYPE;
     const detail = isPlaylist ? describePlaylistCount(r) : (r.meta.channelTitle || "");
-    return `- ${r.meta.title || "بدون عنوان"} (${isPlaylist ? "قائمة تشغيل" : "فيديو"}${detail ? ` · ${detail}` : ""})`;
+    return `- ${r.meta.title || "Untitled"} (${isPlaylist ? "playlist" : "video"}${detail ? ` · ${detail}` : ""})`;
   });
-  if (rows.length > LIST_LIMIT) lines.push(`… و${rows.length - LIST_LIMIT} أخرى`);
-  return [`محتوى يوتيوب في «محتواي» (${rows.length}):`, ...lines].join("\n");
+  if (rows.length > LIST_LIMIT) lines.push(`… and ${rows.length - LIST_LIMIT} more`);
+  return [`YouTube content in the user's library (${rows.length}):`, ...lines].join("\n");
 }
 
 async function addYoutube({ url }) {
@@ -140,7 +140,7 @@ async function addYoutube({ url }) {
           existing: true,
         });
       }
-      return `لم يُحفظ شيء: ${result.skipped.join("، ") || "الفيديو موجود بالفعل في هذا المستوى."}`;
+      return `Nothing was saved: ${result.skipped.join(", ") || "the video is already saved at this level."}`;
     }
     const created = result.created?.[0];
     return createItemCardResult({

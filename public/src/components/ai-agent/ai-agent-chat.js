@@ -40,15 +40,16 @@ import { createMentionMenu, getQuickAccessMentionDefinitions } from "./ai-agent-
 import { createTelegramBotCard } from "../telegram-bot-card/telegram-bot-card.js";
 import { getPageActions, createSlashMenu } from "./ai-agent-actions.js";
 import { renderCreatorCard, creatorCardModelSummary } from "./ai-agent-creator-tools.js";
-import { generatedFileModelSummary, prunePdfPayloads, renderResultCard, resultCardModelSummary } from "./ai-agent-result-cards.js";
+import { prunePdfPayloads, toolResultForModel, renderResultCard, resultCardModelSummary } from "./ai-agent-result-cards.js";
 import { normalizeSuggestions, refreshEmptyState } from "./ai-agent-suggested-prompts.js";
 import { createToolCallCard } from "./components/tool-call-card.js";
 import { openAttachmentPreview } from "./ai-agent-attachment-preview.js";
 import { runTurn } from "./core/turn-runner.js";
 import { handleBuiltinFileToolCall } from "./core/file-tools.js";
 import { toPersistedMessages, serializeWireMessage as buildWireMessage } from "./core/chat-messages.js";
-import { isQuizDataResult } from "./core/model-context.js";
-import { groupTurnThinking } from "./core/thinking-turns.js";
+import { pruneToolResults } from "./core/stored-results.js";
+import { isQuizDataResult, isCreatorInfoResult, toolErrorMessage } from "./core/model-context.js";
+import { buildHistoryRenderPlan } from "./core/history-render.js";
 import { attachmentsFromPersisted, createAttachmentHydrator, needsHydration } from "./core/attachment-refs.js";
 import { attachmentHydrationResolvers } from "./ai-agent-library-search.js";
 import { createExportHelpers, escapeHtml } from "./core/chat-export.js";
@@ -1407,7 +1408,7 @@ export function createChatPanel(options = {}) {
     // the user. Keep them in history so the assistant can answer, but never
     // paint raw parsing results as a green bubble.
     const looksLikeLegacyParsedItem = typeof text === "string" && /^\[(?:امتحان|مادة|مجلد|درس|quiz|course|folder|lesson|notebook|youtube_video|youtube_playlist):/.test(text.trim());
-    const looksLikeLegacyCreatorDetails = typeof text === "string" && text.startsWith("معلومات مطوّر بصمجي:");
+    const looksLikeLegacyCreatorDetails = isCreatorInfoResult(text);
     if (INTERNAL_TOOL_RESULTS.has(toolName) || (!toolName && (looksLikeLegacyParsedItem || looksLikeLegacyCreatorDetails))) {
       resetErrorDedup();
       return;
@@ -1661,8 +1662,9 @@ export function createChatPanel(options = {}) {
    */
   function serializeWireMessage(m, options = {}) {
     const wire = buildWireMessage(m, { expandPlatformAttachment, prependUndoNotes, ...options });
-    // A generated file card carries the whole file (a PDF as base64): the model only needs a summary.
-    if (wire.role === "tool") wire.content = generatedFileModelSummary(wire.content);
+    // A result card (a generated file with its whole PDF as base64, a created-item or flashcard card, the creator card)
+    // is shown to the user; the model only needs a one-line English summary.
+    if (wire.role === "tool") wire.content = toolResultForModel(wire.content);
     return wire;
   }
 
@@ -1754,7 +1756,7 @@ export function createChatPanel(options = {}) {
           title: deriveConversationTitle(history),
           createdAt: conversationCreatedAt,
           updatedAt: Date.now(),
-          messages: prunePdfPayloads(toPersistedMessages(history)),
+          messages: prunePdfPayloads(pruneToolResults(toPersistedMessages(history))),
         });
         if (typeof onHistoryChanged === "function") onHistoryChanged();
       },
@@ -2237,6 +2239,59 @@ export function createChatPanel(options = {}) {
     }
   };
 
+  /**
+   * Draws the whole `history` into messagesEl (the area is already cleared). Shared by loadConversation and
+   * loadBranch, so both get the same bubbles, tool cards, result-card groups and ONE thinking block per turn.
+   * What to draw comes from the pure buildHistoryRenderPlan (core/history-render.js).
+   */
+  function renderHistory() {
+    // Same placement as live turns: a response's result cards are shown as one group after its last message
+    // (i.e. right before the next user message, or at the end of the conversation).
+    const pendingCards = [];
+    const flushPendingCards = () => appendResultCardsGroup(pendingCards.splice(0), { scroll: false });
+    const thinkingBlockFor = (thinking) => buildThinkingBlock(thinking.parts, { dir: detectDirection(thinking.directionText), durationMs: thinking.durationMs });
+    for (const entry of buildHistoryRenderPlan(history)) {
+      const m = history[entry.index];
+      if (entry.kind === "tool") {
+        const card = createToolCallCard({
+          id: m.toolCallId,
+          name: m.toolName || "tool",
+          input: entry.toolInput || {},
+          status: m.isError ? "error" : "success",
+          result: !m.isError ? m.content : "",
+          error: m.isError ? toolErrorMessage(m.content) : "",
+        });
+        // Group consecutive tool cards into a shared wrapper (matches live rendering)
+        const prevGroup = messagesEl.lastElementChild;
+        if (prevGroup && prevGroup.classList.contains("ai-agent-tool-group")) {
+          prevGroup.appendChild(card);
+        } else {
+          const group = document.createElement("div");
+          group.className = "ai-agent-msg-wrap ai-agent-msg-wrap--assistant ai-agent-tool-group";
+          group.appendChild(card);
+          messagesEl.appendChild(group);
+        }
+        const resultCard = renderResultCard(m.content);
+        const creatorCard = resultCard ? null : renderCreatorCard(m.content);
+        if (resultCard || creatorCard) pendingCards.push(resultCard || creatorCard);
+      } else if (entry.kind === "tool-call") {
+        // Empty assistant message representing the tool-call trigger, rendered by its tool card (its thinking,
+        // when it starts the turn's thinking, is drawn here as the turn's block).
+        if (entry.thinking) {
+          const wrap = document.createElement("div");
+          wrap.className = "ai-agent-msg-wrap ai-agent-msg-wrap--assistant";
+          wrap.appendChild(thinkingBlockFor(entry.thinking));
+          messagesEl.appendChild(wrap);
+        }
+      } else {
+        if (entry.flushCardsFirst) flushPendingCards();
+        const msgEl = appendMessage(m.role, m.content, m.attachments, entry.index);
+        if (entry.thinking) msgEl.parentElement.insertBefore(thinkingBlockFor(entry.thinking), msgEl);
+      }
+    }
+    flushPendingCards();
+  }
+
   panel.loadConversation = function loadConversation(conversation) {
     // Cancel a stuck/in-flight request so the new view is never left locked.
     if (isGenerating) abortCurrentTurn("");
@@ -2280,77 +2335,7 @@ export function createChatPanel(options = {}) {
       renderEmptyState();
       renderSuggestions(); // same wipe as refreshAvailability: chips go back after the empty state
     } else {
-      // Same placement as live turns: a response's result cards are shown as
-      // one group after its last message (i.e. right before the next user
-      // message, or at the end of the conversation).
-      const pendingCards = [];
-      const flushPendingCards = () => appendResultCardsGroup(pendingCards.splice(0), { scroll: false });
-      // One thinking block per turn, drawn where the turn's first thinking step was (see core/thinking-turns.js);
-      // its direction follows the turn's answer, like a live one.
-      const thinkingGroups = groupTurnThinking(history);
-      const thinkingBlockFor = (group) => {
-        let answer = "";
-        for (let j = group.turnEnd; j >= group.indices[0] && !answer; j--) {
-          if (history[j].role === "assistant" && typeof history[j].content === "string") answer = history[j].content;
-        }
-        return buildThinkingBlock(group.parts, { dir: detectDirection(answer || group.parts[0]), durationMs: group.durationMs });
-      };
-      history.forEach((m, i) => {
-        if (m.role === "tool" || m.type === "tool-result") {
-          let toolInput = m.input;
-          if (!toolInput || (typeof toolInput === "object" && Object.keys(toolInput).length === 0)) {
-            for (let j = i - 1; j >= 0; j--) {
-              const prev = history[j];
-              if (prev.role === "assistant" && Array.isArray(prev.toolCalls)) {
-                const match = prev.toolCalls.find((tc) => (m.toolCallId && tc.id === m.toolCallId) || tc.name === m.toolName);
-                if (match && match.input) {
-                  toolInput = match.input;
-                  break;
-                }
-              }
-            }
-          }
-          const card = createToolCallCard({
-            id: m.toolCallId,
-            name: m.toolName || "tool",
-            input: toolInput || {},
-            status: m.isError ? "error" : "success",
-            result: !m.isError ? m.content : "",
-            error: m.isError ? m.content : "",
-          });
-          // Group consecutive tool cards into a shared wrapper (matches live rendering)
-          const prevGroup = messagesEl.lastElementChild;
-          if (prevGroup && prevGroup.classList.contains("ai-agent-tool-group")) {
-            prevGroup.appendChild(card);
-          } else {
-            const group = document.createElement("div");
-            group.className = "ai-agent-msg-wrap ai-agent-msg-wrap--assistant ai-agent-tool-group";
-            group.appendChild(card);
-            messagesEl.appendChild(group);
-          }
-          const resultCard = renderResultCard(m.content);
-          const creatorCard = resultCard ? null : renderCreatorCard(m.content);
-          if (resultCard || creatorCard) {
-            pendingCards.push(resultCard || creatorCard);
-          }
-        } else if (m.role === "assistant" && Array.isArray(m.toolCalls) && m.toolCalls.length && !m.content) {
-          // Empty assistant message representing tool call trigger, rendered by tool card
-          // (its thinking, when it starts the turn's thinking, is drawn here as the turn's block)
-          const group = thinkingGroups.get(i);
-          if (group) {
-            const wrap = document.createElement("div");
-            wrap.className = "ai-agent-msg-wrap ai-agent-msg-wrap--assistant";
-            wrap.appendChild(thinkingBlockFor(group));
-            messagesEl.appendChild(wrap);
-          }
-        } else {
-          if (m.role === "user") flushPendingCards();
-          const msgEl = appendMessage(m.role, m.content, m.attachments, i);
-          const group = m.role === "assistant" ? thinkingGroups.get(i) : null;
-          if (group) msgEl.parentElement.insertBefore(thinkingBlockFor(group), msgEl);
-        }
-      });
-      flushPendingCards();
+      renderHistory();
     }
     // Resolve the restored attachments without blocking the UI (failures keep the stored summary).
     void attachmentHydrator.hydrateAll(history);
@@ -2427,13 +2412,7 @@ export function createChatPanel(options = {}) {
     history.push(...branchMessages);
 
     messagesEl.innerHTML = "";
-    history.forEach((m, i) => {
-      if (m.type === "tool-result") {
-        appendToolResultMessage(m.content, m.toolName || "");
-      } else {
-        appendMessage(m.role, m.content, m.attachments, i);
-      }
-    });
+    renderHistory(); // same renderer as loadConversation: tool cards and one thinking block per turn
 
     // Re-send the last (edited) prompt to actually get a fresh AI reply
     // for it — resendLastUserTurn() below does the network round trip

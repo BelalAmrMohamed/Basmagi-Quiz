@@ -217,8 +217,8 @@ export async function handleEditItemToolCall(toolCall, ctx) {
   }
 
   const changesApplied = [];
-  if (newTitle) changesApplied.push(`العنوان → "${newTitle}"`);
-  if (input.description !== undefined) changesApplied.push("الوصف");
+  if (newTitle) changesApplied.push(`title -> "${newTitle}"`);
+  if (input.description !== undefined) changesApplied.push("description");
 
   // Apply atomic patch if provided
   if (input.patch && typeof input.patch === "object") {
@@ -268,12 +268,12 @@ export async function handleEditItemToolCall(toolCall, ctx) {
   // Fallback direct replacements
   if (Array.isArray(input.questions) && kind === "quiz") {
     item.questions = input.questions;
-    changesApplied.push(`استبدال ${input.questions.length} أسئلة`);
+    changesApplied.push(`replaced ${input.questions.length} questions`);
   }
   if (Array.isArray(input.sections) && kind === "lesson") {
     normalizeLessonJson({ ...item.meta, sections: input.sections });
     item.lesson = { ...(item.lesson || {}), sections: input.sections };
-    changesApplied.push(`استبدال ${input.sections.length} أقسام`);
+    changesApplied.push(`replaced ${input.sections.length} sections`);
   }
   if (Array.isArray(input.cells) && kind === "notebook") {
     const rec = {
@@ -290,7 +290,7 @@ export async function handleEditItemToolCall(toolCall, ctx) {
     }
     item.notebook.content = { cells: input.cells };
     item.stats = { cellCount: input.cells.length };
-    changesApplied.push(`استبدال ${input.cells.length} خلايا`);
+    changesApplied.push(`replaced ${input.cells.length} cells`);
   }
 
   if (item.meta) item.meta.updatedAt = new Date().toISOString();
@@ -340,7 +340,7 @@ export async function handleEditItemToolCall(toolCall, ctx) {
   }
 
   const effectiveTitle = newTitle || targetTitle;
-  return `✅ تم تعديل «${effectiveTitle}» بنجاح! التغييرات المنفذة: ${changesApplied.join("، ") || "تحديث البيانات"}.`;
+  return `Edited "${effectiveTitle}" successfully. Changes applied: ${changesApplied.join(", ") || "data updated"}.`;
 }
 
 /**
@@ -351,28 +351,28 @@ export async function handleEditItemToolCall(toolCall, ctx) {
 export async function handleGetAuthoringGuideToolCall(toolCall) {
   const topic = toolCall?.input?.topic || "all";
   const guides = {
-    workflow: `## خطوات الإنشاء الذكي في منصة بصمجي
-1. نفّذ الإجراء مباشرة فور وضوح طلب المستخدم (create_quiz, create_lesson, create_notebook, create_folder, create_course).
-2. لا تطلب تأكيداً مسبقاً ("هل تريد...") للإنشاء — نفّذ الأداة فوراً. احتفظ بطلب التأكيد فقط لعمليات الحذف أو مسح المحتوى.
-3. للتعديل على عناصر موجودة، استخدم edit_item مع patch.ops لتعديل الأسئلة أو الخلايا بدقة دون إعادة إرسال المحتوى كاملاً.
-4. الرياضيات: دائماً LaTeX: $...$ inline، $$...$$ display.`,
-    quiz: `## مواصفات الامتحانات (create_quiz)
+    workflow: `## Smart authoring workflow on the Basmagi platform
+1. Act right away once the user's request is clear (create_quiz, create_lesson, create_notebook, create_folder, create_course).
+2. Do not ask for confirmation before creating ("do you want me to...?"): call the tool immediately. Ask for confirmation only before deleting or clearing content.
+3. To change existing items, use edit_item with patch.ops to change questions or cells precisely, without resending the whole content.
+4. Math is always LaTeX: $...$ inline, $$...$$ display.`,
+    quiz: `## Quiz specification (create_quiz)
 - MCQ: options (2-8), correct, explanation.
 ${authoringRulesText()}
-- مثال Complete: q: "عاصمة مصر {{القاهرة|Cairo}}", questionKind: "complete".`,
-    lesson: `## مواصفات الدروس (create_lesson)
-- يتكون الدرس من أقسام (sections)، وكل قسم يحتوي مصفوفة كتل (blocks).
-- الكتل: markdown {type:"markdown", body:"..."}، أو أسئلة تفاعلية مدمجة {type:"question", prompt:"...", questionKind:"mcq"|"essay"|"complete"}.`,
-    notebook: `## مواصفات دفاتر البرمجة التفاعلية (create_notebook)
-- runtime: "matlab" (متصفح) أو "cpp" (مترجم C++17).
-- الخلايا (cells):
-  - markdown: شروحات بتنسيق Markdown وLaTeX للرياضيات.
-  - code: كود برمجي تنفيذي باللغة المختارة.
-  - challenge (اختياري لخلايا الكود): تحويل الخلية لتحدي برمجي يُقيّم على ناتج الطباعة expectedOutput (stdout).`,
-    convert: `## دليل تحويل الملفات والمجلدات
-- ملفات الأسئلة والامتحانات السابقة (.pdf, .docx, صور) → create_quiz.
-- المحاضرات والشروحات والكتب → create_lesson مع أسئلة مدمجة للتقييم الذاتي.
-- الأكواد وخوارزميات البرمجة وملفات .ipynb و .m و .cpp → create_notebook.`,
+- Complete example: q: "عاصمة مصر {{القاهرة|Cairo}}", questionKind: "complete".`,
+    lesson: `## Lesson specification (create_lesson)
+- A lesson is made of sections, and each section holds an array of blocks.
+- Blocks: markdown {type:"markdown", body:"..."}, or embedded interactive questions {type:"question", prompt:"...", questionKind:"mcq"|"essay"|"complete"}.`,
+    notebook: `## Interactive coding notebook specification (create_notebook)
+- runtime: "matlab" (in the browser) or "cpp" (C++17 compiler).
+- cells:
+  - markdown: explanations in Markdown, with LaTeX for math.
+  - code: executable code in the chosen language.
+  - challenge (optional, for code cells): turns the cell into a coding challenge graded on the printed output expectedOutput (stdout).`,
+    convert: `## Guide to converting files and folders
+- Past exam / question files (.pdf, .docx, images) → create_quiz.
+- Lectures, explanations and books → create_lesson with embedded questions for self-assessment.
+- Code, programming algorithms and .ipynb / .m / .cpp files → create_notebook.`,
   };
 
   if (topic === "all" || !guides[topic]) {

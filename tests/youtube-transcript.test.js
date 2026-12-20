@@ -129,19 +129,19 @@ const details = { title: "Simplex", channelTitle: "Ch", durationSeconds: 125, pu
 test("buildSummarizeResult: transcript parts tell the model to read the rest", () => {
   const lines = Array.from({ length: 6 }, (_, i) => ({ s: i * 20, t: "y".repeat(60) }));
   const first = buildSummarizeResult(details, { available: true, language: "ar", kind: "manual", lines }, { part: 1, maxChars: 200 });
-  assert.match(first, /الجزء 1 من 3/);
+  assert.match(first, /part 1 of 3/);
   assert.match(first, /part=2/);
   const last = buildSummarizeResult(details, { available: true, language: "ar", kind: "manual", lines }, { part: 99, maxChars: 200 });
-  assert.match(last, /الجزء 3 من 3/);
+  assert.match(last, /part 3 of 3/);
   assert.doesNotMatch(last, /part=4/);
 });
 
 test("buildSummarizeResult: without a transcript it says description-only and forbids guessing", () => {
   const out = buildSummarizeResult(details, { available: false, reason: "no_captions" });
-  assert.match(out, /المصدر: الوصف فقط/);
-  assert.match(out, /لا تخمّن/);
+  assert.match(out, /Source: description only/);
+  assert.match(out, /do not guess/);
   assert.match(out, /chapters/);
-  assert.match(buildSummarizeResult(details, { available: false, reason: "service" }), /غير متاحة/);
+  assert.match(buildSummarizeResult(details, { available: false, reason: "service" }), /unavailable/);
 });
 
 test("findSavedYoutubeItem matches by title, video id, URL and playlist id", () => {

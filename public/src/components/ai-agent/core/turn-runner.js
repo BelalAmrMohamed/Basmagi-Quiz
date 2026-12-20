@@ -11,7 +11,7 @@
 
 import { runAgentLoop, newTurnId } from "./agent-loop.js";
 import { createToolContext } from "./undo.js";
-import { lastUserMessage, latestTypedLanguage, replyLanguageLine, wrapLibraryContext } from "./model-context.js";
+import { lastUserMessage, replyLanguageLine, wrapLibraryContext } from "./model-context.js";
 
 export const ATTACHMENT_TOOLS = ["fetch_attached_quiz", "fetch_attached_lesson", "search_attached_content"];
 
@@ -100,7 +100,6 @@ export async function runTurn(deps) {
   const combinedContext = [resolvedContextPrompt, summaryText].filter(Boolean).join("\n\n");
 
   const lastUser = lastUserMessage(history);
-  const replyLanguage = latestTypedLanguage(history);
 
   try {
     let authToken = null;
@@ -136,9 +135,9 @@ export async function runTurn(deps) {
         if (m === history[0] && combinedContext) {
           wire.content = [wrapLibraryContext(combinedContext), wire.content].filter(Boolean).join("\n\n");
         }
-        // The turn being answered ends with one English line naming the reply language (from the user's latest
-        // typed text), so Arabic context, attachments and tool results above it cannot decide it.
-        if (m === lastUser && replyLanguage) wire.content = [wire.content, replyLanguageLine(replyLanguage)].filter(Boolean).join("\n\n");
+        // The turn being answered ends with one language-free English line pointing at <user_message>, so Arabic
+        // context, attachments and tool results above it cannot decide the reply language. Also on attachment-only turns.
+        if (m === lastUser) wire.content = [wire.content, replyLanguageLine()].filter(Boolean).join("\n\n");
         return wire;
       },
       sessionExecutedTools,

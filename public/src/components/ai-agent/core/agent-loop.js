@@ -13,6 +13,7 @@
 // deliberately far above any real workflow; pass `maxDepth: Infinity` to lift it.
 import { trimContext } from "./context-trim.js";
 import { readSse } from "./sse.js";
+import { TOOL_ERROR_HEADER } from "./model-context.js";
 
 export const DEFAULT_MAX_DEPTH = 50;
 // If the model keeps re-issuing calls that were all already executed, stop after
@@ -436,23 +437,23 @@ export async function runAgentLoop(params) {
             toolCallId: tc.id,
             toolName: tc.name,
             input: tc.input || {},
-            content: "تم تنفيذ هذا الإجراء بنفس المعاملات مسبقاً في هذا الطلب، فلم يُكرَّر. تابع بقية المطلوب أو أجب المستخدم.",
+            content: "This exact action (same arguments) already ran successfully earlier in this request, so it was not repeated. Continue with the rest of the request or answer the user.",
           });
           continue;
         }
 
         const outcome = outcomes.get(p);
         if (outcome.ok) {
-          const safeResult = sanitizeToolOutput(outcome.resultText) || "تم تنفيذ العملية بنجاح.";
+          const safeResult = sanitizeToolOutput(outcome.resultText);
           if (card?.updateStatus) {
-            card.updateStatus("success", { result: safeResult });
+            card.updateStatus("success", { result: safeResult || "تم تنفيذ العملية بنجاح." });
           }
           history.push({
             role: "tool",
             toolCallId: tc.id,
             toolName: tc.name,
             input: tc.input || {},
-            content: safeResult,
+            content: safeResult || "The operation completed successfully.",
           });
           continue;
         }
@@ -480,8 +481,8 @@ export async function runAgentLoop(params) {
 
         // Return error back to the model as a tool result so it can fix arguments
         const agentFeedback = canRetry
-          ? `[خطأ في تنفيذ الأداة]: ${err?.agentMessage || err?.message || errorMsg}\nتوجيه للنموذج: قم بفحص المعاملات وتصحيحها وإعادة المحاولة، وإن تعذّر الحل فوضّح للمستخدم ما حدث واسأله عن التفاصيل الناقصة.`
-          : `[خطأ في تنفيذ الأداة]: ${err?.agentMessage || err?.message || errorMsg}\nتوجيه للنموذج: هذا الخطأ لا يُحل بتغيير المعاملات، فلا تعد المحاولة ولا تصفه بأنه عطل تقني مؤقت. اذكر للمستخدم بوضوح ما الذي فشل ولماذا.`;
+          ? `${TOOL_ERROR_HEADER} ${err?.agentMessage || err?.message || errorMsg}\nGuidance: check the arguments, fix them and retry; if it cannot be fixed, tell the user what happened and ask for the missing details.`
+          : `${TOOL_ERROR_HEADER} ${err?.agentMessage || err?.message || errorMsg}\nGuidance: changing the arguments will not fix this error, so do not retry and do not call it a temporary technical fault. Tell the user clearly what failed and why.`;
 
         history.push({
           role: "tool",

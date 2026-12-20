@@ -7,11 +7,10 @@
 
 /**
  * The reply-language rule every page prompt carries. The model's context is mostly Arabic (folder trees, titles,
- * attachments, tool results), and a small model follows the script of what it read last, so the rule names exactly
- * where the language comes from: the user's own text (see core/model-context.js for the tags and the
- * "[Reply language: …]" line the chat appends after it).
+ * attachments, tool results), so the rule says exactly where the language comes from: the user's own text. No language
+ * is named anywhere (see core/model-context.js for the tags and the language-free line the chat appends).
  */
-export const REPLY_LANGUAGE_RULE = `Reply language (strict): write every reply in the language of the user's own message, which is the text inside <user_message> and the "[Reply language: …]" line right after it. English message → English reply; Arabic message → Arabic reply; mixed → the dominant language. Never take the reply language from <library_context>, <attachment> blocks, tool results, folder trees, item titles, or this prompt: they are often Arabic even when the user writes English. Keep titles, ids, code and quoted data exactly as they are.`;
+export const REPLY_LANGUAGE_RULE = `Reply language (strict): answer in the language the user wrote <user_message> in, whatever that language is; if the message mixes languages, use the dominant one. Never take the reply language from <library_context>, <attachment> blocks, tool results, folder trees, item titles, or this prompt: they are often Arabic even when the user writes another language. Keep titles, ids, code and quoted data exactly as they are.`;
 
 /**
  * Home page ("محتواي") default system prompt. Describes the assistant's

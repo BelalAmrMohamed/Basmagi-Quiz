@@ -13,6 +13,7 @@ import {
   resolvePlatformRefFromManifest,
   toAttachmentRef,
   toPersistedAttachments,
+  treeFingerprint,
 } from "../public/src/components/ai-agent/core/attachment-refs.js";
 import { toPersistedMessages, serializeWireMessage } from "../public/src/components/ai-agent/core/chat-messages.js";
 import { expandPlatformAttachment } from "../public/src/components/ai-agent/core/chat-attachments.js";
@@ -48,7 +49,8 @@ const roundTrip = (messages) => JSON.parse(JSON.stringify(toPersistedMessages(me
 
 test("a platform attachment is stored as a light reference, never its payload", () => {
   const ref = toAttachmentRef(folderAtt());
-  assert.deepEqual(ref, { kind: "folder", id: "Course/Codes", title: "Codes", source: "platform", summary: folderAtt().summary });
+  assert.deepEqual(ref, { kind: "folder", id: "Course/Codes", title: "Codes", source: "platform", summary: folderAtt().summary, fp: treeFingerprint(folderAtt().payload.tree) });
+  assert.match(ref.fp, /^[0-9a-f]{8}$/); // 8 chars: references stay small
   assert.equal("payload" in ref, false);
   const quiz = toAttachmentRef({ kind: "quiz", id: "EX1", dbId: "db-1", title: "Midterm", source: "platform", summary: "عدد الأسئلة: 20", payload: { questions: new Array(500).fill("q") } });
   assert.deepEqual(quiz, { kind: "quiz", id: "EX1", dbId: "db-1", title: "Midterm", source: "platform", summary: "عدد الأسئلة: 20" });
