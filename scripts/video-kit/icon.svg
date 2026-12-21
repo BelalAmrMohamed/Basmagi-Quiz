@@ -1,0 +1,138 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <!-- Main Bulb Gradient -->
+    <linearGradient id="bulbGrad" x1="25%" y1="15%" x2="75%" y2="85%">
+      <stop offset="0%" stop-color="#FFE600" />
+      <stop offset="55%" stop-color="#FFC700" />
+      <stop offset="100%" stop-color="#F29400" />
+    </linearGradient>
+
+    <!-- Bottom/Right Rim Shadow Gradient -->
+    <linearGradient id="bulbShade" x1="30%" y1="30%" x2="80%" y2="90%">
+      <stop offset="0%" stop-color="#FF9D00" stop-opacity="0" />
+      <stop offset="65%" stop-color="#F08A00" stop-opacity="0.45" />
+      <stop offset="100%" stop-color="#E07600" stop-opacity="0.9" />
+    </linearGradient>
+
+    <!-- Left Inner Edge Rim -->
+    <linearGradient id="leftEdge" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#E58500" stop-opacity="0.85" />
+      <stop offset="100%" stop-color="#FFD400" stop-opacity="0" />
+    </linearGradient>
+
+    <!-- Metallic Screw Base Horizontal Gradient -->
+    <linearGradient id="metalGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#767676" />
+      <stop offset="18%" stop-color="#D8D8D8" />
+      <stop offset="32%" stop-color="#FFFFFF" />
+      <stop offset="48%" stop-color="#8C8C8C" />
+      <stop offset="68%" stop-color="#E6E6E6" />
+      <stop offset="86%" stop-color="#B0B0B0" />
+      <stop offset="100%" stop-color="#6A6A6A" />
+    </linearGradient>
+
+    <!-- Metallic Base Bottom Bowl Gradient -->
+    <linearGradient id="metalCapGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#4A423A" />
+      <stop offset="25%" stop-color="#C8C4BE" />
+      <stop offset="40%" stop-color="#FFFFFF" />
+      <stop offset="62%" stop-color="#7D766E" />
+      <stop offset="85%" stop-color="#B8B2AA" />
+      <stop offset="100%" stop-color="#4A423A" />
+    </linearGradient>
+
+    <!-- Contact Tip Gradient -->
+    <radialGradient id="tipGrad" cx="45%" cy="30%" r="60%">
+      <stop offset="0%" stop-color="#754916" />
+      <stop offset="55%" stop-color="#331E06" />
+      <stop offset="100%" stop-color="#0D0701" />
+    </radialGradient>
+
+    <!-- Clip Path for Bulb Glass -->
+    <clipPath id="bulbClip">
+      <path d="M 128 38 C 88 38, 60 66, 60 103 C 60 130, 76 146, 87 161 C 93 170, 96 180, 97 190 C 97.5 193, 100 194, 104 194 L 152 194 C 156 194, 158.5 193, 159 190 C 160 180, 163 170, 169 161 C 180 146, 196 130, 196 103 C 196 66, 168 38, 128 38 Z" />
+    </clipPath>
+  </defs>
+
+  <!-- Light Rays -->
+  <g fill="#FFD500">
+    <!-- Top Center (0 deg) -->
+    <rect x="125" y="12" width="6" height="16" rx="3" />
+    <!-- Top Right Small (~30 deg) -->
+    <rect x="171" y="21" width="6" height="16" rx="3" transform="rotate(30 174 29)" />
+    <!-- Top Right Large (~45 deg) -->
+    <rect x="206" y="34" width="12" height="33" rx="3.5" transform="rotate(45 212 50.5)" />
+    <!-- Middle Right (90 deg) -->
+    <rect x="212" y="96" width="30" height="12" rx="3.5" />
+    <!-- Bottom Right Large (~135 deg) -->
+    <rect x="206" y="135" width="12" height="33" rx="3.5" transform="rotate(135 212 151.5)" />
+    <!-- Bottom Left Large (~-135 deg) -->
+    <rect x="38" y="135" width="12" height="33" rx="3.5" transform="rotate(-135 44 151.5)" />
+    <!-- Middle Left (-90 deg) -->
+    <rect x="14" y="96" width="30" height="12" rx="3.5" />
+    <!-- Top Left Large (~-45 deg) -->
+    <rect x="38" y="34" width="12" height="33" rx="3.5" transform="rotate(-45 44 50.5)" />
+    <!-- Top Left Small (~-30 deg) -->
+    <rect x="79" y="21" width="6" height="16" rx="3" transform="rotate(-30 82 29)" />
+  </g>
+
+  <!-- Glass Bulb Body -->
+  <g clip-path="url(#bulbClip)">
+    <!-- Base Yellow/Orange Fill -->
+    <rect x="55" y="35" width="146" height="165" fill="url(#bulbGrad)" />
+
+    <!-- Inner Bright Glow Core -->
+    <ellipse cx="122" cy="95" rx="52" ry="50" fill="#FFE600" opacity="0.7" />
+
+    <!-- Right & Bottom Warm Orange Shading -->
+    <path d="M 150 38 C 185 45, 200 75, 198 108 C 195 140, 172 158, 162 195 L 94 195 C 94 175, 86 155, 70 135 C 92 145, 128 145, 152 122 C 175 100, 175 62, 150 38 Z" fill="url(#bulbShade)" />
+
+    <!-- Subtle Left Rim Contour -->
+    <path d="M 60 38 L 72 38 C 65 75, 65 115, 85 145 C 102 168, 102 182, 102 195 L 94 195 C 94 175, 85 160, 72 142 C 58 122, 58 80, 60 38 Z" fill="url(#leftEdge)" />
+  </g>
+
+  <!-- Glossy Highlights (Top-Left) -->
+  <path d="M 85 67 C 81 63, 84 56, 91 53 C 97 50, 102 53, 102 58 C 102 63, 95 69, 89 70 C 87 70, 86 69, 85 67 Z" fill="#FFFBE0" opacity="0.85" />
+  <ellipse cx="77" cy="78" rx="5" ry="7" transform="rotate(32 77 78)" fill="#FFFBE0" opacity="0.85" />
+
+  <!-- Question Mark -->
+  <g fill="#2C1D59">
+    <!-- Hook -->
+    <path d="M 101.5 93.5 C 101.5 76.5, 112.5 66, 128 66 C 143.5 66, 154 76, 154 90.5 C 154 101.5, 148 107.5, 141 112.5 C 136.5 116, 135.5 118.5, 135.5 124.5 C 135.5 126.5, 134 128, 132 128 L 122.5 128 C 120.5 128, 119 126.5, 119 124.5 L 119 122 C 119 113.5, 122 108.5, 128.5 103.5 C 134 99.5, 137 96.5, 137 91 C 137 85, 133 81.5, 127.5 81.5 C 121.5 81.5, 118.5 85.5, 118.5 92.5 C 118.5 94.5, 117 96, 115 96 L 104 96 C 102.5 96, 101.5 95, 101.5 93.5 Z" />
+    <!-- Dot -->
+    <rect x="119" y="135" width="17" height="17" rx="3" />
+  </g>
+
+  <!-- Metallic Screw Base -->
+  <g>
+    <!-- Bottom Contact Tip -->
+    <path d="M 110 232 C 113 241, 120 245, 128 245 C 136 245, 143 241, 146 232 Z" fill="url(#tipGrad)" />
+
+    <!-- Rounded Base Collar -->
+    <path d="M 101 224 C 103 231, 112 235, 128 235 C 144 235, 153 231, 155 224 Z" fill="url(#metalCapGrad)" />
+
+    <!-- Dark Groove 3 -->
+    <path d="M 100 221.5 L 156 220 L 155 224.5 L 101 225.5 Z" fill="#2A241E" />
+
+    <!-- Thread Ridge 3 -->
+    <path d="M 99.5 217 L 156.5 215.5 C 158 215.5, 158 220.5, 156.5 220.5 L 99.5 222 C 98 222, 98 217, 99.5 217 Z" fill="url(#metalGrad)" />
+
+    <!-- Dark Groove 2 -->
+    <path d="M 100 212.5 L 156 211 L 155.5 215.5 L 100.5 217 Z" fill="#2A241E" />
+
+    <!-- Thread Ridge 2 -->
+    <path d="M 99.5 208 L 156.5 206.5 C 158 206.5, 158 211.5, 156.5 211.5 L 99.5 213 C 98 213, 98 208, 99.5 208 Z" fill="url(#metalGrad)" />
+
+    <!-- Dark Groove 1 -->
+    <path d="M 100 203.5 L 156 202 L 155.5 206.5 L 100.5 208 Z" fill="#2A241E" />
+
+    <!-- Thread Ridge 1 -->
+    <path d="M 99.5 199 L 156.5 197.5 C 158 197.5, 158 202.5, 156.5 202.5 L 99.5 204 C 98 204, 98 199, 99.5 199 Z" fill="url(#metalGrad)" />
+
+    <!-- Top Neck Ring -->
+    <path d="M 99 194.5 L 157 194.5 L 156.5 198 L 99.5 199.5 Z" fill="url(#metalGrad)" />
+
+    <!-- Bulb-to-Base Contact Seam Shadow -->
+    <path d="M 98.5 193.5 Q 128 196.5 157.5 193.5 L 157 195.5 Q 128 198 99 195.5 Z" fill="#261D15" />
+  </g>
+</svg>

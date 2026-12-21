@@ -9,19 +9,11 @@ Issues in here have to be studies and tested well, then turned into a plan, befo
 
 [No bugs found for now]
 
-### Notebook Page: Annoying UI
-* When the user is typing code in a code cell, the `.cell-insert` makes some of the code invisible.
-![Screenshot](image.png)
-* Same issue but with 
-
 ## New Features
 
 ### Lesson video (noted, not done)
 * The admin dialog keeps Save disabled for an existing video until a video is picked, so changing only the three placements means re-picking it.
 * The lesson info dialog waits for all detail requests; one that never settles keeps the creator placeholder (no timeout).
-
-**Open:**
-* **Auto-sync audio with the script (instead of asking for `part1.json` / `.srt`).** Idea: in the kit, run a small offline ASR (sherpa-onnx, already pinned to 1.12.40) on `part1.mp3`, align the recognised words to the script words (monotone DP, anchored per segment so errors never accumulate like in the Colab notebook), write the same word timings `external.py` already reads, and keep asking the user for the files when alignment confidence is low. Open questions: the sandbox only reaches GitHub/PyPI, so the model must be a GitHub release asset; Arabic accuracy of the tiny/base models; run time on the sandbox CPU. Worth a spike before committing.
 
 ### Documents Pages
 `basmagi-quiz.vercel.app/docs` and the others.

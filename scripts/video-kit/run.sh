@@ -4,6 +4,7 @@
 # until it prints the REPORT line; audio, video segments and scene clips are cached, so nothing is done twice.
 set -eo pipefail; cd ~/lessonvideo; OUT=${1:-lesson_part.mp4}; export MODELS=~/lessonvideo/models
 S=$(date +%s); BUDGET=${BUDGET:-265}; export RUN_DEADLINE=$((S+BUDGET))
+if [ -d ext ]; then python3 align.py || true; fi
 SBH=$( { cat storyboard.json; if [ -d ext ]; then find ext -type f -printf '%p %s %T@\n' | sort; fi; } | sha1sum | cut -c1-12)   # a changed voice-over file re-renders
 cont() { echo "CONTINUE: not finished yet (this is normal for a long part). Run the same command again: ${LV_CONTINUE_CMD:-bash ~/lessonvideo/run.sh $OUT}"; exit 3; }
 fail() { echo "FAILED at: $1"; exit 1; }

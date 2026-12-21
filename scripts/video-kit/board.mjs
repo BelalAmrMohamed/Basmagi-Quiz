@@ -122,6 +122,7 @@ export function sceneHTML(scene, style, fontBase, katexBase, bgUrl = null, lang 
   const isLat = (t) => /[A-Za-z]/.test(t) && !/[\u0600-\u06FF]/.test(t);
   const wordsHTML = (md) => {
     const toks = tokenizeDisplay(md);
+    const bare = (s) => s.replace(/[،؛؟]+$/, "");   // "Rate،" is still part of the English phrase; its Arabic comma is laid out right-to-left
     // consecutive Latin words form ONE left-to-right chunk, so "Simplex Method" is not reversed inside Arabic text
     const out = [];
     if (EN) {
@@ -134,11 +135,11 @@ export function sceneHTML(scene, style, fontBase, katexBase, bgUrl = null, lang 
     for (let i = 0; i < toks.length; i++) {
       const k = toks[i];
       if (k.math != null) { out.push(`<span class="w mi" data-wt="${Math.max(3, Math.round(k.math.length * 0.7))}" dir="ltr" style="unicode-bidi:isolate">${tex(k.math)}</span>`); continue; }
-      if (isLat(k.t)) {
+      if (isLat(bare(k.t))) {
         let j = i, g = [];
-        while (j < toks.length && toks[j].t != null && isLat(toks[j].t)) g.push(toks[j++].t);
+        while (j < toks.length && toks[j].t != null && isLat(bare(toks[j].t))) { g.push(toks[j].t); if (/[،؛؟]$/.test(toks[j++].t)) break; }
         i = j - 1; const txt = g.join(" ");
-        out.push(`<span class="w en" data-n="${g.length}" data-wt="${Math.max(1, txt.length)}" dir="ltr" style="unicode-bidi:isolate">${esc(txt)}</span>`); continue;
+        out.push(`<span class="w en" data-n="${g.length}" data-wt="${Math.max(1, txt.length)}" dir="${bare(txt) === txt ? "ltr" : "rtl"}" style="unicode-bidi:isolate">${bare(txt) === txt ? esc(txt) : `<bdi dir="ltr">${esc(bare(txt))}</bdi>${esc(txt.slice(bare(txt).length))} `}</span>`); continue;
       }
       out.push(`<span class="w" data-wt="${Math.max(1, k.t.length)}">${esc(k.t)} </span>`);
     }
@@ -146,9 +147,10 @@ export function sceneHTML(scene, style, fontBase, katexBase, bgUrl = null, lang 
   };
   const inlineHTML = (md) => clean(md).split(/(\$[^$]+\$)/).map((x) => (/^\$[^$]+\$$/.test(x) ? `<span dir="ltr" style="unicode-bidi:isolate">${tex(x.slice(1, -1))}</span>` : esc(x))).join("");
   const items = scene.items.map((it, i) => {
+    const latin = (s) => (/[\u0600-\u06FF]/.test(String(s)) ? "" : 'dir="ltr" ');   // an English-only line in an Arabic lesson must not be laid out right-to-left
     const cls = `it ${it.k}`; const attr = `data-i="${i}" data-k="${it.k}"`;
-    if (it.k === "title") return `<h1 class="title it" ${attr}>${wordsHTML(it.md)}</h1>`;
-    if (it.k === "text") return `<div class="${cls}" ${attr}>${wordsHTML(it.md)}</div>`;
+    if (it.k === "title") return `<h1 class="title it" ${latin(it.md)}${attr}>${wordsHTML(it.md)}</h1>`;
+    if (it.k === "text") return `<div class="${cls}" ${latin(it.md)}${attr}>${wordsHTML(it.md)}</div>`;
     if (it.k === "math") return `<div class="${cls}" ${attr}><span class="w" data-wt="${Math.max(6, (it.tex || "").length)}" dir="ltr">${tex(it.tex || "", true)}</span></div>`;
     if (it.k === "line") return `<div class="${cls}" ${attr}><span class="w" data-wt="${(it.md || "").length}" dir="ltr">${esc(it.md)}</span></div>`;
     if (it.k === "code") return `<div class="${cls}" ${attr}><pre dir="ltr">${String(it.md || "").split("\n").map((l) => `<span class="cl">${esc(l)}</span>`).join("\n")}</pre></div>`;
