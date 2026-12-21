@@ -38,7 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## YouTube channel, lesson videos, answer countdown (MCP 3.13.0)
 - **About:** new chapter "قناة اليوتيوب" (08; Telegram is 09, creator 10) with a channel button and the latest lessons that have a video. Channel URL: `public/src/shared/youtube-channel.js`.
-- **Admins:** "Add YouTube Video to lesson" (lesson card menu and lesson info dialog) -> `action=set-lesson-video`; `lessons.youtube_url`, shown in the lesson info dialog. Run migration `20261215100000_lesson_youtube_url.sql` BEFORE deploying.
+- **Admins:** "إضافة فيديو يوتيوب" (lesson card menu and lesson info dialog) -> `action=set-lesson-video`; `lessons.youtube_url`, shown in the lesson info dialog. Run migration `20261215100000_lesson_youtube_url.sql` BEFORE deploying.
 - **Lesson videos:** a 3-2-1 ring is drawn in the silence before an answer reveal (no timing change). `video-kit.ts` rebuilt.
 
 ## MCP 3.12.0: lesson video fixes and YouTube extras

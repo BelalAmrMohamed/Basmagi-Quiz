@@ -11,10 +11,6 @@ Issues in here have to be studies and tested well, then turned into a plan, befo
 
 ## New Features
 
-### Lesson video (noted, not done)
-* The admin dialog keeps Save disabled for an existing video until a video is picked, so changing only the three placements means re-picking it.
-* The lesson info dialog waits for all detail requests; one that never settles keeps the creator placeholder (no timeout).
-
 ### Documents Pages
 `basmagi-quiz.vercel.app/docs` and the others.
 

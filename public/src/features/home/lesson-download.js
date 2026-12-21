@@ -6,12 +6,113 @@ import { escapeHtml } from "./escape-html.js";
 import { gradeEssay } from "../../shared/rate-answers.js";
 import { gradeComplete } from "../../shared/complete-question.js";
 import { ensureSharedSupabaseClient } from "../../shared/supabaseClientRegistry.js";
-import { buildExportCard, buildSourceActions } from "../../components/download-quiz-modal/export-card.js";
-import { JSON_FILE_ICON_SVG, HTML5_ICON_SVG, PDF_ICON_SVG, svgDataUrl } from "./icons.js";
+import { buildExportCard, buildSourceActions, copyTextWithFallback } from "../../components/download-quiz-modal/export-card.js";
+import { JSON_FILE_ICON_SVG, HTML5_ICON_SVG, PDF_ICON_SVG, COPY_TEXT_ICON_SVG, DOWNLOAD_TXT_ICON_SVG, svgDataUrl } from "./icons.js";
 
 const HTML_ICON_DATA_URL = svgDataUrl(HTML5_ICON_SVG);
 const PDF_ICON_DATA_URL = svgDataUrl(PDF_ICON_SVG);
 const JSON_ICON_DATA_URL = svgDataUrl(JSON_FILE_ICON_SVG);
+
+const VOICE_SCRIPT_ICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="44" height="44" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>`;
+
+function isLocalLesson(lesson) {
+  return Boolean(lesson?.localRow || lesson?.lesson || lesson?.meta?.type === "lesson" || /^user_lesson_/i.test(String(lesson?.id || "")));
+}
+
+/**
+ * Parses the output of `create_lesson_video(voice_script=true, all_parts=true, voice_script_format="txt")`
+ * so the website still works before the updated `/voice-scripts/:lessonId` MCP route is deployed.
+ */
+export function parseVoiceScriptFallback(rawText, { lessonId = "", title = "", mathLang = "en" } = {}) {
+  const full = String(rawText || "").trim();
+  if (!full) throw new Error("لا توجد أجزاء نصية متاحة لهذا الدرس.");
+  const chunks = full.split(/\n\n---\n\n/).map((c) => c.trim()).filter(Boolean);
+  const parts = [];
+  let parsedTitle = title;
+  for (const chunk of chunks) {
+    const match = chunk.match(/\nBEGIN\n([\s\S]*?)\nEND\s*$/);
+    if (!match) continue;
+    const head = chunk.match(/^#\s*Voice script \(plain text\):\s*(.*?)\s*—\s*part\s+(\d+)\s+of\s+(\d+)/m);
+    const meta = chunk.match(/(\d+)\s+segments?,\s*about\s+([\d.]+)\s+min/i);
+    if (head?.[1] && !parsedTitle) parsedTitle = head[1].trim();
+    const partNum = head ? Number(head[2]) : parts.length + 1;
+    parts.push({
+      part: partNum,
+      filename: `part${partNum}.txt`,
+      segmentCount: meta ? Number(meta[1]) : 0,
+      estimatedMinutes: meta ? Number(meta[2]) : 0,
+      text: match[1].trim(),
+      raw: chunk,
+    });
+  }
+  if (!parts.length) {
+    // Server returned a plain-text refusal (e.g. protected/empty/not found lesson).
+    throw new Error(full.replace(/^#[^\n]*\n+/, "").trim().slice(0, 240) || "لا توجد أجزاء نصية متاحة لهذا الدرس.");
+  }
+  const totalMinutes = Math.round(parts.reduce((a, p) => a + p.estimatedMinutes, 0) * 10) / 10;
+  return { lessonId, title: parsedTitle, language: "", mathLang, partCount: parts.length, totalMinutes, parts };
+}
+
+/**
+ * Fetches ElevenLabs-ready voice scripts (`part1.txt`, `part2.txt`, ...) from the MCP server
+ * so the downloaded files match `create_lesson_video(voice="external")` verbatim.
+ * Uses `GET /api/mcp/voice-scripts/:lessonId` when available and falls back to the existing
+ * `POST /api/mcp` `create_lesson_video(voice_script=true)` RPC if the edge function hasn't been deployed yet.
+ */
+export async function fetchLessonVoiceScripts(lesson, { mathLang = "en", signal } = {}) {
+  const idOrSlug = String(lesson?.id || lesson?.dbId || lesson?.slug || "").trim();
+  if (!idOrSlug) throw new Error("تعذّر تحديد معرف الدرس.");
+  if (isLocalLesson(lesson)) {
+    throw new Error("سكريبت الفيديو متاح فقط للدروس المنشورة العامة (وليس مسودات «محتواي»).");
+  }
+  if (isLessonProtected(lesson)) {
+    throw new Error("هذا الدرس محمي بكلمة مرور ولا يمكن استخراج سكريبت فيديو منه.");
+  }
+  const resolvedMathLang = mathLang === "ar" ? "ar" : "en";
+  const params = new URLSearchParams({ mathLang: resolvedMathLang, format: "txt" });
+  const res = await fetch(`/api/mcp/voice-scripts/${encodeURIComponent(idOrSlug)}?${params.toString()}`, { signal });
+  let data = null;
+  try { data = await res.json(); } catch { data = null; }
+  if (!res.ok) {
+    throw new Error(data?.message || "تعذّر تجهيز سكريبت الفيديو لهذا الدرس.");
+  }
+  if (data?.parts?.length) return data;
+
+  // The deployed MCP server does not yet expose GET /voice-scripts/:lessonId and returned its server-info JSON.
+  if (data?.protocol === "mcp-jsonrpc-2.0") {
+    const rpcRes = await fetch("/api/mcp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: {
+          name: "create_lesson_video",
+          arguments: {
+            lessonId: idOrSlug,
+            voice_script: true,
+            all_parts: true,
+            voice_script_format: "txt",
+            mathLang: resolvedMathLang,
+          },
+        },
+      }),
+      signal,
+    });
+    const rpcData = await rpcRes.json().catch(() => null);
+    if (!rpcRes.ok || rpcData?.error) {
+      throw new Error(rpcData?.error?.message || "تعذّر تجهيز سكريبت الفيديو لهذا الدرس.");
+    }
+    const text = rpcData?.result?.content?.[0]?.text || "";
+    if (rpcData?.result?.isError) {
+      throw new Error(text || "تعذّر تجهيز سكريبت الفيديو لهذا الدرس.");
+    }
+    return parseVoiceScriptFallback(text, { lessonId: idOrSlug, title: lesson?.title || "", mathLang: resolvedMathLang });
+  }
+
+  throw new Error("لا توجد أجزاء نصية متاحة لهذا الدرس.");
+}
 
 function throwIfAborted(signal) {
   if (signal?.aborted) throw new DOMException("The export was cancelled.", "AbortError");
@@ -405,6 +506,9 @@ function openLessonDownloadOptions(lesson, triggerBtn) {
     <div class="dl-progress-track" role="progressbar" aria-label="تقدم تجهيز الدرس" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="dl-progress-fill"></div></div>
     <div class="dl-progress-pct">0%</div>
     <button type="button" class="dl-progress-cancel">إلغاء</button>`;
+  const voicePanel = document.createElement("div");
+  voicePanel.className = "lesson-dl-voice-panel";
+  voicePanel.style.display = "none";
   const progressIcon = progressPanel.querySelector(".dl-progress-icon");
   const progressLabel = progressPanel.querySelector(".dl-progress-label");
   const progressTrack = progressPanel.querySelector(".dl-progress-track");
@@ -478,6 +582,166 @@ function openLessonDownloadOptions(lesson, triggerBtn) {
     }
   };
 
+  const openVoiceScriptPanel = () => {
+    let mathLang = "en";
+    let fetchSeq = 0;
+
+    const showGrid = () => {
+      activeController?.abort();
+      activeController = null;
+      voicePanel.style.display = "none";
+      grid.style.display = "";
+    };
+
+    const CHECK_ICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>`;
+    const BACK_ICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>`;
+    const loadingMarkup = () => `
+      <div class="lesson-dl-voice-loading" role="status" aria-live="polite" aria-label="جارٍ تجهيز سكريبتات الفيديو">
+        <div class="lesson-dl-voice-loading__head">
+          <span class="lesson-dl-voice-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+          <span>جارٍ تجهيز الأجزاء لـ ElevenLabs…</span>
+        </div>
+        <div class="lesson-dl-voice-skeleton-row" aria-hidden="true">
+          <div class="lesson-dl-voice-skeleton-info">
+            <span class="lesson-dl-voice-skel lesson-dl-voice-skel--name"></span>
+            <span class="lesson-dl-voice-skel lesson-dl-voice-skel--sub"></span>
+          </div>
+          <div class="lesson-dl-voice-skeleton-btns">
+            <span class="lesson-dl-voice-skel lesson-dl-voice-skel--btn"></span>
+            <span class="lesson-dl-voice-skel lesson-dl-voice-skel--btn"></span>
+          </div>
+        </div>
+        <div class="lesson-dl-voice-skeleton-row" aria-hidden="true">
+          <div class="lesson-dl-voice-skeleton-info">
+            <span class="lesson-dl-voice-skel lesson-dl-voice-skel--name"></span>
+            <span class="lesson-dl-voice-skel lesson-dl-voice-skel--sub"></span>
+          </div>
+          <div class="lesson-dl-voice-skeleton-btns">
+            <span class="lesson-dl-voice-skel lesson-dl-voice-skel--btn"></span>
+            <span class="lesson-dl-voice-skel lesson-dl-voice-skel--btn"></span>
+          </div>
+        </div>
+      </div>`;
+
+    const renderShell = () => {
+      voicePanel.innerHTML = `
+        <div class="lesson-dl-voice-topbar">
+          <button type="button" class="lesson-dl-voice-back" data-voice-back>${BACK_ICON_SVG}<span>رجوع</span></button>
+          <label class="lesson-dl-voice-lang">
+            <span>لغة نطق المعادلات:</span>
+            <select data-voice-math-lang>
+              <option value="en"${mathLang === "en" ? " selected" : ""}>English (موصى به)</option>
+              <option value="ar"${mathLang === "ar" ? " selected" : ""}>العربية</option>
+            </select>
+          </label>
+        </div>
+        <ol class="lesson-dl-voice-steps">
+          <li>نزّل ملفات السكريبت الجاهزة لتوليد الصوت بـ ElevenLabs.</li>
+          <li>استخرج التوقيتات بـ Google Colab (Force Alignment).</li>
+          <li>ارفع ملفات الصوت والتوقيتات لـ Claude </li>
+          <li>استخدم برومبت <code>lesson_video_with_voice</code>.</li>
+        </ol>
+        <div class="lesson-dl-voice-content" data-voice-content>${loadingMarkup()}</div>`;
+      voicePanel.querySelector("[data-voice-back]")?.addEventListener("click", showGrid);
+      voicePanel.querySelector("[data-voice-math-lang]")?.addEventListener("change", (event) => {
+        mathLang = event.target.value === "ar" ? "ar" : "en";
+        void loadScripts();
+      });
+    };
+
+    const loadScripts = async () => {
+      const mine = ++fetchSeq;
+      activeController?.abort();
+      const controller = new AbortController();
+      activeController = controller;
+      const content = voicePanel.querySelector("[data-voice-content]");
+      if (content) content.innerHTML = loadingMarkup();
+      try {
+        const data = await fetchLessonVoiceScripts(lesson, { mathLang, signal: controller.signal });
+        if (mine !== fetchSeq || !overlay.isConnected) return;
+        const listHtml = data.parts.map((p) => `
+          <li class="lesson-dl-voice-row" data-part="${p.part}">
+            <div class="lesson-dl-voice-info">
+              <span class="lesson-dl-voice-name">${escapeHtml(p.filename)}</span>
+              <span class="lesson-dl-voice-sub">${p.segmentCount} مقطع • ~${p.estimatedMinutes} دقيقة</span>
+            </div>
+            <div class="lesson-dl-voice-actions">
+              <button type="button" class="lesson-dl-voice-btn lesson-dl-voice-btn--icon" data-voice-copy="${p.part}" aria-label="نسخ ${escapeHtml(p.filename)}" title="نسخ">${COPY_TEXT_ICON_SVG}</button>
+              <button type="button" class="lesson-dl-voice-btn lesson-dl-voice-btn--primary lesson-dl-voice-btn--icon" data-voice-dl="${p.part}" aria-label="تنزيل ${escapeHtml(p.filename)}" title="تنزيل">${DOWNLOAD_TXT_ICON_SVG}</button>
+            </div>
+          </li>`).join("");
+        const partsCountLabel = data.partCount === 1 ? "جزء واحد" : data.partCount === 2 ? "جزآن" : `${data.partCount} أجزاء`;
+        const langLabel = data.language ? ` • اللغة: ${data.language === "en" ? "EN" : "AR"}` : "";
+        content.innerHTML = `
+          <div class="lesson-dl-voice-meta">
+            <span>${partsCountLabel} • الإجمالي ~${data.totalMinutes} دقيقة${langLabel}</span>
+            ${data.partCount > 1 ? `<button type="button" class="lesson-dl-voice-btn lesson-dl-voice-btn--primary" data-voice-dl-all>${DOWNLOAD_TXT_ICON_SVG}<span>الكل</span></button>` : ""}
+          </div>
+          <ul class="lesson-dl-voice-list">${listHtml}</ul>`;
+
+        content.querySelectorAll("[data-voice-copy]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const part = data.parts.find((p) => String(p.part) === btn.dataset.voiceCopy);
+            if (!part) return;
+            try {
+              await copyTextWithFallback(part.text);
+              btn.innerHTML = CHECK_ICON_SVG;
+              btn.classList.add("is-copied");
+              showNotification("تم النسخ", `تم نسخ محتوى ${part.filename} جاهزاً لـ ElevenLabs.`, "success");
+              setTimeout(() => {
+                if (!btn.isConnected) return;
+                btn.innerHTML = COPY_TEXT_ICON_SVG;
+                btn.classList.remove("is-copied");
+              }, 1800);
+            } catch {
+              showNotification("تعذّر النسخ", "تعذّر نسخ السكريبت.", "error");
+            }
+          });
+        });
+
+        content.querySelectorAll("[data-voice-dl]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const part = data.parts.find((p) => String(p.part) === btn.dataset.voiceDl);
+            if (!part) return;
+            downloadBlob(part.text, "text/plain;charset=utf-8", part.filename);
+            showNotification("تم التنزيل", `تم تنزيل ${part.filename}.`, "success");
+          });
+        });
+
+        const dlAll = content.querySelector("[data-voice-dl-all]");
+        dlAll?.addEventListener("click", async () => {
+          dlAll.disabled = true;
+          try {
+            for (let i = 0; i < data.parts.length; i++) {
+              const part = data.parts[i];
+              downloadBlob(part.text, "text/plain;charset=utf-8", part.filename);
+              if (i < data.parts.length - 1) await new Promise((r) => setTimeout(r, 250));
+            }
+            showNotification("تم التنزيل", `تم تنزيل ${data.parts.length} ملفات سكريبت.`, "success");
+          } finally {
+            dlAll.disabled = false;
+          }
+        });
+      } catch (error) {
+        if (controller.signal.aborted || error?.name === "AbortError") return;
+        if (mine !== fetchSeq || !overlay.isConnected) return;
+        content.innerHTML = `
+          <div class="lesson-dl-voice-status" data-kind="error" role="alert">
+            <p>${escapeHtml(error?.message || "تعذّر تجهيز سكريبت الفيديو.")}</p>
+            <button type="button" class="lesson-dl-voice-btn" data-voice-retry>إعادة المحاولة</button>
+          </div>`;
+        content.querySelector("[data-voice-retry]")?.addEventListener("click", () => void loadScripts());
+      } finally {
+        if (activeController === controller) activeController = null;
+      }
+    };
+
+    grid.style.display = "none";
+    voicePanel.style.display = "flex";
+    renderShell();
+    void loadScripts();
+  };
+
   const formats = [
     { format: "html", label: "HTML", extension: ".html", icon: HTML5_ICON_SVG, iconUrl: HTML_ICON_DATA_URL, copy: true },
     { format: "pdf", label: "PDF", extension: ".pdf", icon: PDF_ICON_SVG, iconUrl: PDF_ICON_DATA_URL, copy: false },
@@ -500,10 +764,24 @@ function openLessonDownloadOptions(lesson, triggerBtn) {
       },
     }));
   }
+  grid.appendChild(buildExportCard({
+    format: "voice-script",
+    label: "سكريبت فيديو",
+    extension: ".txt",
+    icon: VOICE_SCRIPT_ICON_SVG,
+    canCopy: false,
+    onDownload: async () => openVoiceScriptPanel(),
+    onCopy: async () => {
+      const data = await fetchLessonVoiceScripts(lesson);
+      return data.parts.length === 1
+        ? data.parts[0].text
+        : data.parts.map((p) => `--- ${p.filename} ---\n${p.text}`).join("\n\n");
+    },
+  }));
   const sourceActions = buildSourceActions(lesson?.source || lesson?.meta?.source);
   if (sourceActions) grid.appendChild(sourceActions);
 
-  modal.append(header, grid, progressPanel);
+  modal.append(header, grid, voicePanel, progressPanel);
   overlay.appendChild(modal);
   document.body.appendChild(overlay);
   const onKeyDown = (event) => {

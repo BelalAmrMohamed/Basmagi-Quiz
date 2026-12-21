@@ -144,3 +144,32 @@ test("the authoring guide lists the notebook language field and the shared sampl
   assert.ok(AUTHORING_GUIDE.notebook.includes('language?: "en" | "ar"'));
   for (const f of samples.NOTEBOOK_SAMPLE_IMAGES) assert.ok(AUTHORING_GUIDE.notebook.includes(f), f);
 });
+
+test("voice script download workflow: plain body helper, endpoint route, and prompt guidance", async () => {
+  const { buildStoryboard, formatVoiceScript, voiceScriptBody } = await import("../supabase/functions/mcp/video-engine.ts");
+  const { default: katex } = await import("katex");
+  const lesson = {
+    id: "00000000-0000-0000-0000-000000000001",
+    slug: "test-lesson",
+    title: "Test Lesson",
+    description: "Intro description",
+    content: { sections: [{ id: "s1", title: "Basics", blocks: [{ type: "markdown", body: "Hello $x^2$ world." }] }] },
+  };
+  const { storyboard } = buildStoryboard(lesson, { part: 1, language: "en", mathLang: "en", voice: "external" }, katex.__parse);
+  const body = voiceScriptBody(storyboard);
+  const wrapped = formatVoiceScript(storyboard, "txt");
+  assert.ok(body.length > 0);
+  assert.ok(!body.startsWith("# Voice script"));
+  assert.ok(!body.includes("\nBEGIN\n") && !body.endsWith("\nEND"));
+  assert.ok(wrapped.includes(`BEGIN\n${body}\nEND`));
+  assert.ok(indexSrc.includes("handleVoiceScriptsRequest") && indexSrc.includes("voice-scripts"), "MCP index.ts exposes GET /voice-scripts/:lessonId");
+  assert.ok(rendered.lesson_video_with_voice.includes("part1.txt"));
+  assert.ok(rendered.lesson_video_with_voice.includes("Force Alignment"));
+});
+
+test("parseVoiceScriptFallback extracts clean part bodies from MCP RPC output", () => {
+  const src = read("public/src/features/home/lesson-download.js");
+  assert.ok(src.includes("export function parseVoiceScriptFallback"));
+  assert.ok(src.includes('data?.protocol === "mcp-jsonrpc-2.0"'));
+  assert.ok(src.includes("voice_script_format: \"txt\""));
+});

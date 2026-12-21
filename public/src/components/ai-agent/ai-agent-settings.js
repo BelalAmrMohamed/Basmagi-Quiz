@@ -32,7 +32,7 @@ export const EFFORT_LEVELS = [
   { value: "low", label: "منخفض (Low)", hint: "تفكير سريع وموجز" },
   { value: "medium", label: "متوسط (Medium)", hint: "تفكير متوازن" },
   { value: "high", label: "عالي (High)", hint: "تفكير عميق وتفصيلي" },
-  { value: "xhigh", label: "فائق (XHigh)", hint: "أقصى عمق تفكير (Hydrogen فقط)" },
+  { value: "xhigh", label: "فائق (XHigh)", hint: "أقصى عمق تفكير (Helium فقط)" },
 ];
 
 /** Effort options valid for one model (empty = the model has no thinking control). */

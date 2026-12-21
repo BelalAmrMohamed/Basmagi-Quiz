@@ -1,4 +1,4 @@
-// Suggests which channel upload belongs to a lesson, by title (used by the "Add YouTube Video to lesson" dialog).
+// Suggests which channel upload belongs to a lesson, by title (used by the "إضافة فيديو يوتيوب" dialog).
 const norm = (s) => String(s || "")
   .toLowerCase()
   .replace(/[\u064B-\u065F\u0670\u0640]/g, "")

@@ -1,4 +1,4 @@
-// Admin dialog "Add YouTube Video to lesson" (action=set-lesson-video).
+// Admin dialog "إضافة فيديو يوتيوب" (action=set-lesson-video).
 // Opens at once (nothing is awaited before it shows), lists the latest uploads of the
 // platform channel and also accepts any pasted YouTube link. Styles: youtube-video-modal.css.
 import { showNotification } from "../../components/notifications/notifications.js";
@@ -85,6 +85,7 @@ export function openLessonVideoModal({ lessonId, title = "", postAdminAction, on
 
   const places = el("fieldset", "lesson-video-places");
   places.append(el("legend", "", "مكان ظهور الفيديو"));
+  const placesGrid = el("div", "lesson-video-places__grid");
   const boxes = {};
   for (const [key, label] of [["info", "في معلومات الدرس"], ["top", "أعلى الدرس"], ["bottom", "أسفل الدرس"]]) {
     const row = el("label", "lesson-video-check");
@@ -93,12 +94,13 @@ export function openLessonVideoModal({ lessonId, title = "", postAdminAction, on
     input.checked = key === "info";
     boxes[key] = input;
     row.append(input, el("span", "", label));
-    places.append(row);
+    placesGrid.append(row);
   }
-  const actions = el("div", "yt-actions");
+  places.append(placesGrid);
+  const actions = el("div", "yt-actions lesson-video-actions");
   const saveBtn = el("button", "yt-btn yt-btn--primary", "حفظ");
   const cancelBtn = el("button", "yt-btn yt-btn--ghost", "إلغاء");
-  const removeBtn = el("button", "yt-btn yt-btn--ghost", "إزالة الفيديو");
+  const removeBtn = el("button", "yt-btn yt-btn--ghost lesson-video-remove", "إزالة الفيديو");
   for (const b of [saveBtn, cancelBtn, removeBtn]) b.type = "button";
   removeBtn.hidden = true;
   actions.append(saveBtn, cancelBtn, removeBtn);
@@ -120,11 +122,16 @@ export function openLessonVideoModal({ lessonId, title = "", postAdminAction, on
     status.textContent = msg || loadError;
     status.dataset.kind = !msg && loadError ? "error" : kind;
   };
+  const syncCheckedStyles = () => {
+    Object.values(boxes).forEach((b) => b.closest(".lesson-video-check")?.classList.toggle("is-checked", b.checked));
+  };
   const sync = () => {
     const anyBox = Object.values(boxes).some((b) => b.checked);
     saveBtn.disabled = busy || !ready || !selected || !anyBox;
-    saveBtn.textContent = settled ? "حفظ" : "جارٍ التحميل…";
+    saveBtn.textContent = busy ? "جارٍ الحفظ…" : settled ? "حفظ" : "جارٍ التحميل…";
+    saveBtn.classList.toggle("is-busy", busy);
     removeBtn.disabled = busy;
+    syncCheckedStyles();
   };
   const close = () => {
     document.removeEventListener("keydown", onKey, true);
@@ -161,9 +168,29 @@ export function openLessonVideoModal({ lessonId, title = "", postAdminAction, on
     return li;
   }
 
+  function buildChannelSkeleton(count = 4) {
+    const list = el("ul", "yt-list lesson-video-skel-list");
+    list.setAttribute("role", "status");
+    list.setAttribute("aria-label", "جارٍ تحميل فيديوهات القناة");
+    for (let i = 0; i < count; i++) {
+      const li = el("li", "yt-row lesson-video-skel-row");
+      li.setAttribute("aria-hidden", "true");
+      const th = el("div", "lesson-video-skel lesson-video-skel--thumb");
+      const info = el("div", "yt-row__info lesson-video-skel-info");
+      info.append(
+        el("span", "lesson-video-skel lesson-video-skel--title"),
+        el("span", "lesson-video-skel lesson-video-skel--meta"),
+      );
+      const pill = el("span", "lesson-video-skel lesson-video-skel--pill");
+      li.append(th, info, pill);
+      list.append(li);
+    }
+    return list;
+  }
+
   function renderChannel() {
     const st = channelState;
-    if (!st) { body.append(el("p", "yt-empty", "جارٍ تحميل فيديوهات القناة…")); return; }
+    if (!st) { body.append(buildChannelSkeleton(4)); return; }
     if (st.error && !st.items.length) {
       body.append(el("p", "yt-empty", st.error));
       return;
@@ -187,6 +214,7 @@ export function openLessonVideoModal({ lessonId, title = "", postAdminAction, on
     input.dir = "ltr";
     input.placeholder = "https://youtu.be/…  (من أي قناة)";
     input.setAttribute("aria-label", "رابط فيديو يوتيوب");
+    const hint = el("p", "yt-hint lesson-video-url-hint", "يقبل روابط youtube.com/watch?v=… أو youtu.be/… أو Shorts.");
     const preview = el("ul", "yt-list");
     let seq = 0;
     input.addEventListener("input", async () => {
@@ -212,7 +240,7 @@ export function openLessonVideoModal({ lessonId, title = "", postAdminAction, on
         if (mine === seq) { selected = { videoId: parsed.videoId, title: text, thumbnailUrl: "" }; sync(); }
       }
     });
-    body.append(input, preview);
+    body.append(input, hint, preview);
     if (selected && !channelState?.items.some((v) => v.videoId === selected.videoId)) preview.append(row(selected, { pickable: false }));
     queueMicrotask(() => input.focus());
   }
@@ -261,13 +289,21 @@ export function openLessonVideoModal({ lessonId, title = "", postAdminAction, on
     const videoId = parsed.kind === "video" ? parsed.videoId : "";
     const list = el("ul", "yt-list");
     const thumbnailUrl = videoId ? `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` : "";
-    list.append(row({ videoId, title: url, thumbnailUrl }, { pickable: false }));
-    current.replaceChildren(el("p", "yt-row__meta", "الفيديو الحالي"), list);
+    const card = row({ videoId, title: url, thumbnailUrl }, { pickable: false });
+    list.append(card);
+    current.replaceChildren(el("p", "yt-row__meta lesson-video-current__label", "الفيديو الحالي"), list);
     current.hidden = false;
     if (!videoId) return;
     ytApi({ action: "video", ids: videoId }).then((d) => {
       const v = d.items?.[0];
-      if (v) current.querySelector(".yt-row__title").textContent = v.title;
+      if (!v) return;
+      const titleEl = current.querySelector(".yt-row__title");
+      const metaEl = current.querySelector(".yt-row__meta");
+      if (titleEl) titleEl.textContent = v.title;
+      const sub = [v.channelTitle, formatDate(v.publishedAt)].filter(Boolean).join(" · ");
+      if (sub && card.querySelector(".yt-row__meta")) card.querySelector(".yt-row__meta").textContent = sub;
+      if (metaEl && !metaEl.classList.contains("lesson-video-current__label")) metaEl.textContent = sub;
+      if (selected?.videoId === videoId) selected = { ...selected, ...v };
     }).catch(() => {});
   }
 
@@ -289,8 +325,14 @@ export function openLessonVideoModal({ lessonId, title = "", postAdminAction, on
       removeBtn.hidden = !hasCurrent;
       ready = true;
       if (hasCurrent) {
+        // Keep the existing video selected so toggling placement checkboxes can be saved directly without re-picking.
+        const parsed = parseYoutubeInput(state.url);
+        if (parsed.kind === "video" && !selected) {
+          selected = { videoId: parsed.videoId, title: state.url, thumbnailUrl: `https://i.ytimg.com/vi/${parsed.videoId}/hqdefault.jpg` };
+        }
         // Cosmetic only: a failure here must not block saving.
         try { showCurrent(state.url); } catch (err) { console.warn("[lesson-video] current video:", err); }
+        if (mode === "channel") render();
       } else {
         applySuggestion();
         if (mode === "channel") render();
