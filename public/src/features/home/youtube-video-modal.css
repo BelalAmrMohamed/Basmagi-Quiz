@@ -1818,14 +1818,46 @@ html .ytw.is-min.fw-placed:not(.is-dragging) {
 }
 
 
-/* "Add YouTube Video to lesson" (lesson-video-modal.js) */
-.lesson-video-modal .yt-row[role="button"] { cursor: pointer; }
+/* "إضافة فيديو يوتيوب" (lesson-video-modal.js) */
+.lesson-video-modal .yt-row[role="button"] { cursor: pointer; transition: border-color 140ms ease, background 140ms ease; }
 .lesson-video-modal .yt-row.is-selected { border-color: var(--color-primary); background: color-mix(in srgb, var(--color-primary) 8%, transparent); }
-.lesson-video-pick { align-self: center; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--color-border); font-size: .85rem; white-space: nowrap; }
+.lesson-video-pick { align-self: center; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--color-border); font-size: .85rem; white-space: nowrap; transition: background 140ms ease, border-color 140ms ease, color 140ms ease; }
 .lesson-video-modal .is-selected .lesson-video-pick { background: var(--color-primary); border-color: var(--color-primary); color: var(--color-background); }
-.lesson-video-current { display: grid; gap: 6px; }
-.lesson-video-places { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; padding: 10px 12px; border: 1px solid var(--color-border); border-radius: 12px; }
+.lesson-video-current { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--color-border); border-radius: 12px; background: color-mix(in srgb, var(--color-primary) 4%, transparent); }
+.lesson-video-current__label { font-weight: 700; color: var(--color-text-primary); }
+.lesson-video-places { margin: 0; padding: 10px 12px 12px; border: 1px solid var(--color-border); border-radius: 12px; }
 .lesson-video-places legend { padding: 0 6px; font-weight: 700; font-size: .9rem; }
-.lesson-video-check { display: flex; align-items: center; gap: .5rem; min-height: 2.25rem; cursor: pointer; }
-.lesson-video-check input { width: 1.1rem; height: 1.1rem; accent-color: var(--color-primary); }
+.lesson-video-places__grid { display: flex; flex-wrap: wrap; gap: 8px; }
+.lesson-video-check { display: inline-flex; align-items: center; gap: .5rem; min-height: 2.25rem; padding: 4px 12px; border-radius: 10px; border: 1px solid var(--color-border); background: transparent; cursor: pointer; transition: border-color 140ms ease, background 140ms ease; }
+.lesson-video-check:hover { border-color: color-mix(in srgb, var(--color-primary) 55%, var(--color-border)); }
+.lesson-video-check.is-checked { border-color: var(--color-primary); background: color-mix(in srgb, var(--color-primary) 8%, transparent); }
+.lesson-video-check input { width: 1.05rem; height: 1.05rem; accent-color: var(--color-primary); }
 .lesson-video-suggest { align-self: center; padding: 2px 10px; border-radius: 999px; font-size: .78rem; font-weight: 700; color: var(--color-primary); background: color-mix(in srgb, var(--color-primary) 12%, transparent); white-space: nowrap; }
+.lesson-video-url-hint { margin: 2px 0 8px; }
+.lesson-video-actions { padding-top: 4px; }
+.lesson-video-remove { margin-inline-start: auto; color: var(--color-error); }
+.lesson-video-remove:hover:not(:disabled) { border-color: var(--color-error); }
+.lesson-video-modal .yt-btn.is-busy { opacity: 0.78; cursor: progress; }
+
+/* Shimmer skeletons for channel uploads */
+.lesson-video-skel-list { pointer-events: none; }
+.lesson-video-skel-row { align-items: center; }
+.lesson-video-skel-info { display: flex; flex-direction: column; gap: 8px; flex: 1; }
+.lesson-video-skel {
+  display: block;
+  border-radius: 8px;
+  background: linear-gradient(90deg, rgba(128, 128, 128, 0.12) 25%, rgba(128, 128, 128, 0.24) 50%, rgba(128, 128, 128, 0.12) 75%);
+  background-size: 200% 100%;
+  animation: lessonVideoShimmer 1.3s ease-in-out infinite;
+}
+.lesson-video-skel--thumb { width: 120px; max-width: 34%; aspect-ratio: 16 / 9; flex-shrink: 0; border-radius: 10px; }
+.lesson-video-skel--title { width: 72%; height: 14px; }
+.lesson-video-skel--meta { width: 42%; height: 11px; }
+.lesson-video-skel--pill { width: 58px; height: 26px; border-radius: 999px; flex-shrink: 0; }
+@keyframes lessonVideoShimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lesson-video-skel { animation: none; }
+}

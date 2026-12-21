@@ -86,13 +86,18 @@ export type VoiceScriptFormat = "segments" | "txt";
  *  ([pause], [short pause], [long pause]), ellipses and line breaks. Tags are never spoken; the kit removes them from words.json / .srt (strip_tags in external.py). */
 export const PAUSE_TAG = "[pause]", PAUSE_TAG_REVEAL = "[long pause]";
 export const stripAudioTags = (t: string): string => t.replace(/\[[^\]\n]*\]|<[^>\n]*>/g, " ").replace(/[ \t]{2,}/g, " ").trim();
+/** Plain ElevenLabs-ready body of one part (no header / BEGIN / END wrapper), ready to save directly as `part{i}.txt`. */
+export function voiceScriptBody(sb: any): string {
+  const segs = voiceSegments(sb);
+  return segs.map((s, k) => (k ? `${s.reveal ? PAUSE_TAG_REVEAL : PAUSE_TAG}\n` : "") + s.text).join("\n");
+}
 export function formatVoiceScript(sb: any, format: VoiceScriptFormat = "segments"): string {
   const segs = voiceSegments(sb), n = sb.part.n, i = sb.part.i, total = segs.reduce((a, s) => a + s.sec, 0);
   if (format === "txt") return [
     `# Voice script (plain text): ${sb.lesson.title} — part ${i} of ${n}`,
     `${segs.length} segments, about ${Math.round(total / 6) / 10} min. Paste ONLY the text between BEGIN and END into the TTS (Eleven v4 or v3, one audio file for the whole part) and name the file \`part${i}.mp3\` (or .wav). The \`[pause]\` / \`[long pause]\` lines are Eleven v4 audio tags (v4 does not support \`<break>\`): they make the pauses the kit looks for between segments and are never spoken. You may add delivery tags such as \`[conversational]\` at the start of a segment; the kit ignores every [tag] in timings. Do not change the words. Then call create_lesson_video(part=${i}, voice="external"). The audio is played untouched; silence is added only before answer reveals.`,
     "", "BEGIN",
-    segs.map((s, k) => (k ? `${s.reveal ? PAUSE_TAG_REVEAL : PAUSE_TAG}\n` : "") + s.text).join("\n"),
+    voiceScriptBody(sb),
     "END",
   ].join("\n");
   return [

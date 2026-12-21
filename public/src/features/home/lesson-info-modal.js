@@ -18,10 +18,11 @@
 // index.html already loads via quiz-info-modal.css. Nothing here needs new CSS.
 // ============================================================================
 
-import { parseYoutubeInput, canonicalWatchUrl } from "../../shared/youtube-rules.js";
+import { parseYoutubeInput, canonicalWatchUrl, isAllowedThumbnailUrl, formatDurationSeconds } from "../../shared/youtube-rules.js";
 import { bindInfoCopyButtons } from "../../shared/info-link.js";
 import { escapeHtml } from "./escape-html.js";
 import { buildCreatorSectionHtml, fetchCreatorById, fetchLessonViewCount, fetchLessonDetails, fetchItemLocation } from "./info-details.js";
+import { ytApi } from "./youtube-library.js";
 import { buildInfoBodyHtml, buildInfoDialogHtml, infoPill, INFO_ICONS } from "../../components/quiz-info-modal/quiz-info-html.js";
 import { buildInfoModel } from "../../components/quiz-info-modal/info-model.js";
 import { normalizeLessonContent } from "../lesson/lesson-schema.js";
@@ -164,18 +165,111 @@ export function buildLessonCoreHtml(info) {
     return buildInfoBodyHtml(model, { creatorHtml, creatorSlot: Boolean(info.createdBy) && !info.creator && !info.creatorDone }) + renderLessonVideoSection(info.youtubeUrl);
 }
 
-/** "Watch the lesson video" row; empty when the lesson has no linked video. */
+const INFO_FETCH_TIMEOUT_MS = 6000;
+const ytMetaCache = new Map();
+
+function withTimeout(promise, ms = INFO_FETCH_TIMEOUT_MS) {
+    let timer = null;
+    const timeout = new Promise((resolve) => {
+        timer = setTimeout(() => resolve(null), ms);
+        timer?.unref?.();
+    });
+    return Promise.race([
+        Promise.resolve(promise).finally(() => { if (timer) clearTimeout(timer); }),
+        timeout,
+    ]);
+}
+
+async function fetchYoutubeVideoMeta(videoId) {
+    if (!videoId) return null;
+    if (ytMetaCache.has(videoId)) return ytMetaCache.get(videoId);
+    const req = withTimeout(
+        ytApi({ action: "video", ids: videoId })
+            .then((d) => {
+                const v = d?.items?.find((x) => x.videoId === videoId) || d?.items?.[0];
+                if (!v) return null;
+                return {
+                    title: String(v.title || "").trim(),
+                    channelTitle: String(v.channelTitle || "").trim(),
+                    channelThumbnailUrl: isAllowedThumbnailUrl(v.channelThumbnailUrl) ? v.channelThumbnailUrl : "",
+                    durationSeconds: Number.isFinite(v.durationSeconds) ? v.durationSeconds : null,
+                };
+            })
+            .catch(() => null),
+        INFO_FETCH_TIMEOUT_MS,
+    );
+    const meta = await req;
+    if (meta) ytMetaCache.set(videoId, meta);
+    return meta;
+}
+
+function applyYoutubeMetaToCard(root, videoId, meta) {
+    if (!root || !videoId || !meta) return;
+    const card = root.querySelector(`[data-yt-video-card="${videoId}"]`);
+    if (!card) return;
+    const titleEl = card.querySelector("[data-yt-title]");
+    if (titleEl && meta.title) {
+        titleEl.textContent = meta.title;
+        titleEl.classList.remove("is-loading");
+    }
+    const durationEl = card.querySelector("[data-yt-duration]");
+    if (durationEl) {
+        const dur = meta.durationSeconds ? formatDurationSeconds(meta.durationSeconds) : "";
+        if (dur) {
+            durationEl.textContent = dur;
+            durationEl.hidden = false;
+        } else {
+            durationEl.hidden = true;
+        }
+    }
+    const channelWrap = card.querySelector("[data-yt-channel]");
+    const channelName = card.querySelector("[data-yt-channel-name]");
+    const avatarEl = card.querySelector("[data-yt-avatar]");
+    if (channelWrap && (meta.channelTitle || meta.channelThumbnailUrl)) {
+        if (channelName) channelName.textContent = meta.channelTitle || "";
+        if (avatarEl) {
+            if (meta.channelThumbnailUrl) {
+                avatarEl.src = meta.channelThumbnailUrl;
+                avatarEl.hidden = false;
+            } else {
+                avatarEl.hidden = true;
+            }
+        }
+        channelWrap.hidden = false;
+    }
+}
+
+const YT_PLAY_SVG = `<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 5.14v14l11-7-11-7z"/></svg>`;
+const YT_EXT_SVG = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg>`;
+
+/** Seamless YouTube video card; enriched with title, duration and channel logo via ytApi. */
 export function renderLessonVideoSection(youtubeUrl) {
     // Optional row: it must never take the rest of the dialog down with it.
     try {
         const parsed = parseYoutubeInput(youtubeUrl);
         if (parsed.kind !== "video") return "";
+        const id = escapeHtml(parsed.videoId);
         const url = escapeHtml(canonicalWatchUrl(parsed.videoId));
         return (
             `<div class="quiz-info-section"><div class="quiz-info-section-title">فيديو الدرس</div>` +
-            `<a class="lesson-video-row" href="${url}" target="_blank" rel="noopener">` +
-            `<img src="https://i.ytimg.com/vi/${parsed.videoId}/hqdefault.jpg" alt="" loading="lazy">` +
-            `<span>شاهد فيديو الدرس على يوتيوب</span></a></div>`
+            `<a class="lesson-video-row" data-yt-video-card="${id}" href="${url}" target="_blank" rel="noopener noreferrer">` +
+            `<div class="lesson-video-row__thumb">` +
+            `<img src="https://i.ytimg.com/vi/${id}/mqdefault.jpg" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` +
+            `<span class="lesson-video-row__scrim" aria-hidden="true"></span>` +
+            `<span class="lesson-video-row__play" aria-hidden="true">${YT_PLAY_SVG}</span>` +
+            `<span class="lesson-video-row__duration" data-yt-duration hidden></span>` +
+            `</div>` +
+            `<div class="lesson-video-row__body">` +
+            `<span class="lesson-video-row__title" data-yt-title dir="auto">فيديو شرح الدرس</span>` +
+            `<div class="lesson-video-row__footer">` +
+            `<div class="lesson-video-row__channel" data-yt-channel dir="ltr" hidden>` +
+            `<img class="lesson-video-row__avatar" data-yt-avatar alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" hidden>` +
+            `<span class="lesson-video-row__channel-name" data-yt-channel-name dir="auto"></span>` +
+            `</div>` +
+            `<span class="lesson-video-row__ext" aria-hidden="true">${YT_EXT_SVG}</span>` +
+            `</div>` +
+            `</div>` +
+            `</a></div>`
         );
     } catch (err) {
         console.warn("[lesson-info] video row:", err);
@@ -200,20 +294,46 @@ export function buildLessonInfoBodyHtml(info) {
 export function hydrateLessonCreator(root, info) {
     const core = root.querySelector("[data-info-core]");
     if (!core || !info) return;
+    let videoHydrateStarted = false;
+    const hydrateVideo = () => {
+        if (videoHydrateStarted) return;
+        const parsed = parseYoutubeInput(info.youtubeUrl);
+        if (parsed.kind !== "video") return;
+        videoHydrateStarted = true;
+        if (ytMetaCache.has(parsed.videoId)) {
+            info.youtubeMeta = ytMetaCache.get(parsed.videoId);
+            applyYoutubeMetaToCard(core, parsed.videoId, info.youtubeMeta);
+            return;
+        }
+        void fetchYoutubeVideoMeta(parsed.videoId).then((meta) => {
+            if (!meta || !core.isConnected) return;
+            info.youtubeMeta = meta;
+            applyYoutubeMetaToCard(core, parsed.videoId, meta);
+        });
+    };
+
     const rerender = () => {
         if (!core.isConnected) return;
         try {
             core.innerHTML = buildLessonCoreHtml(info);
             bindInfoCopyButtons(core);
+            const parsed = parseYoutubeInput(info.youtubeUrl);
+            if (parsed.kind === "video" && info.youtubeMeta) {
+                applyYoutubeMetaToCard(core, parsed.videoId, info.youtubeMeta);
+            }
+            hydrateVideo();
         } catch (err) {
             // Keep what is already on screen and drop the loading placeholder.
             console.error("[lesson-info] re-render:", err);
             core.querySelector("[data-info-creator-slot]")?.remove();
         }
     };
+
+    hydrateVideo();
+
     const tasks = [];
     if (info.dbId) {
-        tasks.push(fetchLessonDetails(info.dbId).then(async (d) => {
+        tasks.push(withTimeout(fetchLessonDetails(info.dbId)).then(async (d) => {
             if (!d) return;
             info.eduType = info.eduType || d.education_type || null;
             info.college = info.college || d.college || null;
@@ -226,16 +346,18 @@ export function hydrateLessonCreator(root, info) {
             info.courseId = info.courseId || d.course_id || null;
             info.folderId = info.folderId || d.folder_id || null;
             if (!info.courseName && (info.courseId || info.folderId)) {
-                const loc = await fetchItemLocation(info.courseId, info.folderId);
-                info.courseName = loc.course;
-                info.folderNames = loc.folders;
+                const loc = await withTimeout(fetchItemLocation(info.courseId, info.folderId));
+                if (loc) {
+                    info.courseName = loc.course;
+                    info.folderNames = loc.folders;
+                }
             }
         }));
-        tasks.push(fetchLessonViewCount(info.dbId).then((count) => { if (typeof count === "number") info.viewCount = count; }));
+        tasks.push(withTimeout(fetchLessonViewCount(info.dbId)).then((count) => { if (typeof count === "number") info.viewCount = count; }));
     }
     Promise.allSettled(tasks)
         .then(() => (info.createdBy
-            ? fetchCreatorById(info.createdBy).then((creator) => { info.creator = creator; }).catch(() => {})
+            ? withTimeout(fetchCreatorById(info.createdBy)).then((creator) => { info.creator = creator; }).catch(() => {})
             : null))
         .finally(() => { info.creatorDone = true; rerender(); });
 }

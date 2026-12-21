@@ -114,7 +114,7 @@ async function callGoogleAIStudio(apiKey, messages, systemPrompt, tools, request
   // `thought: true`. They are kept out of `text` and returned as `thinking`.
   const thinkingConfig = { includeThoughts: true };
   // Only send a thinking level the chosen model actually accepts (e.g. "xhigh"
-  // is Hydrogen-only; Flash-Lite has no level control). "auto" = model default.
+  // is Helium-only; Flash-Lite has no level control). "auto" = model default.
   const level = resolveEffort("google", model, effort);
   if (level) thinkingConfig.thinkingLevel = level;
   body.generationConfig = { ...(body.generationConfig || {}), thinkingConfig };

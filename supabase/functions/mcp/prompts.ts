@@ -180,15 +180,15 @@ If the lesson is only a title, find its id with search_catalog first. If the aud
 
 ${PRONOUNCE_STEP}
 
-If my audio files (part1.mp3 ... plus part<i>.json or part<i>.srt) are already attached to this conversation, skip STAGE 1 and go straight to STAGE 2; if you do not know which pronounce map and language the scripts were made with, ask me.
+If my audio files (part1.mp3 ... plus part<i>.json or part<i>.srt) are already attached to this conversation, skip STAGE 1 and go straight to STAGE 2; if you do not know which pronounce map and language the scripts were made with, ask me (scripts downloaded directly from the website use the default pronounce map and math_lang=en).
 
-STAGE 1 - voice scripts (render nothing yet)
-1. Call create_lesson_video(lessonId, voice_script=true, all_parts=true, voice_script_format="txt" (per_part) or "segments" (per_segment), language, pronounce).
-2. Tell me the number of parts and total minutes, then give me the scripts.
+STAGE 1 - voice scripts (render nothing yet; skip this if I already downloaded part1.txt, part2.txt, ... from the website)
+1. If I have not downloaded the scripts from the website yet, remind me I can download ready-to-use part1.txt, part2.txt, ... directly from the lesson page ("تحميل الدرس" -> سكريبت الفيديو لـ ElevenLabs), OR call create_lesson_video(lessonId, voice_script=true, all_parts=true, voice_script_format="txt" (per_part) or "segments" (per_segment), language, pronounce).
+2. Tell me the number of parts and total minutes, then give me the scripts (if generated here).
    - per_part: each part is ONE block between BEGIN and END. Pauses are written as [pause] and [long pause] lines (Eleven v4 audio tags: v4 does not support <break>; the kit finds the pauses from these lines and never speaks the tags). I paste only that block into ElevenLabs and export one file named exactly part1.mp3, part2.mp3, ...
    - per_segment: one file per segment, named exactly like its id as printed in the script (for example p1-intro-i0.mp3). Ids are never read aloud.
 3. Ask for word timings with the same base name as the audio: part<i>.json or part<i>.srt (<id>.json / <id>.srt per segment). Optional, but they make the pen follow the voice; without them the kit finds the pauses in the audio.
-4. To get them: the ElevenLabs "Create speech with timing" API (SDK: convert_with_timestamps), or export captions as SRT from Studio, if my plan has it. Do not invent menu paths.
+4. To get them: run the Google Colab Force Alignment notebook (ElevenLabs Forced Alignment API) on the audio + script, use the ElevenLabs "Create speech with timing" API (SDK: convert_with_timestamps), or export captions as SRT from Studio if my plan has it. Do not invent menu paths.
 5. STOP and wait for my files. Never render with the offline voice instead.
 6. Use the SAME pronounce and language values in stage 2.
 
@@ -229,14 +229,14 @@ OFFLINE VOICE - part by part
 2. Run the install block, then setup.sh (first part only), then: bash ~/lessonvideo/run.sh lesson_part_<i>.mp4. If it prints CONTINUE, run the identical command again until REPORT: appears. Look at the CONTACT: jpg once. Give me each part's mp4.
 
 EXTERNAL VOICE (my own audio)
-1. First do STAGE 1 of the "lesson_video_with_voice" flow: create_lesson_video(lessonId, voice_script=true, all_parts=true, voice_script_format="txt", language, pronounce), give me the scripts, ask for part<i>.mp3 and part<i>.json / part<i>.srt, and STOP until I send them. Never render with the offline voice instead. If my files are already attached, skip to step 2.
+1. If my files (part<i>.mp3 and optional part<i>.json / part<i>.srt) are already attached, skip to step 2. Otherwise, I can download part1.txt, part2.txt, ... directly from the lesson page ("تحميل الدرس" -> سكريبت الفيديو لـ ElevenLabs), generate speech in ElevenLabs and timings with the Force Alignment Colab notebook — OR do STAGE 1 of the "lesson_video_with_voice" flow: create_lesson_video(lessonId, voice_script=true, all_parts=true, voice_script_format="txt", language, pronounce), give me the scripts, ask for part<i>.mp3 and part<i>.json / part<i>.srt, and STOP until I send them. Never render with the offline voice instead.
 2. Then render each part with create_lesson_video(lessonId, part=i, voice="external", youtube=true, same language and pronounce, the video options above), copy my files into ~/lessonvideo/ext/ keeping their names, and run run.sh as above.
 
 AFTER THE LAST PART (part by part and external voice)
 Follow the "YouTube-ready" steps printed in the output of the last call (node brand.mjs, then concat.sh, then node youtube.mjs).
 
 DELIVERY (every path)
-${DELIVER} Give me lesson_full.mp4, thumbnail.png, lesson_full.srt and description.txt. Then tell me, in one short message: the video title to use (the lesson title), the chapter list (say if chapters were omitted: fewer than 3), and the next steps in YouTube Studio (upload the video, add the SRT under Subtitles, paste description.txt, set thumbnail.png). When I send you the YouTube link afterwards, call create_youtube_import_link(url) so the video lands in my «محتواي»; an admin can also attach it to the lesson with «Add YouTube Video to lesson».
+${DELIVER} Give me lesson_full.mp4, thumbnail.png, lesson_full.srt and description.txt. Then tell me, in one short message: the video title to use (the lesson title), the chapter list (say if chapters were omitted: fewer than 3), and the next steps in YouTube Studio (upload the video, add the SRT under Subtitles, paste description.txt, set thumbnail.png). When I send you the YouTube link afterwards, call create_youtube_import_link(url) so the video lands in my «محتواي»; an admin can also attach it to the lesson with «إضافة فيديو يوتيوب».
 
 RULES
 - Show run.sh / run_all.sh / external.py ERROR lines unchanged and ask me for a corrected file; never switch to the offline voice unless I ask.

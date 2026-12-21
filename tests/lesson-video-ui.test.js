@@ -12,10 +12,20 @@ globalThis.setInterval = (...args) => setInterval(...args).unref();
 const videoId = "dQw4w9WgXcQ";
 const youtube_url = `https://www.youtube.com/watch?v=${videoId}`;
 const upload = { videoId: "abcdefghijk", title: "الانحدار اللوجستي", publishedAt: "2026-01-01" };
+const videoDetails = {
+  videoId,
+  title: "شرح حقيقي للفيديو",
+  description: "وصف مختصر للفيديو يوضح محتوى الدرس بشكل واضح.",
+  channelTitle: "قناة بصمجي",
+  channelThumbnailUrl: "https://yt3.ggpht.com/avatar.jpg",
+  durationSeconds: 754,
+};
 globalThis.fetch = async (url) => {
   const action = new URL(url, "https://x.test").searchParams.get("action");
   const data = action === "channel" ? { channel: { uploadsPlaylistId: "UU1" } }
-    : action === "playlist" ? { items: [upload] } : { items: [] };
+    : action === "playlist" ? { items: [upload] }
+      : action === "video" ? { items: [videoDetails] }
+        : { items: [] };
   return { ok: true, status: 200, json: async () => data };
 };
 const tick = () => new Promise((r) => setTimeout(r, 20));
@@ -35,17 +45,25 @@ async function open(postAdminAction) {
   };
 }
 
-test("video dialog: a lesson that already has a video loads and can be saved", async () => {
-  // The lesson answers after the channel list, the order that preselected a replacement.
-  const m = await open(async () => { await new Promise((r) => setTimeout(r, 5)); return { lesson: { youtube_url } }; });
+test("video dialog: a lesson that already has a video keeps it selected so placements can be saved directly", async () => {
+  const calls = [];
+  // The lesson answers after the channel list, the order that previously preselected a replacement.
+  const m = await open(async (action, payload) => {
+    calls.push({ action, payload });
+    if (action === "get-lesson") { await new Promise((r) => setTimeout(r, 5)); return { lesson: { youtube_url } }; }
+    return { ok: true };
+  });
   assert.equal(m.q(".lesson-video-current").hidden, false);
   assert.ok(m.q(".lesson-video-current .yt-row"));
   assert.equal(m.q(".yt-modal__status").textContent, "");
   assert.equal(m.save.textContent, "حفظ");
-  assert.equal(m.save.disabled, true, "the suggestion must not replace the current video");
-  m.q(".yt-modal__body .yt-row").click();
-  assert.equal(m.save.disabled, false);
-  m.close();
+  assert.equal(m.save.disabled, false, "existing video should stay selected so placements can be saved without re-picking");
+  assert.equal(m.q(".yt-modal__body .yt-row.is-selected"), null, "the suggestion must not replace the current video");
+  m.save.click();
+  await tick();
+  const saved = calls.find((c) => c.action === "set-lesson-video");
+  assert.ok(saved, "saving placements immediately should call set-lesson-video");
+  assert.equal(saved.payload.url, youtube_url);
 });
 
 test("video dialog: a lesson without a video preselects the matching upload", async () => {
@@ -73,7 +91,7 @@ test("lesson info builder renders the video row", () => {
   assert.ok(html.includes(videoId));
 });
 
-test("lesson info dialog leaves the skeleton when the fetched lesson has a video", async () => {
+test("lesson info dialog leaves the skeleton and hydrates YouTube card metadata", async () => {
   const query = { select: () => query, eq: () => query, maybeSingle: async () => ({ data: { youtube_url }, error: null }) };
   setSharedSupabaseClient({ from: () => query, rpc: async () => ({ data: 3, error: null }) });
   const root = document.body.appendChild(document.createElement("div"));
@@ -82,8 +100,17 @@ test("lesson info dialog leaves the skeleton when the fetched lesson has a video
   assert.ok(root.querySelector(".info-skel"));
   info.hydrateLessonCreator(root, data);
   await tick();
+  await tick();
   assert.equal(root.querySelector(".info-skel"), null);
   assert.ok(root.querySelector(".lesson-video-row"));
+  assert.equal(root.querySelector("[data-yt-title]").textContent, videoDetails.title);
+  assert.equal(root.querySelector("[data-yt-desc]"), null, "description should not be rendered in the info card");
+  assert.equal(root.querySelector("[data-yt-duration]").textContent, "12:34");
+  assert.equal(root.querySelector("[data-yt-duration]").hidden, false);
+  assert.equal(root.querySelector("[data-yt-channel]").hidden, false);
+  assert.equal(root.querySelector("[data-yt-channel]").getAttribute("dir"), "ltr");
+  assert.equal(root.querySelector("[data-yt-channel-name]").textContent, videoDetails.channelTitle);
+  assert.equal(root.querySelector("[data-yt-avatar]").getAttribute("src"), videoDetails.channelThumbnailUrl);
   root.remove();
 });
 

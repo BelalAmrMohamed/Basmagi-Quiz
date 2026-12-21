@@ -18,7 +18,7 @@ export const EFFORT_VALUES = ["low", "medium", "high", "xhigh"];
 export const AI_MODELS = {
   google: [
     { id: "gemini-flash-lite-latest", label: "Gemini Flash-Lite", description: "الأخف وزناً وسريع", platformFree: true, badge: "مجاني", effort: [] },
-    { id: "gemini-4-hydrogen", label: "Gemini 4 Hydrogen", description: "أحدث جيل، ذكي وسريع", platformFree: true, badge: "مجاني", effort: ["low", "medium", "high", "xhigh"] },
+    { id: "gemini-helium", label: "Gemini Helium", description: "أحدث جيل، ذكي وسريع", platformFree: true, badge: "مجاني", effort: ["low", "medium", "high", "xhigh"] },
     { id: "gemini-4-argon", label: "Gemini 4 Argon", description: "الأقوى: تفكير وبرمجة ورياضيات", platformFree: false, badge: "مدفوع", effort: ["low", "medium", "high"] },
   ],
   deepseek: [
@@ -49,8 +49,9 @@ export const OWN_KEY_DEFAULT_MODELS = {
 
 // Retired ids (old clients / saved browser settings) -> closest current model. Append-only.
 export const LEGACY_MODEL_MAP = {
-  "gemini-flash-latest": "gemini-4-hydrogen",
-  "gemini-3.8-flash": "gemini-4-hydrogen",
+  "gemini-flash-latest": "gemini-helium",
+  "gemini-3.8-flash": "gemini-helium",
+  "gemini-4-hydrogen": "gemini-helium",
   "gemini-2.5-pro": "gemini-4-argon",
   "gemini-3.1-pro-preview": "gemini-4-argon",
   "deepseek-chat": "deepseek-flash",

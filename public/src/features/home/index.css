@@ -4091,8 +4091,3 @@ kbd {
   background: var(--color-primary); color: #fff; font: inherit; font-size: 0.78rem;
 }
 .connect-hint__link { font-size: 0.82rem; color: var(--color-primary); text-decoration: underline; text-underline-offset: 3px; }
-
-/* Lesson video row in the lesson info dialogs (home/lesson-info-modal.js). */
-.lesson-video-row { display: flex; align-items: center; gap: .75rem; text-decoration: none; color: inherit; font-weight: 700; }
-.lesson-video-row img { width: 8rem; max-width: 40%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 10px; }
-.lesson-video-row:hover span { text-decoration: underline; }

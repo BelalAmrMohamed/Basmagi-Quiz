@@ -940,7 +940,7 @@ function openLessonActionsMenu(lesson, trigger) {
           onClick: () => { window.location.href = `/create-lesson?edit=${encodeURIComponent(lesson.id)}`; },
         },
         {
-          label: "Add YouTube Video to lesson", icon: EDIT_ICON_SVG,
+          label: "إضافة فيديو يوتيوب", icon: EDIT_ICON_SVG,
           onClick: async () => {
             const { openLessonVideoModal } = await import("./lesson-video-modal.js");
             await openLessonVideoModal({ lessonId: lesson.id, title: lesson.title, postAdminAction, onSaved: refreshSharedArea });

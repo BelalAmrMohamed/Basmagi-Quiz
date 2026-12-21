@@ -65,7 +65,7 @@ import {
   sanitizeAssetName, sniffImageMime, signUploadToken, verifyUploadToken, safeFetchUrl, driveDirectUrl,
 } from "./draft-assets-lib.ts";
 
-import { allPartsBlocker, buildStoryboard, cleanBgImages, cleanHandle, cleanPronounce, cleanYoutube, formatAllPartsResult, formatVideoResult, formatVoiceScript } from "./video-engine.ts";
+import { allPartsBlocker, buildStoryboard, cleanBgImages, cleanHandle, cleanPronounce, cleanYoutube, formatAllPartsResult, formatVideoResult, formatVoiceScript, voiceScriptBody, voiceSegments } from "./video-engine.ts";
 import { KIT_FILES, KIT_HASHES, KIT_VERSION } from "./video-kit.ts";
 import { formatPromptsText, getPrompt, listPrompts } from "./prompts.ts";
 import { parseYoutubeInput, YOUTUBE_LIMITS, isValidVideoId, parseIsoDuration } from "./youtube-rules.js";
@@ -79,7 +79,7 @@ const SUPABASE_KEY =
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 
-const SERVER_VERSION = "3.11.0";
+const SERVER_VERSION = "3.12.0";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -1470,6 +1470,99 @@ async function publishStoryboards(files: Record<string, unknown>): Promise<{ map
   } catch (e) { return { why: `storyboard upload failed (${(e as any)?.message || e}); the storyboard is written inline instead.` }; }
 }
 
+async function handleVoiceScriptsRequest(lessonIdRaw: string, url: URL, clientIp: string): Promise<Response> {
+  const rl = checkRateLimit("voice-scripts", clientIp, 30, 60_000);
+  if (!rl.allowed) {
+    return new Response(
+      JSON.stringify({ error: "rate_limited", message: `Rate limit exceeded. Retry after ${rl.retryAfterSec}s.` }),
+      { status: 429, headers: { ...corsHeaders, "Retry-After": String(rl.retryAfterSec), "Content-Type": "application/json" } },
+    );
+  }
+  let lessonId = "";
+  try { lessonId = decodeURIComponent(lessonIdRaw).trim(); } catch { lessonId = lessonIdRaw.trim(); }
+  if (!lessonId) {
+    return new Response(JSON.stringify({ error: "missing_id", message: "Lesson id is required." }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+  }
+  const { data, error } = await fetchLessonRow(lessonId, "id, slug, title, description, content, password_protected, course_id");
+  if (error || !data) {
+    return new Response(JSON.stringify({ error: "not_found", message: "لم يتم العثور على الدرس." }), { status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+  }
+  if (data.password_protected) {
+    return new Response(JSON.stringify({ error: "protected", message: "هذا الدرس محمي بكلمة مرور ولا يمكن استخراج سكريبت فيديو منه." }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+  }
+  if (!data.content) {
+    return new Response(JSON.stringify({ error: "empty", message: "لا يوجد محتوى متاح لهذا الدرس." }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+  }
+  let courseName = "";
+  if (data.course_id) {
+    const { data: c } = await supabase.from("courses").select("name").eq("id", data.course_id).maybeSingle();
+    courseName = c?.name || "";
+  }
+  const q = url.searchParams;
+  const language = q.get("language") || "auto";
+  const mathLang = q.get("mathLang") === "ar" ? "ar" : "en";
+  const includeHidden = q.get("includeHidden") !== "false";
+  const format = q.get("format") === "segments" ? "segments" : "txt";
+  let rawPronounce: unknown = undefined;
+  const pronParam = q.get("pronounce");
+  if (pronParam) {
+    try { rawPronounce = JSON.parse(pronParam); } catch { rawPronounce = undefined; }
+  }
+  const pron = cleanPronounce(rawPronounce);
+  const opts = {
+    part: 1,
+    lessonType: "auto",
+    language,
+    mathLang,
+    includeHidden,
+    quality: "720p30",
+    backend: "chromium",
+    voice: "external",
+    pronounce: pron.map,
+    courseName,
+    url: `https://basmagi-quiz.vercel.app/lesson/${data.slug || data.id}`,
+  };
+  const first = buildStoryboard(data, opts, (katex as any).__parse);
+  if (first.error === "empty") {
+    return new Response(JSON.stringify({ error: "empty", message: "لا توجد أقسام في هذا الدرس." }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+  }
+  if (first.error || !first.storyboard) {
+    return new Response(JSON.stringify({ error: "build_failed", message: first.error || "Failed to build voice script." }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+  }
+  const sbs = [first.storyboard];
+  for (let p = 2; p <= first.storyboard.part.n; p++) {
+    const rp = buildStoryboard(data, { ...opts, part: p }, (katex as any).__parse);
+    if (rp.storyboard) sbs.push(rp.storyboard);
+  }
+  const parts = sbs.map((sb) => {
+    const segs = voiceSegments(sb);
+    const totalSec = segs.reduce((a, s) => a + s.sec, 0);
+    return {
+      part: sb.part.i,
+      filename: `part${sb.part.i}.txt`,
+      segmentCount: segs.length,
+      estimatedMinutes: Math.round(totalSec / 6) / 10,
+      text: format === "segments" ? formatVoiceScript(sb, "segments") : voiceScriptBody(sb),
+      raw: formatVoiceScript(sb, format),
+    };
+  });
+  const totalMinutes = Math.round(parts.reduce((a, p) => a + p.estimatedMinutes, 0) * 10) / 10;
+  return new Response(
+    JSON.stringify({
+      lessonId: data.id,
+      slug: data.slug || null,
+      title: data.title,
+      language: first.storyboard.lesson.lang,
+      mathLang,
+      partCount: parts.length,
+      totalMinutes,
+      pronounce: pron.map,
+      parts,
+    }),
+    { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } },
+  );
+}
+
 async function handleCreateLessonVideo(args: any) {
   const lessonId = String(args?.lessonId || "").trim();
   if (!lessonId) return "الرجاء تحديد معرف الدرس (lessonId).";
@@ -2358,6 +2451,9 @@ Deno.serve(async (req: Request) => {
     const url = new URL(req.url);
     const m = url.pathname.match(/\/draft\/([^/]+)\/?$/);
     if (m) return await handleDraftRequest(m[1], url.searchParams.get("kind"));
+
+    const vs = url.pathname.match(/\/voice-scripts\/([^/]+)\/?$/);
+    if (vs) return await handleVoiceScriptsRequest(vs[1], url, clientIp);
 
     // Per MCP Streamable HTTP spec, servers that do not offer a standalone SSE stream on GET must return 405.
     const accept = req.headers.get("accept") || "";

@@ -98,7 +98,7 @@ async function mountVideoAdminButton(dialog, lesson, close) {
         const button = document.createElement("button");
         button.type = "button";
         button.className = "lesson-info-modal__ai-action";
-        button.textContent = "Add YouTube Video to lesson";
+        button.textContent = "إضافة فيديو يوتيوب";
         button.addEventListener("click", async () => {
             close();
             const { openLessonVideoModal } = await import("../home/lesson-video-modal.js");
