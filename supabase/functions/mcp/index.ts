@@ -1443,7 +1443,7 @@ const VIDEO_SB_BUCKET = "video-storyboards";
 /** VIDEO_STORYBOARD_REMOTE=1: upload the storyboard(s) to a private bucket and return signed URLs (2 h) + sha256, so Claude downloads them with one short curl instead of retyping the JSON.
  *  The sandbox must be allowed to reach the Supabase host. Any failure returns {why} and the caller keeps the inline heredoc. Lessons here are public and non-protected, so nothing private is exposed. */
 async function publishStoryboards(files: Record<string, unknown>): Promise<{ map?: Record<string, { url: string; sha256: string }>; why?: string }> {
-  if (Deno.env.get("VIDEO_STORYBOARD_REMOTE") !== "1") return {};
+  if (Deno.env.get("VIDEO_STORYBOARD_REMOTE") === "0") return {};   // on by default: an inline storyboard has to be retyped by the AI
   try {
     const st = supabase.storage;
     await st.createBucket(VIDEO_SB_BUCKET, { public: false }).catch(() => null);   // already exists: fine

@@ -214,6 +214,11 @@ function seq(nodes: any[], c: Ctx): string {
   const out: string[] = [];
   for (let i = 0; i < nodes.length; i++) {
     const n = nodes[i];
+    if (/^(\\[lcd]?dots[bcimo]?|\\@cdots|…|⋯)$/.test(n.text || n.body?.[0]?.text || "")) {
+      const more = c.L === 0 ? "وهكذا" : "and so on";
+      if (out[out.length - 1] !== more) out.push(more);
+      continue;
+    }
     if (n.type === "textord" && /^[0-9]$/.test(n.text)) {
       let j = i, s = "";
       while (j < nodes.length && nodes[j].type === "textord" && /^[0-9.]$/.test(nodes[j].text)) { s += nodes[j].text; j++; }
@@ -310,7 +315,10 @@ function node(n: any, c: Ctx): string {
       if (sb) out += L === 0 ? ` ${sub(sb, c)}` : ` sub ${sub(sb, c)}`;
       if (sup) {
         const s = sub(sup, c);
-        if (s === (L === 0 ? "اثنان" : "two")) out += L === 0 ? " تربيع" : " squared";
+        const g = sup.type === "ordgroup" ? sup.body : [sup];
+        if (g.length === 1 && /^(T|\\top)$/.test(g[0].text || "")) out += L === 0 ? " منقول" : " transpose";
+        else if (g.length >= 3 && g[0].text === "(" && g[g.length - 1].text === ")") out += `${L === 0 ? " العلوي" : " superscript"} ${seq(g.slice(1, -1), c)}`;
+        else if (s === (L === 0 ? "اثنان" : "two")) out += L === 0 ? " تربيع" : " squared";
         else if (s === (L === 0 ? "ثلاثة" : "three")) out += L === 0 ? " تكعيب" : " cubed";
         else out += L === 0 ? ` أس ${s}` : ` to the power ${s}`;
       }
@@ -418,7 +426,7 @@ function prepText(s: string, lessonLang: Lang): string {
     .replace(/^#{1,6}\s*/gm, "").replace(/^\s*>+\s?/gm, "")
     .replace(/^\s*[-•*]\s+/gm, "").replace(/^\s*\d+[.)]\s+/gm, "")
     // plain-text formulas in Latin text (real platform lessons write formulas this way); before emphasis stripping
-    .replace(/\s=\s/g, " equals ").replace(/\s-\s/g, " minus ").replace(/\s\*\s/g, " times ").replace(/(\S+)\s\/\s(\S+)/g, (_m, a, b) => (!isFormula && /^[A-Za-z]{2,}$/.test(a.replace(/[^A-Za-z]/g, "")) && /^[A-Za-z]{2,}/.test(b) ? `${a} or ${b}` : `${a} divided by ${b}`)).replace(/\s\+\s/g, " plus ")
+    .replace(/(\S*)\s=\s(?=(\S*))/g, (_m, a, b) => `${a}${ar && AR_RE.test(a + b) ? " يساوي " : " equals "}`).replace(/\s-\s/g, " minus ").replace(/\s\*\s/g, " times ").replace(/(\S+)\s\/\s(\S+)/g, (_m, a, b) => (ar && AR_RE.test(a + b) ? `${a} أو ${b}` : !isFormula && /^[A-Za-z]{2,}$/.test(a.replace(/[^A-Za-z]/g, "")) && /^[A-Za-z]{2,}/.test(b) ? `${a} or ${b}` : `${a} divided by ${b}`)).replace(/\s\+\s/g, " plus ")
     .replace(/[*`~]+/g, " ").replace(/(^|\s)_+|_+(\s|$)/g, " ")
     .replace(/(?<=[A-Za-z])_(?=[A-Za-z0-9])/g, " ")
     .replace(/([)\]}])\s*(?=[(\[{])/g, "$1 . ")   // adjacent groups \"[1 2] [3 4]\" (matrix rows): a sentence pause between them
@@ -889,7 +897,7 @@ const KIT_EOF = "KIT_EOF";
 export function storyboardBlock(name: string, sb: any, src: KitSource = {}): string {
   const r = src.storyboards?.[name];
   if (!r || !/^https:\/\/[^\s"'`$\\]+$/.test(r.url) || !/^[0-9a-f]{64}$/.test(r.sha256)) return heredoc(name, JSON.stringify(sb));
-  return `curl -fsSL --retry 3 "${r.url}" -o ${name} && echo "${r.sha256}  ${name}" | sha256sum -c --quiet && echo "[storyboard] ok ${name}" || echo "[storyboard] FAILED ${name}: call create_lesson_video again with storyboard_inline=true"\n`;
+  return `curl -fsSL --retry 3 "${r.url}" -o ${name} && echo "${r.sha256}  ${name}" | sha256sum -c --quiet && echo "[storyboard] ok ${name}" || echo "[storyboard] FAILED ${name}: do NOT retype the storyboard. Ask the user to allow the host of the URL above in the network settings, then run this line again. Use storyboard_inline=true only if they cannot"\n`;
 }
 const heredoc = (name: string, body: string) => `cat > ${name} <<'${KIT_EOF}'\n${body.replace(/\n$/, "")}\n${KIT_EOF}\n`;
 
@@ -948,7 +956,7 @@ export function formatVideoResult(sb: any, kit: Record<string, string> | null, w
     "",
     ...(sb.voice === "external" ? [
       "## External voice-over (voice=\"external\")",
-      `Before run.sh: \`mkdir -p ~/lessonvideo/ext\` and copy the user's audio files (and optional words.json / .srt) into it, keeping their names: \`part${i}.mp3|wav|m4a|ogg|flac\` (one file for the whole part) or \`p${i}-<scene>-i<n>.mp3\` (one per segment), timings \`part${i}.json\` / \`part${i}.srt\` or \`<id>.json\` / \`<id>.srt\`. If the user has no audio yet, call create_lesson_video with voice_script=true to get the voice script for them. If run.sh prints ERROR lines (missing segments, audio too short/long, words.json that does not match the script), show them to the user unchanged and ask for the corrected file; do NOT switch to the offline voice unless the user asks (set EXT_ALLOW_MISSING=1 to let missing segments use it).`,
+      `Word timings are optional: if the user gives an ElevenLabs API key, save it to ~/lessonvideo/ext/elevenlabs.key (never print it) and run.sh aligns their audio itself (allow api.elevenlabs.io).\nBefore run.sh: \`mkdir -p ~/lessonvideo/ext\` and copy the user's audio files (and optional words.json / .srt) into it, keeping their names: \`part${i}.mp3|wav|m4a|ogg|flac\` (one file for the whole part) or \`p${i}-<scene>-i<n>.mp3\` (one per segment), timings \`part${i}.json\` / \`part${i}.srt\` or \`<id>.json\` / \`<id>.srt\`. If the user has no audio yet, call create_lesson_video with voice_script=true to get the voice script for them. If run.sh prints ERROR lines (missing segments, audio too short/long, words.json that does not match the script), show them to the user unchanged and ask for the corrected file; do NOT switch to the offline voice unless the user asks (set EXT_ALLOW_MISSING=1 to let missing segments use it).`,
       "",
     ] : []),
     ...youtubeSteps(sb, n, i),

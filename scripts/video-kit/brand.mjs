@@ -25,7 +25,7 @@ export function splitTitle(title) {
 }
 
 /** The platform icon: a light bulb with a "?" (inline SVG, 100x100 box). */
-export const ICON_SVG = (px = 100) => `<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}" viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="bulb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="${GOLD}"/></linearGradient></defs><path d="M50 6C30 6 15 21 15 40c0 12 6 20 13 28 4 5 6 9 6 14v2h32v-2c0-5 2-9 6-14 7-8 13-16 13-28C85 21 70 6 50 6z" fill="url(#bulb)" stroke="${NAVY}" stroke-width="5" stroke-linejoin="round"/><rect x="35" y="86" width="30" height="7" rx="3.5" fill="${NAVY}"/><rect x="40" y="94" width="20" height="5" rx="2.5" fill="${NAVY}"/><text x="50" y="55" text-anchor="middle" font-family="Ruqaa,Hand,sans-serif" font-weight="700" font-size="46" fill="${NAVY}">?</text></svg>`;
+export const ICON_SVG = (px = 100) => `<img width="${px}" height="${px}" alt="" src="data:image/svg+xml;base64,${fs.readFileSync(new URL("./icon.svg", import.meta.url)).toString("base64")}">`;
 
 /** The @font-face rules of the board fonts, taken from board.mjs itself (Hand = Playpen Sans Arabic, Ruqaa = Aref Ruqaa); needs katex (installed by setup.sh) because board.mjs imports it. */
 export async function boardFontCSS(fontBase) {
@@ -51,7 +51,11 @@ body.thumb{background:radial-gradient(ellipse 55% 75% at var(--gx,20%) 45%,rgba(
 .th-icon{position:absolute;top:50%;margin-top:-190px;width:380px;height:380px;border-radius:50%;background:radial-gradient(circle at 35% 28%,#fff 0%,#f7ebcf 42%,${GOLD} 100%);display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 14px rgba(209,162,88,.22),0 0 110px rgba(209,162,88,.5)}
 .th-bar{position:absolute;bottom:40px;width:760px;display:flex;align-items:center;gap:22px;flex-wrap:nowrap}
 .th-bar .pf{font-size:34px;font-weight:600;color:${NAVY};background:#fff;border-radius:999px;padding:6px 30px;white-space:nowrap}
-.th-bar .h{font-size:36px;color:#fff;font-weight:600;white-space:nowrap}`;
+.th-bar .h{font-size:36px;color:#fff;font-weight:600;white-space:nowrap}
+body.thumb.t2{background:linear-gradient(135deg,#fff 45%,#f7ebcf 75%,${GOLD} 100%);color:${NAVY}}
+.t2 .th-main{color:${NAVY};text-shadow:none}.t2 .th-icon{background:${NAVY}}.t2 .th-bar .pf{background:${NAVY};color:#fff}.t2 .th-bar .h{color:${NAVY}}
+body.thumb.t3{background:${NAVY}}
+.t3 .th-icon{border-radius:40px;background:#fff;box-shadow:18px 18px 0 ${GOLD};transform:rotate(-6deg)}.t3 .th-main{color:${GOLD}}.t3 .th-kick,.t3 .th-sub{background:#fff}`;
 
 // shrink the title until it fits its box (long titles), then expose setP(p) for the 0.3 s fade / scale-in
 const SCRIPT = `(function(){var t=document.querySelector('.t');if(t){var max=parseFloat(t.dataset.max);var fs=parseFloat(t.dataset.fs);t.style.fontSize=fs+'px';while(t.scrollHeight>max+1&&fs>28){fs-=2;t.style.fontSize=fs+'px';}}
@@ -65,14 +69,15 @@ window.setP=function(p){var e=1-Math.pow(1-p,3),c=document.getElementById('c');c
  */
 export function brandHTML(kind, y, fontCss = "") {
   const course = String(y.courseName || "").trim(), handle = String(y.creatorHandle || "").replace(/^@+/, "").trim();
-  const chip = course ? `<span class="chip" style="font-size:${kind === "thumb" ? 40 : 30}px">${esc(course)}</span>` : "";
-  const hd = handle ? `<span class="h" style="font-size:${kind === "thumb" ? 40 : 30}px">@${esc(handle)}</span>` : "";
+  const layout = kind.startsWith("thumb") ? "thumb" : kind;
+  const chip = course ? `<span class="chip" style="font-size:${layout === "thumb" ? 40 : 30}px">${esc(course)}</span>` : "";
+  const hd = handle ? `<span class="h" style="font-size:${layout === "thumb" ? 40 : 30}px">@${esc(handle)}</span>` : "";
   let body = "";
-  if (kind === "intro") {
+  if (layout === "intro") {
     const stats = [Number(y.questionCount) > 0 ? `<span class="chip o" style="font-size:26px">${Number(y.questionCount)} سؤال</span>` : "", Number(y.estimatedMinutes) > 0 ? `<span class="chip o" style="font-size:26px">${Number(y.estimatedMinutes)} دقيقة</span>` : ""].filter(Boolean).join("");
     body = `<div id="c" style="top:56px;gap:22px">${ICON_SVG(110)}<div class="t" data-fs="68" data-max="180" style="width:1080px;font-size:68px">${esc(y.title)}</div>
 <div class="row">${chip}${hd}</div><div class="pf" style="font-size:34px;margin-top:6px">${PLATFORM}</div>${stats ? `<div class="row">${stats}</div>` : ""}</div>`;
-  } else if (kind === "outro") {
+  } else if (layout === "outro") {
     body = `<div id="c" style="top:34px;gap:14px;height:${Math.round(H * 0.6) - 34}px">${ICON_SVG(84)}<div class="pf" style="font-size:38px">${PLATFORM}</div>
 <div class="u" style="font-size:${String(y.shortUrl || "").length > 38 ? 40 : 52}px;margin:2px 0">${esc(y.shortUrl)}</div><div class="row">${chip}${hd}</div></div>`;
   } else {
@@ -84,7 +89,7 @@ export function brandHTML(kind, y, fontCss = "") {
 <div class="th-icon" style="${other}:56px">${ICON_SVG(250)}</div>
 <div class="th-bar" style="${side}:64px"><span class="pf">${PLATFORM}</span>${hd}</div></div>`;
   }
-  return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><style>${fontCss}\n${BASE_CSS}</style></head><body class="${kind}">${body}<script>${SCRIPT}</script></body></html>`;
+  return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><style>${fontCss}\n${BASE_CSS}</style></head><body class="${/^thumb[23]$/.test(kind) ? `thumb t${kind.slice(5)}` : kind}">${body}<script>${SCRIPT}</script></body></html>`;
 }
 
 // ---------------------------------------------------------------- CLI
@@ -125,8 +130,13 @@ export async function main(dir = ".") {
       let size = fs.statSync("thumbnail.png").size;
       if (size > THUMB_MAX_BYTES) { run("ffmpeg", ["-loglevel", "error", "-y", "-i", "thumbnail.png", "-vf", "palettegen=max_colors=256", "pal.png"]); run("ffmpeg", ["-loglevel", "error", "-y", "-i", "thumbnail.png", "-i", "pal.png", "-lavfi", "paletteuse=dither=none", "thumb_small.png"]); fs.renameSync("thumb_small.png", "thumbnail.png"); size = fs.statSync("thumbnail.png").size; fs.rmSync("pal.png", { force: true }); }
       console.log(`BRAND: thumbnail.png ${W}x${H} ${Math.round(size / 1024)} KB`);
+      for (const n of [2, 3]) {   // extra templates for the user to choose from (same markup, different look)
+        await load("thumb" + n); await page.screenshot({ path: `thumbnail_${n}.png` });
+        if (fs.existsSync(process.env.LV_OUT || "/mnt/user-data/outputs")) fs.copyFileSync(`thumbnail_${n}.png`, path.join(process.env.LV_OUT || "/mnt/user-data/outputs", `thumbnail_${n}.png`));
+        console.log(`BRAND: thumbnail_${n}.png`);
+      }
     }
-  } finally { await browser.close(); for (const k of ["intro", "outro", "thumb"]) fs.rmSync(`brand_${k}.html`, { force: true }); }
+  } finally { await browser.close(); for (const k of ["intro", "outro", "thumb", "thumb2", "thumb3"]) fs.rmSync(`brand_${k}.html`, { force: true }); }
   fs.writeFileSync("brand.json", JSON.stringify({ lessonId: sb.lesson?.id, intro: !!y.intro, outro: !!y.outro }));
   const outDir = process.env.LV_OUT || "/mnt/user-data/outputs";
   if (y.enabled && fs.existsSync(outDir)) { try { fs.copyFileSync("thumbnail.png", path.join(outDir, "thumbnail.png")); console.log(`OUTPUT: ${outDir}/thumbnail.png`); } catch { console.log("OUTPUT: ~/lessonvideo/thumbnail.png"); } }
