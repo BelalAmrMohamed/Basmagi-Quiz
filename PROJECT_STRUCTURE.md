@@ -1446,7 +1446,7 @@ Run `npm run map` to regenerate this file.
 | `supabase` | 20154 |
 | `tests` | 15490 |
 | `scripts` | 10015 |
-| `(root)` | 2667 |
+| `(root)` | 2717 |
 | `docs-src` | 1785 |
 | `docs` | 1467 |
 
@@ -1478,7 +1478,7 @@ Run `npm run map` to regenerate this file.
 | .json | 29 | 1060 | 1.66 MB |
 | .webp | 19 | 2785 | 699.91 KB |
 | .py | 18 | 1567 | 99.03 KB |
-| .md | 14 | 3816 | 236.76 KB |
+| .md | 14 | 3866 | 238.83 KB |
 | .sh | 5 | 176 | 12.96 KB |
 | .txt | 4 | 137 | 9.4 KB |
 | .xml | 2 | 23 | 1.65 KB |
@@ -1487,7 +1487,7 @@ Run `npm run map` to regenerate this file.
 | .m | 1 | 75 | 3.37 KB |
 | .toml | 1 | 438 | 16.09 KB |
 | .yml | 1 | 41 | 1.02 KB |
-| **Total** | **1039** | **297034** | **24.06 MB** |
+| **Total** | **1039** | **297084** | **24.06 MB** |
 
 ### Binary / Media Files (Physical Size)
 
