@@ -15,6 +15,16 @@ import { trimContext } from "./context-trim.js";
 import { readSse } from "./sse.js";
 import { TOOL_ERROR_HEADER } from "./model-context.js";
 import { installWireDebugActions, isWireDebugEnabled, wireRecorder } from "./wire-debug.js";
+import { pick } from "./ui-strings.js";
+import {
+  GEMINI_MAX_RETRIES,
+  GEMINI_RETRY_STATUSES,
+  NON_RETRYABLE_ERROR_CODES,
+  computeGeminiRetryDelay,
+  isDailyQuotaText,
+  parseRetryAfterHeaderMs,
+  sleepWithAbort,
+} from "../../../shared/gemini-retry.js";
 
 export const DEFAULT_MAX_DEPTH = 50;
 // If the model keeps re-issuing calls that were all already executed, stop after
@@ -56,6 +66,8 @@ export async function readChatResponse(response, { signal, onAssistantStream } =
       const e = new Error(payload.error || "تعذر إكمال الطلب");
       if (payload.debug) e.debug = payload.debug; // technical text for the "copy details" button
       if (payload.transient) e.transient = true;
+      if (payload.retryable) e.retryable = true;
+      if (Number.isFinite(payload.retryAfterMs)) e.retryAfterMs = payload.retryAfterMs;
       throw e;
     }
     if ((event === "text" || event === "thinking") && typeof onAssistantStream === "function") {
@@ -192,6 +204,8 @@ export async function runAgentLoop(params) {
     toWireMessage,
     turnId = newTurnId(),
     parallelSafeTools = PARALLEL_SAFE_TOOLS,
+    retrySleep = sleepWithAbort,
+    retryRandom = Math.random,
   } = params;
 
   const toolErrorCounts = new Map(); // informational only: never blocks a retry
@@ -224,39 +238,6 @@ export async function runAgentLoop(params) {
     const headers = { "Content-Type": "application/json" };
     if (authToken) headers.Authorization = `Bearer ${authToken}`;
 
-    let response;
-    try {
-      const requestBody = {
-        provider,
-        model: model || undefined,
-        effort: effort || undefined,
-        messages: wireMessages,
-        useOwnKey: !!useOwnKey,
-        ownKey: useOwnKey ? ownKey : undefined,
-        systemPrompt,
-        enableTools,
-        toolNames: toolNames || undefined,
-        turnId,
-        stream: true,
-      };
-      // Debug switch (off by default): remembers / logs exactly what the model gets, never the API key.
-      if (isWireDebugEnabled()) {
-        installWireDebugActions();
-        wireRecorder.record({ ...requestBody, ownKey: undefined });
-      }
-      response = await fetch(apiUrl("/api/ai-agent/chat"), {
-        method: "POST",
-        headers,
-        signal,
-        body: JSON.stringify(requestBody),
-      });
-    } catch (fetchErr) {
-      if (signal?.aborted || fetchErr?.name === "AbortError") {
-        return { success: false, aborted: true };
-      }
-      throw fetchErr;
-    }
-
     // How long this step thought: from its first thinking delta to its first answer delta (or the end of the
     // stream). Stored as `thinkingMs` so a reopened chat can show "Thought for Ns" (see core/thinking-turns.js).
     let thinkFrom = 0;
@@ -273,28 +254,124 @@ export async function runAgentLoop(params) {
       return { thinking, ...(ms ? { thinkingMs: ms } : {}) };
     };
 
-    let data;
-    try {
-      data = await readChatResponse(response, { signal, onAssistantStream: trackStream });
-    } catch (streamErr) {
-      if (streamErr.partial?.text || streamErr.partial?.thinking) {
-        history.push({ role: "assistant", content: streamErr.partial.text || "", ...thinkingFields(streamErr.partial.thinking) });
-        if (typeof onHistoryPersist === "function") await onHistoryPersist().catch(() => { });
-      }
-      if (signal?.aborted || streamErr?.name === "AbortError") return { success: false, aborted: true };
-      return { success: false, error: streamErr.message || "تعذر إكمال الطلب", ...(streamErr.debug ? { debug: streamErr.debug } : {}), ...(streamErr.transient ? { transient: true } : {}) };
-    }
-    if (signal?.aborted || data._streamAborted) {
-      if (data.text || data.thinking) {
-        history.push({ role: "assistant", content: data.text || "", ...thinkingFields(data.thinking) });
-        if (typeof onHistoryPersist === "function") await onHistoryPersist().catch(() => { });
-      }
-      return { success: false, aborted: true };
-    }
+    // Gemini auto-retry: retries transient errors (503/529/500/502, network drops, short-term 429)
+    // client-side using the same turnId (so daily quota is charged once per turn).
+    const canAutoRetry = provider === "google";
+    const emitRetryStatus = (attempt) => {
+      if (typeof onStepChange !== "function") return;
+      onStepChange({
+        label: pick({
+          ar: "النموذج غير متاح مؤقتًا، جاري إعادة المحاولة…",
+          en: "Model unavailable, retrying…",
+        }),
+        kind: "retrying",
+        step: `${attempt + 1}/${GEMINI_MAX_RETRIES}`,
+      });
+    };
+    const shouldRetryHttpResponse = (status, body) => {
+      if (body?.retryable === true) return true;
+      if (body?.retryable === false) return false;
+      if (!GEMINI_RETRY_STATUSES.has(status)) return false;
+      if (body?.code && NON_RETRYABLE_ERROR_CODES.has(body.code)) return false;
+      if (body?.dailyLimit != null) return false;
+      if (status === 429 && isDailyQuotaText(body?.error)) return false;
+      return true;
+    };
 
-    if (!response.ok) {
-      // `debug` (full raw provider error) is shown behind a copy button, not inline.
-      return { success: false, error: data.error || "تعذر إكمال الطلب", ...(data.debug || data.detail ? { debug: data.debug || String(data.detail) } : {}), ...(data.transient ? { transient: true } : {}) };
+    let response;
+    let data;
+    for (let attempt = 0; ; attempt++) {
+      if (signal?.aborted) {
+        return { success: false, aborted: true };
+      }
+      try {
+        const requestBody = {
+          provider,
+          model: model || undefined,
+          effort: effort || undefined,
+          messages: wireMessages,
+          useOwnKey: !!useOwnKey,
+          ownKey: useOwnKey ? ownKey : undefined,
+          systemPrompt,
+          enableTools,
+          toolNames: toolNames || undefined,
+          turnId,
+          stream: true,
+        };
+        // Debug switch (off by default): remembers / logs exactly what the model gets, never the API key.
+        if (isWireDebugEnabled() && attempt === 0) {
+          installWireDebugActions();
+          wireRecorder.record({ ...requestBody, ownKey: undefined });
+        }
+        response = await fetch(apiUrl("/api/ai-agent/chat"), {
+          method: "POST",
+          headers,
+          signal,
+          body: JSON.stringify(requestBody),
+        });
+      } catch (fetchErr) {
+        if (signal?.aborted || fetchErr?.name === "AbortError") {
+          return { success: false, aborted: true };
+        }
+        if (canAutoRetry && attempt < GEMINI_MAX_RETRIES) {
+          emitRetryStatus(attempt);
+          const delayMs = computeGeminiRetryDelay(attempt, { random: retryRandom });
+          try { await retrySleep(delayMs, signal); } catch { return { success: false, aborted: true }; }
+          continue;
+        }
+        throw fetchErr;
+      }
+
+      try {
+        data = await readChatResponse(response, { signal, onAssistantStream: trackStream });
+      } catch (streamErr) {
+        const hasPartial = Boolean(streamErr.partial?.text || streamErr.partial?.thinking);
+        if (hasPartial) {
+          history.push({ role: "assistant", content: streamErr.partial.text || "", ...thinkingFields(streamErr.partial.thinking) });
+          if (typeof onHistoryPersist === "function") await onHistoryPersist().catch(() => { });
+        }
+        if (signal?.aborted || streamErr?.name === "AbortError") return { success: false, aborted: true };
+        if (canAutoRetry && !hasPartial && streamErr.retryable && attempt < GEMINI_MAX_RETRIES) {
+          emitRetryStatus(attempt);
+          const delayMs = computeGeminiRetryDelay(attempt, { retryAfterMs: streamErr.retryAfterMs, random: retryRandom });
+          try { await retrySleep(delayMs, signal); } catch { return { success: false, aborted: true }; }
+          continue;
+        }
+        return {
+          success: false,
+          error: streamErr.message || "تعذر إكمال الطلب",
+          ...(streamErr.debug ? { debug: streamErr.debug } : {}),
+          ...(streamErr.transient ? { transient: true } : {}),
+        };
+      }
+
+      if (signal?.aborted || data._streamAborted) {
+        if (data.text || data.thinking) {
+          history.push({ role: "assistant", content: data.text || "", ...thinkingFields(data.thinking) });
+          if (typeof onHistoryPersist === "function") await onHistoryPersist().catch(() => { });
+        }
+        return { success: false, aborted: true };
+      }
+
+      if (!response.ok) {
+        if (canAutoRetry && attempt < GEMINI_MAX_RETRIES && shouldRetryHttpResponse(response.status, data)) {
+          const headerRetryMs = parseRetryAfterHeaderMs(response.headers?.get?.("retry-after"));
+          const retryAfterMs = Number.isFinite(data?.retryAfterMs) ? data.retryAfterMs : headerRetryMs;
+          emitRetryStatus(attempt);
+          const delayMs = computeGeminiRetryDelay(attempt, { retryAfterMs, random: retryRandom });
+          try { await retrySleep(delayMs, signal); } catch { return { success: false, aborted: true }; }
+          continue;
+        }
+        // `debug` (full raw provider error) is shown behind a copy button, not inline.
+        return {
+          success: false,
+          error: data.error || "تعذر إكمال الطلب",
+          ...(data.debug || data.detail ? { debug: data.debug || String(data.detail) } : {}),
+          ...(data.transient ? { transient: true } : {}),
+        };
+      }
+
+      break;
     }
 
     if (data.usage) onUsage?.(data.usage);

@@ -1628,6 +1628,7 @@ export function createChatPanel(options = {}) {
 
         iconEl.innerHTML = kind === "tool" ? TYPING_TOOL_ICON_SVG : TYPING_THINKING_ICON_SVG;
         activeEl.classList.toggle("ai-agent-typing--tool", kind === "tool");
+        activeEl.classList.toggle("ai-agent-typing--retrying", kind === "retrying");
         messagesEl.scrollTop = messagesEl.scrollHeight;
       },
 
