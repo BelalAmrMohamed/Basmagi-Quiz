@@ -1,107 +1,79 @@
-# منصة امتحانات بصمجي
+# منصة امتحانات بصمجي (Basmagi Quiz Platform)
 
-Welcome to the inaugural release of **Basmagi Quiz**, a sophisticated, beginner-friendly web application designed to elevate your understanding, interactive quiz experience. This release marks the foundation of an educational tool tailored for aspiring web developers, students, and programming enthusiasts. Built with modern web technologies, it combines intuitive design with robust functionality to foster learning in a fun, progressive manner.
+An interactive Arabic-first examination and learning platform built for students with vanilla ES modules, esbuild bundling, Vercel serverless functions, Supabase, an integrated AI agent, MCP support, and in-browser notebook runtimes.
 
-- [منصة امتحانات بصمجي](https://basmagi-quiz.vercel.app/)
-- [Project Map](docs/map/context-map.md)
-- [Database Schema Context](docs/Database-Schema-Context.md)
-- [issues](docs/issues.md)
+- **Live:** [https://basmagi-quiz.vercel.app/](https://basmagi-quiz.vercel.app/)
+- **Project Map:** [docs/map/context-map.md](docs/map/context-map.md)
+- **Database Schema:** [docs/Database-Schema-Context.md](docs/Database-Schema-Context.md)
+- **Backlog / Notes:** [docs/issues.md](docs/issues.md)
+- **Changelog:** [CHANGELOG.md](CHANGELOG.md)
 
 ---
 
 ## Key Features
 
-- **Comprehensive Question Bank**
-  40 meticulously curated multiple-choice questions covering core HTML concepts, from basic tags and structure to advanced attributes and semantics. Supports variable option counts (2 or 4 choices) for flexible quiz design.
-
-- **State Persistence**
-  Utilizes local storage to save progress, including answered questions, selections, scores, and elapsed time—ensuring seamless resumption even after browser closure or refresh.
-
-- **Intuitive Navigation & UI**
-  Single-question view with previous/next buttons, a dynamic progress bar, real-time timer, and score tracking. Beginner-oriented styling with encouraging feedback like _"Great job – you're learning fast!"_ to build confidence.
-
-- **Result & Review Mode**
-  Detailed post-quiz summary with total time, scores, and per-question breakdowns (correct/wrong/unanswered), including your answers and correct solutions for self-reflection.
-
-- **Modular Architecture**
-  Questions are isolated in the `Exams` directory for easy customization or expansion. Leveraging ES6 modules ensures maintainability and scalability.
-
-- **Responsive & Accessible Design**
-  Fully responsive layout with soft gradients, rounded aesthetics, and high-contrast elements for an inclusive experience across devices.
-
-- **Advanced Quiz Mechanics**
-  Inspired by Quizlet and Kahoot, includes retry options per question, visual feedback animations, and a "Finish Quiz" button unlocked only after full engagement.
+- **Interactive Quizzes & Exams:** MCQ, True/False, and essay questions with explanations, images, video links, progress saving, review mode, and export tools.
+- **Lessons & Course Organization:** Rich interactive lessons (TipTap + Markdown + KaTeX math) organized by college/course folders with comments and dynamic SSR routes (`/quiz/:id`, `/lesson/:id`, `/notebook/:id`, `/course/...`, `/@:handle`).
+- **Notebooks & Code Runtimes:** In-browser MATLAB-style (`MLWeb`) execution and C++17 notebook support.
+- **AI Agent & Bots:** Integrated web AI agent plus Telegram/WhatsApp bot handlers under `api/ai-agent/`.
+- **MCP Integration:** Edge-hosted MCP server proxied via `/api/mcp` for creating/managing content from external AI clients.
+- **PWA & Offline Support:** Service worker with bandwidth-conscious precaching, installable manifest, and offline shells for local content (`/quiz`, `/lesson`, `/notebook`, `/my-content`).
+- **SEO & GEO:** Dynamic sitemaps (`/sitemap-dynamic.xml`), RSS/JSON feeds, `llms.txt` / `llms-full.txt`, Open Graph image generation (`/api/og`), and JSON-LD structured data.
 
 ---
 
-## Live Link
+## Project Structure
 
-Access the hosted version:
-[https://basmagi-quiz.vercel.app/](https://basmagi-quiz.vercel.app/)
-
-**Customization:**
-
-- **Questions:** Edit the `Exams` directory to add or modify Quizzes.
-
----
-
-## The `Exam` folder's format
-
-```markdown
-Exams / {faculty [metadata]} / {year [metadata]} / {term [metadata]} / {Courses} / {optional subfolders} / {quiz}.js
-```
-
-- The `Exam` folder is in the root folder `Quiz` next to `tools`, `Script` and the rest of the folders
-- The first 3 levels are for the metadata and aren't listed as folders nor in the `categorytree`
-- The actual courses and the `categorytree` begin from level 4 and forward
-
-## How quizzes are formatted
-
-Each quiz is smartly formatted in its own javascript file
-
-```json
-{
-  "questions": [
-    {
-      "q": "MCQ or True and False question text here?",
-      "options": ["Option A", "Option B", "Option C", "Option D", "Option E"],
-      "correct": 0,
-      "explanation": "Explanation goes here. [Optional] You can remove totally"
-    },
-    {
-      "q": "Essay type question text here?",
-      "answer": "The answer to the essay question goes here as a single option.",
-      "explanation": "Explanation goes here. [Optional] You can remove totally"
-    }
-  ]
-}
+```text
+api/            Vercel serverless endpoints, shared middleware, OG renderers, and AI agent
+docs/           Guides, schema context, issues backlog, and generated docs
+docs-src/       Source files compiled into docs/ and public guide pages
+public/         Static HTML pages, assets, manifest, service worker, and ES module source (public/src/)
+public/dist/    Bundled JS/CSS output generated by scripts/build-web.mjs (gitignored)
+runtimes/       MATLAB-style and C++17 notebook runtime packages
+scripts/        Build, sidebar/docs generation, SEO checks, release, and deploy utilities
+supabase/       Database migrations and Edge Functions (youtube, mcp)
+tests/          Node test suite covering AI agent, OG rendering, sidebar drift, and utilities
 ```
 
 ---
 
-## License
+## Development & Scripts
 
-This project is licensed under the **MIT License** – see the [LICENSE](LICENSE) file for details.
+Requires Node.js >= 18. Copy `.env.example` to `.env.local` and configure Supabase/API environment variables.
+
+```bash
+npm install
+
+# Local development (Vercel serverless + static)
+npm run dev:vercel
+
+# Build & watch web bundles
+npm run build:web
+npm run dev:web
+npm run dist:check
+
+# Keep generated sidebar and docs in sync
+npm run sidebar:build
+npm run sidebar:check
+npm run docs:build
+npm run docs:check
+
+# Tests & checks
+npm run sidebar:test
+npm run test:ai-agent
+npm run og:test
+npm run seo:check
+npm run typecheck:runtimes
+```
 
 ---
 
-## Acknowledgments
+## Notebook Runtimes
 
-- Built with vanilla HTML, CSS, and JavaScript.
-- Inspired by top educational quiz platforms for an optimal learning experience.
+Notebooks support MATLAB-style browser execution and C++17. C++ cells are compiled via an online compiler (or the optional local ~60 MB WASM Instant Compiler cache) and replay earlier cells when a later cell runs. Compiler output is not stored.
 
-Start your HTML mastery journey today! 🚀
-
-## The purpose of `.nojekyll` :
-
-tells GitHub to just serve the files exactly as they are, which helps bots reach the sitemap and manifest files without interference.
-
-## Notebook runtimes
-
-Notebooks support MATLAB-style browser execution and C++17. C++ cells are sent to an online compiler, require an internet connection, and replay earlier cells when a later cell runs. Cell output is separated by cell; optional `stdin` input is available for each C++ cell. Compiler output is not stored.
-
-
-### MLWeb (MATLAB-style) additions
+### MLWeb (MATLAB-style) Additions
 
 | Area | Functions |
 |---|---|
@@ -109,36 +81,20 @@ Notebooks support MATLAB-style browser execution and C++17. C++ cells are sent t
 | Video (real camera, demo scene fallback) | `imaqhwinfo videoinput preview closepreview getsnapshot start stop isrunning delete webcam snapshot` |
 | Help | `help name`, `doc name`, `lookfor keyword` |
 
-Differences from MATLAB: complex values work only with the frequency-domain functions, `+ - .* ./ *`, `exp`, `sum`, `mean`, indexing and `disp`; the camera is simulated (a deterministic demo scene, no real webcam); `fft` accepts integer input and converts it to double.
+---
+
+## Deploying & Releases
+
+```bash
+npm run build:web          # Build public/dist/
+npm run commit             # Stage and commit changes
+npm run release            # Bump version, update CHANGELOG.md, create git tag
+npm run push               # Merge main into production and push
+npm run push:all           # Create basmagi.zip backup, push main, merge & push production
+```
 
 ---
 
-## Pushing Updates
+## License
 
-To commit, bundle, and push updates after making code changes:
-
-1. **Build assets (recommended before committing UI/CSS changes):**
-   ```bash
-   npm run build:web
-   ```
-
-2. **Commit changes:**
-   ```bash
-   # Automatically stages files and generates a descriptive commit message
-   npm run commit
-
-   # Or specify a custom message:
-   npm run commit -- "Your message here"
-   ```
-
-3. **Push to production:**
-   ```bash
-   # Full workflow: commits, creates a basmagi.zip backup, pushes `main`, merges into `production`, and pushes `production`
-   npm run push:all
-
-   # Fast push: merges current `main` into `production` branch and pushes to remote
-   npm run push
-   ```
-
-> **Tip (Releases):** For versioned releases, run `npm run release` (or `npm run release -- --minor` / `--major`) before pushing to bump the version, update `CHANGELOG.md`, and generate a Git tag.
-
+Licensed under the [MIT License](LICENSE).

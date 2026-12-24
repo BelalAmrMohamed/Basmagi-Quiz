@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+    branches: [main, production]
+  pull_request:
+    branches: [main, production]
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check generated sidebar and docs
+        run: |
+          npm run sidebar:check
+          npm run docs:check
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Verify web bundle build
+        run: npm run dist:check

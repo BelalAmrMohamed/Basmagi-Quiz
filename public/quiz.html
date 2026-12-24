@@ -92,8 +92,8 @@
          window.katex is synchronously available when ES modules execute.
          No SRI hashes: jsDelivr serves the canonical npm release unmodified.
          Pinned to 0.16.9 exactly — do NOT add defer/async. -->
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
-    <script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" integrity="sha384-n8MVd4RsNIU0tAv4ct0nTaAbDJwPJzDEaqSD1odI+WdtXRGWt2kTvGFasHpSy3SV" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js" integrity="sha384-XjKyOOlGwcjNTAIQHIpgOno0Hl1YQqzUOEleOLALmuqehneUG+vnGctmUb0ZY0l8" crossorigin="anonymous"></script>
 
     <!-- Supabase JS SDK — required so quiz.js (getManifest()/loadExamModule(),
          via ensureSharedSupabaseClient()) can look up DB-hosted quizzes.
@@ -102,7 +102,7 @@
          silently vanishes from the manifest — "Exam not found!" for any /q/:id
          that lives only in Supabase, even though the quiz genuinely exists.
          Must load before quiz.js. Mirrors index.html's same script tag. -->
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.81.1" integrity="sha384-XLEuzmdNfK1V09d59bu+Uv3EFtEp5kFP8BmseBq85CUpeFZXhUfqjk4ZeR/biZmS" crossorigin="anonymous"></script>
 
     <!-- Theme Controller - Load once as module -->
     <link rel="modulepreload" href="/dist/pages/quiz.js">

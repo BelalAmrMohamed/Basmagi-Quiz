@@ -165,7 +165,7 @@ const sidebarMarkup = `
                 try {
                     var t = sessionStorage.getItem("__bq_adm");
                     if (!t || t === "null") return;
-                    var p = JSON.parse(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
+                    var b64 = t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"); while (b64.length % 4) b64 += "="; var p = JSON.parse(atob(b64));
                     if (p && p.id) document.getElementById("notificationCenterItem").hidden = false;
                 } catch (e) { }
             })();

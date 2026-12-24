@@ -35,19 +35,29 @@ function getAllowedOrigins() {
 export function applyCors(req, res) {
   const origins = getAllowedOrigins();
   const requestOrigin = req.headers["origin"] || "";
+  const isProd =
+    process.env.VERCEL_ENV === "production" ||
+    process.env.NODE_ENV === "production";
 
-  let allowedOrigin;
+  let allowedOrigin = null;
   if (origins.includes("*")) {
     allowedOrigin = "*";
-  } else if (origins.includes(requestOrigin)) {
+  } else if (requestOrigin && origins.includes(requestOrigin)) {
     // Reflect the matched origin (required for credentialed requests)
     allowedOrigin = requestOrigin;
-  } else {
-    // Default to the first configured origin
-    allowedOrigin = origins[0] || "*";
+  } else if (!origins.length && !isProd) {
+    // Local dev convenience when ALLOWED_ORIGIN is unset
+    allowedOrigin = "*";
   }
 
-  res.setHeader("Access-Control-Allow-Origin", allowedOrigin);
+  if (allowedOrigin) {
+    res.setHeader("Access-Control-Allow-Origin", allowedOrigin);
+  }
+  if (allowedOrigin !== "*") {
+    res.appendHeader
+      ? res.appendHeader("Vary", "Origin")
+      : res.setHeader("Vary", "Origin");
+  }
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
   res.setHeader("Access-Control-Max-Age", "86400"); // cache preflight 24h

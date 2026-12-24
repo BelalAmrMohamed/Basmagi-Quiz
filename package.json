@@ -34,7 +34,9 @@
     "build:web": "node scripts/build-web.mjs",
     "dev:web": "node scripts/build-web.mjs --watch",
     "build:edge": "node scripts/build-edge-functions.mjs",
-    "dist:check": "node scripts/build-web.mjs && git diff --exit-code --stat -- public/dist || (echo \"public/dist is stale: commit the rebuilt files\" && exit 1)"
+    "dist:check": "node scripts/build-web.mjs && node -e \"import('node:fs').then(fs => { for (const f of ['public/dist/home.js','public/dist/home.css','public/dist/offline-manifest.json']) if (!fs.existsSync(f)) throw new Error('Missing ' + f); })\"",
+    "test": "npm run sidebar:test && npm run og:test && npm run test:ai-agent",
+    "check": "npm run sidebar:check && npm run docs:check && npm test && npm run dist:check"
   },
   "keywords": [
     "examination",

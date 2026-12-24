@@ -206,8 +206,8 @@ Run `npm run map` to regenerate this file.
 │   │   │   ├── portfolio-thumbnail.svg
 │   │   │   ├── salah.png
 │   │   │   ├── salam.png
-│   │   │   ├── screenshot-desktop.png
-│   │   │   ├── screenshot-mobile.png
+│   │   │   ├── screenshot-desktop.webp
+│   │   │   ├── screenshot-mobile.webp
 │   │   │   ├── white-icon.png
 │   │   │   └── white-icon.svg
 │   │   │

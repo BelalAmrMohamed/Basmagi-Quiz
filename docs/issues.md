@@ -25,3 +25,9 @@ Think of a new way to download quizzes and lessons, maybe through canva.
 * Native English translation support.
 
 ### Concentrate on gamefied experience and reward scheduele
+
+### Remaining Tech Debt & Hardening
+* **Monitor & tighten enforced CSP**: Watch browser console/network logs after deploying `Content-Security-Policy` in `vercel.json` (especially PDF/PPTX export, AI Agent, YouTube/Drive embeds, and notebook runtimes) and tighten `'unsafe-inline'`/`'unsafe-eval'` where feasible.
+* **Expand distributed rate limiting**: Enable `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` in production, then migrate remaining `isRateLimited(...)` call sites (`admin.js`, `college-quiz.js`, `_analytics.js`, `_studentActions.js`, `chat.js`) to `isRateLimitedAsync(...)`.
+* **Broader XSS sink review**: Continue auditing remaining `.innerHTML` assignments outside `markdown.js` (e.g., admin, quiz/lesson renderers, comments).
+* **Split large monolith files**: Gradually break down `api/admin.js`, `create-quiz.js`, `create-lesson.js`, `ai-agent.css`, `export-to-quiz.js`, and `quiz.js` into focused modules.
