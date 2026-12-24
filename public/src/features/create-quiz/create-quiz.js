@@ -880,12 +880,14 @@ function renderEntryItemsGrid() {
     const countLabel = `${item.count} ${item.count === 1 ? "سؤال" : "أسئلة"}`;
     const dateLabel = formatEntryItemDate(item.updatedAt);
     const meta = [countLabel, dateLabel].filter(Boolean).join(" · ");
-    const clickHandler = `chooseUserQuizToEdit('${item.id}')`;
+    const safeItemIdAttr = escapeHtml(item.id);
+    const safeItemIdJs = escapeHtml(String(item.id ?? "").replace(/\\/g, "\\\\").replace(/'/g, "\\'"));
+    const clickHandler = `chooseUserQuizToEdit('${safeItemIdJs}')`;
     const moreMenu =
       item.kind === "mine" || item.kind === "draft"
         ? `
         <div class="entry-item-more-wrap">
-          <button type="button" class="entry-item-more-btn" onclick="toggleEntryItemMenu(event, '${item.id}')"
+          <button type="button" class="entry-item-more-btn" onclick="toggleEntryItemMenu(event, '${safeItemIdJs}')"
             aria-label="خيارات إضافية" title="خيارات إضافية">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
               stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -894,8 +896,8 @@ function renderEntryItemsGrid() {
               <circle cx="5" cy="12" r="1" />
             </svg>
           </button>
-          <div class="entry-item-menu" id="entryItemMenu-${item.id}">
-            <button type="button" class="entry-item-menu-option" onclick="renameEntryItem(event, '${item.id}')">
+          <div class="entry-item-menu" id="entryItemMenu-${safeItemIdAttr}">
+            <button type="button" class="entry-item-menu-option" onclick="renameEntryItem(event, '${safeItemIdJs}')">
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                 stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
@@ -903,7 +905,7 @@ function renderEntryItemsGrid() {
               <span>تغيير العنوان</span>
             </button>
             <button type="button" class="entry-item-menu-option entry-item-menu-option-danger"
-              onclick="deleteEntryItem(event, '${item.id}')">
+              onclick="deleteEntryItem(event, '${safeItemIdJs}')">
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                 stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M3 6h18" />

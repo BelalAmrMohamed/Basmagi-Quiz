@@ -13,12 +13,11 @@
 // =============================================================================
 
 import crypto from "crypto";
-import { isRateLimited } from "./_rateLimit.js";
+import { isRateLimitedAsync } from "./_rateLimit.js";
 
 const BOT_UA =
   /bot|crawl|spider|slurp|headless|lighthouse|pagespeed|uptime|monitor|python-|curl\/|wget|axios|node-fetch|go-http|phantomjs/i;
 
-const trackLog = new Map(); // `${ip}:${action}` -> timestamps
 const TRACK_LIMIT_PER_MIN = 30;
 const PING_LIMIT_PER_MIN = 10;
 
@@ -74,9 +73,8 @@ export async function handleAnalyticsTrack(req, res, supabaseService) {
   if (!isSameOrigin(req) || isBotUserAgent(ua)) return res.status(204).end();
 
   const ip = clientIp(req);
-  if (trackLog.size > 5000) trackLog.clear();
   const limit = action === "track" ? TRACK_LIMIT_PER_MIN : PING_LIMIT_PER_MIN;
-  if (isRateLimited(`${ip}:${action}`, limit, trackLog)) return res.status(204).end();
+  if (await isRateLimitedAsync(`analytics:${action}:${ip}`, limit)) return res.status(204).end();
 
   const visitor = visitorHash(ip, ua);
   const fn = action === "track" ? "analytics_track_view" : "analytics_heartbeat";

@@ -31,7 +31,7 @@ import { resolveFolderPath } from "./_folderPath.js";
 import { slugifyHandle, validateHandleFormat, claimHandle } from "./_handle.js";
 import { recordAttempts, listAttempts } from "./_attempts.js";
 import { creatorStats, topReportedQuestions } from "./_creatorStats.js";
-import { isRateLimited } from "./_rateLimit.js";
+import { isRateLimitedAsync } from "./_rateLimit.js";
 import { applyLessonVideoBlocks } from "./_lessonVideo.js";
 import { parseYoutubeInput, canonicalWatchUrl } from "../scripts/lib/youtube-rules.js";
 import { storeImage, removeObject } from "./_media.js";
@@ -3328,7 +3328,7 @@ async function handleStats(req, res) {
   // Public creator stats (counter totals + per-item breakdown); ?creatorStats=true[&all=1]&handle=X
   if (req.query.creatorStats === "true") {
     const clientIp = String(req.headers?.["x-forwarded-for"] || "").split(",")[0].trim() || "unknown";
-    if (isRateLimited(`${clientIp}:creator-stats`, 30, creatorStatsLog)) {
+    if (await isRateLimitedAsync(`creator-stats:${clientIp}`, 30)) {
       return res.status(429).json({ error: "طلبات كثيرة، حاول لاحقاً" });
     }
     try {
@@ -3550,8 +3550,6 @@ async function handleStats(req, res) {
 // for anything not in CONTROL_ACTIONS or ITEM_ACTIONS below) and 400'd
 // there instead, since that handler expects an entirely different
 // progress/avatar/profile-sync payload shape.
-const creatorStatsLog = new Map();
-
 const CONTROL_ACTIONS = new Set([
   "add_admin",
   "remove_admin",

@@ -1639,7 +1639,8 @@ async function init() {
 
       navigator.clipboard.writeText(codeEl.innerText).then(() => {
         if (btn._cbOriginal === undefined) btn._cbOriginal = btn.innerHTML;
-        btn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="copy-label">${window.MD_COPIED_LABEL || "Copied"}</span>`;
+        const copiedLabel = String(window.MD_COPIED_LABEL || "Copied").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+        btn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="copy-label">${copiedLabel}</span>`;
         btn.classList.add("copied");
         clearTimeout(btn._cbTimer);
         btn._cbTimer = setTimeout(() => {
@@ -1775,7 +1776,10 @@ async function init() {
   } catch (err) {
     console.error("Initialization Error:", err);
     if (els.questionContainer) {
-      els.questionContainer.innerHTML = `<p style="color:red">Failed to load quiz data. ${err.message}</p>`;
+      const p = document.createElement("p");
+      p.style.color = "red";
+      p.textContent = `Failed to load quiz data. ${err?.message || ""}`;
+      els.questionContainer.replaceChildren(p);
     }
   }
 }

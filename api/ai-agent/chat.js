@@ -299,13 +299,11 @@ function networkFailureMessage() {
   return "تعذّر الوصول إلى خادم مزوّد الذكاء الاصطناعي عبر الشبكة. تحقق من اتصال الخادم بالإنترنت (DNS/جدار الحماية) وحاول مرة أخرى.";
 }
 
-import { isRateLimited } from "../_rateLimit.js";
+import { isRateLimitedAsync } from "../_rateLimit.js";
 
-// Very small in-memory per-IP limiter for the own-key proxy path, to keep
-// this endpoint from being used as an open relay. Resets on cold start —
-// acceptable for v1 given Vercel's function lifecycle; swap for an
-// edge-config/Redis counter if abuse becomes a real problem.
-export const ownKeyRequestLog = new Map(); // ip -> [timestamps]
+// Per-IP limiter for the own-key proxy path, to keep this endpoint from being
+// used as an open relay. Distributed via Upstash Redis when configured, with
+// in-memory fallback.
 const OWN_KEY_RATE_LIMIT = 20; // requests per minute, plain text
 const OWN_KEY_ATTACHMENT_RATE_LIMIT = 6; // requests per minute, file-bearing
 
@@ -539,7 +537,8 @@ export default async function handler(req, res) {
       req.socket?.remoteAddress ||
       "unknown";
     const limit = hasBinaryAttachment ? OWN_KEY_ATTACHMENT_RATE_LIMIT : OWN_KEY_RATE_LIMIT;
-    if (isRateLimited(ip, limit, ownKeyRequestLog)) {
+    const rlKey = hasBinaryAttachment ? `chat-own-key-att:${ip}` : `chat-own-key:${ip}`;
+    if (await isRateLimitedAsync(rlKey, limit)) {
       return res.status(429).json({ error: "طلبات كثيرة جدًا، حاول لاحقًا" });
     }
 

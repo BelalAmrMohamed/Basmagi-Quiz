@@ -198,11 +198,11 @@ export async function equipLessonComments(root, lessonId) {
     const dislikeActive = comment.my_reaction === "dislike";
     return `<div class="lesson-comment__vote-group" role="group" aria-label="تقييم المشاركة">
       <div class="lesson-comment__vote-buttons">
-        <button type="button" class="lesson-comment__react${likeActive ? " is-active" : ""}" data-action="react" data-reaction="like" data-id="${comment.id}" aria-pressed="${likeActive}" aria-label="إعجاب، ${likes}">
+        <button type="button" class="lesson-comment__react${likeActive ? " is-active" : ""}" data-action="react" data-reaction="like" data-id="${escapeHtml(comment.id)}" aria-pressed="${likeActive}" aria-label="إعجاب، ${likes}">
           <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 10v11H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3ZM7 10l5-8 1.2.4a3 3 0 0 1 1.8 3.8L14 10h5.2a2.8 2.8 0 0 1 2.7 3.5l-1.7 6A3.4 3.4 0 0 1 17 22H7"/></svg>
           <span>إعجاب</span><strong>${likes}</strong>
         </button>
-        <button type="button" class="lesson-comment__react${dislikeActive ? " is-active" : ""}" data-action="react" data-reaction="dislike" data-id="${comment.id}" aria-pressed="${dislikeActive}" aria-label="عدم إعجاب، ${dislikes}">
+        <button type="button" class="lesson-comment__react${dislikeActive ? " is-active" : ""}" data-action="react" data-reaction="dislike" data-id="${escapeHtml(comment.id)}" aria-pressed="${dislikeActive}" aria-label="عدم إعجاب، ${dislikes}">
           <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M17 14V3h3a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-3ZM17 14l-5 8-1.2-.4a3 3 0 0 1-1.8-3.8L10 14H4.8a2.8 2.8 0 0 1-2.7-3.5l1.7-6A3.4 3.4 0 0 1 7 2h10"/></svg>
           <span>عدم إعجاب</span><strong>${dislikes}</strong>
         </button>
@@ -216,19 +216,20 @@ export async function equipLessonComments(root, lessonId) {
 
   function renderCommentActions(comment) {
     if (comment.pending) return `<span class="lesson-comment__pending-note" role="status">جارٍ النشر…</span>`;
+    const safeId = escapeHtml(comment.id);
     const buttons = [renderReactionControls(comment)];
     if (!comment.parent_id) {
-      buttons.push(`<button type="button" class="lesson-comment__link" data-action="reply" data-id="${comment.id}"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 10 4 15l5 5"/><path d="M4 15h9a7 7 0 0 0 7-7V5"/></svg> رد</button>`);
+      buttons.push(`<button type="button" class="lesson-comment__link" data-action="reply" data-id="${safeId}"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 10 4 15l5 5"/><path d="M4 15h9a7 7 0 0 0 7-7V5"/></svg> رد</button>`);
     }
     if (comment.is_mine) {
-      buttons.push(`<button type="button" class="lesson-comment__link" data-action="edit" data-id="${comment.id}"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m15 5 4 4M4 20l4-.8L20 7a2.8 2.8 0 0 0-4-4L4 15l-.8 5Z"/></svg> تعديل</button>`);
-      buttons.push(`<button type="button" class="lesson-comment__link lesson-comment__link--danger" data-action="delete" data-id="${comment.id}"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v6m6-6v6"/></svg> حذف</button>`);
+      buttons.push(`<button type="button" class="lesson-comment__link" data-action="edit" data-id="${safeId}"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m15 5 4 4M4 20l4-.8L20 7a2.8 2.8 0 0 0-4-4L4 15l-.8 5Z"/></svg> تعديل</button>`);
+      buttons.push(`<button type="button" class="lesson-comment__link lesson-comment__link--danger" data-action="delete" data-id="${safeId}"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v6m6-6v6"/></svg> حذف</button>`);
     } else if (isAdminAuthenticated()) {
-      buttons.push(`<button type="button" class="lesson-comment__link lesson-comment__link--danger" data-action="delete" data-id="${comment.id}"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v6m6-6v6"/></svg> حذف</button>`);
+      buttons.push(`<button type="button" class="lesson-comment__link lesson-comment__link--danger" data-action="delete" data-id="${safeId}"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v6m6-6v6"/></svg> حذف</button>`);
     } else {
-      buttons.push(`<button type="button" class="lesson-comment__link" data-action="report" data-id="${comment.id}"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 21V5m0 1c5-5 11 5 16 0v11c-5 5-11-5-16 0"/></svg> إبلاغ</button>`);
+      buttons.push(`<button type="button" class="lesson-comment__link" data-action="report" data-id="${safeId}"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 21V5m0 1c5-5 11 5 16 0v11c-5 5-11-5-16 0"/></svg> إبلاغ</button>`);
     }
-    buttons.push(`<button type="button" class="lesson-comment__link" data-action="permalink" data-id="${comment.id}"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.1 0l3-3A5 5 0 0 0 13 2.9l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.1 0l-3 3A5 5 0 0 0 11 21.1l1.7-1.7"/></svg><span>نسخ الرابط</span></button>`);
+    buttons.push(`<button type="button" class="lesson-comment__link" data-action="permalink" data-id="${safeId}"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.1 0l3-3A5 5 0 0 0 13 2.9l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.1 0l-3 3A5 5 0 0 0 11 21.1l1.7-1.7"/></svg><span>نسخ الرابط</span></button>`);
     return buttons.join("");
   }
 
@@ -253,10 +254,11 @@ export async function equipLessonComments(root, lessonId) {
     const profileHref = /^\/@[a-z0-9][a-z0-9._-]{0,49}$/i.test(comment.author_profile_url || "")
       ? comment.author_profile_url
       : (handle ? `/@${encodeURIComponent(handle)}` : "");
-    const cardId = `comment-author-${comment.id}`;
+    const safeId = escapeHtml(comment.id);
+    const cardId = `comment-author-${safeId}`;
     const roleLabel = comment.author_role === "developer" ? "مطور المنصة" : "مشرف";
     return `<span class="lesson-comment__author-identity">
-      <button type="button" class="lesson-comment__avatar-button" data-action="author-card" data-id="${comment.id}" aria-label="عرض الملف الشخصي لـ ${escapeHtml(author)}" aria-expanded="false" aria-controls="${cardId}">
+      <button type="button" class="lesson-comment__avatar-button" data-action="author-card" data-id="${safeId}" aria-label="عرض الملف الشخصي لـ ${escapeHtml(author)}" aria-expanded="false" aria-controls="${cardId}">
         ${avatarUrl ? `<img class="lesson-comment__avatar-image" src="${escapeHtml(avatarUrl)}" alt="" loading="lazy">` : `<span class="lesson-comment__avatar lesson-comment__avatar--${avatarTone}" aria-hidden="true">${escapeHtml(initials)}</span>`}
       </button>
       <span class="lesson-comment__author-card" id="${cardId}" role="dialog" aria-label="الملف الشخصي لـ ${escapeHtml(author)}" hidden>
@@ -276,7 +278,8 @@ export async function equipLessonComments(root, lessonId) {
     const author = String(comment.author || "طالب");
     const initials = Array.from(author.trim())[0] || "ط";
     const avatarTone = (initials.codePointAt(0) || 0) % 5;
-    return `<article class="lesson-comment${isReply ? " lesson-comment--reply" : ""}" id="comment-${comment.id}" data-id="${comment.id}">
+    const safeId = escapeHtml(comment.id);
+    return `<article class="lesson-comment${isReply ? " lesson-comment--reply" : ""}" id="comment-${safeId}" data-id="${safeId}">
       <div class="lesson-comment__meta">
         ${renderAuthorIdentity(comment, author, initials, avatarTone)}
         <span class="lesson-comment__author-wrap"><strong>${escapeHtml(author)}</strong>${comment.author_handle ? `<span class="lesson-comment__author-handle" dir="ltr">@${escapeHtml(String(comment.author_handle).replace(/^@/, ""))}</span>` : `<span class="lesson-comment__author-label">${isReply ? "ردّ على النقاش" : "مشارك في الدرس"}</span>`}</span>
@@ -287,7 +290,7 @@ export async function equipLessonComments(root, lessonId) {
       <div class="lesson-comment__body md-content" dir="auto" data-raw-body="${escapeHtml(comment.body || "")}">${renderMarkdown(comment.body || "")}</div>
       <div class="lesson-comment__actions">${renderCommentActions(comment)}</div>
       ${!isReply ? `<div class="lesson-comment__replies">${(comment.replies || []).map((r) => renderOne(r, { isReply: true })).join("")}</div>
-      <div class="lesson-comment__reply-slot" data-reply-slot="${comment.id}"></div>` : ""}
+      <div class="lesson-comment__reply-slot" data-reply-slot="${safeId}"></div>` : ""}
     </article>`;
   }
 
@@ -523,7 +526,7 @@ export async function equipLessonComments(root, lessonId) {
     if (!slot) return;
     if (slot.querySelector("form")) { slot.querySelector(".rmci-host")?.focus(); return; }
     const saved = getFromStorage(draftKey(lessonId, parentId), "");
-    slot.innerHTML = `<form class="lesson-comments__form lesson-comments__form--reply" data-role="reply" data-parent="${parentId}">
+    slot.innerHTML = `<form class="lesson-comments__form lesson-comments__form--reply" data-role="reply" data-parent="${escapeHtml(parentId)}">
       <textarea dir="auto" placeholder="اكتب ردك…">${escapeHtml(saved)}</textarea>
       <div class="lesson-comments__form-row">
         <button type="button" data-action="cancel-reply">إلغاء</button>

@@ -3705,7 +3705,7 @@ ${quizInfoModalHtml}
             oninput="quizApp.handleEssayInput(\${i}, this.value)"
             aria-label="Essay answer for question \${i + 1}"
             \${isLocked ? "readonly" : ""}
-          >\${savedAnswer}</textarea>
+          >\${this.escapeHTML(savedAnswer)}</textarea>
           <div class="char-count" id="charCount\${i}">
             \${savedAnswer.length} حروف
           </div>
