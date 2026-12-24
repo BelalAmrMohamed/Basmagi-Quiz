@@ -44,9 +44,10 @@ export const CREATE_QUIZ_TOOL = {
 export const EDIT_QUIZ_TOOL = {
   name: "edit_quiz",
   description:
-    "Edit an existing quiz's title, description, or questions. Execute immediately when the requested edit is clear. " +
+    "Edit an existing quiz's title, description, or replace its entire question list. Execute immediately when the requested edit is clear. " +
     "Identify the quiz using `currentTitle`, matched exactly against one of the titles already given to you. Only include the fields that actually change — omit `questions` entirely if only the title/description changed. " +
-    "If `questions` is included, it REPLACES the quiz's entire question list, so include every question that should remain, not just the changed ones. (For atomic edits to individual questions without rewriting all of them, use edit_item instead). " +
+    "If `questions` is included, it REPLACES the quiz's entire question list, so include every question that should remain, not just the changed ones. " +
+    "Prefer `edit_item` with `patch.ops` (including batched `set_questions`) whenever modifying a subset of questions, rather than rewriting the whole quiz here. " +
     "`multiSelect` controls whether the quiz-taker sees checkboxes (true) or radio buttons (false) — it is independent of how many indices are in `correct`. Default to `false` unless the user specifically wants a \"choose one or more\" question or `correct` has more than one index. " +
     "To embed an image, audio, or video in a question, do NOT use dedicated fields — embed it directly inline inside `q` (or `explanation`/`answer`) using markdown bracket syntax: `![alt text](url)` for an image, `![audio](url)` for audio, `![video](url)` for video (YouTube links auto-embed).",
   input_schema: {
@@ -162,10 +163,15 @@ export const RESET_QUIZ_PAGE_TOOL = {
 export const FETCH_ATTACHED_QUIZ_TOOL = {
   name: "fetch_attached_quiz",
   description:
-    "Fetch the full questions and answers for one quiz (an attached quiz, or a node with kind \"quiz\" in an attached course/folder hierarchy). Use the exact quiz ID from the attachment, and only when the user asks for details that the hierarchy does not contain.",
+    "Fetch the questions and answers for one quiz (an attached quiz, or a node with kind \"quiz\" in an attached course/folder hierarchy). Use the exact quiz ID from the attachment, and only when the user asks for details that the hierarchy does not contain. For large quizzes, use `start`/`end` (1-based question range) or `part` (1-based chunk) to read the full quiz cleanly.",
   input_schema: {
     type: "object",
-    properties: { quizId: { type: "string" }, part: { type: "integer", description: "Only for very long results: which numbered part to read (1-based). The result tells you when more parts exist." } },
+    properties: {
+      quizId: { type: "string" },
+      part: { type: "integer", description: "Only for very long results: which numbered part to read (1-based). The result tells you when more parts exist." },
+      start: { type: "integer", description: "Optional 1-based first question index to return." },
+      end: { type: "integer", description: "Optional 1-based last question index to return (inclusive)." },
+    },
     required: ["quizId"],
   },
 };
@@ -214,13 +220,16 @@ export const SEARCH_LIBRARY_TOOL = {
 export const PARSE_ITEM_INFO_TOOL = {
   name: "parse_item_info",
   description:
-    "Fetch full contents and metadata for one specific quiz, folder, course, lesson, notebook, or YouTube video/playlist by id — from either the user's own library or the platform's catalog. A folder or course returns its whole tree (subfolders, quizzes, lessons, notebooks, YouTube items). Supports format 'outline' (compact numbered list of questions, sections, or cells) or 'json' / 'text'.",
+    "Fetch contents and metadata for one specific quiz, folder, course, lesson, notebook, or YouTube video/playlist by id — from either the user's own library or the platform's catalog. A folder or course returns its whole tree (subfolders, quizzes, lessons, notebooks, YouTube items). Defaults to format 'outline' (compact 1-line-per-item numbered list with a deterministic quality lint summary for quizzes). Use 'text' or 'json' for full details, with `start`/`end` (1-based question range for quizzes) or `part` (1-based chunk) for large items.",
   input_schema: {
     type: "object",
     properties: {
       id: { type: "string" },
       kind: { type: "string", enum: ["quiz", "folder", "course", "lesson", "notebook", "youtube"] },
       format: { type: "string", enum: ["outline", "text", "json"], description: "Defaults to 'outline' for cheap, structured inspection before editing." },
+      part: { type: "integer", description: "Only for very long results: which numbered part to read (1-based). The result tells you when more parts exist." },
+      start: { type: "integer", description: "Optional 1-based first question index (quizzes only)." },
+      end: { type: "integer", description: "Optional 1-based last question index, inclusive (quizzes only)." },
     },
     required: ["id"],
   },
@@ -578,12 +587,12 @@ export const CREATE_NOTEBOOK_TOOL = {
 export const EDIT_ITEM_TOOL = {
   name: "edit_item",
   description:
-    "Edit an existing quiz, lesson, notebook, folder, or course in «محتواي». " +
+    "Edit an existing quiz, lesson, notebook, folder, or course in «محتواي». Preferred tool for targeted or batched edits without rewriting the entire item. " +
     "Execute immediately when the user's requested edit is clear. " +
     "Identify the item using `targetTitle` (matched exactly against one of the titles in the user's library). " +
     "To rename or update description, pass `newTitle` and/or `description`. " +
     "To modify questions, sections, blocks, or cells without resending the entire item, pass atomic operations in `patch.ops`: " +
-    "For quizzes: set_question{at, question}, insert_question{at, question}, append_questions{questions}, delete_question{at}, move_question{at, to}. " +
+    "For quizzes: set_question{at, question}, set_questions{updates:[{at, question}, ...]} (batched update), insert_question{at, question}, append_questions{questions}, delete_question{at}, move_question{at, to}. " +
     "For notebooks: set_cell{at, cell}, insert_cell{at, cell}, append_cells{cells}, delete_cell{at}, move_cell{at, to}. " +
     "For lessons: set_section{at, section}, insert_section{at, section}, append_sections{sections}, delete_section{at}, move_section{at, to}, set_block{section, at, block}, insert_block{section, at, block}, append_blocks{section, blocks}, delete_block{section, at}, move_block{section, at, to}. " +
     "For all items: replace_text{find, replace} to search and replace text across all strings in the item. Positions are 1-based.",
@@ -617,13 +626,25 @@ export const EDIT_ITEM_TOOL = {
                 section: { type: "integer" },
                 find: { type: "string" },
                 replace: { type: "string" },
-                question: { type: "object" },
+                question: QUESTION_ITEM_SCHEMA,
                 questions: { type: "array", items: QUESTION_ITEM_SCHEMA },
-                cell: { type: "object" },
+                updates: {
+                  type: "array",
+                  description: "For set_questions: list of {at, question} batched replacements (1-based `at`).",
+                  items: {
+                    type: "object",
+                    properties: {
+                      at: { type: "integer" },
+                      question: QUESTION_ITEM_SCHEMA,
+                    },
+                    required: ["at", "question"],
+                  },
+                },
+                cell: NOTEBOOK_CELL_ITEM_SCHEMA,
                 cells: { type: "array", items: NOTEBOOK_CELL_ITEM_SCHEMA },
-                sectionItem: { type: "object" },
+                sectionItem: LESSON_SECTION_SCHEMA,
                 sections: { type: "array", items: LESSON_SECTION_SCHEMA },
-                block: { type: "object" },
+                block: LESSON_BLOCK_SCHEMA,
                 blocks: { type: "array", items: LESSON_BLOCK_SCHEMA },
               },
               required: ["op"],

@@ -17,11 +17,12 @@ import { findPlatformItemById, loadPlatformNotebookAttachment } from "./ai-agent
 import { findNodeInAttachments, collectLeafNodes } from "./core/platform-attachment.js";
 import { loadFullQuizData } from "../../features/home/quiz-data-loader.js";
 import { unlockRemoteLesson } from "../../features/lesson/lesson-access.js";
+import { lintQuizQuestions } from "./core/quiz-lint.js";
 
 export const ATTACHMENT_TOOL_NAMES = ["fetch_attached_quiz", "fetch_attached_lesson", "search_attached_content"];
 
 /** Tool results above this many characters are split into numbered parts (a notebook can be huge). */
-export const PART_SIZE = 24000;
+export const PART_SIZE = 16000;
 const SEARCH_MAX_ITEMS = 40;
 const SEARCH_CONCURRENCY = 4;
 const SNIPPETS_PER_ITEM = 3;
@@ -124,7 +125,23 @@ export async function handleAttachedQuizToolCall(toolCall, attachment = null, ct
     payload = { meta: loaded.meta || {}, stats: loaded.stats || {}, questions: loaded.questions || [] };
   }
   if (!title && !payload) throw new Error("الامتحان المطلوب غير موجود.");
-  return paginateResult(`Quiz data — "${title || requestedId}" (id: ${requestedId}):\n${JSON.stringify(payload || {})}`, toolCall?.input?.part);
+  const questions = Array.isArray(payload?.questions) ? payload.questions : [];
+  const rawStart = Number(toolCall?.input?.start);
+  const rawEnd = Number(toolCall?.input?.end);
+  const hasRange = (Number.isInteger(rawStart) && rawStart >= 1) || (Number.isInteger(rawEnd) && rawEnd >= 1);
+  let bodyPayload = payload || {};
+  let rangeNote = "";
+  if (hasRange && questions.length) {
+    const start = Math.max(1, Math.min(Number.isInteger(rawStart) ? rawStart : 1, questions.length));
+    const end = Math.max(start, Math.min(Number.isInteger(rawEnd) ? rawEnd : questions.length, questions.length));
+    bodyPayload = { ...payload, questions: questions.slice(start - 1, end) };
+    rangeNote = ` [Questions ${start}-${end} of ${questions.length}]`;
+  }
+  const lint = questions.length ? lintQuizQuestions(questions).summary : "";
+  const lintLine = lint ? `\n${lint}` : "";
+  const part = toolCall?.input?.part;
+  const header = `Quiz data — "${title || requestedId}" (id: ${requestedId})${rangeNote}:${lintLine && (!part || Number(part) === 1) ? lintLine : ""}`;
+  return paginateResult(`${header}\n${JSON.stringify(bodyPayload)}`, part);
 }
 
 /** fetch_attached_lesson — lessons and notebooks; long ones are served in parts (input.part). */

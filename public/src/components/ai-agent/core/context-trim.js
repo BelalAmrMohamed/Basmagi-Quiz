@@ -24,6 +24,9 @@ export const TOOL_RESULT_KEEP = 300;
 export const KEEP_ATTACHMENT_TURNS = 2;
 export const MAX_WIRE_BYTES = 3.5 * 1024 * 1024;
 
+// Tool results that carry authoritative rules/specs the model must never lose mid-sentence.
+export const NEVER_TRIM_TOOLS = new Set(["get_authoring_guide"]);
+
 export const HEAVY_INPUT_TOOLS = new Set([
   "create_quiz", "create_lesson", "create_notebook", "edit_item", "edit_quiz", "create_flashcards", "create_file", "create_pdf", "edit_pdf",
 ]);
@@ -93,7 +96,7 @@ export function trimContext(messages, opts = {}) {
   let out = messages.map((m, i) => {
     if (i >= curIdx || !m) return m;
     let next = m;
-    if (m.role === "tool" && typeof m.content === "string" && m.content.length > TOOL_RESULT_LIMIT) {
+    if (m.role === "tool" && typeof m.content === "string" && m.content.length > TOOL_RESULT_LIMIT && !NEVER_TRIM_TOOLS.has(m.toolName)) {
       next = { ...m, content: `${m.content.slice(0, TOOL_RESULT_KEEP)}…[trimmed ${m.content.length - TOOL_RESULT_KEEP} chars]` };
     } else if (m.role === "user" && m.attachments?.length && !keepAttach.has(i)) {
       next = stripAttachments(m);
