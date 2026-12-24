@@ -25,8 +25,31 @@ test("a paid-only Gemini model on a free own key gets a plain explanation + debu
   const err = Object.assign(new Error(`Google AI Studio error (429): ${JSON.stringify(body)}`), { upstreamStatus: 429 });
   const out = describeProviderError(err, { provider: "google", model: "gemini-4-argon", ownKey: true });
   assert.equal(out.code, "model_needs_paid_plan");
+  assert.equal(out.retryable, false);
   assert.match(out.message, /الخطة المجانية/);
   assert.match(out.debug, /RESOURCE_EXHAUSTED/);
+});
+
+test("describeProviderError marks short-term 429 and 5xx as retryable, daily 429 as non-retryable", () => {
+  const burstBody = { error: { code: 429, message: "Too many requests", details: [{ "@type": "type.googleapis.com/google.rpc.RetryInfo", retryDelay: "3s" }] } };
+  const burstErr = Object.assign(new Error(`Google AI Studio error (429): ${JSON.stringify(burstBody)}`), { upstreamStatus: 429 });
+  const burstOut = describeProviderError(burstErr, { provider: "google", model: "gemini-helium", ownKey: true });
+  assert.equal(burstOut.retryable, true);
+  assert.equal(burstOut.retryAfterMs, 3000);
+
+  const dailyErr = Object.assign(new Error('Google AI Studio error (429): {"error":{"message":"Quota exceeded PerDay"}}'), { upstreamStatus: 429 });
+  const dailyOut = describeProviderError(dailyErr, { provider: "google", model: "gemini-helium", ownKey: true });
+  assert.equal(dailyOut.retryable, false);
+  assert.equal(dailyOut.retryAfterMs, undefined);
+
+  const poolDailyOut = describeProviderError(dailyErr, { provider: "google", model: "gemini-flash-lite-latest", ownKey: false });
+  assert.equal(poolDailyOut.retryable, false);
+
+  for (const status of [500, 503, 529]) {
+    const err = Object.assign(new Error(`Google AI Studio error (${status}): overloaded`), { upstreamStatus: status });
+    const out = describeProviderError(err, { provider: "google", model: "gemini-helium", ownKey: true });
+    assert.equal(out.retryable, true, `status ${status}`);
+  }
 });
 
 test("keys are redacted from debug text and unknown errors are left alone", () => {

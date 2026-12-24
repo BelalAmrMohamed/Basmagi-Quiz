@@ -272,7 +272,7 @@ async function processAttachments(messages) {
 // status the frontend can use to suggest "try again" rather than reading
 // as a generic broken-integration error.
 function isTransientUpstreamStatus(status) {
-  return status === 429 || status === 503;
+  return status === 429 || status === 500 || status === 503 || status === 529;
 }
 
 function transientMessageFor(status) {
@@ -557,7 +557,16 @@ export default async function handler(req, res) {
       // `debug` = full redacted technical text for the UI's "copy details" button.
       const debug = friendly?.debug || buildDebugInfo(err, ctx);
       if (streamState?.opened) {
-        if (err?.name !== "AbortError") streamState.fail(friendly?.message || err.message, { code: friendly?.code, debug, transient: isTransientUpstreamStatus(friendly?.status ?? err.upstreamStatus) || undefined });
+        const retryable = friendly ? Boolean(friendly.retryable) : isTransientUpstreamStatus(err.upstreamStatus) || isNetworkLevelFailure(err);
+        if (err?.name !== "AbortError") {
+          streamState.fail(friendly?.message || err.message, {
+            code: friendly?.code,
+            debug,
+            transient: isTransientUpstreamStatus(friendly?.status ?? err.upstreamStatus) || undefined,
+            retryable: retryable || undefined,
+            ...(friendly?.retryAfterMs != null ? { retryAfterMs: friendly.retryAfterMs } : {}),
+          });
+        }
         return res;
       }
       console.error(
@@ -566,11 +575,14 @@ export default async function handler(req, res) {
         err?.cause ? `(cause: ${err.cause.code || err.cause})` : "",
       );
       if (friendly) {
-        return res.status(isTransientUpstreamStatus(friendly.status) ? friendly.status : 502).json({
+        const transient = isTransientUpstreamStatus(friendly.status);
+        return res.status(transient ? friendly.status : 502).json({
           error: friendly.message,
           code: friendly.code,
           debug,
-          transient: isTransientUpstreamStatus(friendly.status) || undefined,
+          transient: transient || undefined,
+          retryable: friendly.retryable || undefined,
+          ...(friendly.retryAfterMs != null ? { retryAfterMs: friendly.retryAfterMs } : {}),
         });
       }
       // Unrecognised error: keep the original wording, plus the debug text.
@@ -579,10 +591,11 @@ export default async function handler(req, res) {
           error: transientMessageFor(err.upstreamStatus),
           debug,
           transient: true,
+          retryable: true,
         });
       }
       if (isNetworkLevelFailure(err)) {
-        return res.status(502).json({ error: networkFailureMessage(), debug, networkLevel: true });
+        return res.status(502).json({ error: networkFailureMessage(), debug, networkLevel: true, retryable: true });
       }
       return res.status(502).json({ error: "فشل الاتصال بمزوّد الذكاء الاصطناعي", debug });
     }
@@ -658,7 +671,16 @@ export default async function handler(req, res) {
     if (streamState?.opened) {
       const friendly = describeProviderError(err, platformCtx);
       const debug = friendly?.debug || buildDebugInfo(err, platformCtx);
-      if (err?.name !== "AbortError") streamState.fail(friendly?.message || "فشل الاتصال بمزوّد الذكاء الاصطناعي", { code: friendly?.code, debug, transient: isTransientUpstreamStatus(friendly?.status ?? err.upstreamStatus) || undefined });
+      const retryable = friendly ? Boolean(friendly.retryable) : isTransientUpstreamStatus(err.upstreamStatus) || isNetworkLevelFailure(err);
+      if (err?.name !== "AbortError") {
+        streamState.fail(friendly?.message || "فشل الاتصال بمزوّد الذكاء الاصطناعي", {
+          code: friendly?.code,
+          debug,
+          transient: isTransientUpstreamStatus(friendly?.status ?? err.upstreamStatus) || undefined,
+          retryable: retryable || undefined,
+          ...(friendly?.retryAfterMs != null ? { retryAfterMs: friendly.retryAfterMs } : {}),
+        });
+      }
       return res;
     }
     console.error(
@@ -670,11 +692,14 @@ export default async function handler(req, res) {
     const friendly = describeProviderError(err, platformCtx);
     const debug = friendly?.debug || buildDebugInfo(err, platformCtx);
     if (friendly) {
-      return res.status(isTransientUpstreamStatus(friendly.status) ? friendly.status : 502).json({
+      const transient = isTransientUpstreamStatus(friendly.status);
+      return res.status(transient ? friendly.status : 502).json({
         error: friendly.message,
         code: friendly.code,
         debug,
-        transient: isTransientUpstreamStatus(friendly.status) || undefined,
+        transient: transient || undefined,
+        retryable: friendly.retryable || undefined,
+        ...(friendly.retryAfterMs != null ? { retryAfterMs: friendly.retryAfterMs } : {}),
       });
     }
     if (isTransientUpstreamStatus(err.upstreamStatus)) {
@@ -682,10 +707,11 @@ export default async function handler(req, res) {
         error: transientMessageFor(err.upstreamStatus),
         debug,
         transient: true,
+        retryable: true,
       });
     }
     if (isNetworkLevelFailure(err)) {
-      return res.status(502).json({ error: networkFailureMessage(), debug, networkLevel: true });
+      return res.status(502).json({ error: networkFailureMessage(), debug, networkLevel: true, retryable: true });
     }
     return res.status(502).json({ error: "فشل الاتصال بمزوّد الذكاء الاصطناعي", debug });
   }

@@ -26,7 +26,8 @@ import { getNextKey } from "./_keyPool.js";
 import { processTelegramInbound } from "./_telegramFiles.js";
 import { BOT_TOOLS, executeBotTool } from "./_botTools.js";
 import { sendTelegramChatAction } from "./_telegramFiles.js";
-import { MAX_TOOL_LOOPS, toolLoopPhase } from "./_botLoop.js";
+import { MAX_TOOL_LOOPS, TOOL_LOOP_TIME_BUDGET_MS, toolLoopPhase } from "./_botLoop.js";
+import { fetchGeminiWithRetry } from "./_geminiBotRetry.js";
 
 // Vercel serverless function max duration (up to 60s for tool loops & file generation)
 export const maxDuration = 60;
@@ -120,8 +121,8 @@ async function claimTelegramUpdate(updateId) {
 
 // ── Key pool ─────────────────────────────────────────────────────────────────
 
-function getGoogleKey() {
-  const result = getNextKey("google");
+function getGoogleKey(offset = 0) {
+  const result = getNextKey("google", offset);
   return result?.key || null;
 }
 
@@ -267,10 +268,6 @@ async function generateGeminiReplyWithTools(contents, chatId) {
     let lastError = null;
 
     for (const model of modelsToTry) {
-      const key = getGoogleKey();
-      if (!key) throw new Error("No Google API keys configured");
-
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
       const body = {
         systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
         contents,
@@ -282,25 +279,17 @@ async function generateGeminiReplyWithTools(contents, chatId) {
       };
 
       try {
-        res = await fetch(url, {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-          body: JSON.stringify(body),
+        const result = await fetchGeminiWithRetry({
+          model,
+          body,
+          getKey: getGoogleKey,
+          startedAt,
+          timeBudgetMs: TOOL_LOOP_TIME_BUDGET_MS,
         });
+        res = result.res;
 
-        if (res.status === 429) {
-          // Rate limited on this key, rotate key and retry once
-          const retryKey = getGoogleKey();
-          const retryUrl = url;
-          res = await fetch(retryUrl, {
-            method: "POST",
-            headers: { "Content-Type": "application/json", "x-goog-api-key": retryKey },
-            body: JSON.stringify(body),
-          });
-        }
-
-        if (res.ok) {
-          const responseData = await res.json();
+        if (res.ok && result.data) {
+          const responseData = result.data;
           const responseParts =
             responseData?.candidates?.[0]?.content?.parts || [];
           const hasUsableResponse = responseParts.some(
@@ -320,8 +309,9 @@ async function generateGeminiReplyWithTools(contents, chatId) {
           data = responseData;
           break; // successfully got a usable response from this model
         } else {
-          const errText = await res.text().catch(() => "");
-          lastError = new Error(`Gemini ${model} error (${res.status}): ${errText}`);
+          lastError =
+            result.error ||
+            new Error(`Gemini ${model} error (${res.status}): ${result.errText || ""}`);
           console.warn(`[bot] Model ${model} failed (${res.status}), trying fallback...`);
         }
       } catch (networkErr) {
@@ -430,25 +420,22 @@ async function sendWhatsAppMessage(to, text) {
 
 async function processWhatsAppMessage(from, msgText) {
   try {
-    const key = getGoogleKey();
-    if (!key) throw new Error("No Google API keys configured");
-
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${BOT_GEMINI_MODEL}:generateContent`;
     const body = {
       systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
       contents: [{ role: "user", parts: [{ text: msgText }] }],
       generationConfig: { maxOutputTokens: 800, temperature: 0.7 },
     };
 
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-      body: JSON.stringify(body),
+    const { res, data } = await fetchGeminiWithRetry({
+      model: BOT_GEMINI_MODEL,
+      body,
+      getKey: getGoogleKey,
+      startedAt: Date.now(),
+      timeBudgetMs: 20_000,
     });
 
-    if (!res.ok) throw new Error(`Gemini error (${res.status})`);
+    if (!res.ok || !data) throw new Error(`Gemini error (${res.status})`);
 
-    const data = await res.json();
     const text = (data?.candidates?.[0]?.content?.parts || [])
       .filter((p) => p.text)
       .map((p) => p.text)

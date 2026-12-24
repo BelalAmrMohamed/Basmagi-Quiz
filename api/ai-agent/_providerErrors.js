@@ -3,6 +3,7 @@
 // copyable `debug` string for developers. Returns null when the error is not
 // recognised, so callers keep their existing behaviour for unknown errors.
 import { getModelMeta, AI_MODELS } from "../../public/src/shared/ai-models.js";
+import { isDailyQuotaText, isPaidPlanLimitZeroText, parseRetryAfterMs } from "../../public/src/shared/gemini-retry.js";
 
 const PROVIDER_NAMES = { google: "Google Gemini", deepseek: "DeepSeek", claude: "Claude (Anthropic)" };
 
@@ -17,15 +18,6 @@ function parseBody(raw) {
   const start = raw.indexOf("{");
   if (start === -1) return null;
   try { return JSON.parse(raw.slice(start)); } catch { return null; }
-}
-
-function retrySeconds(body, raw) {
-  const info = (body?.error?.details || []).find((d) => /RetryInfo/.test(d?.["@type"] || ""));
-  const fromInfo = parseFloat(info?.retryDelay);
-  if (Number.isFinite(fromInfo)) return fromInfo;
-  const m = /retry in\s+(?:(\d+)h)?(?:(\d+)m)?(?:(\d+(?:\.\d+)?)s)?/i.exec(raw);
-  if (m && (m[1] || m[2] || m[3])) return (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0);
-  return null;
 }
 
 function waitText(sec) {
@@ -57,7 +49,7 @@ export function buildDebugInfo(err, { provider, model } = {}) {
 }
 
 /**
- * @returns {{ message: string, code: string, status: number, debug: string } | null}
+ * @returns {{ message: string, code: string, status: number, debug: string, retryable: boolean, retryAfterMs?: number } | null}
  */
 export function describeProviderError(err, { provider, model, ownKey = false } = {}) {
   const status = err?.upstreamStatus;
@@ -68,8 +60,16 @@ export function describeProviderError(err, { provider, model, ownKey = false } =
   const text = `${apiMsg} ${raw}`;
   const label = getModelMeta(provider, model)?.label || model || "هذا النموذج";
   const who = PROVIDER_NAMES[provider] || "مزوّد الذكاء الاصطناعي";
-  const wait = waitText(retrySeconds(body, raw));
-  const done = (code, message) => ({ code, message, status, debug: buildDebugInfo(err, { provider, model }) });
+  const retryAfterMs = parseRetryAfterMs(body, raw);
+  const wait = waitText(retryAfterMs != null ? retryAfterMs / 1000 : null);
+  const done = (code, message, { retryable = false, includeRetryAfter = false } = {}) => ({
+    code,
+    message,
+    status,
+    debug: buildDebugInfo(err, { provider, model }),
+    retryable,
+    ...(includeRetryAfter && retryAfterMs != null ? { retryAfterMs } : {}),
+  });
 
   // Invalid / missing credentials (all providers).
   if (status === 401 || (status === 400 && /API key not valid|API_KEY_INVALID|API key expired/i.test(text))) {
@@ -90,17 +90,29 @@ export function describeProviderError(err, { provider, model, ownKey = false } =
   }
   if (status === 429) {
     // Google answers a paid-only model on a free key with quota "limit: 0".
-    if (provider === "google" && ownKey && /limit:\s*0\b/.test(text)) {
+    if (provider === "google" && ownKey && isPaidPlanLimitZeroText(text)) {
       return done("model_needs_paid_plan", `النموذج "${label}" غير متاح في الخطة المجانية لمفتاحك. فعّل الفوترة في Google AI Studio لاستخدامه، أو اختر ${freeModelNames()} فهي تعمل مجانًا.`);
     }
+    const daily = isDailyQuotaText(text);
     if (!ownKey) {
-      return done("platform_busy", "الخدمة المجانية المشتركة وصلت للحد المسموح مؤقتًا بسبب كثرة الاستخدام. حاول بعد قليل، أو أضف مفتاح API الخاص بك من الإعدادات للاستخدام دون انتظار.");
+      return done(
+        "platform_busy",
+        "الخدمة المجانية المشتركة وصلت للحد المسموح مؤقتًا بسبب كثرة الاستخدام. حاول بعد قليل، أو أضف مفتاح API الخاص بك من الإعدادات للاستخدام دون انتظار.",
+        { retryable: !daily, includeRetryAfter: !daily },
+      );
     }
-    const daily = /per day|daily|PerDay/i.test(text);
-    return done("rate_limited", `${daily ? "وصل مفتاحك إلى حدّه اليومي" : "أرسلت طلبات كثيرة بسرعة على مفتاحك"} (${who}).${wait || " انتظر قليلًا ثم حاول مرة أخرى."} يمكنك أيضًا تجربة نموذج آخر.`);
+    return done(
+      "rate_limited",
+      `${daily ? "وصل مفتاحك إلى حدّه اليومي" : "أرسلت طلبات كثيرة بسرعة على مفتاحك"} (${who}).${wait || " انتظر قليلًا ثم حاول مرة أخرى."} يمكنك أيضًا تجربة نموذج آخر.`,
+      { retryable: !daily, includeRetryAfter: !daily },
+    );
   }
   if (status === 503 || status === 529 || status === 500) {
-    return done("provider_overloaded", `خوادم ${who} مشغولة حاليًا. حاول مرة أخرى بعد لحظات أو جرّب نموذجًا آخر.`);
+    return done(
+      "provider_overloaded",
+      `خوادم ${who} مشغولة حاليًا. حاول مرة أخرى بعد لحظات أو جرّب نموذجًا آخر.`,
+      { retryable: true, includeRetryAfter: true },
+    );
   }
   return null; // unknown: caller keeps the original message
 }

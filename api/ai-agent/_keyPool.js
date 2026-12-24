@@ -42,14 +42,16 @@ function getPool(provider) {
 /**
  * Returns the next platform key to use for a given provider, round-robin.
  * @param {"google"|"deepseek"|"claude"} provider
+ * @param {number} [offset=0] - optional step offset so immediate retries rotate keys
  * @returns {{ key: string, poolSize: number } | null} null if no keys configured
  */
-export function getNextKey(provider) {
+export function getNextKey(provider, offset = 0) {
   const pool = getPool(provider);
   if (pool.length === 0) return null;
 
   const windowIndex = Math.floor(Date.now() / ROTATION_WINDOW_MS);
-  const idx = windowIndex % pool.length;
+  const step = Number.isFinite(offset) && offset > 0 ? Math.floor(offset) : 0;
+  const idx = (windowIndex + step) % pool.length;
 
   return { key: pool[idx], poolSize: pool.length };
 }
