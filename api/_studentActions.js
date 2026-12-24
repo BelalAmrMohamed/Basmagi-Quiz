@@ -1,13 +1,11 @@
 // Handlers for the optional student account, mounted by api/user-profile.js
 // (kept in a helper file so the Vercel function count does not grow).
 import { handleAuthError } from "./_middleware.js";
-import { isRateLimited } from "./_rateLimit.js";
+import { isRateLimitedAsync } from "./_rateLimit.js";
 import { requireStudent, ensureStudent, ownerShape, publicShape, applyStudentUpdate, uploadStudentImage, STUDENT_COLS } from "./_student.js";
 import { recordAttempts, listAttempts } from "./_attempts.js";
 import { FOLLOW_ACTIONS, handleFollowAction, followCountsFor } from "./_follows.js";
 
-const writeLog = new Map();
-const publicLog = new Map();
 // Per IP per minute, per action. Generous on purpose: a whole campus can share one IP, and the
 // CDN already answers repeats (s-maxage), so only cache misses ever count here.
 export const PUBLIC_LIMITS = { "follow-counts": 120, "achievements-public": 60, leaderboard: 60 };
@@ -23,7 +21,7 @@ export const STUDENT_ACTIONS = new Set([
 export async function handleStudentAction(action, req, res, supabase) {
     try {
         const publicLimit = PUBLIC_LIMITS[action];
-        if (publicLimit && isRateLimited(`${ip(req)}:${action}`, publicLimit, publicLog)) {
+        if (publicLimit && (await isRateLimitedAsync(`student-public:${action}:${ip(req)}`, publicLimit))) {
             res.setHeader("Retry-After", "60");
             return res.status(429).json({ error: "طلبات كثيرة، حاول لاحقاً" });
         }
@@ -37,7 +35,7 @@ export async function handleStudentAction(action, req, res, supabase) {
             return res.status(200).json(counts);
         }
         if (req.method !== "POST" && action !== "student-me") return res.status(405).json({ error: "Method not allowed" });
-        if (action !== "student-me" && isRateLimited(ip(req), 60, writeLog)) return res.status(429).json({ error: "طلبات كثيرة، حاول لاحقاً" });
+        if (action !== "student-me" && (await isRateLimitedAsync(`student-write:${ip(req)}`, 60))) return res.status(429).json({ error: "طلبات كثيرة، حاول لاحقاً" });
 
         const user = await requireStudent(req, supabase);
         const row = await ensureStudent(supabase, user);

@@ -63,16 +63,16 @@
   ],
   "screenshots": [
     {
-      "src": "assets/images/screenshot-desktop.png",
+      "src": "assets/images/screenshot-desktop.webp",
       "sizes": "1280x720",
-      "type": "image/png",
+      "type": "image/webp",
       "form_factor": "wide",
       "label": "لوحة تحكم منصة بصمجي"
     },
     {
-      "src": "assets/images/screenshot-mobile.png",
+      "src": "assets/images/screenshot-mobile.webp",
       "sizes": "1080x1920",
-      "type": "image/png",
+      "type": "image/webp",
       "label": "واجهة الامتحانات التفاعلية"
     }
   ],

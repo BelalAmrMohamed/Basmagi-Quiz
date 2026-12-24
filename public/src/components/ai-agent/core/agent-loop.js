@@ -211,6 +211,23 @@ export async function runAgentLoop(params) {
   const toolErrorCounts = new Map(); // informational only: never blocks a retry
   const activeToolCards = new Map();
   let consecutiveDuplicateSteps = 0;
+  let ranAnyToolInTurn = false;
+  let emittedTextInTurn = false;
+  let emptyReplyNudged = false;
+
+  const TOOL_STATUS_LABELS = {
+    fetch_attached_quiz: "قراءة الامتحان المرفق…",
+    fetch_attached_lesson: "قراءة الدرس المرفق…",
+    search_attached_content: "البحث في المرفقات…",
+    search_library: "البحث في المكتبة…",
+    parse_item_info: "فحص العنصر…",
+    get_authoring_guide: "قراءة دليل الإنشاء…",
+    create_quiz: "إنشاء الامتحان…",
+    edit_quiz: "تعديل الامتحان…",
+    edit_item: "تطبيق التعديلات…",
+    create_lesson: "إنشاء الدرس…",
+    create_notebook: "إنشاء الدفتر…",
+  };
 
   for (let depth = 0; depth < maxDepth; depth++) {
     if (signal?.aborted) {
@@ -383,6 +400,7 @@ export async function runAgentLoop(params) {
 
     // Assistant text
     if (data.text) {
+      emittedTextInTurn = true;
       if (typeof onAssistantMessage === "function") {
         onAssistantMessage(data.text, data.thinking);
       }
@@ -403,10 +421,37 @@ export async function runAgentLoop(params) {
         ? [data.toolCall]
         : [];
 
-    // If no tools requested, the agent is done!
+    // If no tools requested, guard against silent empty stop right after tool execution.
     if (!toolCallsToRun.length) {
+      if (ranAnyToolInTurn && !emittedTextInTurn && !data.text) {
+        if (!emptyReplyNudged && depth + 1 < maxDepth) {
+          emptyReplyNudged = true;
+          history.push({
+            role: "user",
+            content: "Please continue and provide your final response (or apply the requested edits) based on the tool results above.",
+          });
+          continue;
+        }
+        const fallbackText = pick({
+          ar: "انتهت خطوات الأدوات، لكن لم يُرجع النموذج ردًا نهائيًا. أعد المحاولة أو اطلب مني إكمال الخطوة التالية.",
+          en: "Tool calls finished, but the model stopped before sending a final reply. Please try again or ask me to continue.",
+        });
+        if (typeof onAssistantMessage === "function") {
+          onAssistantMessage(fallbackText, data.thinking);
+        }
+        history.push({
+          role: "assistant",
+          content: fallbackText,
+          ...thinkingFields(data.thinking),
+        });
+        if (typeof onHistoryPersist === "function") {
+          await onHistoryPersist().catch(() => { });
+        }
+      }
       return { success: true };
     }
+
+    ranAnyToolInTurn = true;
 
     // If assistant had tools but no text, record assistant message in history
     if (!data.text) {
@@ -490,9 +535,11 @@ export async function runAgentLoop(params) {
       if (toRun.length && typeof onStepChange === "function") {
         const first = toRun[0].entry.index + 1;
         const lastNo = toRun[toRun.length - 1].entry.index + 1;
+        const primaryTool = toRun[0].entry.tc?.name;
+        const label = TOOL_STATUS_LABELS[primaryTool] || "جاري تنفيذ الأداة…";
         let stepLabel = "";
         if (totalTools > 1) stepLabel = toRun.length > 1 ? `أدوات ${first}–${lastNo}/${totalTools}` : `أداة ${first}/${totalTools}`;
-        onStepChange({ label: "جاري تنفيذ الأداة…", kind: "tool", step: stepLabel });
+        onStepChange({ label, kind: "tool", step: stepLabel });
       }
 
       const outcomes = new Map();

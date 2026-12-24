@@ -55,9 +55,9 @@
             try {
                 var t = sessionStorage.getItem('__bq_adm');
                 if (t) {
-                    var p = JSON.parse(atob(t.split('.')[1]));
+                    var b64 = t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'); while (b64.length % 4) b64 += '='; var p = JSON.parse(atob(b64));
                     var icon = p.isOwner ? "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23FFFFFF' d='M9.4 16.6L4.8 12L9.4 7.4L8 6L2 12L8 18ZM14.6 16.6L19.2 12L14.6 7.4L16 6L22 12L16 18Z'/%3E%3C/svg%3E" : "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23ffffff' d='M12 4.2l5.4 2v4.3c0 3.9-2.3 7.1-5.4 8-3.1-.9-5.4-4.1-5.4-8V6.2z'/%3E%3Cpath stroke='%234f46e5' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' fill='none' d='M9 12.1l2 2 4-4.2'/%3E%3C/svg%3E";
-                    document.write('<style>.nav-badge-overlay { display: block !important; content: url("' + icon + '"); }</style>');
+                    var s = document.createElement('style'); s.textContent = '.nav-badge-overlay { display: block !important; content: url("' + icon + '"); }'; document.head.appendChild(s);
                 }
             } catch (e) { }
         })();
@@ -505,7 +505,7 @@
                 try {
                     var t = sessionStorage.getItem("__bq_adm");
                     if (!t || t === "null") return;
-                    var p = JSON.parse(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
+                    var b64 = t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"); while (b64.length % 4) b64 += "="; var p = JSON.parse(atob(b64));
                     if (p && p.id) document.getElementById("notificationCenterItem").hidden = false;
                 } catch (e) { }
             })();
@@ -936,7 +936,7 @@
             // INSTANT BADGE INJECTION
             try {
                 if (sessionStorage.getItem('__bq_adm') && parent && !parent.querySelector('.nav-badge-overlay')) {
-                    var p = JSON.parse(atob(sessionStorage.getItem('__bq_adm').split('.')[1]));
+                    var b64 = sessionStorage.getItem('__bq_adm').split('.')[1].replace(/-/g, '+').replace(/_/g, '/'); while (b64.length % 4) b64 += '='; var p = JSON.parse(atob(b64));
                     var role = p.isOwner ? 'owner' : 'admin';
                     // Anchor the badge to the avatar glyph rather than to
                     // `parent`. For the bottom nav `parent` is the tight
@@ -2020,7 +2020,7 @@
         </div>
     </div>
 
-    <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.81.1" integrity="sha384-XLEuzmdNfK1V09d59bu+Uv3EFtEp5kFP8BmseBq85CUpeFZXhUfqjk4ZeR/biZmS" crossorigin="anonymous"></script>
     <!-- Admin session sync: reconciles local admin JWT with any live
          Supabase session on load, refreshing the nav badge / profile
          dropdown in place (no reload) — see fix.pdf Phase 0. -->

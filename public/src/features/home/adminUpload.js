@@ -43,6 +43,16 @@ import { buildCourseUploadPayload, buildFolderUploadPayload } from "./user-conte
 // this nudges the bell to fetch it now instead of at the next poll.
 const refreshNotificationCenter = () => window.dispatchEvent(new Event("bq:notifications-refresh"));
 
+// Escapes dynamic text before interpolating into HTML templates or attributes.
+function escHtml(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 // ─── Track definitions ────────────────────────────────────────────────────────
 const TRACK_LABELS = {
   University: "جامعي",
@@ -438,7 +448,7 @@ function renderStep1(saved = {}) {
   const hasYT = TRACKS_WITH_YEARTERM.has(selType);
   const colleges = selType === "University" ? getUniversityColleges() : [];
   const collegeOpts = colleges.map(c =>
-    `<option value="${c}" ${lastSaved.college === c ? "selected" : ""}>${c}</option>`).join("");
+    `<option value="${escHtml(c)}" ${lastSaved.college === c ? "selected" : ""}>${escHtml(c)}</option>`).join("");
 
   _overlay.innerHTML = `<div class="adm-card">
     ${hdr("رفع إلى قاعدة البيانات")}
@@ -513,7 +523,7 @@ function renderStep1(saved = {}) {
   function populateCollegeOptions(type, selectedCollege = "") {
     const colleges = type === "University" ? getUniversityColleges() : [];
     colEl.innerHTML = `<option value="">— اختر الكلية —</option>` +
-      colleges.map(c => `<option value="${c}" ${c === selectedCollege ? "selected" : ""}>${c}</option>`).join("");
+      colleges.map(c => `<option value="${escHtml(c)}" ${c === selectedCollege ? "selected" : ""}>${escHtml(c)}</option>`).join("");
   }
 
   function triggerYearTermPopulate(type, college, sv) {
@@ -793,14 +803,14 @@ function renderStep3({ educationType, college, year, term, subject, subfolder })
     listHTML = `<ul class="adm-batch-list">${_quizzes.map(q => {
       const t = q.meta?.title || q.title || "بدون عنوان";
       const c = q.stats?.questionCount ?? q.questions?.length ?? 0;
-      return `<li class="adm-batch-item"><span class="adm-batch-item-count">${c} سؤال</span><span class="adm-batch-item-title">${t}</span></li>`;
+      return `<li class="adm-batch-item"><span class="adm-batch-item-count">${c} سؤال</span><span class="adm-batch-item-title">${escHtml(t)}</span></li>`;
     }).join("")}</ul>`;
   } else {
     const q = _quizzes[0];
     const qT = q?.meta?.title || q?.title || "";
     const qC = q?.stats?.questionCount ?? q?.questions?.length ?? 0;
     listHTML = `
-      <div class="adm-preview-row"><span class="adm-preview-lbl">عنوان الامتحان</span><span class="adm-preview-val">${qT}</span></div>
+      <div class="adm-preview-row"><span class="adm-preview-lbl">عنوان الامتحان</span><span class="adm-preview-val">${escHtml(qT)}</span></div>
       <div class="adm-preview-row"><span class="adm-preview-lbl">عدد الأسئلة</span><span class="adm-preview-val">${qC} سؤال</span></div>`;
   }
 
@@ -810,15 +820,15 @@ function renderStep3({ educationType, college, year, term, subject, subfolder })
     <div class="adm-body">
       <p class="adm-hint">راجع بيانات ${isBatch ? "الرفعة" : "الامتحان"} واسم المشرف الذي سيظهر عليه</p>
 
-      <span class="adm-path-chip">${locationLabel}</span>
+      <span class="adm-path-chip">${escHtml(locationLabel)}</span>
 
       <div class="adm-preview">
-        <div class="adm-preview-row"><span class="adm-preview-lbl">نوع المسار</span><span class="adm-preview-val">${trackLbl}</span></div>
-        ${college ? `<div class="adm-preview-row"><span class="adm-preview-lbl">الكلية</span><span class="adm-preview-val">${college}</span></div>` : ""}
-        <div class="adm-preview-row"><span class="adm-preview-lbl">المادة</span><span class="adm-preview-val">${subject}</span></div>
-        ${year ? `<div class="adm-preview-row"><span class="adm-preview-lbl">السنة</span><span class="adm-preview-val">${yLbl}</span></div>` : ""}
-        ${term ? `<div class="adm-preview-row"><span class="adm-preview-lbl">الترم</span><span class="adm-preview-val">${tLbl}</span></div>` : ""}
-        ${subfolder ? `<div class="adm-preview-row"><span class="adm-preview-lbl">المجلد الفرعي</span><span class="adm-preview-val">${subfolder}</span></div>` : ""}
+        <div class="adm-preview-row"><span class="adm-preview-lbl">نوع المسار</span><span class="adm-preview-val">${escHtml(trackLbl)}</span></div>
+        ${college ? `<div class="adm-preview-row"><span class="adm-preview-lbl">الكلية</span><span class="adm-preview-val">${escHtml(college)}</span></div>` : ""}
+        <div class="adm-preview-row"><span class="adm-preview-lbl">المادة</span><span class="adm-preview-val">${escHtml(subject)}</span></div>
+        ${year ? `<div class="adm-preview-row"><span class="adm-preview-lbl">السنة</span><span class="adm-preview-val">${escHtml(yLbl)}</span></div>` : ""}
+        ${term ? `<div class="adm-preview-row"><span class="adm-preview-lbl">الترم</span><span class="adm-preview-val">${escHtml(tLbl)}</span></div>` : ""}
+        ${subfolder ? `<div class="adm-preview-row"><span class="adm-preview-lbl">المجلد الفرعي</span><span class="adm-preview-val">${escHtml(subfolder)}</span></div>` : ""}
         ${listHTML}
       </div>
 
@@ -883,8 +893,7 @@ async function showYoutubeDuplicateWarning(items) {
 function renderUploadResults(resultEl, items, failed) {
   if (!resultEl) return;
   const { rows, consumed } = youtubeResults(items, failed);
-  const esc = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;");
-  const li = (mark, text) => `<li class="adm-batch-item">${mark} ${esc(text)}</li>`;
+  const li = (mark, text) => `<li class="adm-batch-item">${mark} ${escHtml(text)}</li>`;
   const parts = rows.map((r) => r.status === "ok" ? li("✔", `${r.name}: تم الرفع`)
     : r.status === "duplicate" ? li("⚠", `${r.name}: مكرر — ${r.reason}`) : li(ICON.x, `${r.name}: فشل — ${r.reason}`));
   failed.forEach((f, i) => { if (!consumed.has(i)) parts.push(li(ICON.x, `${f.name}: ${f.reason}`)); });
@@ -903,7 +912,7 @@ function renderThreadTree(items, root, rootChain) {
       (isNested ? `<span class="adm-thread-elbow" aria-hidden="true"></span>` : "") +
       `<span class="adm-thread-icon" aria-hidden="true">${icon}</span>` +
       `<span class="adm-thread-label"></span>` +
-      (badge ? `<span class="adm-thread-count">${badge}</span>` : "");
+      (badge ? `<span class="adm-thread-count">${escHtml(badge)}</span>` : "");
     row.querySelector(".adm-thread-label").textContent = label;
     if (iconTitle) row.querySelector(".adm-thread-icon").title = iconTitle;
     if (thumbUrl && isAllowedThumbnailUrl(thumbUrl)) {
@@ -1348,7 +1357,7 @@ function renderFolderUploadReviewStep(step1Vals) {
     ${hdr("رفع المجلد إلى المنصة")}
     ${stepsHTML(3)}
     <div class="adm-body">
-      <p class="adm-hint">راجع البنية قبل الرفع — سيتم إنشاء ${folderCount} مجلد ورفع ${formatItemCounts({ quizzes: quizCount, lessons: lessonCount, notebooks: notebookCount, videos: videoCount, playlists: playlistCount })} داخل "${destinationLabel}"</p>
+      <p class="adm-hint">راجع البنية قبل الرفع — سيتم إنشاء ${folderCount} مجلد ورفع ${formatItemCounts({ quizzes: quizCount, lessons: lessonCount, notebooks: notebookCount, videos: videoCount, playlists: playlistCount })} داخل "${escHtml(destinationLabel)}"</p>
       <div id="adm-tree-holder" style="max-height:320px;overflow-y:auto;"></div>
       <div class="adm-btns">
         <button class="adm-btn adm-btn-ghost" id="adm-folder-target-back">→ رجوع</button>
@@ -1452,7 +1461,7 @@ async function doUpload({ educationType, college, subject, year, term, subfolder
       <ul class="adm-progress-list">
         ${items.map(item => `<li class="adm-progress-item" id="${item.id}">
           <span class="adm-progress-icon">⏳</span>
-          <span class="adm-progress-name">${item.title}</span>
+          <span class="adm-progress-name">${escHtml(item.title)}</span>
         </li>`).join("")}
       </ul>
       <div id="adm-s4-links"></div>
@@ -1583,7 +1592,7 @@ function renderConfirmationLinks(container, links) {
     btn.className = "adm-path-chip adm-copy-btn";
     btn.style.cssText = "border:none;cursor:pointer;width:100%;display:flex;align-items:center;justify-content:center;gap:6px;font-family:inherit;font-size:.85rem;";
     btn.dataset.url = quizLinkHref(links[0].quizId);
-    btn.innerHTML = `<span>نسخ رابط الامتحان: ${links[0].title}</span><span style="font-size:1.1rem;" title="نسخ الرابط">${ICON.copy}</span>`;
+    btn.innerHTML = `<span>نسخ رابط الامتحان: ${escHtml(links[0].title)}</span><span style="font-size:1.1rem;" title="نسخ الرابط">${ICON.copy}</span>`;
     btn.addEventListener("click", () => copyLinkToClipboard(btn.dataset.url));
     container.appendChild(btn);
     return;
@@ -1604,7 +1613,7 @@ function renderConfirmationLinks(container, links) {
     li.className = "adm-batch-item adm-copy-btn";
     li.style.cssText = "cursor:pointer;display:flex;align-items:center;gap:8px;transition:background .2s;";
     li.dataset.url = quizLinkHref(l.quizId);
-    li.innerHTML = `<span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:start;unicode-bidi:plaintext;">${l.title}</span><span style="font-size:1.1rem;color:var(--color-primary);" title="نسخ الرابط">${ICON.copy}</span>`;
+    li.innerHTML = `<span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:start;unicode-bidi:plaintext;">${escHtml(l.title)}</span><span style="font-size:1.1rem;color:var(--color-primary);" title="نسخ الرابط">${ICON.copy}</span>`;
     li.addEventListener("click", () => copyLinkToClipboard(li.dataset.url));
     li.addEventListener("mouseover", () => { li.style.background = "var(--color-primary-light)"; });
     li.addEventListener("mouseout", () => { li.style.background = "var(--color-background-secondary)"; });

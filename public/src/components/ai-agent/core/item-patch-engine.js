@@ -130,6 +130,19 @@ export function applyDraftPatch(kind, data, patch) {
             applied.push(`set_question ${k + 1}`);
             break;
           }
+          case "set_questions": {
+            if (!Array.isArray(op.updates) || !op.updates.length) {
+              throw new Error("updates مصفوفة مطلوبة: [{ at, question }, ...].");
+            }
+            const touched = [];
+            for (const u of op.updates) {
+              const k = idx(u?.at, arr().length, "at");
+              arr()[k] = u.question;
+              touched.push(k + 1);
+            }
+            applied.push(`set_questions ×${touched.length} (${touched.join(",")})`);
+            break;
+          }
           case "insert_question": {
             const k = idx(op.at, arr().length, "at", true);
             arr().splice(k, 0, op.question);
@@ -253,7 +266,7 @@ export function applyDraftPatch(kind, data, patch) {
             throw new Error(
               `عملية غير معروفة (${op?.op}). المتاح: ${
                 kind === "quiz"
-                  ? "set_question, insert_question, append_questions, delete_question, move_question, replace_text"
+                  ? "set_question, set_questions, insert_question, append_questions, delete_question, move_question, replace_text"
                   : kind === "notebook"
                   ? "set_cell, insert_cell, append_cells, delete_cell, move_cell, replace_text"
                   : "set_section, insert_section, append_sections, delete_section, move_section, set_block, insert_block, append_blocks, delete_block, move_block, replace_text"

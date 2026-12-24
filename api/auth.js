@@ -22,6 +22,7 @@
 
 import jwt from "jsonwebtoken";
 import { applyCors, requireAdminLive, handleAuthError } from "./_middleware.js";
+import { isRateLimitedAsync } from "./_rateLimit.js";
 import { openSession, sanitizeDeviceId, sessionIdFromSupabaseToken, listSessions, revokeSession, revokeOtherSessions } from "./_sessions.js";
 import { recordAudit } from "./_audit.js";
 import { makeClient, envGuard } from "./_supabase.js";
@@ -176,6 +177,16 @@ export default async function handler(req, res) {
   if (req.method === "OPTIONS") return res.status(200).end();
   if (req.method !== "POST")
     return res.status(405).json({ error: "Method not allowed" });
+
+  const ip =
+    (req.headers["x-forwarded-for"] || "").split(",")[0].trim() ||
+    req.socket?.remoteAddress ||
+    "unknown";
+  if (await isRateLimitedAsync(`auth:${ip}`, 30)) {
+    return res.status(429).json({
+      error: "محاولات كثيرة جدًا. يرجى الانتظار دقيقة والمحاولة مجددًا.",
+    });
+  }
 
   const { supabaseToken, deviceId, fresh, action } = req.body || {};
 

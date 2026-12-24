@@ -37,22 +37,17 @@
 import { makeClient, envGuard } from "./_supabase.js";
 import { requireAdminLive, requireUserProfile, applyCors, handleAuthError } from "./_middleware.js";
 import { resolveAdminId, isAuthorizedForItem, getTrashRetentionDays, computeExpiresAt } from "./_trash.js";
-import { isRateLimited } from "./_rateLimit.js";
+import { isRateLimitedAsync } from "./_rateLimit.js";
 import { notifySearchEngines } from "./_seoNotify.js";
 import { quizUrl } from "./_urls.js";
 import { pushNotification } from "./_notifications.js";
 
 const supabase = makeClient("service");
 
-const reportSubmitLog = new Map();
 const REPORT_SUBMIT_RATE_LIMIT = 10; // requests per minute for public submission
-const lessonCommentSubmitLog = new Map();
 const LESSON_COMMENT_RATE_LIMIT = 8;
-const lessonCommentReactionLog = new Map();
 const LESSON_COMMENT_REACTION_RATE_LIMIT = 20;
-const lessonCommentReportLog = new Map();
 const LESSON_COMMENT_REPORT_RATE_LIMIT = 5;
-const lessonCommentWriteLog = new Map(); // edit/delete
 const LESSON_COMMENT_WRITE_RATE_LIMIT = 15;
 
 const LESSON_COMMENT_PAGE_SIZE = 20;
@@ -347,7 +342,7 @@ async function handlePostReports(req, res) {
             req.socket?.remoteAddress ||
             "unknown";
 
-        if (isRateLimited(ip, REPORT_SUBMIT_RATE_LIMIT, reportSubmitLog)) {
+        if (await isRateLimitedAsync(`report-submit:${ip}`, REPORT_SUBMIT_RATE_LIMIT)) {
             return res.status(429).json({ error: "طلبات كثيرة جدًا، حاول لاحقًا" });
         }
 
@@ -709,7 +704,7 @@ async function handleLessonComments(req, res) {
     // 1. Submit a top-level comment or a reply (public, rate-limited).
     if (action === "submit-lesson-comment") {
         const ip = clientIp(req);
-        if (isRateLimited(ip, LESSON_COMMENT_RATE_LIMIT, lessonCommentSubmitLog)) return res.status(429).json({ error: "طلبات كثيرة جدًا، حاول لاحقًا" });
+        if (await isRateLimitedAsync(`lesson-comment-submit:${ip}`, LESSON_COMMENT_RATE_LIMIT)) return res.status(429).json({ error: "طلبات كثيرة جدًا، حاول لاحقًا" });
         if (!isValidUUID(lessonId) || typeof body !== "string" || !body.trim() || body.trim().length > 2000) {
             return res.status(400).json({ error: "اكتب سؤالاً صالحاً لا يزيد عن 2000 حرف." });
         }
@@ -781,7 +776,7 @@ async function handleLessonComments(req, res) {
     // 2. Toggle a like/dislike (requires a verified device profile or admin token).
     if (action === "react-lesson-comment") {
         const ip = clientIp(req);
-        if (isRateLimited(ip, LESSON_COMMENT_REACTION_RATE_LIMIT, lessonCommentReactionLog)) return res.status(429).json({ error: "طلبات كثيرة جدًا، حاول لاحقًا" });
+        if (await isRateLimitedAsync(`lesson-comment-react:${ip}`, LESSON_COMMENT_REACTION_RATE_LIMIT)) return res.status(429).json({ error: "طلبات كثيرة جدًا، حاول لاحقًا" });
         let profileId = null;
         let adminId = null;
         let adminActorKey = null;
@@ -840,7 +835,7 @@ async function handleLessonComments(req, res) {
     // 3. Edit own comment (server-verified ownership).
     if (action === "edit-lesson-comment") {
         const ip = clientIp(req);
-        if (isRateLimited(ip, LESSON_COMMENT_WRITE_RATE_LIMIT, lessonCommentWriteLog)) return res.status(429).json({ error: "طلبات كثيرة جدًا، حاول لاحقًا" });
+        if (await isRateLimitedAsync(`lesson-comment-write:${ip}`, LESSON_COMMENT_WRITE_RATE_LIMIT)) return res.status(429).json({ error: "طلبات كثيرة جدًا، حاول لاحقًا" });
         let profileId = null;
         let adminPayload = null;
         let adminId = null;
@@ -879,7 +874,7 @@ async function handleLessonComments(req, res) {
     //    and their dependent rows disappear without leaving a tombstone.
     if (action === "delete-lesson-comment") {
         const ip = clientIp(req);
-        if (isRateLimited(ip, LESSON_COMMENT_WRITE_RATE_LIMIT, lessonCommentWriteLog)) return res.status(429).json({ error: "طلبات كثيرة جدًا، حاول لاحقًا" });
+        if (await isRateLimitedAsync(`lesson-comment-write:${ip}`, LESSON_COMMENT_WRITE_RATE_LIMIT)) return res.status(429).json({ error: "طلبات كثيرة جدًا، حاول لاحقًا" });
         if (!isValidUUID(commentId)) return res.status(400).json({ error: "معرف التعليق غير صالح" });
 
         const { data: target, error: targetError } = await supabase
@@ -915,7 +910,7 @@ async function handleLessonComments(req, res) {
     // 5. Report a comment (public, rate-limited).
     if (action === "report-lesson-comment") {
         const ip = clientIp(req);
-        if (isRateLimited(ip, LESSON_COMMENT_REPORT_RATE_LIMIT, lessonCommentReportLog)) return res.status(429).json({ error: "طلبات كثيرة جدًا، حاول لاحقًا" });
+        if (await isRateLimitedAsync(`lesson-comment-report:${ip}`, LESSON_COMMENT_REPORT_RATE_LIMIT)) return res.status(429).json({ error: "طلبات كثيرة جدًا، حاول لاحقًا" });
         if (!isValidUUID(commentId)) return res.status(400).json({ error: "معرف التعليق غير صالح" });
         if (!reason || typeof reason !== "string" || !reason.trim() || reason.trim().length > 500) {
             return res.status(400).json({ error: "سبب البلاغ مطلوب" });

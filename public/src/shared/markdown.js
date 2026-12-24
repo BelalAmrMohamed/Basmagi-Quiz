@@ -21,6 +21,42 @@
  */
 
 // ─── 1. Shared media resolution (images / audio / video / YouTube) ────────────
+let _lazyKatexHydrationPending = false;
+function scheduleLazyKatexHydration() {
+  if (
+    _lazyKatexHydrationPending ||
+    typeof window === "undefined" ||
+    typeof window.loadKatex !== "function" ||
+    typeof document === "undefined"
+  ) {
+    return;
+  }
+  _lazyKatexHydrationPending = true;
+  window
+    .loadKatex()
+    .then(() => {
+      _lazyKatexHydrationPending = false;
+      if (typeof window.katex === "undefined") return;
+      document.querySelectorAll(".math-raw").forEach((el) => {
+        const raw = el.textContent || "";
+        const isBlock = raw.startsWith("$$") && raw.endsWith("$$") && raw.length >= 4;
+        const isInline = !isBlock && raw.startsWith("$") && raw.endsWith("$") && raw.length >= 2;
+        if (!isBlock && !isInline) return;
+        const expr = isBlock ? raw.slice(2, -2).trim() : raw.slice(1, -1).trim();
+        try {
+          el.outerHTML = window.katex.renderToString(expr, {
+            displayMode: isBlock,
+            throwOnError: false,
+          });
+        } catch {
+          // leave raw fallback in place
+        }
+      });
+    })
+    .catch(() => {
+      _lazyKatexHydrationPending = false;
+    });
+}
 // Same module used by quiz.js and result.js for their (legacy, field-based)
 // media rendering, so inline ![audio]/![video] markdown tags resolve URLs,
 // sniff MIME types, and detect YouTube links identically to how dedicated
@@ -221,6 +257,7 @@ export function applyInline(s, options = {}) {
         );
       }
     } else {
+      scheduleLazyKatexHydration();
       iMathStash.push(
         `<span class="math-inline math-raw">$${escHtml(m)}$</span>`,
       );
@@ -373,6 +410,12 @@ export function applyInline(s, options = {}) {
   // instead of "&amp;"), we first undo any escaping that already happened,
   // then escape exactly once.
   const safeUrl = (url) => escHtml(unescapeHtmlEntities(url));
+  const safeMediaUrl = (url) => {
+    const raw = unescapeHtmlEntities(url).trim();
+    if (/^(?:javascript|vbscript):/i.test(raw)) return "#";
+    if (/^data:/i.test(raw) && !/^data:image\//i.test(raw)) return "#";
+    return escHtml(raw);
+  };
 
   // ── Images / Audio / Video ────────────────────────────────────────────────
   // ![alt](url)   -> <img>                          (unchanged legacy behavior)
@@ -408,7 +451,7 @@ export function applyInline(s, options = {}) {
       const resizeKey = _makeResizeKey("image", url, mediaBaseUrl);
       const candidates = getMediaUrlCandidates(url, mediaBaseUrl);
       const resolvedSrc = (candidates && candidates[0]) || url;
-      return `<div class="media-container question-media-container question-image-container md-inline-media" data-resize-key="${safeUrl(resizeKey)}" data-resize-kind="image"><img src="${safeUrl(resolvedSrc)}" alt="${safeUrl(kind)}" class="md-img question-image" loading="lazy" data-media-raw="${safeUrl(url)}"></div>`;
+      return `<div class="media-container question-media-container question-image-container md-inline-media" data-resize-key="${safeUrl(resizeKey)}" data-resize-kind="image"><img src="${safeMediaUrl(resolvedSrc)}" alt="${safeUrl(kind)}" class="md-img question-image" loading="lazy" data-media-raw="${safeUrl(url)}"></div>`;
     },
   );
   // ── Links ───────────────────────────────────────────────────────────────
@@ -2048,6 +2091,7 @@ export function _renderMarkdownCore(str, options = {}) {
         rendered = `<span class="math-raw">$$${escHtml(m)}$$</span>`;
       }
     } else {
+      scheduleLazyKatexHydration();
       rendered = `<span class="math-raw">$$${escHtml(m)}$$</span>`;
     }
     return stashPush(`<div class="math-block">${rendered}</div>`);
