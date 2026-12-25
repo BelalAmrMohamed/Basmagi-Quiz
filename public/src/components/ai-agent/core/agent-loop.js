@@ -11,6 +11,7 @@
 
 // Runaway-loop safety ceiling only (model round-trips in ONE user turn). It is
 // deliberately far above any real workflow; pass `maxDepth: Infinity` to lift it.
+import { toWireWithImages } from "./image-view.js";
 import { trimContext } from "./context-trim.js";
 import { readSse } from "./sse.js";
 import { TOOL_ERROR_HEADER } from "./model-context.js";
@@ -48,6 +49,8 @@ export const PARALLEL_SAFE_TOOLS = new Set([
   "get_user_activity",
   "get_quiz_history",
   "digest_source",
+  "run_subagent",
+  "view_image",
   "check_usage",
   "list_trash",
   "get_creator_info",
@@ -259,7 +262,7 @@ export async function runAgentLoop(params) {
     // Build wire messages
     // Wire copy only: old tool results / attachments / heavy tool inputs are trimmed, `history` is untouched.
     const wireMessages = trimContext(
-      (params.selectMessages ? params.selectMessages(history) : history).map((m) => (toWireMessage ? toWireMessage(m) : m)),
+      toWireWithImages(params.selectMessages ? params.selectMessages(history) : history, toWireMessage || undefined),
       { trimOldToolInputs: true, debug: !!globalThis.__AI_AGENT_DEBUG_CONTEXT__ },
     );
 
@@ -676,6 +679,9 @@ export async function runAgentLoop(params) {
         }
 
         const outcome = outcomes.get(p);
+        // Extra fields a handler stores with its result (sub-agent record, image, answered questions).
+        const meta = tc.resultMeta || {};
+        delete tc.resultMeta;
         if (outcome.declined) {
           sessionExecutedTools.delete(p.sig);
           if (card?.updateStatus) {
@@ -702,6 +708,7 @@ export async function runAgentLoop(params) {
             toolName: tc.name,
             input: tc.input || {},
             content: safeResult || "The operation completed successfully.",
+            ...meta,
           });
           continue;
         }
@@ -741,6 +748,7 @@ export async function runAgentLoop(params) {
           input: tc.input || {},
           content: agentFeedback,
           isError: true,
+          ...meta,
         });
       }
 

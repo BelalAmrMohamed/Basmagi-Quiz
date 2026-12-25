@@ -244,7 +244,7 @@ export async function runTurn(deps) {
             sessionExecutedTools?.delete?.(sig);
             pendingUndoNotes.push(label);
           },
-          { attachments: collectConversationAttachments(history), history, askHelper: ask },
+          { attachments: collectConversationAttachments(history), history, askHelper: ask, turnId },
         );
         // Attach single-card manual retry for retryable failures.
         card?.setRetry?.(async () => {

@@ -22,6 +22,9 @@ export const FILE_TOOL_NAMES = ["create_file", "create_pdf", "edit_pdf"];
 /** Built-in Skills tools (handled centrally by core/skills-store.js). */
 export const SKILL_TOOL_NAMES = ["load_skill", "read_skill_resource", "create_skill", "edit_skill", "ask_user", "update_plan", "save_memory", "delete_memory"];
 
+/** Sub-agents and on-demand image reading (handled centrally in ai-agent-chat.js). */
+export const AGENT_TOOL_NAMES = ["run_subagent", "view_image"];
+
 /** Home page («محتواي»). */
 export const HOME_TOOL_NAMES = [
   "create_lesson",
@@ -51,6 +54,7 @@ export const HOME_TOOL_NAMES = [
   ...CREATOR_TOOL_NAMES,
   ...FILE_TOOL_NAMES,
   ...SKILL_TOOL_NAMES,
+  ...AGENT_TOOL_NAMES,
 ];
 
 /** Quiz editor page (create-quiz.html). */
@@ -60,4 +64,4 @@ export const CREATE_QUIZ_PAGE_TOOL_NAMES = ["edit_current_quiz", "reset_quiz_pag
 export const CREATE_LESSON_PAGE_TOOL_NAMES = ["create_lesson", "add_lesson_section", "add_lesson_question", ...FILE_TOOL_NAMES, ...SKILL_TOOL_NAMES];
 
 /** Lesson reading page (lesson.html). */
-export const LESSON_VIEW_TOOL_NAMES = ["get_quiz_history", "digest_source", "create_quiz", "create_flashcards", "fetch_attached_quiz", "fetch_attached_lesson", ...FILE_TOOL_NAMES, ...SKILL_TOOL_NAMES];
+export const LESSON_VIEW_TOOL_NAMES = ["get_quiz_history", "digest_source", "create_quiz", "create_flashcards", "fetch_attached_quiz", "fetch_attached_lesson", ...FILE_TOOL_NAMES, ...SKILL_TOOL_NAMES, ...AGENT_TOOL_NAMES];

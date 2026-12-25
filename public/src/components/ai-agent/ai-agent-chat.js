@@ -32,7 +32,7 @@ import { saveConversation, deriveConversationTitle, listConversations, setPendin
 import { digestSource } from "./core/digest.js";
 import { repairInterrupted } from "./core/resume.js";
 import { createResumeBanner, findResumable, holdTurnLock } from "./components/resume-banner.js";
-import { handleAttachedQuizToolCall, handleAttachedLessonToolCall } from "./ai-agent-attachment-tools.js";
+import { handleAttachedQuizToolCall, handleAttachedLessonToolCall, collectItemImages } from "./ai-agent-attachment-tools.js";
 // PHASE 3c: reuses this widget's own self-contained anchored-popover
 // engine (ai-agent-dropdown.js), the same one used for the history
 // sidebar's per-item "⋮" menu (ai-agent-history.js) and the sidebar's
@@ -50,15 +50,20 @@ import { createToolCallCard } from "./components/tool-call-card.js";
 import { createToolGroupAccordion } from "./components/tool-group.js";
 import { promptAskUserCard } from "./components/ask-user-card.js";
 import { openAttachmentPreview } from "./ai-agent-attachment-preview.js";
-import { runTurn, formatUsageLine } from "./core/turn-runner.js";
+import { runTurn, formatUsageLine, ATTACHMENT_TOOLS } from "./core/turn-runner.js";
 import { handleBuiltinFileToolCall } from "./core/file-tools.js";
 import { handleBuiltinSkillToolCall, warmupSkillsCache, getCachedSkillsSnapshot, formatSkillsIndex } from "./core/skills-store.js";
-import { getEnabledMcpToolSchemas, resolveMcpToolCall, getMcpToolPermission, callMcpTool, getMcpToolAccessMode } from "./core/mcp-store.js";
+import { getEnabledMcpToolSchemas, resolveMcpToolCall, getMcpToolPermission, callMcpTool, getMcpToolAccessMode, classifyMcpTool } from "./core/mcp-store.js";
 import { resolveActiveTools, describeActivation } from "./core/tool-groups.js";
 import { formatPlanText } from "./core/plan.js";
 import { formatLearnerProfile, handleMemoryToolCall, isMemoryEnabled } from "./core/learner-memory.js";
 import { buildQuizHistory } from "./core/quiz-history.js";
 import { listMistakes } from "../../shared/quiz-mistakes.js";
+import { pick } from "./core/ui-strings.js";
+import { runSubagent, SUBAGENT_TOOL_NAMES } from "./core/subagent.js";
+import { pickImage } from "./core/image-view.js";
+import { createSubagentCard } from "./components/subagent-card.js";
+import { createImageReadCard } from "./components/image-read-card.js";
 import { createPlanCard } from "./components/plan-card.js";
 import { toPersistedMessages, serializeWireMessage as buildWireMessage } from "./core/chat-messages.js";
 import { pruneToolResults } from "./core/stored-results.js";
@@ -609,6 +614,13 @@ export function createChatPanel(options = {}) {
     nameSpan.className = "ai-agent-attachment-tile-name";
     nameSpan.textContent = labelForAttachment(att) || "";
     tile.appendChild(nameSpan);
+    if (att.mcpServer) {
+      const badge = document.createElement("span");
+      badge.className = "ai-agent-attachment-tile-server";
+      badge.textContent = att.mcpServer;
+      tile.appendChild(badge);
+      tile.title = `${att.mcpServer} · ${tile.title}`;
+    }
 
     const removeBtn = document.createElement("button");
     removeBtn.type = "button";
@@ -852,10 +864,16 @@ export function createChatPanel(options = {}) {
             focusSearch,
             onInvoke: (cmd) => { closeFlyout(); invokeFromMenu(cmd); },
             onManage: (target) => { closeFlyout(); manageFromMenu(target); },
-            onAttachFile: () => { closeAllAgentDropdowns(); fileInput.click(); },
-            onAttachPlatform: () => {
+            onAttachResource: (attachment) => {
+              if (pendingAttachments.length >= MAX_PENDING_ATTACHMENTS) throw new Error("Attachment limit reached.");
+              const bytes = [...pendingAttachments, attachment].reduce((sum, a) => sum + (a.base64 ? base64ByteLength(a.base64) : 0), 0);
+              if (bytes > MAX_TOTAL_FILE_ATTACHMENT_BYTES) {
+                appendError(pick({ ar: "الملف أكبر من الحد المسموح للمرفقات.", en: "The file is over the attachment size limit." }));
+                throw new Error("Too large.");
+              }
+              pendingAttachments.push(attachment);
+              renderAttachmentChips();
               closeAllAgentDropdowns();
-              moreMenuItems[1]?.onClick?.();
             },
           });
           pluginsFlyout.el.addEventListener("pointerenter", () => clearTimeout(flyoutTimer));
@@ -1868,7 +1886,9 @@ export function createChatPanel(options = {}) {
 
     const mcpSchemas = getEnabledMcpToolSchemas();
     const toolOptions = () => ({
-      toolNames: isMemoryEnabled() ? toolNames : toolNames?.filter((n) => n !== "save_memory" && n !== "delete_memory"),
+      // DeepSeek is text-only, so it is not offered view_image.
+      toolNames: (isMemoryEnabled() ? toolNames : toolNames?.filter((n) => n !== "save_memory" && n !== "delete_memory"))
+        ?.filter((n) => n !== "view_image" || provider !== "deepseek"),
       customTools: mcpSchemas,
       history,
       lazyMcp: getMcpToolAccessMode() === "lazy",
@@ -1876,6 +1896,7 @@ export function createChatPanel(options = {}) {
     });
     const activeTools = () => resolveActiveTools(toolOptions());
     let planCard = null;
+    const liveCards = new Map(); // tool call id -> sub-agent / image card
 
     messagesEl.querySelectorAll(".ai-agent-resume").forEach((node) => node.remove());
     turnPending = true;
@@ -1919,12 +1940,62 @@ export function createChatPanel(options = {}) {
       auth: { isAdminAuthenticated, getAdminToken, isJwtExpired, getUserToken },
       apiUrl,
       serializeWireMessage,
-      onToolCall: async (toolCall, ctx) => {
+      onToolCall: async function handleTool(toolCall, ctx) {
+        if (ctx) ctx.setImage = (view) => {
+          toolCall.resultMeta = { imageView: view };
+          liveCards.get(toolCall.id)?.setView?.(view);
+        };
+        if (toolCall?.name === "run_subagent") {
+          const readOnlyMcp = getEnabledMcpToolSchemas().filter((t) => {
+            const match = resolveMcpToolCall(t.name);
+            return match && classifyMcpTool(match.tool) === "read" && getMcpToolPermission(match.server, match.tool) === "allow";
+          });
+          const allowed = (toolOptions().toolNames || []).filter((n) => SUBAGENT_TOOL_NAMES.includes(n));
+          const useOwnKey = hasOwnKey && !isAdminAuthenticated();
+          try {
+            const { text, record } = await runSubagent(toolCall.input, {
+              loopParams: {
+                provider,
+                model: getSelectedModel(),
+                useOwnKey,
+                ownKey: useOwnKey ? ownKey : undefined,
+                authToken: isAdminAuthenticated() ? getAdminToken() : getUserToken?.(),
+                turnId: ctx?.turnId,
+                toolNames: allowed,
+                customTools: readOnlyMcp,
+                signal: currentAbortController?.signal,
+                apiUrl,
+                toWireMessage: serializeWireMessage,
+              },
+              executeToolCall: (inner) => {
+                if (!allowed.includes(inner.name) && !readOnlyMcp.some((t) => t.name === inner.name)) {
+                  throw new Error(`Tool not available to sub-agents: ${inner.name}`);
+                }
+                const innerCtx = { setDetail() {}, registerUndo() {}, attachments: ctx?.attachments || [], history: [], askHelper: ctx?.askHelper };
+                const attachmentTool = ATTACHMENT_TOOLS.includes(inner.name) && attachmentToolHandler;
+                return attachmentTool ? attachmentToolHandler(inner, innerCtx) : handleTool(inner, innerCtx);
+              },
+              onUpdate: (next) => liveCards.get(toolCall.id)?.update?.(next),
+            });
+            toolCall.resultMeta = { subagent: record };
+            return text;
+          } catch (error) {
+            if (error.record) toolCall.resultMeta = { subagent: error.record };
+            throw error;
+          }
+        }
+        if (toolCall?.name === "view_image" && !String(toolCall.input?.source).startsWith("notebook_")) {
+          const input = toolCall.input || {};
+          const { text, view } = await pickImage(input, await collectItemImages(input, ctx));
+          ctx.setImage(view);
+          return text;
+        }
         if (toolCall?.name === "ask_user") {
           return promptAskUserCard(toolCall.input || {}, {
             container: messagesEl,
             signal: currentAbortController?.signal,
             renderMarkdown,
+            onSettle: (record) => { toolCall.resultMeta = { askRecord: record }; },
           });
         }
         if (toolCall?.name === "activate_tools") return describeActivation(toolCall.input, toolOptions());
@@ -2039,6 +2110,18 @@ export function createChatPanel(options = {}) {
               typingController.moveToBottom();
             }
             return planCard;
+          }
+          if (tc.name === "run_subagent" || tc.name === "view_image") {
+            if (messagesEl.querySelector(".ai-agent-msg--empty")) messagesEl.innerHTML = "";
+            const live = tc.name === "view_image" ? createImageReadCard() : createSubagentCard({
+              title: tc.input?.title || "Sub-agent", task: tc.input?.task || "", status: "running",
+              startedAt: Date.now(), calls: [], usage: {},
+            }, { renderMarkdown });
+            liveCards.set(tc.id, live);
+            messagesEl.appendChild(live);
+            currentToolGroup = null;
+            typingController.moveToBottom();
+            return live;
           }
           const card = createToolCallCard({
             id: tc.id,

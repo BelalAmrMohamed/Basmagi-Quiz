@@ -8,7 +8,7 @@ import { wrapTag, wrapUserMessage } from "./model-context.js";
  * first one stay for readers of older builds.
  */
 export function toPersistedMessages(historyToPersist) {
-  return historyToPersist.filter((message) => !message.hidden).map(({ role, content, attachments, type, toolName, toolCallId, toolCalls, isError, input, thinking, thinkingMs }) => {
+  return historyToPersist.filter((message) => !message.hidden).map(({ role, content, attachments, type, toolName, toolCallId, toolCalls, isError, input, thinking, thinkingMs, subagent, imageView, askRecord }) => {
     const first = attachments?.[0];
     const firstLabel = first?.name || first?.title;
     const refs = toPersistedAttachments(attachments);
@@ -19,6 +19,9 @@ export function toPersistedMessages(historyToPersist) {
       ...(toolCallId ? { toolCallId } : {}),
       ...(Array.isArray(toolCalls) && toolCalls.length ? { toolCalls } : {}),
       ...(isError ? { isError: true } : {}),
+      ...(subagent ? { subagent } : {}),
+      ...(imageView ? { imageView } : {}),
+      ...(askRecord ? { askRecord } : {}),
       ...(input ? { input } : {}),
       ...(thinking ? { thinking } : {}),
       ...(thinking && Number.isFinite(thinkingMs) && thinkingMs > 0 ? { thinkingMs: Math.round(thinkingMs) } : {}),
