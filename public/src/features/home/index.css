@@ -2071,71 +2071,8 @@ html[dir="ltr"] .move-to-dialog-guide--elbow::after {
   color: var(--color-text-primary);
 }
 
-/* ── Download password prompt ─────────────────────────────────────────────── */
-
-.download-password-form {
-  margin: 20px 0 8px;
-  direction: rtl;
-}
-
-.download-password-input {
-  width: 100%;
-  padding: 14px 16px;
-  direction: ltr;
-  text-align: center;
-  letter-spacing: 0.15em;
-  border: 1.5px solid var(--color-border);
-  border-radius: 12px;
-  background: var(--color-background);
-  color: var(--color-text-primary);
-  font-family: inherit;
-  font-size: 1rem;
-  transition: all 0.2s;
-  outline: none;
-  box-sizing: border-box;
-}
-
-.download-password-input:focus {
-  border-color: var(--color-primary);
-  box-shadow: 0 0 0 4px var(--color-primary-light);
-}
-
-.download-password-error {
-  margin-top: 10px;
-  color: var(--color-error, #dc2626);
-  font-size: 0.85rem;
-}
-
-.download-password-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.download-password-actions .btn-primary {
-  width: 100%;
-  padding: 14px;
-  background: var(--gradient-accent);
-  color: white;
-  border: none;
-  border-radius: 12px;
-  font-weight: 700;
-  font-size: 1rem;
-  cursor: pointer;
-  box-shadow:
-    var(--shadow-md),
-    inset 0 1px 0 rgba(255, 255, 255, 0.18);
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.download-password-actions .btn-primary:hover {
-
-  box-shadow: var(--shadow-lg);
-}
-
-.download-password-actions .btn-primary:active {
-  transform: translateY(0);
-}
+/* Download password prompt styles moved to src/components/download-quiz-modal/download-quiz-modal.css
+   so result.html, lesson.html, and other pages loading download-password.js share them. */
 
 /* Lock badge on download triggers for password-protected quizzes */
 .is-password-protected {

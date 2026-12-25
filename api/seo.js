@@ -30,6 +30,7 @@
 // =============================================================================
 
 import { ogVersion, stampFromDate } from "./_og/version.js";
+import { timingSafeEqual } from "node:crypto";
 import { loadPublicCatalog, filterRecentlyChanged } from "./_catalog.js";
 import { escapeXml, absUrl } from "./_urls.js";
 import { notifySearchEngines } from "./_seoNotify.js";
@@ -390,21 +391,21 @@ async function handleLlmsFull(req, res) {
 
 // ── Cron sweep ────────────────────────────────────────────────────────────────
 
-async function handleCron(req, res) {
-    // Vercel Cron requests carry the x-vercel-cron header, but that header
-    // alone isn't a secret — a request forged with the same header name from
-    // outside Vercel's infrastructure could still reach this far. Layer in
-    // Vercel's own recommended CRON_SECRET check too: when the env var is
-    // set, only Authorization: Bearer <CRON_SECRET> is accepted (Vercel
-    // attaches this automatically to its own cron invocations once the env
-    // var exists). If CRON_SECRET isn't configured yet, fall back to the
-    // header-presence check alone so the cron still works out of the box.
-    const isVercelCron = req.headers["x-vercel-cron"] !== undefined;
-    const cronSecret = process.env.CRON_SECRET;
-    const authHeader = req.headers["authorization"];
-    const secretOk = cronSecret ? authHeader === `Bearer ${cronSecret}` : true;
+function safeEqual(a, b) {
+    if (typeof a !== "string" || typeof b !== "string" || !a || !b) return false;
+    const bufA = Buffer.from(a, "utf8");
+    const bufB = Buffer.from(b, "utf8");
+    if (bufA.length !== bufB.length) return false;
+    return timingSafeEqual(bufA, bufB);
+}
 
-    if (!isVercelCron || !secretOk) {
+async function handleCron(req, res) {
+    // Fail closed: require CRON_SECRET to be configured and match via constant-time
+    // comparison. Vercel Cron automatically attaches Authorization: Bearer <CRON_SECRET>
+    // whenever the env var is set (matching handleCronPurge in api/_storageGuard.js).
+    const cronSecret = process.env.CRON_SECRET;
+    const authHeader = req.headers?.["authorization"];
+    if (!cronSecret || !safeEqual(typeof authHeader === "string" ? authHeader : "", `Bearer ${cronSecret}`)) {
         return res.status(403).json({ error: "Forbidden" });
     }
 

@@ -532,12 +532,10 @@ a.quiz-creator-card:hover .quiz-creator-cta {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .lesson-video-row__thumb img,
-  .lesson-video-row__play,
-  .lesson-video-row__ext {
-    transition: none;
-  }
+html[data-motion="reduced"] .lesson-video-row__thumb img,
+html[data-motion="reduced"] .lesson-video-row__play,
+html[data-motion="reduced"] .lesson-video-row__ext {
+  transition: none;
 }
 
 /* Engagement (views / attempts) — highlighted stat in the info hero of quizzes, lessons and notebooks */

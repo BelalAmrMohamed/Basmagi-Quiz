@@ -3,7 +3,7 @@
 An interactive Arabic-first examination and learning platform built for students with vanilla ES modules, esbuild bundling, Vercel serverless functions, Supabase, an integrated AI agent, MCP support, and in-browser notebook runtimes.
 
 - **Live:** [https://basmagi-quiz.vercel.app/](https://basmagi-quiz.vercel.app/)
-- **Project Map:** [docs/map/context-map.md](docs/map/context-map.md)
+- **Project Map:** [PROJECT_STRUCTURE.md](PROJECT_STRUCTURE.md)
 - **Database Schema:** [docs/Database-Schema-Context.md](docs/Database-Schema-Context.md)
 - **Backlog / Notes:** [docs/issues.md](docs/issues.md)
 - **Changelog:** [CHANGELOG.md](CHANGELOG.md)

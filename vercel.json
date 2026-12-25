@@ -43,7 +43,7 @@
       ]
     },
     {
-      "source": "/dist/(home|pages/[^/]+)\\.(js|css)",
+      "source": "/dist/(home|pages/[^/]+|styles/[^/]+)\\.(js|css)",
       "headers": [
         {
           "key": "Cache-Control",

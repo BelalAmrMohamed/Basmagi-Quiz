@@ -18,6 +18,7 @@ import { clearEditorDrafts, readEditorDrafts, upsertEditorDraft, removeEditorDra
 import { isAdminAuthenticated, getToken } from "../../shared/adminAuth.js";
 import { ensureSharedSupabaseClient } from "../../shared/supabaseClientRegistry.js";
 import { createAIAgentFab } from "../../components/ai-agent/ai-agent-lazy.js";
+import { ensureCreateQuizModal } from "./lazy-modals.js";
 import { CREATE_QUIZ_PAGE_SYSTEM_PROMPT } from "../../components/ai-agent/ai-agent-default-prompts.js";
 import { CREATE_QUIZ_PAGE_TOOL_NAMES } from "../../components/ai-agent/ai-agent-page-tools.js";
 import { CREATE_QUIZ_PAGE_SUGGESTED_PROMPTS } from "../../components/ai-agent/ai-agent-suggested-prompts.js";
@@ -1697,8 +1698,8 @@ window.openTemplatesMenu = function () {
 
 /** Open the stats modal (updating numbers first so they're always fresh). */
 window.openStatsModal = function () {
+  const modal = ensureCreateQuizModal("statsModal");
   updateStatistics();
-  const modal = document.getElementById("statsModal");
   if (modal) modal.style.display = "flex";
 };
 
@@ -5320,7 +5321,7 @@ window.previewQuiz = function () {
     return;
   }
 
-  const modal = document.getElementById("previewModal");
+  const modal = ensureCreateQuizModal("previewModal");
   const content = document.getElementById("previewContent");
   resetPreviewModalTitle();
 
@@ -5352,7 +5353,7 @@ window.previewSingleQuestion = function (questionId) {
   if (!question) return;
 
   const index = quizData.questions.findIndex((q) => q.id === questionId);
-  const modal = document.getElementById("previewModal");
+  const modal = ensureCreateQuizModal("previewModal");
   const content = document.getElementById("previewContent");
   const titleEl = document.getElementById("previewTitle");
 
@@ -5372,7 +5373,7 @@ window.previewSingleQuestion = function (questionId) {
 
 window.closePreview = function () {
   const modal = document.getElementById("previewModal");
-  modal.style.display = "none";
+  if (modal) modal.style.display = "none";
   resetPreviewModalTitle();
 };
 
@@ -5406,13 +5407,15 @@ window.updateOptionCards = function (radioInput) {
 // ============================================================================
 
 window.importQuestions = function () {
-  const modal = document.getElementById("importModal");
+  const modal = ensureCreateQuizModal("importModal");
+  if (!modal) return;
   modal.style.display = "flex";
   setupImportDropzone();
 };
 
 window.closeImportModal = function () {
   const modal = document.getElementById("importModal");
+  if (!modal) return;
   modal.style.display = "none";
   document.getElementById("importTextarea").value = "";
   const fileInput = document.getElementById("importFileInput");

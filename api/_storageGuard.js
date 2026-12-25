@@ -10,6 +10,7 @@
 //   storage-orphans-list / -delete -> unreferenced objects (admin cleanup; the delete is audited)
 //   storage-usage-by-scope         -> { rows:[{scope,bytes,files}], totalBytes, totalFiles }  developer-only, read-only
 // =============================================================================
+import { timingSafeEqual } from "node:crypto";
 import { NOTEBOOK_ASSET_MIME, LIMITS } from "../scripts/lib/content-rules.js";
 import { broadcastNotification } from "./_notifications.js";
 import { recordAudit, AUDIT_RETENTION_DAYS } from "./_audit.js";
@@ -172,10 +173,19 @@ async function rollback(supabase, paths) {
   await supabase.rpc("storage_release", { p_bucket: "notebook-assets", p_paths: paths }).catch(() => {});
 }
 
+function safeEqual(a, b) {
+  if (typeof a !== "string" || typeof b !== "string" || !a || !b) return false;
+  const bufA = Buffer.from(a, "utf8");
+  const bufB = Buffer.from(b, "utf8");
+  if (bufA.length !== bufB.length) return false;
+  return timingSafeEqual(bufA, bufB);
+}
+
 /** Daily cron (Vercel sends `Authorization: Bearer $CRON_SECRET`): removes expired MCP drafts and their temporary files. */
 export async function handleCronPurge(req, res, supabase) {
   const secret = process.env.CRON_SECRET;
-  if (!secret || req.headers.authorization !== `Bearer ${secret}`) return res.status(401).json({ error: "unauthorized" });
+  const auth = req.headers?.authorization;
+  if (!secret || !safeEqual(typeof auth === "string" ? auth : "", `Bearer ${secret}`)) return res.status(401).json({ error: "unauthorized" });
   try {
     await supabase.from("import_drafts").delete().lt("expires_at", new Date().toISOString());
     const { data, error } = await supabase.rpc("draft_assets_to_purge");

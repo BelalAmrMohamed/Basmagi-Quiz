@@ -16,7 +16,7 @@
 // The original files in public/src stay deployed: pages that are not bundled yet
 // (quiz, lesson, create-*, ...) and runtime fetches of CSS files still use them.
 // =============================================================================
-import { build, context } from "esbuild";
+import { build, context, transform } from "esbuild";
 import { readFile, readdir, rmdir, unlink, mkdir, writeFile, mkdtemp } from "node:fs/promises";
 import path from "node:path";
 
@@ -50,7 +50,24 @@ const pinImportMeta = {
   },
 };
 
+// Minify embedded CSS template literals in JS (quiz-info-modal-css.js) at build time
+// so source stays readable while emitted chunks drop comments and whitespace.
+const minifyEmbeddedCss = {
+  name: "minify-embedded-css",
+  setup(b) {
+    b.onLoad({ filter: /public[\\/]src[\\/]components[\\/]quiz-info-modal[\\/]quiz-info-modal-css\.js$/ }, async (args) => {
+      const src = await readFile(args.path, "utf8");
+      const m = src.match(/export\s+const\s+QuizInfoModalCSS\s*=\s*`([\s\S]*)`;\s*$/);
+      if (!m) return null;
+      const { code } = await transform(m[1], { loader: "css", minify: true });
+      return { contents: `export const QuizInfoModalCSS = ${JSON.stringify(code)};\n`, loader: "js" };
+    });
+  },
+};
+
 // Local stylesheets, in the exact order index.html used to link them (order matters for the cascade).
+// ai-agent.css (~175 KB) and lesson.css (~125 KB) are emitted separately under dist/styles/ and
+// loaded on demand so the initial home page stays light; only the tiny FAB slice stays eager.
 const HOME_CSS = [
   "src/styles/themes.css",
   "src/features/home/index.css",
@@ -62,9 +79,8 @@ const HOME_CSS = [
   "src/features/home/item-dropdown-menu.css",
   "src/features/home/youtube-video-modal.css",
   "src/components/tooltip/tooltip.css",
-  "src/components/ai-agent/ai-agent.css",
+  "src/components/ai-agent/ai-agent-fab.css",
   "src/styles/markdown.css",
-  "src/features/lesson/lesson.css",
   "src/shared/doc-toc.css",
   "src/components/notifications/notifications.css",
   "src/features/home/search.css",
@@ -76,6 +92,12 @@ const HOME_CSS = [
   "src/features/home/folder-card.css",
   "src/features/home/user-course-card.css",
 ];
+
+// Standalone lazy CSS bundles emitted to public/dist/styles/<name>.css
+const LAZY_CSS = {
+  "styles/ai-agent": "src/components/ai-agent/ai-agent.css",
+  "styles/lesson": "src/features/lesson/lesson.css",
+};
 const shared = { bundle: true, minify: !watch, sourcemap: watch ? "inline" : false, logLevel: "info", legalComments: "none" };
 let buildTempDir = null;
 
@@ -138,6 +160,9 @@ function offlineManifest(jsMeta, cssMeta) {
       }
     };
     for (const ext of ["js", "css"]) visit(key(path.join(out, `${entry}.${ext}`)));
+    if (page === "home") {
+      for (const lazy of Object.keys(LAZY_CSS)) visit(key(path.join(out, `${lazy}.css`)));
+    }
     pages[page] = [...seen].map(url).sort();
   }
   // `all` = every file this build produced, so the service worker can drop chunks of earlier deploys.
@@ -169,6 +194,9 @@ async function run() {
   const homeCss = path.join(tmp, "home-css.css");
   await writeFile(homeCss, HOME_CSS.map((h) => `@import ${JSON.stringify(path.join(pub, h))};`).join("\n"));
   cssEntries.home = homeCss;
+  for (const [outKey, srcRel] of Object.entries(LAZY_CSS)) {
+    cssEntries[outKey] = path.join(pub, srcRel);
+  }
   for (const [name, { js, css }] of Object.entries(pages)) {
     if (js.length) {
       const f = path.join(tmp, `page-${name}.js`);
@@ -191,7 +219,7 @@ async function run() {
     format: "esm",
     splitting: true,
     target: "es2022",
-    plugins: [pinImportMeta],
+    plugins: [pinImportMeta, minifyEmbeddedCss],
     external: ["/assets/*", "/src/*", "http://*", "https://*"],
     metafile: true,
   };

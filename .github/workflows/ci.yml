@@ -33,3 +33,26 @@ jobs:
 
       - name: Verify web bundle build
         run: npm run dist:check
+
+  runtimes:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: runtimes/package-lock.json
+
+      - name: Install runtimes dependencies
+        run: npm ci --prefix runtimes
+
+      - name: Typecheck runtimes
+        run: npm run typecheck:runtimes
+
+      - name: Run runtimes tests
+        run: npm run test:runtimes
