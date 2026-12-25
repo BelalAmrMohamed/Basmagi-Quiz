@@ -1,0 +1,84 @@
+/* ── AI Agent floating action button (critical home-page slice) ──────────
+   Loaded eagerly inside home.css so the FAB and its loading ring render on
+   first paint while the full ai-agent.css (~175 KB) loads on demand. */
+.ai-agent-fab {
+  position: fixed;
+  right: calc(20px + var(--sidebar-collapsed-width, 0px));
+  bottom: 20px;
+  z-index: var(--z-tooltip, 6000);
+  width: 56px;
+  height: 56px;
+  border: none;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  cursor: pointer;
+}
+
+.ai-agent-fab:hover {
+  transform: scale(1.05) rotate(5deg);
+  filter: brightness(1.07);
+}
+
+.ai-agent-fab:active {
+  transform: translateY(0) scale(0.97);
+}
+
+.ai-agent-fab[aria-busy="true"] {
+  cursor: progress;
+}
+
+@keyframes ai-agent-fab-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.ai-agent-fab-logo {
+  width: 60%;
+  height: 60%;
+  object-fit: contain;
+  pointer-events: none;
+  opacity: 0.6;
+}
+
+.ai-agent-fab[aria-busy="true"]::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  border: 3px solid transparent;
+  border-top-color: var(--color-primary, #4f46e5);
+  border-right-color: var(--color-primary, #4f46e5);
+  pointer-events: none;
+  animation: ai-agent-fab-spin 0.7s linear infinite;
+}
+
+@keyframes ai-agent-fab-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+html[data-motion="reduced"] .ai-agent-fab[aria-busy="true"]::after {
+  animation: ai-agent-fab-pulse 1.2s ease-in-out infinite;
+}
+
+body.sidebar-expanded .ai-agent-fab {
+  right: calc(20px + var(--sidebar-expanded-width, 0px));
+}
+
+@media (max-width: 768px) {
+  .ai-agent-fab,
+  body.sidebar-expanded .ai-agent-fab {
+    right: 20px;
+    bottom: calc(20px + var(--bottom-nav-height, 0px) + env(safe-area-inset-bottom, 0px));
+  }
+
+  .ai-agent-fab {
+    width: 40px;
+    height: 40px;
+  }
+}

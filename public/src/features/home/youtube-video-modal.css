@@ -1858,6 +1858,4 @@ html .ytw.is-min.fw-placed:not(.is-dragging) {
   0% { background-position: 200% 0; }
   100% { background-position: -200% 0; }
 }
-@media (prefers-reduced-motion: reduce) {
-  .lesson-video-skel { animation: none; }
-}
+html[data-motion="reduced"] .lesson-video-skel { animation: none; }

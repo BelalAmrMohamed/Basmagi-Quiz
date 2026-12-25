@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 
 const adminSrc = fs.readFileSync(new URL("../api/admin.js", import.meta.url), "utf8");
+const controlSrc = fs.readFileSync(new URL("../api/_admin/control.js", import.meta.url), "utf8");
 const indexHtml = fs.readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
 const signInJs = fs.readFileSync(new URL("../public/src/components/log-in/sign-in-markup.js", import.meta.url), "utf8");
 const controlHtml = fs.readFileSync(new URL("../public/control.html", import.meta.url), "utf8");
@@ -22,13 +23,13 @@ test("api/admin.js routes request_admin public action and control actions", () =
   assert.ok(actions.has("delete_admin_request"), "delete_admin_request in CONTROL_ACTIONS");
 
   // Post handler branches
-  assert.match(adminSrc, /action === "approve_admin_request"/);
-  assert.match(adminSrc, /action === "reject_admin_request"/);
-  assert.match(adminSrc, /action === "delete_admin_request"/);
+  assert.match(controlSrc, /action === "approve_admin_request"/);
+  assert.match(controlSrc, /action === "reject_admin_request"/);
+  assert.match(controlSrc, /action === "delete_admin_request"/);
 
   // Get handler fetches admin_requests
-  assert.match(adminSrc, /\.from\("admin_requests"\)/);
-  assert.match(adminSrc, /adminRequests:\s*adminRequests \|\| \[\]/);
+  assert.match(controlSrc, /\.from\("admin_requests"\)/);
+  assert.match(controlSrc, /adminRequests:\s*adminRequests \|\| \[\]/);
 });
 
 test("index.html and sign-in-markup.js dialog contain required request elements", () => {

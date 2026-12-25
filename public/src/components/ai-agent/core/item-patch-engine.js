@@ -199,13 +199,13 @@ export function applyDraftPatch(kind, data, patch) {
           // lesson sections
           case "set_section": {
             const k = idx(op.at, arr().length, "at");
-            arr()[k] = op.section;
+            arr()[k] = op.sectionItem ?? op.section;
             applied.push(`set_section ${k + 1}`);
             break;
           }
           case "insert_section": {
             const k = idx(op.at, arr().length, "at", true);
-            arr().splice(k, 0, op.section);
+            arr().splice(k, 0, op.sectionItem ?? op.section);
             applied.push(`insert_section ${k + 1}`);
             break;
           }

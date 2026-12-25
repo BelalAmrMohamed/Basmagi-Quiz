@@ -15,8 +15,12 @@ import { validateNotebookRecord } from "../../../features/home/notebook-input.js
 import { normalizeLessonJson } from "../../../features/lesson/lesson-json.js";
 import { applyDraftPatch } from "./item-patch-engine.js";
 import { fingerprint } from "./undo.js";
+import { formatCompactDiff } from "./compact-diff.js";
+import { fetchPlatformUsage, formatReset } from "../ai-agent-usage.js";
+import { listTrashEntries, restoreTrashBatch } from "../../../features/home/user-content-trash.js";
 import { authoringRulesText } from "../../../shared/ai-agent-authoring.js";
 import { createItemCardResult } from "../ai-agent-result-cards.js";
+export { TOOL_METADATA, getToolMeta, getToolStatusLabel, getToolPrimaryInput } from "./tool-meta.js";
 export {
   sanitizeGeneratedFilename,
   extractFileExtension,
@@ -25,63 +29,13 @@ export {
   handleBuiltinFileToolCall,
 } from "./file-tools.js";
 
-export const TOOL_METADATA = {
-  create_quiz: { label: "إنشاء امتحان", badge: "Quiz", icon: "quiz" },
-  create_lesson: { label: "إنشاء درس", badge: "Lesson", icon: "lesson" },
-  create_notebook: { label: "إنشاء دفتر", badge: "Notebook", icon: "notebook" },
-  create_file: { label: "إنشاء ملف", badge: "File", icon: "file" },
-  edit_pdf: { label: "تعديل PDF", badge: "PDF", icon: "pdf" },
-  create_pdf: { label: "إنشاء PDF", badge: "PDF", icon: "pdf" },
-  edit_quiz: { label: "تعديل الامتحان", badge: "Edit", icon: "edit" },
-  edit_current_quiz: { label: "تعديل النموذج", badge: "Edit", icon: "edit" },
-  edit_item: { label: "تعديل المحتوى", badge: "Edit", icon: "edit" },
-  delete_quiz: { label: "حذف الامتحان", badge: "Delete", icon: "trash" },
-  create_folder: { label: "إنشاء مجلد", badge: "Folder", icon: "folder" },
-  create_course: { label: "إنشاء مادة", badge: "Course", icon: "course" },
-  move_item: { label: "نقل عنصر", badge: "Move", icon: "move" },
-  search_library: { label: "بحث في المكتبة", badge: "Search", icon: "search" },
-  search_youtube: { label: "بحث في يوتيوب", badge: "YouTube", icon: "search" },
-  list_youtube: { label: "محتوى يوتيوب", badge: "YouTube", icon: "search" },
-  add_youtube: { label: "حفظ من يوتيوب", badge: "YouTube", icon: "folder" },
-  summarize_youtube: { label: "قراءة فيديو يوتيوب", badge: "YouTube", icon: "info" },
-  remove_youtube: { label: "حذف من يوتيوب", badge: "YouTube", icon: "trash" },
-  parse_item_info: { label: "فحص العنصر", badge: "Inspect", icon: "info" },
-  get_user_activity: { label: "سجل النشاط", badge: "Activity", icon: "activity" },
-  get_authoring_guide: { label: "دليل الإنشاء", badge: "Guide", icon: "guide" },
-  get_creator_info: { label: "معلومات المطوّر", badge: "Creator", icon: "creator" },
-  display_creator_card: { label: "بطاقة المطوّر", badge: "Card", icon: "card" },
-  create_flashcards: { label: "بطاقات استذكار", badge: "Flashcards", icon: "flashcards" },
-  notebook_add_cell: { label: "إضافة خلية", badge: "Cell", icon: "notebook" },
-  notebook_edit_cell: { label: "تعديل خلية", badge: "Cell", icon: "notebook" },
-  notebook_delete_cell: { label: "حذف خلية", badge: "Cell", icon: "trash" },
-  notebook_run_cell: { label: "تشغيل خلية", badge: "Run", icon: "run" },
-  notebook_set_cells: { label: "تحديث الدفتر بالكامل", badge: "Notebook", icon: "notebook" },
-  notebook_run_all: { label: "تشغيل كل الخلايا", badge: "Run All", icon: "run" },
-  notebook_clear_outputs: { label: "مسح المخرجات", badge: "Clear", icon: "trash" },
-  notebook_list_files: { label: "عرض ملفات الدفتر", badge: "Files", icon: "info" },
-  notebook_read_file: { label: "قراءة ملف", badge: "Read", icon: "info" },
-  notebook_write_file: { label: "كتابة ملف", badge: "File", icon: "edit" },
-  notebook_delete_file: { label: "حذف ملف", badge: "File", icon: "trash" },
-  notebook_rename_file: { label: "إعادة تسمية ملف", badge: "File", icon: "edit" },
-  notebook_list_samples: { label: "عرض الصور الجاهزة", badge: "Samples", icon: "info" },
-  notebook_add_from_samples: { label: "إضافة من الصور الجاهزة", badge: "Samples", icon: "folder" },
-  notebook_search_cells: { label: "بحث في الخلايا", badge: "Search", icon: "search" },
-  reset_quiz_page: { label: "إعادة ضبط", badge: "Reset", icon: "trash" },
-  fetch_attached_quiz: { label: "قراءة امتحان مرفق", badge: "Read", icon: "info" },
-  fetch_attached_lesson: { label: "قراءة درس مرفق", badge: "Read", icon: "info" },
-  search_attached_content: { label: "بحث في المرفقات", badge: "Search", icon: "search" },
-};
-
-export function getToolMeta(toolName) {
-  return TOOL_METADATA[toolName] || { label: toolName, badge: "Tool", icon: "tool" };
-}
-
 /**
  * Client handler for create_notebook tool
  * @param {{name: string, input: object}} toolCall
+ * @param {object} [ctx]
  * @returns {Promise<string>}
  */
-export async function handleCreateNotebookToolCall(toolCall) {
+export async function handleCreateNotebookToolCall(toolCall, ctx) {
   const input = toolCall?.input || {};
   const title = String(input.title || "").trim();
   if (!title) {
@@ -143,6 +97,32 @@ export async function handleCreateNotebookToolCall(toolCall) {
     err.agentMessage = "Browser local storage write failed (storage quota may be full).";
     throw err;
   }
+
+  const createdFp = fingerprint(entry);
+  ctx?.registerUndo?.({
+    label: `حذف الدفتر الجديد «${title}»`,
+    isStale: () => {
+      let list;
+      try { list = JSON.parse(getFromStorage("user_quizzes", "[]")) || []; } catch { list = []; }
+      const i = list.findIndex((it) => it.id === entry.id);
+      return i === -1 || fingerprint(list[i]) !== createdFp;
+    },
+    run: () => {
+      let list;
+      try { list = JSON.parse(getFromStorage("user_quizzes", "[]")) || []; } catch { list = []; }
+      const i = list.findIndex((it) => it.id === entry.id);
+      if (i === -1) return { ok: false, reason: "لم يعد الدفتر موجوداً." };
+      if (fingerprint(list[i]) !== createdFp) return { ok: false, reason: "تم تعديل الدفتر بعد إنشائه." };
+      list.splice(i, 1);
+      setInStorage("user_quizzes", JSON.stringify(list));
+      try {
+        renderRootCategories();
+        renderUserContentView();
+      } catch {
+        // Ignore render error if outside home view
+      }
+    },
+  });
 
   try {
     renderRootCategories();
@@ -240,11 +220,12 @@ export async function handleEditItemToolCall(toolCall, ctx) {
       }
       if (kind === "quiz") {
         item.questions = patchRes.data.questions;
-        if (patchRes.data.meta?.title && !newTitle) item.meta.title = patchRes.data.meta.title;
-        if (patchRes.data.meta?.description) item.meta.description = patchRes.data.meta.description;
+        if (patchRes.data.meta?.title && !newTitle && item.meta) item.meta.title = patchRes.data.meta.title;
+        if (patchRes.data.meta?.description !== undefined && item.meta) item.meta.description = patchRes.data.meta.description;
       } else if (kind === "lesson") {
-        normalizeLessonJson({ ...item.meta, sections: patchRes.data.sections });
-        item.lesson = { ...(item.lesson || {}), sections: patchRes.data.sections };
+        const normalized = normalizeLessonJson({ ...item.meta, sections: patchRes.data.sections });
+        const nextSections = Array.isArray(normalized?.sections) ? normalized.sections : patchRes.data.sections;
+        item.lesson = { ...(item.lesson || {}), sections: nextSections };
       } else if (kind === "notebook") {
         const rec = {
           title: qz(item, "title"),
@@ -271,9 +252,10 @@ export async function handleEditItemToolCall(toolCall, ctx) {
     changesApplied.push(`replaced ${input.questions.length} questions`);
   }
   if (Array.isArray(input.sections) && kind === "lesson") {
-    normalizeLessonJson({ ...item.meta, sections: input.sections });
-    item.lesson = { ...(item.lesson || {}), sections: input.sections };
-    changesApplied.push(`replaced ${input.sections.length} sections`);
+    const normalized = normalizeLessonJson({ ...item.meta, sections: input.sections });
+    const nextSections = Array.isArray(normalized?.sections) ? normalized.sections : input.sections;
+    item.lesson = { ...(item.lesson || {}), sections: nextSections };
+    changesApplied.push(`replaced ${nextSections.length} sections`);
   }
   if (Array.isArray(input.cells) && kind === "notebook") {
     const rec = {
@@ -340,7 +322,107 @@ export async function handleEditItemToolCall(toolCall, ctx) {
   }
 
   const effectiveTitle = newTitle || targetTitle;
-  return `Edited "${effectiveTitle}" successfully. Changes applied: ${changesApplied.join(", ") || "data updated"}.`;
+  const summaryLines = [`Edited "${effectiveTitle}" successfully. Changes applied: ${changesApplied.join(", ") || "data updated"}.`];
+  try {
+    const beforeSnapshot = kind === "quiz"
+      ? (before.questions || []).map((q, idx) => `${idx + 1}. ${q?.q || ""}`).join("\n")
+      : kind === "notebook"
+        ? (before.notebook?.content?.cells || []).map((c, idx) => `[${idx + 1} ${c?.type}] ${c?.source || ""}`).join("\n")
+        : kind === "lesson"
+          ? (before.lesson?.sections || []).map((s, idx) => `## ${idx + 1}. ${s?.title || ""}`).join("\n")
+          : (qz(before, "title") || before.name || "");
+    const afterSnapshot = kind === "quiz"
+      ? (item.questions || []).map((q, idx) => `${idx + 1}. ${q?.q || ""}`).join("\n")
+      : kind === "notebook"
+        ? (item.notebook?.content?.cells || []).map((c, idx) => `[${idx + 1} ${c?.type}] ${c?.source || ""}`).join("\n")
+        : kind === "lesson"
+          ? (item.lesson?.sections || []).map((s, idx) => `## ${idx + 1}. ${s?.title || ""}`).join("\n")
+          : (qz(item, "title") || item.name || "");
+    const diffText = formatCompactDiff(beforeSnapshot, afterSnapshot, 18);
+    if (diffText) summaryLines.push("", diffText);
+  } catch {
+    // Non-fatal: keep success summary even if diff generation fails
+  }
+  return summaryLines.join("\n");
+}
+
+/**
+ * Client handler for check_usage tool (read-only platform quota/usage summary).
+ */
+export async function handleCheckUsageToolCall() {
+  try {
+    const data = await fetchPlatformUsage({ force: true });
+    const groups = Array.isArray(data?.groups) ? data.groups : [];
+    if (!groups.length) return "No platform usage data available right now.";
+    const lines = groups.map((g) => {
+      const pct = Number.isFinite(g.percentLeft) ? `${Math.round(g.percentLeft)}% left` : "unknown";
+      const reset = g.resetsAt ? formatReset(g.resetsAt) : "";
+      return `- ${g.label || g.id}: ${pct}${reset ? ` (${reset})` : ""}`;
+    });
+    return `Platform AI quota status:\n${lines.join("\n")}`;
+  } catch (err) {
+    const e = new Error("تعذر جلب بيانات الاستهلاك حالياً.");
+    e.agentMessage = `Failed to fetch platform usage: ${err?.message || "network error"}`;
+    throw e;
+  }
+}
+
+/**
+ * Client handler for list_trash tool (read-only list of local trash entries).
+ */
+export async function handleListTrashToolCall() {
+  const entries = listTrashEntries();
+  if (!entries.length) return "Trash («سلة المهملات») is currently empty.";
+  const lines = entries.slice(0, 30).map((e) => {
+    const count = Array.isArray(e.items) ? e.items.length : 1;
+    return `- "${e.label || "عنصر"}" (batchId: ${e.batchId}, items: ${count}, deletedAt: ${e.deletedAt}, expiresAt: ${e.expiresAt})`;
+  });
+  return `Trash entries (${entries.length}):\n${lines.join("\n")}`;
+}
+
+/**
+ * Client handler for restore_trash_item tool.
+ */
+export async function handleRestoreTrashItemToolCall(toolCall) {
+  const input = toolCall?.input || {};
+  const entries = listTrashEntries();
+  if (!entries.length) {
+    const err = new Error("سلة المهملات فارغة.");
+    err.agentMessage = "Trash is empty; there is nothing to restore.";
+    err.nonRetryable = true;
+    throw err;
+  }
+
+  let match = null;
+  if (input.batchId) {
+    match = entries.find((e) => e.batchId === String(input.batchId).trim());
+  }
+  if (!match && input.label) {
+    const wanted = String(input.label).trim().toLowerCase();
+    match = entries.find((e) => String(e.label || "").trim().toLowerCase() === wanted)
+      || entries.find((e) => String(e.label || "").trim().toLowerCase().includes(wanted));
+  }
+  if (!match) {
+    const err = new Error("لم يتم العثور على العنصر المطلوب في سلة المهملات.");
+    err.agentMessage = `No matching trash entry found. Available entries:\n${entries.map((e) => `- "${e.label}" (batchId: ${e.batchId})`).join("\n")}`;
+    throw err;
+  }
+
+  const res = restoreTrashBatch(match.batchId);
+  if (!res?.ok) {
+    const err = new Error(res?.reason || "تعذر استعادة العنصر من سلة المهملات.");
+    err.agentMessage = `Restore failed: ${res?.reason || "unknown error"}`;
+    throw err;
+  }
+
+  try {
+    renderRootCategories();
+    renderUserContentView();
+  } catch {
+    // Ignore outside home view
+  }
+
+  return `Restored "${match.label}" (${res.restored || 1} item(s)) from trash back into «محتواي».`;
 }
 
 /**

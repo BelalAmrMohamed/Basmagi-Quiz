@@ -49,6 +49,7 @@
 import { closePreviewPane } from "./ai-agent-preview-pane.js";
 import { createChatPanel } from "./ai-agent-chat.js";
 import { createSettingsPanel, getExportThinking, setExportThinking } from "./ai-agent-settings.js";
+import { createPluginsPanel } from "./ai-agent-plugins.js";
 import { pick } from "./core/ui-strings.js";
 import { createHistoryPanel } from "./ai-agent-history.js";
 import { openAgentDropdown } from "./ai-agent-dropdown.js";
@@ -56,6 +57,7 @@ import { createAgentWindow, openWindowLayer } from "./ai-agent-window.js";
 import { enterAgentUrl, leaveAgentUrl, consumeMaximizedOpen } from "./ai-agent-route.js";
 import { resolvePanelOptions } from "./ai-agent-panel-options.js";
 import { openTelegramBotModal, TELEGRAM_PLANE_ICON_SVG } from "../telegram-bot-card/telegram-bot-card.js";
+import { ensureStylesheet } from "../../shared/lazy-css.js";
 
 const SPARKLE_ICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/><path d="M4 17v2"/><path d="M5 18H3"/></svg>`;
 const NEW_CHAT_ICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /><path d="M12 7v6" /><path d="M9 10h6" /></svg>`;
@@ -64,6 +66,7 @@ const CHECK_ICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="15" heigh
 const DOWNLOAD_ICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>`;
 const COPY_ICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>`;
 const SETTINGS_ICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`;
+const PLUGINS_ICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>`;
 // The following three mirror side-menu.js's own collapsed-favicon/
 // collapse-button icons exactly (same paths, same lucide icons:
 // panel-right-open / panel-left / panel-left-open) — see side-menu.css's
@@ -499,6 +502,15 @@ function buildWidgetContent(options = {}, existingChatPanel = null, branchHandle
   });
   sidebar.appendChild(sidebarSettingsBtn);
 
+  const sidebarPluginsBtn = document.createElement("button");
+  sidebarPluginsBtn.type = "button";
+  sidebarPluginsBtn.className = "ai-agent-sidebar-btn";
+  sidebarPluginsBtn.innerHTML = `${PLUGINS_ICON_SVG}<span>الإضافات والمهارات</span>`;
+  sidebarPluginsBtn.addEventListener("click", () => {
+    openPluginsView(sidebarPluginsBtn, sidebarPluginsBtn);
+  });
+  sidebar.appendChild(sidebarPluginsBtn);
+
   // ── Telegram bot button (opens QR/link modal) ──
   const sidebarTelegramBtn = document.createElement("button");
   sidebarTelegramBtn.type = "button";
@@ -641,6 +653,41 @@ function setChatPanelForPageKey(key, chatPanel) {
 // underneath is untouched (a running generation continues), Esc / the back button
 // close it and focus returns to `returnFocus` (the gear button when it was the opener).
 let activeSettingsLayer = null;
+let activePluginsLayer = null;
+let activePluginsPanel = null;
+
+// Skill result cards, token tooltips and the composer menu ask for the panel through this event.
+globalThis.window?.addEventListener?.("ai-agent:open-plugins", (event) => {
+  const { anchor, ...target } = event.detail || {};
+  // Cards, tooltips and menu rows can leave the DOM: fall back to the window itself.
+  openPluginsView(anchor?.closest?.(".ai-agent-panel") || null, anchor, target);
+});
+
+function openPluginsView(anchor, returnFocus, target) {
+  if (activePluginsLayer?.isOpen()) {
+    activePluginsPanel?.showTarget?.(target);
+    return activePluginsLayer;
+  }
+  let layer = null;
+  const panel = createPluginsPanel({
+    onBack: () => layer?.close(),
+    target,
+  });
+  activePluginsPanel = panel;
+  layer = openWindowLayer(anchor || activeWindow?.el, {
+    content: panel,
+    label: "المهارات والإضافات",
+    variant: "slide",
+    className: "aiw-layer--settings",
+    initialFocus: panel.focusTarget,
+    returnFocus,
+    onClose: () => {
+      activePluginsLayer = null;
+    },
+  });
+  activePluginsLayer = layer;
+  return layer;
+}
 
 function openSettingsView(anchor, options, onChange, returnFocus) {
   if (activeSettingsLayer?.isOpen()) return activeSettingsLayer;
@@ -685,22 +732,17 @@ let activeWindow = null;
 // window's HTML never appears unstyled while its CSS is still downloading.
 let agentStylesReady = null;
 export function ensureAIAgentStyles() {
-  agentStylesReady ??= Promise.all(
-    ["./ai-agent-window.css", "../../shared/rich-input/rich-input.css"].map((file) => new Promise((resolve) => {
-      const href = new URL(file, import.meta.url).href;
-      let link = [...document.querySelectorAll('link[rel="stylesheet"]')].find((l) => l.href === href);
-      if (link?.sheet) return resolve();
-      if (!link) {
-        link = document.createElement("link");
-        link.rel = "stylesheet";
-        link.href = href;
-        document.head.appendChild(link);
-      }
-      link.addEventListener("load", resolve, { once: true });
-      link.addEventListener("error", resolve, { once: true });
-      setTimeout(resolve, 4000);
-    })),
-  );
+  if (!agentStylesReady) {
+    const urls = [
+      new URL("./ai-agent-window.css", import.meta.url).href,
+      new URL("../../shared/rich-input/rich-input.css", import.meta.url).href,
+    ];
+    // On the home page, ai-agent.css is split out of home.css and loaded lazily here.
+    if (document.querySelector('link[rel="stylesheet"][href*="/dist/home.css"]')) {
+      urls.unshift("/dist/styles/ai-agent.css");
+    }
+    agentStylesReady = Promise.all(urls.map((href) => ensureStylesheet(href)));
+  }
   return agentStylesReady;
 }
 

@@ -27,6 +27,17 @@ export const MAX_WIRE_BYTES = 3.5 * 1024 * 1024;
 // Tool results that carry authoritative rules/specs the model must never lose mid-sentence.
 export const NEVER_TRIM_TOOLS = new Set(["get_authoring_guide"]);
 
+// Read/discovery tools get a higher cap so IDs, titles, and snippets survive follow-up turns.
+export const TOOL_RESULT_LIMITS_BY_NAME = {
+  search_library: { limit: 1800, keep: 1200 },
+  parse_item_info: { limit: 1800, keep: 1200 },
+  search_attached_content: { limit: 1600, keep: 1000 },
+  notebook_search_cells: { limit: 1600, keep: 1000 },
+  list_youtube: { limit: 1400, keep: 900 },
+  notebook_list_files: { limit: 1200, keep: 800 },
+  notebook_list_samples: { limit: 1200, keep: 800 },
+};
+
 export const HEAVY_INPUT_TOOLS = new Set([
   "create_quiz", "create_lesson", "create_notebook", "edit_item", "edit_quiz", "create_flashcards", "create_file", "create_pdf", "edit_pdf",
 ]);
@@ -96,8 +107,11 @@ export function trimContext(messages, opts = {}) {
   let out = messages.map((m, i) => {
     if (i >= curIdx || !m) return m;
     let next = m;
-    if (m.role === "tool" && typeof m.content === "string" && m.content.length > TOOL_RESULT_LIMIT && !NEVER_TRIM_TOOLS.has(m.toolName)) {
-      next = { ...m, content: `${m.content.slice(0, TOOL_RESULT_KEEP)}…[trimmed ${m.content.length - TOOL_RESULT_KEEP} chars]` };
+    if (m.role === "tool" && typeof m.content === "string" && !NEVER_TRIM_TOOLS.has(m.toolName)) {
+      const cap = TOOL_RESULT_LIMITS_BY_NAME[m.toolName] || { limit: TOOL_RESULT_LIMIT, keep: TOOL_RESULT_KEEP };
+      if (m.content.length > cap.limit) {
+        next = { ...m, content: `${m.content.slice(0, cap.keep)}…[trimmed ${m.content.length - cap.keep} chars]` };
+      }
     } else if (m.role === "user" && m.attachments?.length && !keepAttach.has(i)) {
       next = stripAttachments(m);
     } else if (trimOldToolInputs && m.role === "assistant" && Array.isArray(m.toolCalls)) {

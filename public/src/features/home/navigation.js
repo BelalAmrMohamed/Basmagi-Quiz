@@ -40,6 +40,7 @@ import { setFolderState } from "./user-content-folders.js";
 import { getFromStorage } from "../../shared/storage-helpers.js";
 import { showNotification } from "../../components/notifications/notifications.js";
 import { renderLessonView } from "../lesson/lesson-view.js";
+import { ensureStylesheet } from "../../shared/lazy-css.js";
 
 // ============================================================================
 // findCategoryAncestors — original lines 1321-1343
@@ -98,7 +99,7 @@ export function restoreViewFromURL() {
   const lessonMatch = pathname.match(/^\/lesson\/([^/]+)\/?$/);
   if (lessonMatch) {
     setNavigationStack([]);
-    renderLessonView();
+    ensureStylesheet("/dist/styles/lesson.css").then(() => renderLessonView());
     return;
   }
 

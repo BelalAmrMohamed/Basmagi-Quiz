@@ -10,7 +10,7 @@
 // =============================================================================
 
 /** Tags this module owns; the same names appear in the system prompts (ai-agent-default-prompts.js). */
-export const CONTEXT_TAGS = ["library_context", "attachment", "user_message", "slash_command"];
+export const CONTEXT_TAGS = ["library_context", "session_context", "attachment", "user_message", "slash_command"];
 
 /** Quotes and angle brackets of an attribute value. */
 export function escapeAttr(value) {
@@ -36,7 +36,42 @@ export function wrapTag(tag, body, attrs = {}) {
 }
 
 export const wrapLibraryContext = (text) => wrapTag("library_context", text);
+export const wrapSessionContext = (text) => wrapTag("session_context", text);
 export const wrapUserMessage = (text) => wrapTag("user_message", text);
+
+/**
+ * Formats compact, low-token session info (rounded to the minute so prompt caches stay warm).
+ * @param {object|string|null} info
+ * @returns {string}
+ */
+export function formatSessionContext(info) {
+  if (!info) return "";
+  if (typeof info === "string") return info.trim();
+  if (typeof info !== "object") return "";
+  const lines = [];
+  if (info.now instanceof Date && !Number.isNaN(info.now.getTime())) {
+    const rounded = new Date(Math.floor(info.now.getTime() / 60000) * 60000);
+    const pad = (n) => String(n).padStart(2, "0");
+    const local = `${rounded.getFullYear()}-${pad(rounded.getMonth() + 1)}-${pad(rounded.getDate())} ${pad(rounded.getHours())}:${pad(rounded.getMinutes())}`;
+    const tz = info.timezone || (typeof Intl !== "undefined" ? Intl.DateTimeFormat().resolvedOptions().timeZone : "");
+    lines.push(`Local time: ${local}${tz ? ` (${tz})` : ""}`);
+  }
+  if (info.userName || info.role) {
+    const who = info.userName || "Guest";
+    lines.push(`User: ${who}${info.role ? ` (${info.role})` : ""}`);
+  }
+  if (info.pageKey || info.path) {
+    lines.push(`Page: ${[info.pageKey, info.path].filter(Boolean).join(" ")}`);
+  }
+  if (info.activeFolder) lines.push(`Active folder: ${info.activeFolder}`);
+  if (info.uiLang) lines.push(`UI language: ${info.uiLang}`);
+  if (info.theme) lines.push(`Theme: ${info.theme}`);
+  if (info.keyMode) lines.push(`API key mode: ${info.keyMode}`);
+  if (info.availableSkills) {
+    lines.push(`Available skills (call load_skill(name) when relevant):\n${info.availableSkills}`);
+  }
+  return lines.join("\n");
+}
 
 import { buildReplyLanguageLine } from "./reply-language.js";
 

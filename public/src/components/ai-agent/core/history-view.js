@@ -6,6 +6,7 @@
 
 import { buildHistoryRenderPlan } from "./history-render.js";
 import { toolErrorMessage } from "./model-context.js";
+import { createToolGroupAccordion } from "../components/tool-group.js";
 
 export function createHistoryView({
   document, messagesEl, appendMessage, buildThinkingBlock, createToolCallCard, renderResultCard, renderCreatorCard,
@@ -28,14 +29,13 @@ export function createHistoryView({
           result: !m.isError ? m.content : "",
           error: m.isError ? toolErrorMessage(m.content) : "",
         });
-        // Group consecutive tool cards into a shared wrapper (matches live rendering)
+        // Group consecutive tool cards into a collapsible accordion (matches live rendering)
         const prevGroup = messagesEl.lastElementChild;
-        if (prevGroup && prevGroup.classList.contains("ai-agent-tool-group")) {
-          prevGroup.appendChild(card);
+        if (prevGroup && prevGroup.classList.contains("ai-agent-tool-group") && typeof prevGroup.addCard === "function") {
+          prevGroup.addCard(card);
         } else {
-          const group = document.createElement("div");
-          group.className = "ai-agent-msg-wrap ai-agent-msg-wrap--assistant ai-agent-tool-group";
-          group.appendChild(card);
+          const group = createToolGroupAccordion(document);
+          group.addCard(card);
           messagesEl.appendChild(group);
         }
         const resultCard = renderResultCard(m.content);

@@ -43,9 +43,13 @@ import { renderCreatorCard, creatorCardModelSummary } from "./ai-agent-creator-t
 import { prunePdfPayloads, toolResultForModel, renderResultCard, resultCardModelSummary } from "./ai-agent-result-cards.js";
 import { normalizeSuggestions, refreshEmptyState } from "./ai-agent-suggested-prompts.js";
 import { createToolCallCard } from "./components/tool-call-card.js";
+import { createToolGroupAccordion } from "./components/tool-group.js";
+import { promptAskUserCard } from "./components/ask-user-card.js";
 import { openAttachmentPreview } from "./ai-agent-attachment-preview.js";
-import { runTurn } from "./core/turn-runner.js";
+import { runTurn, formatUsageLine } from "./core/turn-runner.js";
 import { handleBuiltinFileToolCall } from "./core/file-tools.js";
+import { handleBuiltinSkillToolCall, warmupSkillsCache, getCachedSkillsSnapshot, formatSkillsIndex } from "./core/skills-store.js";
+import { getEnabledMcpToolSchemas, resolveMcpToolCall, getMcpToolPermission, callMcpTool } from "./core/mcp-store.js";
 import { toPersistedMessages, serializeWireMessage as buildWireMessage } from "./core/chat-messages.js";
 import { pruneToolResults } from "./core/stored-results.js";
 import { isQuizDataResult, isCreatorInfoResult } from "./core/model-context.js";
@@ -58,6 +62,7 @@ import { createMessageRenderer } from "./core/chat-rendering.js";
 import { createChatSettings } from "./core/chat-settings.js";
 import { ATTACHMENT_FILE_ICON_SVG, ATTACHMENT_QUIZ_ICON_SVG, ATTACHMENT_COURSE_ICON_SVG, ATTACHMENT_FOLDER_ICON_SVG, ATTACHMENT_LESSON_ICON_SVG, ATTACHMENT_NOTEBOOK_ICON_SVG, ATTACHMENT_YOUTUBE_ICON_SVG, ATTACHMENT_REMOVE_ICON_SVG, expandPlatformAttachment, iconForAttachment, labelForAttachment } from "./core/chat-attachments.js";
 import { prependUndoNotes } from "./core/undo.js";
+import { createPluginsFlyout } from "./components/composer-plugins-menu.js";
 import {
   decorateMessageTokens,
   attachMessageTooltips,
@@ -249,6 +254,7 @@ export function createChatPanel(options = {}) {
 
   /** @type {Array<{role: "user"|"assistant", content: string}>} */
   const history = [];
+  void warmupSkillsCache();
   // Restores the attachments of a reopened chat (references -> real items); see core/attachment-refs.js.
   const attachmentHydrator = createAttachmentHydrator(attachmentHydrationResolvers);
   // The ONE thinking block of the turn being answered (every agent step writes into it). A new user message, or
@@ -262,6 +268,7 @@ export function createChatPanel(options = {}) {
 
   /** @type {AbortController | null} */
   let currentAbortController = null;
+  let activeTurnSeq = 0;
   let isGenerating = false;
   // Notifies listeners (the AI window's minimized "working" indicator) whenever
   // a generation starts/ends. Listeners live on the panel: panel.onGeneratingChange(fn).
@@ -693,6 +700,20 @@ export function createChatPanel(options = {}) {
     moreBtn.innerHTML =
       '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>';
 
+    const invokeFromMenu = (command) => {
+      closeAllAgentDropdowns();
+      const rest = textarea.value.replace(/^\/[\w-]+\s*/, "");
+      textarea.value = `/${command} ${rest}`;
+      inputHighlighter.refresh();
+      textarea.focus();
+      textarea.setSelectionRange(textarea.value.length, textarea.value.length);
+      updateSendBtnVisibility();
+    };
+    const manageFromMenu = (target) => {
+      closeAllAgentDropdowns();
+      window.dispatchEvent(new CustomEvent("ai-agent:open-plugins", { detail: { ...target, anchor: moreBtn } }));
+    };
+
     const moreMenuItems = [
       {
         icon: '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>',
@@ -752,11 +773,55 @@ export function createChatPanel(options = {}) {
     moreBtn.addEventListener("click", (e) => {
       e.stopPropagation();
       openAgentDropdown(moreBtn, (menu) => {
+        let pluginsFlyout = null;
+        let flyoutTimer = 0;
+
+        const closeFlyout = () => {
+          clearTimeout(flyoutTimer);
+          pluginsFlyout?.destroy();
+          pluginsFlyout = null;
+          menu.querySelector(".ai-agent-dropdown-item--submenu")?.classList.remove("is-open");
+        };
+        const scheduleCloseFlyout = () => {
+          clearTimeout(flyoutTimer);
+          flyoutTimer = setTimeout(closeFlyout, 180);
+        };
+        const observer = new MutationObserver(() => {
+          if (!document.body.contains(menu)) {
+            closeFlyout();
+            observer.disconnect();
+          }
+        });
+        observer.observe(document.body, { childList: true, subtree: true });
+
+        const openFlyout = (anchorItem, { focusSearch = false } = {}) => {
+          clearTimeout(flyoutTimer);
+          if (pluginsFlyout) return;
+          anchorItem.classList.add("is-open");
+          pluginsFlyout = createPluginsFlyout(anchorItem, {
+            focusSearch,
+            onInvoke: (cmd) => { closeFlyout(); invokeFromMenu(cmd); },
+            onManage: (target) => { closeFlyout(); manageFromMenu(target); },
+            onAttachFile: () => { closeAllAgentDropdowns(); fileInput.click(); },
+            onAttachPlatform: () => {
+              closeAllAgentDropdowns();
+              moreMenuItems[1]?.onClick?.();
+            },
+          });
+          pluginsFlyout.el.addEventListener("pointerenter", () => clearTimeout(flyoutTimer));
+          pluginsFlyout.el.addEventListener("pointerleave", (evt) => {
+            if (pluginsFlyout?.contains(evt.relatedTarget)) return;
+            if (evt.relatedTarget?.closest?.(".ai-agent-flyout")) return;
+            scheduleCloseFlyout();
+          });
+        };
+
         moreMenuItems.forEach(({ icon, label, onClick }) => {
           const item = document.createElement("button");
           item.type = "button";
           item.className = "ai-agent-dropdown-item";
           item.innerHTML = `${icon}<span>${label}</span>`;
+          item.addEventListener("pointerenter", scheduleCloseFlyout);
           item.addEventListener("click", (evt) => {
             evt.stopPropagation();
             closeAllAgentDropdowns();
@@ -764,6 +829,30 @@ export function createChatPanel(options = {}) {
           });
           menu.appendChild(item);
         });
+
+        const sep = document.createElement("div");
+        sep.className = "ai-plug-divider";
+        sep.setAttribute("role", "separator");
+        menu.appendChild(sep);
+
+        const pluginsItem = document.createElement("button");
+        pluginsItem.type = "button";
+        pluginsItem.className = "ai-agent-dropdown-item ai-agent-dropdown-item--submenu";
+        pluginsItem.innerHTML =
+          '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></svg>' +
+          '<span>إضافات</span>' +
+          '<svg class="ai-agent-dropdown-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>';
+        pluginsItem.addEventListener("pointerenter", () => openFlyout(pluginsItem));
+        pluginsItem.addEventListener("pointerleave", (evt) => {
+          if (pluginsFlyout?.contains(evt.relatedTarget)) return;
+          scheduleCloseFlyout();
+        });
+        pluginsItem.addEventListener("click", (evt) => {
+          evt.stopPropagation();
+          if (pluginsFlyout) closeFlyout();
+          else openFlyout(pluginsItem, { focusSearch: true });
+        });
+        menu.appendChild(pluginsItem);
       });
     });
 
@@ -1502,6 +1591,7 @@ export function createChatPanel(options = {}) {
    * @param {"thinking"|"tool"} [kind]
    */
   function abortCurrentTurn(reason = "تم إيقاف الرد بواسطة المستخدم.") {
+    activeTurnSeq += 1;
     if (currentAbortController) {
       try {
         currentAbortController.abort();
@@ -1590,8 +1680,9 @@ export function createChatPanel(options = {}) {
       startTime = Date.now();
       if (timerEl) timerEl.textContent = "";
       timerInterval = setInterval(() => {
-        if (!timerEl || !activeEl) {
+        if (!timerEl || !activeEl || !activeEl.isConnected) {
           clearInterval(timerInterval);
+          timerInterval = null;
           return;
         }
         const elapsedSec = Math.floor((Date.now() - startTime) / 1000);
@@ -1702,6 +1793,8 @@ export function createChatPanel(options = {}) {
 
   async function resendLastUserTurn({ isRetry = false } = {}) {
     messagesEl.querySelectorAll(".ai-agent-msg-error-retry").forEach((btn) => btn.remove());
+    const myTurnSeq = ++activeTurnSeq;
+    const isStaleTurn = () => myTurnSeq !== activeTurnSeq;
     currentAbortController = new AbortController();
     setGenerating(true);
     if (!isRetry) sessionExecutedTools.clear();
@@ -1737,13 +1830,36 @@ export function createChatPanel(options = {}) {
         replyLanguage: getReplyLanguage(), // "auto" or a language the user chose in the settings
         enableTools,
         toolNames,
+        customTools: getEnabledMcpToolSchemas(),
         contextPrompt,
         contextSummary,
+        sessionContext: () => ({
+          now: new Date(),
+          role: isAdminAuthenticated() ? "admin" : "student",
+          pageKey,
+          path: globalThis.location?.pathname || "",
+          uiLang: document.documentElement?.lang || "ar",
+          theme: document.documentElement?.dataset?.theme || "",
+          keyMode: hasOwnKey ? "own-key" : "platform-key",
+          availableSkills: formatSkillsIndex(getCachedSkillsSnapshot()),
+        }),
       },
       auth: { isAdminAuthenticated, getAdminToken, isJwtExpired, getUserToken },
       apiUrl,
       serializeWireMessage,
       onToolCall: async (toolCall, ctx) => {
+        if (toolCall?.name === "ask_user") {
+          return promptAskUserCard(toolCall.input || {}, {
+            container: messagesEl,
+            signal: currentAbortController?.signal,
+            renderMarkdown,
+          });
+        }
+        if (typeof toolCall?.name === "string" && toolCall.name.startsWith("mcp__")) {
+          return callMcpTool(toolCall.name, toolCall.input || {});
+        }
+        const skillResult = await handleBuiltinSkillToolCall(toolCall);
+        if (skillResult !== null) return skillResult;
         const builtinResult = handleBuiltinFileToolCall(toolCall, { apiUrl, history });
         if (builtinResult) return builtinResult;
         if (typeof onToolCall === "function") return onToolCall(toolCall, ctx);
@@ -1767,12 +1883,14 @@ export function createChatPanel(options = {}) {
       },
       ui: {
         onThinking: (thinking) => {
+          if (isStaleTurn()) return;
           // Streamed steps were drawn (and finished) while they arrived; this only closes a step that is still live
           // or draws the finished thinking of a non-streamed reply.
           if (thinkingFlow.state === 0) beginThinkingStep(thinking, turnDir);
           if (thinkingFlow.state === 1) finishThinkingStep(turnDir, thinking);
         },
         onAssistantMessage: (text, thinking) => {
+          if (isStaleTurn()) return;
           let msgEl = streamingMessage;
           if (msgEl) {
             msgEl.innerHTML = renderMarkdown(text);
@@ -1789,12 +1907,15 @@ export function createChatPanel(options = {}) {
             }
             streamingMessage = null;
           } else msgEl = appendMessage("assistant", text);
+          // A visible assistant message separates any subsequent tool calls into a new group.
+          currentToolGroup = null;
           // The thinking block was already rendered by onThinking (it fires first);
           // only align it with the answer's direction.
           thinkingFlow.align(detectDirection(text));
           typingController.moveToBottom();
         },
         onAssistantStream: ({ text, thinking }) => {
+          if (isStaleTurn()) return;
           const dir = text ? detectDirection(text) : turnDir;
           if (thinking && thinkingFlow.state === 0) beginThinkingStep(thinking, dir);
           else if (thinking && thinkingFlow.state === 1 && performance.now() - lastThinkingRender >= 50) {
@@ -1815,13 +1936,17 @@ export function createChatPanel(options = {}) {
           });
           typingController.moveToBottom();
         },
-        setStep: ({ label, kind, step }) => typingController.show({ label, kind, step }),
+        setStep: ({ label, kind, step }) => {
+          if (isStaleTurn()) return;
+          typingController.show({ label, kind, step });
+        },
         resetToolGroup: () => {
-          // A new agent step: its tool cards get their own group, its thinking goes into the SAME block.
-          currentToolGroup = null;
+          if (isStaleTurn()) return;
+          // Keep consecutive tool calls in the same accordion group; only start a new thinking step.
           thinkingFlow.newStep();
         },
         addToolCard: (tc) => {
+          if (isStaleTurn()) return null;
           const card = createToolCallCard({
             id: tc.id,
             name: tc.name,
@@ -1831,27 +1956,62 @@ export function createChatPanel(options = {}) {
           if (messagesEl.querySelector(".ai-agent-msg--empty")) {
             messagesEl.innerHTML = "";
           }
-          // Lazily create a group wrapper for this step's parallel tool calls.
-          if (!currentToolGroup) {
-            currentToolGroup = document.createElement("div");
-            currentToolGroup.className = "ai-agent-msg-wrap ai-agent-msg-wrap--assistant ai-agent-tool-group";
+          // Reuse the last non-typing element if it's already a tool-group accordion so consecutive
+          // tool calls across steps merge cleanly (matching history-view.js).
+          let lastContent = messagesEl.lastElementChild;
+          while (lastContent && lastContent.classList?.contains("ai-agent-typing")) {
+            lastContent = lastContent.previousElementSibling;
+          }
+          if (lastContent && lastContent.classList?.contains("ai-agent-tool-group") && typeof lastContent.addCard === "function") {
+            currentToolGroup = lastContent;
+          } else {
+            currentToolGroup = createToolGroupAccordion(document);
             messagesEl.appendChild(currentToolGroup);
           }
-          currentToolGroup.appendChild(card);
+          currentToolGroup.addCard(card);
           typingController.moveToBottom();
           return card;
         },
-        showUsage: ({ input, output }) => {
+        confirmToolCall: (tc, card, sig) => {
+          if (isStaleTurn()) return false;
+          // For MCP tools, consult the server's per-tool permission setting.
+          if (typeof tc?.name === "string" && tc.name.startsWith("mcp__")) {
+            const match = resolveMcpToolCall(tc.name);
+            if (!match) return false;
+            const perm = getMcpToolPermission(match.server, match.tool);
+            if (perm === "allow") return true;
+            if (perm === "disabled") return false;
+            if (!card || typeof card.requestConfirmation !== "function") return true;
+            return card.requestConfirmation(
+              `أداة MCP من «${match.server.name}»: هل تؤكد تشغيل «${match.tool.name}»؟`,
+              sig,
+            );
+          }
+          if (!card || typeof card.requestConfirmation !== "function") return true;
+          const target = tc?.input?.title || tc?.input?.item || tc?.input?.path || (tc?.input?.cell != null ? `الخلية #${tc.input.cell}` : "");
+          const prompt = target
+            ? `إجراء حساس: هل تؤكد تنفيذ «${tc.name}» على «${target}»؟`
+            : `إجراء حساس: هل تؤكد تنفيذ «${tc.name}»؟`;
+          return card.requestConfirmation(prompt, sig);
+        },
+        showUsage: (usage) => {
+          if (isStaleTurn()) return;
           const line = document.createElement("div");
           line.className = "ai-agent-msg-usage";
           line.dir = "ltr";
-          const short = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
-          line.textContent = `Tokens: ${short.format(input)} in · ${short.format(output)} out`;
+          line.textContent = formatUsageLine(usage);
           messagesEl.appendChild(line);
         },
-        flushResultCards: (cards) => appendResultCardsGroup(cards),
-        showError: (msg, debug, transient) => appendError(msg, debug, transient ? retryLastTurn : null),
+        flushResultCards: (cards) => {
+          if (isStaleTurn()) return;
+          appendResultCardsGroup(cards);
+        },
+        showError: (msg, debug, transient) => {
+          if (isStaleTurn()) return;
+          appendError(msg, debug, transient ? retryLastTurn : null);
+        },
         finish: () => {
+          if (isStaleTurn()) return;
           finishThinkingStep(turnDir);
           typingController.clear();
           currentAbortController = null;

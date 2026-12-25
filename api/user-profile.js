@@ -45,13 +45,22 @@
 import jwt from "jsonwebtoken";
 import { makeClient, envGuard } from "./_supabase.js";
 import { applyCors, requireUserProfile, handleAuthError } from "./_middleware.js";
+import { isRateLimitedAsync } from "./_rateLimit.js";
+import { clientIp } from "./_analytics.js";
 import { computeLevel } from "./user-profile/_levelMath.js";
 import { handleStudentAction, PUBLIC_ACTIONS, STUDENT_ACTIONS } from "./_studentActions.js";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TOKEN_TTL = "2h";
+const IDENTIFY_LIMIT_PER_MIN = 20;
+const SYNC_LIMIT_PER_MIN = 60;
 
 async function handleIdentify(req, res, supabase) {
+    const ip = clientIp(req) || "unknown";
+    if (await isRateLimitedAsync(`user-identify:${ip}`, IDENTIFY_LIMIT_PER_MIN)) {
+        res.setHeader("Retry-After", "60");
+        return res.status(429).json({ error: "طلبات كثيرة، حاول لاحقاً" });
+    }
     const { deviceId } = req.body || {};
     if (!deviceId || typeof deviceId !== "string" || !UUID_RE.test(deviceId)) {
         return res.status(400).json({ error: "معرّف جهاز غير صالح" });
@@ -121,6 +130,11 @@ async function handleIdentify(req, res, supabase) {
 }
 
 async function handleSyncProgress(req, res, supabase) {
+    const ip = clientIp(req) || "unknown";
+    if (await isRateLimitedAsync(`user-sync:${ip}`, SYNC_LIMIT_PER_MIN)) {
+        res.setHeader("Retry-After", "60");
+        return res.status(429).json({ error: "طلبات كثيرة، حاول لاحقاً" });
+    }
     let payload;
     try {
         payload = requireUserProfile(req);

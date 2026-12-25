@@ -14,6 +14,7 @@
 import { trimContext } from "./context-trim.js";
 import { readSse } from "./sse.js";
 import { TOOL_ERROR_HEADER } from "./model-context.js";
+import { getToolStatusLabel, DESTRUCTIVE_TOOLS } from "./tool-meta.js";
 import { installWireDebugActions, isWireDebugEnabled, wireRecorder } from "./wire-debug.js";
 import { pick } from "./ui-strings.js";
 import {
@@ -27,6 +28,9 @@ import {
 } from "../../../shared/gemini-retry.js";
 
 export const DEFAULT_MAX_DEPTH = 50;
+// If the model stops sending any bytes for this long, cancel the stalled request
+// so the UI never hangs indefinitely (e.g. 10m+ on an upstream stall).
+export const DEFAULT_STEP_TIMEOUT_MS = 90_000;
 // If the model keeps re-issuing calls that were all already executed, stop after
 // this many consecutive steps instead of looping forever.
 const MAX_CONSECUTIVE_DUPLICATE_STEPS = 3;
@@ -42,8 +46,12 @@ export const PARALLEL_SAFE_TOOLS = new Set([
   "summarize_youtube",
   "parse_item_info",
   "get_user_activity",
+  "check_usage",
+  "list_trash",
   "get_creator_info",
   "get_authoring_guide",
+  "load_skill",
+  "read_skill_resource",
   "fetch_attached_quiz",
   "fetch_attached_lesson",
   "search_attached_content",
@@ -122,11 +130,19 @@ function stableStringify(val) {
     .join(",")}}`;
 }
 
+// Stateful or re-runnable tools: never skip them as duplicates across steps,
+// because workspace files, cells, or user activity may have changed since the last call.
+export const RE_RUNNABLE_TOOLS = new Set([
+  "notebook_run_cell",
+  "notebook_run_all",
+  "get_user_activity",
+]);
+
 // A call is a duplicate ONLY if its name AND its complete input are identical.
 // (The old signature looked at just a title/name field, so e.g. every
 // search_library call, which has none, shared one signature and the second
 // search was silently skipped as a "duplicate".)
-function getToolCallSignature(toolCall) {
+export function getToolCallSignature(toolCall) {
   const name = toolCall?.name || "";
   let input = "";
   try {
@@ -189,10 +205,12 @@ export async function runAgentLoop(params) {
     authToken,
     enableTools = true,
     toolNames,
+    customTools,
     signal,
     apiUrl,
     executeToolCall,
     onToolCallStart,
+    confirmToolCall,
     onAssistantMessage,
     onAssistantStream,
     onUsage,
@@ -206,6 +224,7 @@ export async function runAgentLoop(params) {
     parallelSafeTools = PARALLEL_SAFE_TOOLS,
     retrySleep = sleepWithAbort,
     retryRandom = Math.random,
+    stepTimeoutMs = DEFAULT_STEP_TIMEOUT_MS,
   } = params;
 
   const toolErrorCounts = new Map(); // informational only: never blocks a retry
@@ -214,20 +233,6 @@ export async function runAgentLoop(params) {
   let ranAnyToolInTurn = false;
   let emittedTextInTurn = false;
   let emptyReplyNudged = false;
-
-  const TOOL_STATUS_LABELS = {
-    fetch_attached_quiz: "قراءة الامتحان المرفق…",
-    fetch_attached_lesson: "قراءة الدرس المرفق…",
-    search_attached_content: "البحث في المرفقات…",
-    search_library: "البحث في المكتبة…",
-    parse_item_info: "فحص العنصر…",
-    get_authoring_guide: "قراءة دليل الإنشاء…",
-    create_quiz: "إنشاء الامتحان…",
-    edit_quiz: "تعديل الامتحان…",
-    edit_item: "تطبيق التعديلات…",
-    create_lesson: "إنشاء الدرس…",
-    create_notebook: "إنشاء الدفتر…",
-  };
 
   for (let depth = 0; depth < maxDepth; depth++) {
     if (signal?.aborted) {
@@ -245,10 +250,10 @@ export async function runAgentLoop(params) {
     }
 
     // Build wire messages
-    // Wire copy only: old tool results / attachments are trimmed, `history` is untouched.
+    // Wire copy only: old tool results / attachments / heavy tool inputs are trimmed, `history` is untouched.
     const wireMessages = trimContext(
       history.map((m) => (toWireMessage ? toWireMessage(m) : m)),
-      { debug: !!globalThis.__AI_AGENT_DEBUG_CONTEXT__ },
+      { trimOldToolInputs: true, debug: !!globalThis.__AI_AGENT_DEBUG_CONTEXT__ },
     );
 
     // Request from backend
@@ -301,6 +306,44 @@ export async function runAgentLoop(params) {
       if (signal?.aborted) {
         return { success: false, aborted: true };
       }
+
+      // Per-request idle timeout: aborts only this request if no bytes arrive
+      // within `stepTimeoutMs`, resetting whenever stream chunks arrive.
+      const stepController = new AbortController();
+      let timedOut = false;
+      let idleTimer = null;
+      const clearIdleTimer = () => {
+        if (idleTimer != null) {
+          clearTimeout(idleTimer);
+          idleTimer = null;
+        }
+      };
+      const bumpIdleTimer = () => {
+        if (!Number.isFinite(stepTimeoutMs) || stepTimeoutMs <= 0) return;
+        clearIdleTimer();
+        idleTimer = setTimeout(() => {
+          timedOut = true;
+          try {
+            stepController.abort(new DOMException("Request timed out", "TimeoutError"));
+          } catch {
+            stepController.abort();
+          }
+        }, stepTimeoutMs);
+      };
+      const onCallerAbort = () => {
+        clearIdleTimer();
+        try { stepController.abort(signal.reason); } catch { stepController.abort(); }
+      };
+      signal?.addEventListener?.("abort", onCallerAbort, { once: true });
+      const trackStreamWithTimeout = (partial) => {
+        bumpIdleTimer();
+        trackStream(partial);
+      };
+      const cleanupAttemptSignal = () => {
+        clearIdleTimer();
+        signal?.removeEventListener?.("abort", onCallerAbort);
+      };
+
       try {
         const requestBody = {
           provider,
@@ -312,6 +355,7 @@ export async function runAgentLoop(params) {
           systemPrompt,
           enableTools,
           toolNames: toolNames || undefined,
+          customTools: Array.isArray(customTools) && customTools.length ? customTools : undefined,
           turnId,
           stream: true,
         };
@@ -320,14 +364,26 @@ export async function runAgentLoop(params) {
           installWireDebugActions();
           wireRecorder.record({ ...requestBody, ownKey: undefined });
         }
+        bumpIdleTimer();
         response = await fetch(apiUrl("/api/ai-agent/chat"), {
           method: "POST",
           headers,
-          signal,
+          signal: stepController.signal,
           body: JSON.stringify(requestBody),
         });
       } catch (fetchErr) {
-        if (signal?.aborted || fetchErr?.name === "AbortError") {
+        cleanupAttemptSignal();
+        if (signal?.aborted) {
+          return { success: false, aborted: true };
+        }
+        if (timedOut) {
+          return {
+            success: false,
+            error: "انتهت مهلة انتظار رد النموذج (لم تصل بيانات لفترة طويلة). أعد المحاولة.",
+            transient: true,
+          };
+        }
+        if (fetchErr?.name === "AbortError") {
           return { success: false, aborted: true };
         }
         if (canAutoRetry && attempt < GEMINI_MAX_RETRIES) {
@@ -340,14 +396,23 @@ export async function runAgentLoop(params) {
       }
 
       try {
-        data = await readChatResponse(response, { signal, onAssistantStream: trackStream });
+        data = await readChatResponse(response, { signal: stepController.signal, onAssistantStream: trackStreamWithTimeout });
       } catch (streamErr) {
+        cleanupAttemptSignal();
         const hasPartial = Boolean(streamErr.partial?.text || streamErr.partial?.thinking);
         if (hasPartial) {
           history.push({ role: "assistant", content: streamErr.partial.text || "", ...thinkingFields(streamErr.partial.thinking) });
           if (typeof onHistoryPersist === "function") await onHistoryPersist().catch(() => { });
         }
-        if (signal?.aborted || streamErr?.name === "AbortError") return { success: false, aborted: true };
+        if (signal?.aborted) return { success: false, aborted: true };
+        if (timedOut) {
+          return {
+            success: false,
+            error: "انتهت مهلة انتظار رد النموذج أثناء التدفق. يمكنك إعادة المحاولة.",
+            transient: true,
+          };
+        }
+        if (streamErr?.name === "AbortError") return { success: false, aborted: true };
         if (canAutoRetry && !hasPartial && streamErr.retryable && attempt < GEMINI_MAX_RETRIES) {
           emitRetryStatus(attempt);
           const delayMs = computeGeminiRetryDelay(attempt, { retryAfterMs: streamErr.retryAfterMs, random: retryRandom });
@@ -362,7 +427,29 @@ export async function runAgentLoop(params) {
         };
       }
 
-      if (signal?.aborted || data._streamAborted) {
+      cleanupAttemptSignal();
+
+      if (signal?.aborted) {
+        if (data.text || data.thinking) {
+          history.push({ role: "assistant", content: data.text || "", ...thinkingFields(data.thinking) });
+          if (typeof onHistoryPersist === "function") await onHistoryPersist().catch(() => { });
+        }
+        return { success: false, aborted: true };
+      }
+
+      if (timedOut) {
+        if (data.text || data.thinking) {
+          history.push({ role: "assistant", content: data.text || "", ...thinkingFields(data.thinking) });
+          if (typeof onHistoryPersist === "function") await onHistoryPersist().catch(() => { });
+        }
+        return {
+          success: false,
+          error: "انتهت مهلة انتظار رد النموذج (لم تصل بيانات لفترة طويلة). أعد المحاولة.",
+          transient: true,
+        };
+      }
+
+      if (data._streamAborted) {
         if (data.text || data.thinking) {
           history.push({ role: "assistant", content: data.text || "", ...thinkingFields(data.thinking) });
           if (typeof onHistoryPersist === "function") await onHistoryPersist().catch(() => { });
@@ -508,6 +595,13 @@ export async function runAgentLoop(params) {
     // touches history or cards, so a batch can run it concurrently.
     const runOne = async (entry) => {
       try {
+        const isMcp = typeof entry.tc?.name === "string" && entry.tc.name.startsWith("mcp__");
+        if ((DESTRUCTIVE_TOOLS.has(entry.tc?.name) || isMcp) && typeof confirmToolCall === "function") {
+          const approved = await confirmToolCall(entry.tc, entry.card, signal);
+          if (!approved) {
+            return { ok: false, declined: true };
+          }
+        }
         return { ok: true, resultText: await executeToolCall(entry.tc, signal) };
       } catch (err) {
         return { ok: false, err };
@@ -522,11 +616,12 @@ export async function runAgentLoop(params) {
       }
 
       // Decide duplicates BEFORE anything runs, so two identical calls in one
-      // batch do not both execute.
+      // batch do not both execute. Re-runnable tools are never skipped.
       const plan = segment.entries.map((entry) => {
         const sig = getToolCallSignature(entry.tc);
-        if (sessionExecutedTools.has(sig)) return { entry, sig, duplicate: true };
-        sessionExecutedTools.add(sig);
+        const reRunnable = RE_RUNNABLE_TOOLS.has(entry.tc?.name);
+        if (!reRunnable && sessionExecutedTools.has(sig)) return { entry, sig, duplicate: true };
+        if (!reRunnable) sessionExecutedTools.add(sig);
         return { entry, sig, duplicate: false };
       });
       const toRun = plan.filter((p) => !p.duplicate);
@@ -536,7 +631,7 @@ export async function runAgentLoop(params) {
         const first = toRun[0].entry.index + 1;
         const lastNo = toRun[toRun.length - 1].entry.index + 1;
         const primaryTool = toRun[0].entry.tc?.name;
-        const label = TOOL_STATUS_LABELS[primaryTool] || "جاري تنفيذ الأداة…";
+        const label = getToolStatusLabel(primaryTool);
         let stepLabel = "";
         if (totalTools > 1) stepLabel = toRun.length > 1 ? `أدوات ${first}–${lastNo}/${totalTools}` : `أداة ${first}/${totalTools}`;
         onStepChange({ label, kind: "tool", step: stepLabel });
@@ -574,6 +669,21 @@ export async function runAgentLoop(params) {
         }
 
         const outcome = outcomes.get(p);
+        if (outcome.declined) {
+          sessionExecutedTools.delete(p.sig);
+          if (card?.updateStatus) {
+            card.updateStatus("aborted", { reason: "تم إلغاء العملية الحساسة من قِبل المستخدم." });
+          }
+          history.push({
+            role: "tool",
+            toolCallId: tc.id,
+            toolName: tc.name,
+            input: tc.input || {},
+            content: `${TOOL_ERROR_HEADER} The user explicitly declined this destructive action.\nGuidance: do NOT retry this tool call unless the user asks again.`,
+            isError: true,
+          });
+          continue;
+        }
         if (outcome.ok) {
           const safeResult = sanitizeToolOutput(outcome.resultText);
           if (card?.updateStatus) {
@@ -607,6 +717,7 @@ export async function runAgentLoop(params) {
           card.updateStatus("error", {
             error: errorMsg,
             retrying: canRetry,
+            canRetry,
             retryNum: nextRetryNum,
           });
         }

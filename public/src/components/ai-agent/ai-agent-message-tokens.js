@@ -27,11 +27,15 @@ const mentionName = (mention) => String(mention?.name ?? mention?.token ?? "").t
 
 function describeCommand(command) {
   const name = commandName(command);
+  const isSkill = Boolean(command?.isSkill);
   return {
-    kind: "command",
+    kind: isSkill ? "skill" : "command",
     name: `/${name}`,
-    description: command.description || command.label || "أمر المساعد",
-    purpose: command.label || "تنفيذ أمر للمساعد",
+    description: command.description || command.label || (isSkill ? "مهارة للمساعد" : "أمر المساعد"),
+    purpose: isSkill ? (command.label ? `Skill · ${command.label}` : "Skill") : (command.label || "تنفيذ أمر للمساعد"),
+    skillName: isSkill ? name : "",
+    params: Array.isArray(command.arguments) ? command.arguments : [],
+    placeholder: command.placeholder || "",
     usage: command.placeholder ? `/${name} ${command.placeholder}` : `/${name}`,
   };
 }
@@ -70,11 +74,12 @@ function findHelpTokens(text, index) {
     for (const match of text.matchAll(COMMAND_REGEX)) {
       const command = index.commands.get(match[1].toLowerCase());
       if (command) {
+        const help = describeCommand(command);
         tokens.push({
           start: match.index,
           end: match.index + match[0].length,
-          type: "command",
-          help: describeCommand(command),
+          type: help.kind,
+          help,
         });
       }
     }
@@ -97,10 +102,10 @@ function findHelpTokens(text, index) {
 
 // ─── Tooltip ──────────────────────────────────────────────────────────────────
 
-function buildTooltipContent(tooltip, help) {
+function buildTooltipContent(tooltip, help, { expanded = false, onAction } = {}) {
   const badge = document.createElement("span");
   badge.className = `ai-agent__token-tooltip__badge ai-agent__token-tooltip__badge--${help.kind}`;
-  badge.textContent = help.kind === "command" ? "أمر" : "إشارة";
+  badge.textContent = help.kind === "skill" ? "مهارة · Skill" : help.kind === "command" ? "أمر" : "إشارة";
   const title = document.createElement("strong");
   title.className = "ai-agent__token-tooltip__title";
   title.dir = "auto";
@@ -121,6 +126,30 @@ function buildTooltipContent(tooltip, help) {
     usage.textContent = help.usage;
     tooltip.appendChild(usage);
   }
+  if (help.kind === "mention") return;
+  if (expanded) {
+    const title2 = document.createElement("strong");
+    title2.textContent = "المعاملات";
+    const list = document.createElement("ul");
+    list.className = "ai-agent__token-tooltip__params";
+    const params = help.params.length
+      ? help.params.map((p) => `${p.name}${p.required ? " (مطلوب)" : ""}${p.description ? ` — ${p.description}` : ""}`)
+      : [help.placeholder ? `نص حر: ${help.placeholder}` : "لا يحتاج إلى معاملات."];
+    for (const text of params) {
+      const li = document.createElement("li");
+      li.dir = "auto";
+      li.textContent = text;
+      list.appendChild(li);
+    }
+    tooltip.append(title2, list);
+    return;
+  }
+  const action = document.createElement("button");
+  action.type = "button";
+  action.className = "ai-agent__token-tooltip__action";
+  action.textContent = help.kind === "skill" ? "فتح تفاصيل المهارة" : "عرض التفاصيل";
+  action.addEventListener("click", () => onAction?.(help));
+  tooltip.appendChild(action);
 }
 
 function positionTooltip(tooltip, rect) {
@@ -146,8 +175,46 @@ function createTokenTooltipController(id) {
 
   let anchor = null;
   let timer = 0;
+  let hideTimer = 0;
+  let pinned = false; // the expanded command popover stays until Escape or an outside click
+  let currentHelp = null;
+  let currentRect = null;
+
+  const keep = () => clearTimeout(hideTimer);
+  // A short grace period lets the pointer travel from the token onto the tooltip.
+  const scheduleHide = () => {
+    keep();
+    if (!pinned) hideTimer = setTimeout(hide, 180);
+  };
+  const activate = (help = currentHelp) => {
+    if (!help || help.kind === "mention") return;
+    if (help.kind === "skill") {
+      const from = anchor;
+      hide();
+      window.dispatchEvent(new CustomEvent("ai-agent:open-plugins", { detail: { skillName: help.skillName, anchor: from } }));
+      return;
+    }
+    keep();
+    pinned = true;
+    buildTooltipContent(element, help, { expanded: true });
+    element.setAttribute("role", "dialog");
+    element.hidden = false;
+    positionTooltip(element, currentRect());
+  };
+  const onOutside = (e) => {
+    if (pinned && !element.contains(e.target) && !e.target.closest?.("[data-rich-token]")) hide();
+  };
+  const onEscape = (e) => { if (e.key === "Escape") hide(); };
+  document.addEventListener("pointerdown", onOutside);
+  document.addEventListener("keydown", onEscape);
+  element.addEventListener("pointerenter", keep);
+  element.addEventListener("pointerleave", scheduleHide);
+  element.addEventListener("focusin", keep);
 
   function hide() {
+    keep();
+    pinned = false;
+    element.setAttribute("role", "tooltip");
     clearTimeout(timer);
     timer = 0;
     anchor = null;
@@ -157,6 +224,10 @@ function createTokenTooltipController(id) {
   }
 
   function show(key, help, getRect, delay = 0) {
+    keep();
+    if (pinned && anchor !== key) pinned = false;
+    currentHelp = help;
+    currentRect = getRect;
     if (anchor === key) {
       if (!element.hidden) positionTooltip(element, getRect());
       return;
@@ -165,7 +236,7 @@ function createTokenTooltipController(id) {
     anchor = key;
     const reveal = () => {
       timer = 0;
-      buildTooltipContent(element, help);
+      buildTooltipContent(element, help, { onAction: activate });
       element.hidden = false;
       positionTooltip(element, getRect());
     };
@@ -177,8 +248,12 @@ function createTokenTooltipController(id) {
     element,
     show,
     hide,
+    scheduleHide,
+    activate,
     destroy() {
       hide();
+      document.removeEventListener("pointerdown", onOutside);
+      document.removeEventListener("keydown", onEscape);
       element.remove();
     },
   };
@@ -253,6 +328,14 @@ export function attachMessageTooltips(root) {
     : null;
 
   let describedToken = null;
+  const onActivate = (event) => {
+    if (event.type === "keydown" && event.key !== "Enter" && event.key !== " ") return;
+    const token = tokenFrom(event.target);
+    if (!token?._richHelp || token._richHelp.kind === "mention") return;
+    event.preventDefault();
+    show(token);
+    tooltip.activate(token._richHelp);
+  };
   function hide() {
     describedToken?.removeAttribute("aria-describedby");
     describedToken = null;
@@ -272,7 +355,7 @@ export function attachMessageTooltips(root) {
   const onPointerOver = (event) => { const token = tokenFrom(event.target); if (token) show(token); };
   const onPointerOut = (event) => {
     const token = tokenFrom(event.target);
-    if (token && !token.contains(event.relatedTarget)) hide();
+    if (token && !token.contains(event.relatedTarget)) tooltip.scheduleHide();
   };
   const onFocusIn = onPointerOver;
   const onFocusOut = onPointerOut;
@@ -283,6 +366,8 @@ export function attachMessageTooltips(root) {
   root.addEventListener("focusin", onFocusIn);
   root.addEventListener("focusout", onFocusOut);
   root.addEventListener("keydown", onKeydown);
+  root.addEventListener("click", onActivate);
+  root.addEventListener("keydown", onActivate);
   root.addEventListener("scroll", hide, { passive: true });
   window.addEventListener("resize", hide);
 
@@ -293,6 +378,8 @@ export function attachMessageTooltips(root) {
       root.removeEventListener("focusin", onFocusIn);
       root.removeEventListener("focusout", onFocusOut);
       root.removeEventListener("keydown", onKeydown);
+      root.removeEventListener("click", onActivate);
+      root.removeEventListener("keydown", onActivate);
       root.removeEventListener("scroll", hide);
       window.removeEventListener("resize", hide);
       hide();

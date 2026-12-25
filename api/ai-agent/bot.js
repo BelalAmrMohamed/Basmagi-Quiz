@@ -20,6 +20,7 @@
 //   5. Gemini function-calling loop with automatic tool dispatch
 // =============================================================================
 
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { makeClient } from "../_supabase.js";
 import { DEFAULT_MODELS } from "../../public/src/shared/ai-models.js";
 import { getNextKey } from "./_keyPool.js";
@@ -29,8 +30,74 @@ import { sendTelegramChatAction } from "./_telegramFiles.js";
 import { MAX_TOOL_LOOPS, TOOL_LOOP_TIME_BUDGET_MS, toolLoopPhase } from "./_botLoop.js";
 import { fetchGeminiWithRetry } from "./_geminiBotRetry.js";
 
-// Vercel serverless function max duration (up to 60s for tool loops & file generation)
+// Vercel serverless function max duration (up to 60s for tool loops & file generation).
+// Disable built-in bodyParser so WhatsApp X-Hub-Signature-256 HMAC is verified on the exact raw bytes.
 export const maxDuration = 60;
+export const config = { api: { bodyParser: false } };
+
+const MAX_WEBHOOK_BYTES = 5 * 1024 * 1024;
+let _warnedMissingTelegramSecret = false;
+let _warnedMissingWhatsAppSecret = false;
+
+function safeEqual(a, b) {
+  if (typeof a !== "string" || typeof b !== "string" || !a || !b) return false;
+  const bufA = Buffer.from(a, "utf8");
+  const bufB = Buffer.from(b, "utf8");
+  if (bufA.length !== bufB.length) return false;
+  return timingSafeEqual(bufA, bufB);
+}
+
+async function readRawBody(req) {
+  if (Buffer.isBuffer(req.rawBody)) return req.rawBody;
+  if (typeof req.rawBody === "string") return Buffer.from(req.rawBody, "utf8");
+  if (typeof req.body === "string") return Buffer.from(req.body, "utf8");
+  if (Buffer.isBuffer(req.body)) return req.body;
+  if (req.body && typeof req.body === "object") return Buffer.from(JSON.stringify(req.body), "utf8");
+  if (req && typeof req[Symbol.asyncIterator] === "function") {
+    const chunks = [];
+    let total = 0;
+    for await (const chunk of req) {
+      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      total += buf.length;
+      if (total > MAX_WEBHOOK_BYTES) {
+        const err = new Error("Payload too large");
+        err.status = 413;
+        throw err;
+      }
+      chunks.push(buf);
+    }
+    return Buffer.concat(chunks);
+  }
+  return Buffer.alloc(0);
+}
+
+function verifyWebhookRequest(req, platform, rawBuf) {
+  if (platform === "telegram") {
+    const secret = process.env.TELEGRAM_WEBHOOK_SECRET;
+    if (!secret) {
+      if (!_warnedMissingTelegramSecret) {
+        _warnedMissingTelegramSecret = true;
+        console.warn("[bot] TELEGRAM_WEBHOOK_SECRET not set; skipping Telegram webhook token verification");
+      }
+      return true;
+    }
+    const header = req.headers?.["x-telegram-bot-api-secret-token"];
+    return safeEqual(typeof header === "string" ? header : "", secret);
+  }
+
+  const appSecret = process.env.WHATSAPP_APP_SECRET;
+  if (!appSecret) {
+    if (!_warnedMissingWhatsAppSecret) {
+      _warnedMissingWhatsAppSecret = true;
+      console.warn("[bot] WHATSAPP_APP_SECRET not set; skipping WhatsApp X-Hub-Signature-256 verification");
+    }
+    return true;
+  }
+  const sigHeader = req.headers?.["x-hub-signature-256"];
+  if (typeof sigHeader !== "string" || !sigHeader.startsWith("sha256=")) return false;
+  const expected = `sha256=${createHmac("sha256", appSecret).update(rawBuf).digest("hex")}`;
+  return safeEqual(sigHeader, expected);
+}
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -650,8 +717,9 @@ export default async function handler(req, res) {
     const mode = url.searchParams.get("hub.mode");
     const token = url.searchParams.get("hub.verify_token");
     const challenge = url.searchParams.get("hub.challenge");
+    const verifyToken = process.env.WHATSAPP_VERIFY_TOKEN;
 
-    if (mode === "subscribe" && token === process.env.WHATSAPP_VERIFY_TOKEN) {
+    if (mode === "subscribe" && verifyToken && safeEqual(token, verifyToken)) {
       console.log("[bot] WhatsApp webhook verified ✓");
       return res.status(200).send(challenge);
     }
@@ -666,13 +734,31 @@ export default async function handler(req, res) {
 
   const platform = url.searchParams.get("platform") || "whatsapp";
 
-  // Safe body parsing
+  let rawBuf;
+  try {
+    rawBuf = await readRawBody(req);
+  } catch (err) {
+    if (err?.status === 413) return res.status(413).send("Payload Too Large");
+    return res.status(400).send("Bad Request");
+  }
+
+  if (!verifyWebhookRequest(req, platform, rawBuf)) {
+    console.warn(`[bot] Rejected unauthenticated ${platform} webhook request`);
+    return res.status(403).send("Forbidden");
+  }
+
+  // Safe body parsing (uses the verified raw buffer when bodyParser is disabled)
   let body = req.body;
-  if (typeof body === "string") {
-    try {
-      body = JSON.parse(body);
-    } catch {
+  if (!body || typeof body === "string" || Buffer.isBuffer(body)) {
+    const text = rawBuf.toString("utf8");
+    if (!text) {
       body = {};
+    } else {
+      try {
+        body = JSON.parse(text);
+      } catch {
+        return res.status(400).send("Invalid JSON");
+      }
     }
   }
   body = body || {};

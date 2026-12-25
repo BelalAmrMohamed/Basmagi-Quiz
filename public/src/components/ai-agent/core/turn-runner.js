@@ -9,9 +9,9 @@
 // change (Phase 6a of docs/plans/ai-agent-improvements-plan.md).
 // =============================================================================
 
-import { runAgentLoop, newTurnId } from "./agent-loop.js";
+import { runAgentLoop, newTurnId, getToolCallSignature } from "./agent-loop.js";
 import { createToolContext } from "./undo.js";
-import { lastUserMessage, replyLanguageLine, wrapLibraryContext } from "./model-context.js";
+import { lastUserMessage, replyLanguageLine, wrapLibraryContext, wrapSessionContext, formatSessionContext } from "./model-context.js";
 
 export const ATTACHMENT_TOOLS = ["fetch_attached_quiz", "fetch_attached_lesson", "search_attached_content"];
 
@@ -75,7 +75,21 @@ export function findSupersededTreeAttachments(history) {
 /** Tools that create / change / remove library items: restored attachments must be looked up again afterwards. */
 export const LIBRARY_MUTATING_TOOL = /^(create|edit|delete|rename|move|add|remove|update)_/;
 
+/** `Tokens: 41K in · 410 out · 2 tools · 14.2s` (tools and time are omitted when zero/unknown). */
+export function formatUsageLine({ input = 0, output = 0, tools = 0, durationMs = 0 } = {}) {
+  const short = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
+  const parts = [`Tokens: ${short.format(input)} in`, `${short.format(output)} out`];
+  if (tools) parts.push(`${tools} ${tools === 1 ? "tool" : "tools"}`);
+  if (durationMs) {
+    const seconds = durationMs / 1000;
+    parts.push(seconds < 60 ? `${seconds.toFixed(1)}s` : `${Math.floor(seconds / 60)}m ${Math.floor(seconds % 60)}s`);
+  }
+  return parts.join(" · ");
+}
+
 export async function runTurn(deps) {
+  const startedAt = Date.now();
+  let toolCount = 0;
   const total = { input: 0, output: 0 };
   const {
     history, signal, sessionExecutedTools, pendingUndoNotes, settings, auth, apiUrl, serializeWireMessage,
@@ -104,6 +118,10 @@ export async function runTurn(deps) {
       : "";
   const combinedContext = [resolvedContextPrompt, summaryText].filter(Boolean).join("\n\n");
 
+  const resolvedSessionRaw =
+    typeof settings.sessionContext === "function" ? settings.sessionContext() : settings.sessionContext;
+  const sessionContextText = formatSessionContext(resolvedSessionRaw);
+
   const lastUser = lastUserMessage(history);
 
   try {
@@ -131,18 +149,22 @@ export async function runTurn(deps) {
       authToken,
       enableTools: settings.enableTools,
       toolNames: settings.toolNames || undefined,
+      customTools: settings.customTools || undefined,
       turnId,
       signal,
       apiUrl,
       toWireMessage: (m) => {
         const wire = serializeWireMessage(m, { compactAttachmentIds: findSupersededTreeAttachments(history) });
         if (wire.role !== "user") return wire;
-        if (m === history[0] && combinedContext) {
-          wire.content = [wrapLibraryContext(combinedContext), wire.content].filter(Boolean).join("\n\n");
-        }
+        const prefix = [];
+        if (m === history[0] && combinedContext) prefix.push(wrapLibraryContext(combinedContext));
+        if (m === lastUser && sessionContextText) prefix.push(wrapSessionContext(sessionContextText));
+        if (prefix.length) wire.content = [...prefix, wire.content].filter(Boolean).join("\n\n");
         // The turn being answered ends with one English line pointing at <user_message> (language-free in Auto; names the language only when the user chose one), so Arabic
         // context, attachments and tool results above it cannot decide the reply language. Also on attachment-only turns.
-        if (m === lastUser) wire.content = [wire.content, replyLanguageLine(settings.replyLanguage)].filter(Boolean).join("\n\n");
+        if (m === lastUser) {
+          wire.content = [wire.content, replyLanguageLine(settings.replyLanguage)].filter(Boolean).join("\n\n");
+        }
         return wire;
       },
       sessionExecutedTools,
@@ -163,14 +185,45 @@ export async function runTurn(deps) {
         if (tc.id) cardsByCallId.set(tc.id, card);
         return card;
       },
+      confirmToolCall: typeof ui.confirmToolCall === "function"
+        ? (tc, card, sig) => ui.confirmToolCall(tc, card, sig)
+        : undefined,
       executeToolCall: async (toolCall) => {
+        toolCount += 1;
         const attachmentHandler = getAttachmentToolHandler ? getAttachmentToolHandler() : null;
         const handler = ATTACHMENT_TOOLS.includes(toolCall?.name) && attachmentHandler ? attachmentHandler : onToolCall;
         if (typeof handler !== "function") {
           throw new Error(`لا يوجد معالج متاح للأداة: ${toolCall?.name}`);
         }
         // Second argument: handlers may call ctx.registerUndo(...) (see core/undo.js).
-        const ctx = createToolContext(cardsByCallId.get(toolCall?.id), (label) => pendingUndoNotes.push(label), { attachments: collectConversationAttachments(history) });
+        const sig = getToolCallSignature(toolCall);
+        const card = cardsByCallId.get(toolCall?.id);
+        const ctx = createToolContext(
+          card,
+          (label) => {
+            sessionExecutedTools?.delete?.(sig);
+            pendingUndoNotes.push(label);
+          },
+          { attachments: collectConversationAttachments(history), history },
+        );
+        // Attach single-card manual retry for retryable failures.
+        card?.setRetry?.(async () => {
+          card.updateStatus?.("running");
+          try {
+            const retried = await handler(toolCall, ctx);
+            if (LIBRARY_MUTATING_TOOL.test(String(toolCall?.name || ""))) onLibraryChanged?.();
+            card.updateStatus?.("success", { result: typeof retried === "string" ? retried : JSON.stringify(retried ?? "") });
+            if (retried) {
+              const rc = renderResultCard(retried) || renderCreatorCard(retried);
+              if (rc) ui.flushResultCards([rc]);
+            }
+          } catch (retryErr) {
+            card.updateStatus?.("error", {
+              error: retryErr?.userMessage || retryErr?.message || "فشل تنفيذ الأداة.",
+              canRetry: !retryErr?.nonRetryable,
+            });
+          }
+        });
         const resultText = await handler(toolCall, ctx);
         if (LIBRARY_MUTATING_TOOL.test(String(toolCall?.name || ""))) onLibraryChanged?.();
         if (resultText) {
@@ -207,7 +260,7 @@ export async function runTurn(deps) {
     // Cards go at the very bottom of this response (after the final text),
     // also when the turn errored or was stopped after items were created.
     ui.flushResultCards(pendingResultCards);
-    if (total.input || total.output) ui.showUsage?.(total);
+    if (total.input || total.output) ui.showUsage?.({ ...total, tools: toolCount, durationMs: Date.now() - startedAt });
     ui.finish();
   }
 }

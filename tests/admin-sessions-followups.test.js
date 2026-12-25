@@ -130,7 +130,7 @@ test("real database errors still fail open", async () => {
 });
 
 test("remove_admin goes through removeAdminAndSessions", () => {
-  const src = read("../api/admin.js");
+  const src = read("../api/_admin/control.js");
   const at = src.indexOf('action === "remove_admin"');
   assert.ok(at > 0);
   assert.ok(src.slice(at, at + 1500).includes("removeAdminAndSessions(supabase, email)"));

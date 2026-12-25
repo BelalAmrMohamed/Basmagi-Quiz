@@ -93,7 +93,7 @@ let openTriggerBtn = null;
 /** Removes any currently-open agent dropdown(s). Defensive — normally only
  * one can be open at a time since opening a new one closes the last. */
 export function closeAllAgentDropdowns() {
-    document.querySelectorAll(".ai-agent-dropdown-menu").forEach((el) => el.remove());
+    document.querySelectorAll(".ai-agent-dropdown-menu, .ai-agent-flyout").forEach((el) => el.remove());
     openTriggerBtn = null;
 }
 
@@ -126,6 +126,7 @@ export function openAgentDropdown(triggerBtn, buildContent) {
 
     function closeMenu() {
         menu.remove();
+        document.querySelectorAll(".ai-agent-flyout").forEach((el) => el.remove());
         document.removeEventListener("click", onOutsideClick);
         document.removeEventListener("keydown", onKeydown);
         window.removeEventListener("resize", closeMenu);
@@ -134,7 +135,7 @@ export function openAgentDropdown(triggerBtn, buildContent) {
     }
 
     function onOutsideClick(e) {
-        if (menu.contains(e.target) || triggerBtn.contains(e.target)) return;
+        if (menu.contains(e.target) || triggerBtn.contains(e.target) || e.target?.closest?.(".ai-agent-flyout")) return;
         closeMenu();
     }
 
@@ -143,7 +144,7 @@ export function openAgentDropdown(triggerBtn, buildContent) {
     }
 
     function onScroll(e) {
-        if (menu.contains(e.target)) return; // scrolling inside the menu itself
+        if (menu.contains(e.target) || e.target?.closest?.(".ai-agent-flyout")) return; // scrolling inside the menu itself
         closeMenu();
     }
 

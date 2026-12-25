@@ -163,7 +163,11 @@ export function handleAuthError(err, res) {
     });
     return true;
   }
-  if (err.message === "UNAUTHORIZED" || err.message === "FORBIDDEN") {
+  if (err.message === "FORBIDDEN") {
+    res.status(403).json({ error: "غير مصرح" });
+    return true;
+  }
+  if (err.message === "UNAUTHORIZED") {
     res.status(401).json({ error: "غير مصرح" });
     return true;
   }

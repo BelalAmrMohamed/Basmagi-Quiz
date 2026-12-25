@@ -307,7 +307,7 @@ self.addEventListener("fetch", (event) => {
   if (!isAppAsset(url)) return;
 
   // Stable-named bundle entries must always revalidate (they reference hashed chunks).
-  if (/^\/dist\/(?:home|pages\/[^/]+)\.(?:js|css)$/.test(url.pathname)) {
+  if (/^\/dist\/(?:home|pages\/[^/]+|styles\/[^/]+)\.(?:js|css)$/.test(url.pathname)) {
     event.respondWith(revalidate(request).catch(async () => (await matchOffline(request)) || new Response("Offline", { status: 503 })));
     return;
   }
@@ -362,12 +362,25 @@ self.addEventListener("push", (event) => {
   );
 });
 
+function safeNotificationUrl(rawUrl) {
+  if (typeof rawUrl !== "string" || !rawUrl.trim()) return "/";
+  try {
+    const parsed = new URL(rawUrl, self.location.origin);
+    if (parsed.origin !== self.location.origin) return "/";
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return "/";
+    return parsed.href;
+  } catch (_) {
+    return "/";
+  }
+}
+
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   if (event.action === "close") return;
 
-  const targetUrl =
-    (event.notification.data && event.notification.data.url) || "/";
+  const targetUrl = safeNotificationUrl(
+    event.notification.data && event.notification.data.url,
+  );
 
   event.waitUntil(
     clients
