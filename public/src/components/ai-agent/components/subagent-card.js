@@ -35,6 +35,19 @@ export function createSubagentCard(initial, { document = globalThis.document, re
     cardIcon(document, "chevron", "ai-agent-x-card__chevron"),
   );
   root.append(head, body);
+  const activity = node("span", "ai-agent-subagent__activity");
+  activity.dir = "auto";
+  const stop = node("button", "ai-agent-subagent__stop", pick({ ar: "إيقاف", en: "Stop" }));
+  stop.type = "button";
+  stop.hidden = true;
+  head.insertBefore(activity, pill);
+  head.insertBefore(stop, time);
+  let onStop = null;
+  stop.addEventListener("click", (event) => {
+    event.preventDefault(); // do not toggle the card
+    onStop?.();
+    stop.disabled = true;
+  });
   let record = initial;
   let timer = 0;
 
@@ -53,6 +66,11 @@ export function createSubagentCard(initial, { document = globalThis.document, re
     record = next;
     root.dataset.status = record.status;
     title.textContent = record.title;
+    const running = record.status === "running";
+    const now = running ? record.activity : null;
+    activity.textContent = now ? `${now.label}${now.kind === "retrying" && now.step ? ` ${now.step}` : ""}` : "";
+    activity.dataset.kind = now?.kind || "";
+    stop.hidden = !running || !onStop;
     root.dir = contentDir(record.title || record.task);
     body.replaceChildren();
     const task = node("div", "ai-agent-subagent__text ai-agent-subagent__task", record.task);
@@ -98,6 +116,7 @@ export function createSubagentCard(initial, { document = globalThis.document, re
       root.update({ ...record, status: status === "success" ? "done" : "failed", endedAt: Date.now() });
     }
   };
+  root.setStop = (fn) => { onStop = fn; stop.hidden = !fn || record.status !== "running"; };
   root.update(record);
   return root;
 }

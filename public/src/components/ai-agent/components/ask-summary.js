@@ -16,6 +16,12 @@ export function buildAskRecord(input, answers = [], status = "answered") {
   };
 }
 
+/** Keeps only the latest answered-question card open. */
+export function collapseOlderAskSummaries(container) {
+  const cards = [...(container?.querySelectorAll?.(".ai-agent-ask-summary") || [])];
+  cards.slice(0, -1).forEach((card) => { card.open = false; });
+}
+
 export function createAskSummary(record, { document = globalThis.document, setRich = (el, text) => { el.textContent = text; } } = {}) {
   const node = (tag, className, text) => {
     const el = document.createElement(tag);

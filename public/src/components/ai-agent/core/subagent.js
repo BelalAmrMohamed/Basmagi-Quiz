@@ -7,6 +7,7 @@ export const SUBAGENT_TOOL_NAMES = [
   "search_library", "parse_item_info", "get_user_activity", "get_quiz_history", "fetch_attached_quiz",
   "fetch_attached_lesson", "search_attached_content", "search_youtube", "list_youtube", "summarize_youtube",
   "get_authoring_guide", "load_skill", "read_skill_resource", "view_image",
+  "notebook_search_cells", "notebook_list_files", "notebook_read_file", "notebook_list_samples",
 ];
 export const SUBAGENT_MAX_STEPS = 12;
 const RESULT_CAP = 16000;
@@ -17,7 +18,7 @@ const SYSTEM_PROMPT = "You are a sub-agent working for a study assistant. Comple
 /**
  * @returns {Promise<{text: string, record: object}>} Throws (with `error.record`) when the sub-agent fails.
  */
-export async function runSubagent(input, { loop = runAgentLoop, loopParams, executeToolCall, onUpdate = () => {}, now = Date.now }) {
+export async function runSubagent(input, { loop = runAgentLoop, loopParams, executeToolCall, onUpdate = () => {}, now = Date.now, context = "" }) {
   const task = String(input?.task || "").trim();
   const record = {
     title: String(input?.title || task).trim().slice(0, 80) || "Sub-agent", task, status: "running",
@@ -40,10 +41,14 @@ export async function runSubagent(input, { loop = runAgentLoop, loopParams, exec
     outcome = await loop({
       ...loopParams,
       history,
-      systemPrompt: SYSTEM_PROMPT,
+      systemPrompt: context ? `${SYSTEM_PROMPT}\n\n${context}` : SYSTEM_PROMPT,
       maxDepth: SUBAGENT_MAX_STEPS,
       executeToolCall,
       sessionExecutedTools: new Set(),
+      onStepChange: ({ label, kind, step }) => {
+        record.activity = { label, kind, step };
+        onUpdate(record);
+      },
       onToolCallStart: (tc) => {
         const call = { name: tc.name, target: String(tc.input?.query || tc.input?.title || tc.input?.id || tc.input?.quizId || tc.input?.lessonId || "").slice(0, 80), status: "running" };
         record.calls.push(call);
