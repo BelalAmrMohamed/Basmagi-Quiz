@@ -120,12 +120,22 @@ async function callGoogleAIStudio(apiKey, messages, systemPrompt, tools, request
   body.generationConfig = { ...(body.generationConfig || {}), thinkingConfig };
 
   if (Array.isArray(tools) && tools.length) {
+    const stripUnsupported = (node) => {
+      if (Array.isArray(node)) return node.map(stripUnsupported);
+      if (!node || typeof node !== "object") return node;
+      const out = {};
+      for (const [k, v] of Object.entries(node)) {
+        if (k === "additionalProperties" || k === "$schema") continue;
+        out[k] = stripUnsupported(v);
+      }
+      return out;
+    };
     body.tools = [
       {
         functionDeclarations: tools.map((t) => {
           const decl = { name: t.name, description: t.description };
           if (t.input_schema?.properties && Object.keys(t.input_schema.properties).length) {
-            decl.parameters = t.input_schema;
+            decl.parameters = stripUnsupported(t.input_schema);
           }
           return decl;
         }),

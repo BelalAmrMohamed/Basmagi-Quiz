@@ -20,7 +20,7 @@ export const CREATOR_TOOL_NAMES = ["get_creator_info", "display_creator_card"];
 export const FILE_TOOL_NAMES = ["create_file", "create_pdf", "edit_pdf"];
 
 /** Built-in Skills tools (handled centrally by core/skills-store.js). */
-export const SKILL_TOOL_NAMES = ["load_skill", "read_skill_resource", "create_skill", "ask_user"];
+export const SKILL_TOOL_NAMES = ["load_skill", "read_skill_resource", "create_skill", "edit_skill", "ask_user"];
 
 /** Home page («محتواي»). */
 export const HOME_TOOL_NAMES = [

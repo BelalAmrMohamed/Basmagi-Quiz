@@ -1,0 +1,583 @@
+// =============================================================================
+// components/composer-plugins-menu.js
+// Claude.ai-style cascading «إضافات» flyout menu for the composer "+" button:
+//   Level 2 (Plugins):  Search, Connectors (with monogram badges), Files,
+//                       scrollable Skills + MCP Prompts list, Manage footer
+//   Level 3 (Connectors): MCP server rows with live pill toggle switches,
+//                         plus «وصول الأدوات» (Tool access) submenu
+//   Level 3 (Files):    Attach local file, attach quiz/folder, upload skill
+//   Level 4 (Tool access): Load tools when needed / Tools already loaded
+// On narrow viewports (< 680px), submenus drill in inside the same panel.
+// =============================================================================
+
+import { getCachedSkillsSnapshot, listAllSkills, setSkillEnabled } from "../core/skills-store.js";
+import {
+  listMcpServers,
+  setMcpServerEnabled,
+  getMcpPromptActions,
+  getMcpToolAccessMode,
+  setMcpToolAccessMode,
+} from "../core/mcp-store.js";
+
+const SVG = (paths, size = 16, cls = "") =>
+  `<svg${cls ? ` class="${cls}"` : ""} xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+
+const ICON_SEARCH = SVG('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>', 15);
+const ICON_CONNECTORS = SVG('<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M17.5 14v7M14 17.5h7"/>', 16);
+const ICON_FILES = SVG('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/>', 16);
+const ICON_SKILL = SVG('<path d="M12 3 3 7.5 12 12l9-4.5Z"/><path d="m3 12 9 4.5 9-4.5"/><path d="m3 16.5 9 4.5 9-4.5"/>', 16);
+const ICON_PLUG = SVG('<path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/>', 15);
+const ICON_CHEVRON_LEFT = SVG('<path d="m15 18-6-6 6-6"/>', 14, "ai-plug-chev");
+const ICON_CHEVRON_RIGHT = SVG('<path d="m9 18 6-6-6-6"/>', 14, "ai-plug-chev");
+const ICON_EXTERNAL = SVG('<path d="M7 17 17 7"/><path d="M7 7h10v10"/>', 14, "ai-plug-ext");
+const ICON_UPLOAD = SVG('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>', 15);
+const ICON_LIBRARY = SVG('<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>', 15);
+const ICON_SLIDERS = SVG('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>', 15);
+const ICON_CHECK = SVG('<path d="M20 6 9 17l-5-5"/>', 15, "ai-plug-check");
+const ICON_PLUS = SVG('<path d="M12 5v14"/><path d="M5 12h14"/>', 15);
+
+const BADGE_TONES = ["slate", "emerald", "indigo", "sky", "amber", "violet"];
+
+function hashTone(str) {
+  let h = 0;
+  const s = String(str || "");
+  for (let i = 0; i < s.length; i += 1) h = ((h << 5) - h + s.charCodeAt(i)) | 0;
+  return BADGE_TONES[Math.abs(h) % BADGE_TONES.length];
+}
+
+function monogramOf(name) {
+  const clean = String(name || "").trim();
+  const match = clean.match(/[A-Za-z0-9\u0600-\u06FF]/);
+  return (match ? match[0] : "M").toUpperCase();
+}
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function iconBox(svgHtml, className = "ai-plug-icon") {
+  const span = el("span", className);
+  span.innerHTML = svgHtml;
+  return span;
+}
+
+function serverBadge(name, { small = false } = {}) {
+  const badge = el("span", `ai-plug-badge ai-plug-badge--${hashTone(name)}${small ? " ai-plug-badge--sm" : ""}`, monogramOf(name));
+  badge.setAttribute("aria-hidden", "true");
+  return badge;
+}
+
+function divider() {
+  const hr = el("div", "ai-plug-divider");
+  hr.setAttribute("role", "separator");
+  return hr;
+}
+
+function toggleSwitch(checked, label, onChange) {
+  const btn = el("button", "ai-plug-switch");
+  btn.type = "button";
+  btn.setAttribute("role", "switch");
+  btn.setAttribute("aria-checked", String(Boolean(checked)));
+  btn.setAttribute("aria-label", label);
+  btn.classList.toggle("is-on", Boolean(checked));
+  btn.appendChild(el("span", "ai-plug-switch__thumb"));
+  btn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const next = btn.getAttribute("aria-checked") !== "true";
+    btn.setAttribute("aria-checked", String(next));
+    btn.classList.toggle("is-on", next);
+    onChange(next);
+  });
+  return btn;
+}
+
+function positionBeside(panel, anchorEl, { preferLeft = true, alignTop = true } = {}) {
+  const rect = anchorEl.getBoundingClientRect();
+  const pw = panel.offsetWidth || 280;
+  const ph = panel.offsetHeight || 220;
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const gap = 8;
+
+  let left = preferLeft ? rect.left - pw - gap : rect.right + gap;
+  if (preferLeft && left < 8) {
+    const rightCandidate = rect.right + gap;
+    left = rightCandidate + pw <= vw - 8 ? rightCandidate : Math.max(8, vw - pw - 8);
+  } else if (!preferLeft && left + pw > vw - 8) {
+    const leftCandidate = rect.left - pw - gap;
+    left = leftCandidate >= 8 ? leftCandidate : Math.max(8, vw - pw - 8);
+  }
+
+  let top = alignTop ? rect.top - 6 : rect.bottom - ph;
+  if (top + ph > vh - 10) top = vh - ph - 10;
+  if (top < 8) top = 8;
+
+  panel.style.left = `${Math.round(left)}px`;
+  panel.style.top = `${Math.round(top)}px`;
+}
+
+/**
+ * Creates a floating cascading flyout anchored to `anchorBtn` (the `إضافات` row
+ * in the composer `+` menu). Returns `{ el, position, destroy, contains }`.
+ *
+ * @param {HTMLElement} anchorBtn
+ * @param {{
+ *   onInvoke: (command: string) => void,
+ *   onManage: (target?: object) => void,
+ *   onAttachFile?: () => void,
+ *   onAttachPlatform?: () => void,
+ *   focusSearch?: boolean,
+ * }} actions
+ */
+export function createPluginsFlyout(anchorBtn, {
+  onInvoke,
+  onManage,
+  onAttachFile,
+  onAttachPlatform,
+  focusSearch = false,
+} = {}) {
+  const isCompact = () => window.innerWidth < 680;
+
+  const root = el("div", "ai-agent-flyout ai-plug-panel ai-plug-panel--main");
+  root.dir = "rtl";
+  root.setAttribute("role", "menu");
+  root.addEventListener("click", (e) => e.stopPropagation());
+
+  let query = "";
+  let drillView = null; // null | "connectors" | "files" | "tool-access" (mobile drill-in only)
+  const childFlyouts = new Map(); // level -> { el, anchor, timer }
+  let destroyed = false;
+
+  const closeFromLevel = (fromLevel) => {
+    for (const [lvl, entry] of [...childFlyouts.entries()]) {
+      if (lvl >= fromLevel) {
+        clearTimeout(entry.timer);
+        entry.el.remove();
+        entry.anchor?.classList.remove("is-open");
+        childFlyouts.delete(lvl);
+      }
+    }
+  };
+
+  const keepLevel = (level) => {
+    for (let l = 2; l <= level; l += 1) {
+      const entry = childFlyouts.get(l);
+      if (entry) clearTimeout(entry.timer);
+    }
+  };
+
+  const scheduleCloseFrom = (level) => {
+    const entry = childFlyouts.get(level);
+    if (!entry) return;
+    clearTimeout(entry.timer);
+    entry.timer = setTimeout(() => closeFromLevel(level), 170);
+  };
+
+  const openChildFlyout = (level, anchor, className, buildFn) => {
+    if (destroyed) return;
+    const existing = childFlyouts.get(level);
+    if (existing && existing.anchor === anchor) {
+      keepLevel(level);
+      return;
+    }
+    closeFromLevel(level);
+
+    const panel = el("div", `ai-agent-flyout ai-plug-panel ${className}`);
+    panel.dir = "rtl";
+    panel.setAttribute("role", "menu");
+    panel.addEventListener("click", (e) => e.stopPropagation());
+    panel.addEventListener("pointerenter", () => keepLevel(level));
+    panel.addEventListener("pointerleave", () => scheduleCloseFrom(level));
+
+    buildFn(panel, () => positionBeside(panel, anchor, { preferLeft: true, alignTop: true }));
+
+    document.body.appendChild(panel);
+    anchor.classList.add("is-open");
+    positionBeside(panel, anchor, { preferLeft: true, alignTop: true });
+    childFlyouts.set(level, { el: panel, anchor, timer: 0 });
+  };
+
+  const bindSubmenuRow = (rowBtn, level, className, buildFn, mobileView) => {
+    rowBtn.addEventListener("pointerenter", () => {
+      if (isCompact()) return;
+      keepLevel(level - 1);
+      openChildFlyout(level, rowBtn, className, buildFn);
+    });
+    rowBtn.addEventListener("pointerleave", () => {
+      if (isCompact()) return;
+      scheduleCloseFrom(level);
+    });
+    rowBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (isCompact()) {
+        drillView = mobileView;
+        renderMain();
+        return;
+      }
+      const existing = childFlyouts.get(level);
+      if (existing && existing.anchor === rowBtn) closeFromLevel(level);
+      else openChildFlyout(level, rowBtn, className, buildFn);
+    });
+  };
+
+  const buildBackRow = (label, onBack) => {
+    const btn = el("button", "ai-plug-row ai-plug-row--back");
+    btn.type = "button";
+    btn.append(iconBox(ICON_CHEVRON_RIGHT), el("span", "ai-plug-row__label", label));
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      onBack();
+    });
+    return btn;
+  };
+
+  const buildToolAccessContent = (panel, onBackMobile) => {
+    panel.replaceChildren();
+    if (onBackMobile) {
+      panel.append(buildBackRow("الموصلات", onBackMobile), divider());
+    }
+    const currentMode = getMcpToolAccessMode();
+    const modes = [
+      {
+        id: "lazy",
+        title: "تحميل الأدوات عند الحاجة",
+        desc: "تتقلص المحادثة بشكل أقل لأن الأدوات لا تُحمَّل مسبقاً.",
+      },
+      {
+        id: "eager",
+        title: "الأدوات محمّلة مسبقاً",
+        desc: "تتقلص المحادثة أكثر لأن الأدوات موجودة دائماً.",
+      },
+    ];
+    for (const m of modes) {
+      const btn = el("button", "ai-plug-option");
+      btn.type = "button";
+      btn.setAttribute("role", "menuitemradio");
+      btn.setAttribute("aria-checked", String(currentMode === m.id));
+      const copy = el("div", "ai-plug-option__copy");
+      copy.append(el("span", "ai-plug-option__title", m.title), el("span", "ai-plug-option__desc", m.desc));
+      btn.append(copy);
+      if (currentMode === m.id) btn.append(iconBox(ICON_CHECK, "ai-plug-option__check"));
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        setMcpToolAccessMode(m.id);
+        buildToolAccessContent(panel, onBackMobile);
+      });
+      panel.appendChild(btn);
+    }
+  };
+
+  const buildConnectorsContent = (panel, onBackMobile, onOpenToolAccessMobile) => {
+    panel.replaceChildren();
+    if (onBackMobile) {
+      panel.append(buildBackRow("إضافات", onBackMobile), divider());
+    }
+    const servers = listMcpServers();
+    if (!servers.length) {
+      const empty = el("div", "ai-plug-empty", "لا توجد موصلات مضافة بعد.");
+      panel.appendChild(empty);
+      const addBtn = el("button", "ai-plug-row ai-plug-row--accent");
+      addBtn.type = "button";
+      addBtn.append(iconBox(ICON_PLUS), el("span", "ai-plug-row__label", "إضافة خادم MCP"));
+      addBtn.addEventListener("click", () => onManage?.({ action: "add-mcp" }));
+      panel.appendChild(addBtn);
+    } else {
+      const list = el("div", "ai-plug-scroll ai-plug-scroll--sm");
+      for (const s of servers) {
+        const line = el("div", "ai-plug-conn-row");
+        const main = el("button", "ai-plug-conn-row__main");
+        main.type = "button";
+        const toolCount = (s.tools || []).length;
+        main.title = `${s.name}${toolCount ? ` · ${toolCount} أداة` : ""}`;
+        const label = el("span", "ai-plug-row__label", s.name);
+        label.dir = "auto";
+        main.append(serverBadge(s.name), label);
+        main.addEventListener("click", () => onManage?.({ serverId: s.id }));
+
+        const sw = toggleSwitch(s.enabled !== false, `تفعيل ${s.name}`, (on) => {
+          setMcpServerEnabled(s.id, on);
+          updateMainLists();
+        });
+        line.append(main, sw);
+        list.appendChild(line);
+      }
+      panel.appendChild(list);
+    }
+
+    panel.appendChild(divider());
+
+    const toolAccessBtn = el("button", "ai-plug-row ai-plug-row--sub");
+    toolAccessBtn.type = "button";
+    toolAccessBtn.append(
+      iconBox(ICON_SLIDERS),
+      el("span", "ai-plug-row__label", "وصول الأدوات"),
+      iconBox(ICON_CHEVRON_LEFT, "ai-plug-row__end"),
+    );
+    if (onOpenToolAccessMobile) {
+      toolAccessBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        onOpenToolAccessMobile();
+      });
+    } else {
+      bindSubmenuRow(
+        toolAccessBtn,
+        3,
+        "ai-plug-panel--access",
+        (sub) => buildToolAccessContent(sub, null),
+        "tool-access",
+      );
+    }
+    panel.appendChild(toolAccessBtn);
+  };
+
+  const buildFilesContent = (panel, onBackMobile) => {
+    panel.replaceChildren();
+    if (onBackMobile) {
+      panel.append(buildBackRow("إضافات", onBackMobile), divider());
+    }
+    const items = [
+      { icon: ICON_UPLOAD, label: "رفع ملف من الجهاز", onClick: () => onAttachFile?.() },
+      { icon: ICON_LIBRARY, label: "إرفاق امتحان أو مجلد", onClick: () => onAttachPlatform?.() },
+      { icon: ICON_SKILL, label: "رفع مهارة (.skill / SKILL.md)", onClick: () => onManage?.({ section: "skills" }) },
+    ];
+    for (const item of items) {
+      const btn = el("button", "ai-plug-row");
+      btn.type = "button";
+      btn.append(iconBox(item.icon), el("span", "ai-plug-row__label", item.label));
+      btn.addEventListener("click", () => item.onClick());
+      panel.appendChild(btn);
+    }
+  };
+
+  // Dynamic containers updated when search changes or a connector toggles
+  let searchInput = null;
+  let badgeStackEl = null;
+  let listEl = null;
+
+  const renderBadgeStack = () => {
+    if (!badgeStackEl) return;
+    badgeStackEl.replaceChildren();
+    const servers = listMcpServers();
+    const enabled = servers.filter((s) => s.enabled !== false);
+    const source = enabled.length ? enabled : servers;
+    const shown = source.slice(0, 3);
+    for (const s of shown) {
+      const b = serverBadge(s.name, { small: true });
+      if (s.enabled === false) b.classList.add("is-off");
+      badgeStackEl.appendChild(b);
+    }
+    if (source.length > 3) {
+      badgeStackEl.appendChild(el("span", "ai-plug-badge ai-plug-badge--sm ai-plug-badge--more", `+${source.length - 3}`));
+    }
+  };
+
+  const matches = (...values) => !query || values.join(" ").toLowerCase().includes(query);
+
+  const renderItemsList = () => {
+    if (!listEl) return;
+    listEl.replaceChildren();
+
+    const skills = getCachedSkillsSnapshot().filter((s) => matches(s.name, s.displayName, s.description));
+    const prompts = getMcpPromptActions().filter((p) => matches(p.command, p.label, p.description, p.badge));
+    const matchingServers = query
+      ? listMcpServers().filter((s) => matches(s.name, s.url))
+      : [];
+
+    const nodes = [];
+
+    if (matchingServers.length) {
+      nodes.push(el("div", "ai-plug-section-label", "الموصلات"));
+      for (const s of matchingServers) {
+        const line = el("div", "ai-plug-conn-row");
+        const main = el("button", "ai-plug-conn-row__main");
+        main.type = "button";
+        const label = el("span", "ai-plug-row__label", s.name);
+        label.dir = "auto";
+        main.append(serverBadge(s.name), label);
+        main.addEventListener("click", () => onManage?.({ serverId: s.id }));
+        const sw = toggleSwitch(s.enabled !== false, `تفعيل ${s.name}`, (on) => {
+          setMcpServerEnabled(s.id, on);
+          updateMainLists();
+        });
+        line.append(main, sw);
+        nodes.push(line);
+      }
+    }
+
+    for (const s of skills) {
+      const btn = el("button", "ai-plug-row ai-plug-row--item");
+      btn.type = "button";
+      btn.title = s.description ? `/${s.name} — ${s.description}` : `/${s.name}`;
+      const label = el("span", "ai-plug-row__label", s.displayName || s.name);
+      label.dir = "auto";
+      btn.append(iconBox(ICON_SKILL), label);
+      if (s.enabled === false) {
+        btn.classList.add("is-muted");
+        btn.append(el("span", "ai-plug-tag", "معطّلة"));
+      }
+      btn.addEventListener("click", async () => {
+        if (s.enabled === false) await setSkillEnabled(s.name, true);
+        onInvoke?.(s.name);
+      });
+      nodes.push(btn);
+    }
+
+    for (const p of prompts) {
+      const btn = el("button", "ai-plug-row ai-plug-row--item");
+      btn.type = "button";
+      btn.title = `${p.badge || "MCP"} · ${p.description || p.command}`;
+      const label = el("span", "ai-plug-row__label", p.label || p.promptName || p.command);
+      label.dir = "auto";
+      btn.append(serverBadge(p.badge || p.command), label);
+      btn.addEventListener("click", () => onInvoke?.(p.command));
+      nodes.push(btn);
+    }
+
+    if (nodes.length) listEl.append(...nodes);
+    else listEl.appendChild(el("div", "ai-plug-empty", query ? "لا توجد نتائج مطابقة." : "لا توجد مهارات أو أوامر بعد."));
+  };
+
+  const updateMainLists = () => {
+    renderBadgeStack();
+    renderItemsList();
+    if (!isCompact()) positionBeside(root, anchorBtn, { preferLeft: true, alignTop: false });
+  };
+
+  const renderMain = () => {
+    closeFromLevel(2);
+    root.replaceChildren();
+
+    if (isCompact() && drillView === "connectors") {
+      buildConnectorsContent(
+        root,
+        () => { drillView = null; renderMain(); },
+        () => { drillView = "tool-access"; renderMain(); },
+      );
+      positionBeside(root, anchorBtn, { preferLeft: true, alignTop: false });
+      return;
+    }
+    if (isCompact() && drillView === "files") {
+      buildFilesContent(root, () => { drillView = null; renderMain(); });
+      positionBeside(root, anchorBtn, { preferLeft: true, alignTop: false });
+      return;
+    }
+    if (isCompact() && drillView === "tool-access") {
+      buildToolAccessContent(root, () => { drillView = "connectors"; renderMain(); });
+      positionBeside(root, anchorBtn, { preferLeft: true, alignTop: false });
+      return;
+    }
+
+    // Search header
+    const searchWrap = el("div", "ai-plug-search");
+    searchWrap.appendChild(iconBox(ICON_SEARCH, "ai-plug-search__icon"));
+    searchInput = el("input", "ai-plug-search__input");
+    searchInput.type = "search";
+    searchInput.placeholder = "ابحث في الإضافات…";
+    searchInput.value = query;
+    searchInput.setAttribute("aria-label", "ابحث في الإضافات");
+    searchInput.addEventListener("input", () => {
+      query = searchInput.value.trim().toLowerCase();
+      renderItemsList();
+      if (!query) navGroup.hidden = false;
+      else navGroup.hidden = true;
+      positionBeside(root, anchorBtn, { preferLeft: true, alignTop: false });
+    });
+    searchWrap.appendChild(searchInput);
+
+    // Top submenu entries (Connectors + Files)
+    const navGroup = el("div", "ai-plug-nav");
+    navGroup.hidden = Boolean(query);
+
+    const connectorsBtn = el("button", "ai-plug-row ai-plug-row--sub");
+    connectorsBtn.type = "button";
+    badgeStackEl = el("span", "ai-plug-badge-stack");
+    connectorsBtn.append(
+      iconBox(ICON_CONNECTORS),
+      el("span", "ai-plug-row__label", "الموصلات"),
+      badgeStackEl,
+      iconBox(ICON_CHEVRON_LEFT, "ai-plug-row__end"),
+    );
+    bindSubmenuRow(
+      connectorsBtn,
+      2,
+      "ai-plug-panel--connectors",
+      (sub) => buildConnectorsContent(sub, null, null),
+      "connectors",
+    );
+
+    const filesBtn = el("button", "ai-plug-row ai-plug-row--sub");
+    filesBtn.type = "button";
+    filesBtn.append(
+      iconBox(ICON_FILES),
+      el("span", "ai-plug-row__label", "الملفات"),
+      iconBox(ICON_CHEVRON_LEFT, "ai-plug-row__end"),
+    );
+    bindSubmenuRow(
+      filesBtn,
+      2,
+      "ai-plug-panel--files",
+      (sub) => buildFilesContent(sub, null),
+      "files",
+    );
+
+    navGroup.append(connectorsBtn, filesBtn, divider());
+
+    // Scrollable skills & MCP prompts
+    listEl = el("div", "ai-plug-scroll");
+
+    // Hovering a plain item closes any open Level 2+ child flyout
+    listEl.addEventListener("pointerenter", () => {
+      if (!isCompact()) scheduleCloseFrom(2);
+    });
+
+    // Footer manage action
+    const footer = el("div", "ai-plug-footer");
+    footer.addEventListener("pointerenter", () => {
+      if (!isCompact()) scheduleCloseFrom(2);
+    });
+    const manageBtn = el("button", "ai-plug-row ai-plug-row--manage");
+    manageBtn.type = "button";
+    manageBtn.append(
+      iconBox(ICON_PLUG),
+      el("span", "ai-plug-row__label", "إدارة الإضافات والمهارات"),
+      iconBox(ICON_EXTERNAL, "ai-plug-row__end"),
+    );
+    manageBtn.addEventListener("click", () => onManage?.({}));
+    footer.appendChild(manageBtn);
+
+    root.append(searchWrap, navGroup, listEl, divider(), footer);
+    renderBadgeStack();
+    renderItemsList();
+  };
+
+  renderMain();
+  document.body.appendChild(root);
+  positionBeside(root, anchorBtn, { preferLeft: true, alignTop: false });
+  if (focusSearch) searchInput?.focus?.();
+
+  // Warm fresh skills from IndexedDB asynchronously without disturbing typing
+  void listAllSkills().then(() => {
+    if (!destroyed && !drillView) updateMainLists();
+  });
+
+  return {
+    el: root,
+    position: () => positionBeside(root, anchorBtn, { preferLeft: true, alignTop: false }),
+    contains: (node) => {
+      if (root.contains(node)) return true;
+      for (const entry of childFlyouts.values()) {
+        if (entry.el.contains(node)) return true;
+      }
+      return false;
+    },
+    destroy: () => {
+      if (destroyed) return;
+      destroyed = true;
+      closeFromLevel(2);
+      root.remove();
+    },
+  };
+}

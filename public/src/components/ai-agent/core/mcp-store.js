@@ -9,6 +9,27 @@
 import { apiUrl } from "../../../shared/api-base.js";
 
 const STORAGE_KEY = "ai_agent_mcp_servers_v1";
+const TOOL_ACCESS_KEY = "ai_agent_mcp_tool_access_v1";
+
+/** Returns `"lazy"` (load tools when needed) or `"eager"` (always loaded). */
+export function getMcpToolAccessMode() {
+  try {
+    const v = globalThis.localStorage?.getItem(TOOL_ACCESS_KEY);
+    return v === "lazy" ? "lazy" : "eager";
+  } catch {
+    return "eager";
+  }
+}
+
+export function setMcpToolAccessMode(mode) {
+  const next = mode === "lazy" ? "lazy" : "eager";
+  try {
+    globalThis.localStorage?.setItem(TOOL_ACCESS_KEY, next);
+  } catch {
+    // ignore storage errors
+  }
+  return next;
+}
 
 export const MCP_TOOL_CATEGORIES = [
   { id: "read", label: "قراءة فقط" },

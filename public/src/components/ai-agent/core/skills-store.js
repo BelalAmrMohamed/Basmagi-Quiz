@@ -8,7 +8,7 @@ const DB_NAME = "basmagi_ai_skills_v1";
 const STORE_NAME = "skills";
 const DISABLED_BUILTINS_KEY = "ai_agent_disabled_builtin_skills";
 
-export const SKILL_TOOL_NAMES = ["load_skill", "read_skill_resource", "create_skill"];
+export const SKILL_TOOL_NAMES = ["load_skill", "read_skill_resource", "create_skill", "edit_skill"];
 
 export const BUILTIN_SKILLS = [
   {
@@ -236,6 +236,48 @@ export function formatSkillsIndex(skills) {
     .join("\n");
 }
 
+/** Same wire format as ai-agent-result-cards.js createItemCardResult (kept here so this module stays DOM-free). */
+function skillCardResult(skill, updated) {
+  return `[PLATFORM_ITEM_CARD]${JSON.stringify({ kind: "skill", id: skill.name, title: skill.displayName, updated })}`;
+}
+
+function skillError(message, agentMessage) {
+  const err = new Error(message);
+  err.agentMessage = agentMessage;
+  return err;
+}
+
+async function editSkill(input) {
+  const name = String(input.name || "").trim().replace(/^\//, "");
+  const skill = await findSkillByName(name);
+  if (!skill) throw skillError(`لم يتم العثور على المهارة «${name}».`, `Skill "${name}" not found. Use create_skill for a new skill.`);
+  if (skill.builtIn) {
+    throw skillError("المهارات المدمجة لا يمكن تعديلها.", `"${skill.name}" is built-in and read-only. Use create_skill with a new name to make a customised copy.`);
+  }
+
+  let body = String(input.body || "").trim() || skill.body;
+  for (const edit of Array.isArray(input.edits) ? input.edits : []) {
+    const oldText = String(edit?.oldText || "");
+    if (!oldText || body.split(oldText).length !== 2) {
+      throw skillError("تعذر تطبيق التعديل على المهارة.", `edits[].oldText must match exactly once in SKILL.md: ${JSON.stringify(oldText.slice(0, 80))}. Nothing was changed.`);
+    }
+    body = body.replace(oldText, () => String(edit.newText ?? ""));
+  }
+
+  const next = { ...skill, body };
+  for (const key of ["displayName", "description"]) {
+    if (String(input[key] || "").trim()) next[key] = String(input[key]).trim();
+  }
+  if (Array.isArray(input.allowedTools)) next.allowedTools = input.allowedTools.map(String);
+  if (input.resources && typeof input.resources === "object") next.resources = { ...skill.resources, ...input.resources };
+
+  const changed = ["body", "displayName", "description", "allowedTools", "resources"]
+    .some((key) => JSON.stringify(next[key]) !== JSON.stringify(skill[key]));
+  if (!changed) throw skillError("لا يوجد أي تغيير على المهارة.", "edit_skill received no changes. Pass body, edits, description, displayName, allowedTools or resources.");
+
+  return skillCardResult(await saveCustomSkill(next), true);
+}
+
 /**
  * Built-in handler for load_skill and read_skill_resource.
  * Returns null if the tool is not a skill tool.
@@ -280,6 +322,8 @@ export async function handleBuiltinSkillToolCall(toolCall) {
     return `## ${skill.name}/${path}\n\n${content}`;
   }
 
+  if (toolCall?.name === "edit_skill") return editSkill(toolCall.input || {});
+
   if (toolCall?.name === "create_skill") {
     const input = toolCall?.input || {};
     const rawName = String(input.name || "").trim();
@@ -294,6 +338,9 @@ export async function handleBuiltinSkillToolCall(toolCall) {
       .toLowerCase()
       .replace(/[^a-z0-9\u0600-\u06FF_-]+/g, "-")
       .replace(/^-+|-+$/g, "") || "custom-skill";
+    if (await findSkillByName(slug)) {
+      throw skillError(`توجد مهارة بالاسم «${slug}» بالفعل.`, `Skill "${slug}" already exists. Use edit_skill to change it, or choose another name.`);
+    }
     const allowedTools = Array.isArray(input.allowedTools) ? input.allowedTools.map(String) : [];
     const resources = input.resources && typeof input.resources === "object" ? input.resources : {};
     const saved = await saveCustomSkill({
@@ -310,7 +357,7 @@ export async function handleBuiltinSkillToolCall(toolCall) {
       source: "created-by-agent",
       updatedAt: Date.now(),
     });
-    return `Created skill "${saved.displayName}" (/${saved.name}) and enabled it in Skills. Users can invoke it with /${saved.name} or view/edit it in the «المهارات» panel.`;
+    return skillCardResult(saved, false);
   }
 
   return null;

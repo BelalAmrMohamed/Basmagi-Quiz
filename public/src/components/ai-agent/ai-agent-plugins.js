@@ -51,7 +51,7 @@ function hostOf(url) {
   try { return new URL(url).hostname; } catch { return String(url || ""); }
 }
 
-export function createPluginsPanel({ onBack, onChanged } = {}) {
+export function createPluginsPanel({ onBack, onChanged, target } = {}) {
   const root = document.createElement("div");
   root.className = "ai-agent-plugins";
   root.dir = "rtl";
@@ -201,6 +201,10 @@ export function createPluginsPanel({ onBack, onChanged } = {}) {
 
     const form = document.createElement("form");
     form.className = "ai-agent-mcp-form";
+
+    const intro = document.createElement("div");
+    intro.className = "ai-agent-mcp-form__intro";
+    intro.innerHTML = `<span class="ai-agent-plugin-card__icon">${PLUG_ICON}</span><p>اربط المساعد بأدوات خارجية عبر خادم MCP. أضف فقط الخوادم التي تثق بها.</p>`;
 
     const nameField = document.createElement("label");
     nameField.className = "ai-agent-mcp-form__field";
@@ -354,7 +358,7 @@ export function createPluginsPanel({ onBack, onChanged } = {}) {
       }
     });
 
-    form.append(nameField, urlField, authSection, probeResultEl, actions);
+    form.append(intro, nameField, urlField, authSection, probeResultEl, actions);
     content.appendChild(form);
   }
 
@@ -366,6 +370,13 @@ export function createPluginsPanel({ onBack, onChanged } = {}) {
 
     const wrap = document.createElement("div");
     wrap.className = "ai-agent-mcp-detail";
+
+    const head = document.createElement("div");
+    head.className = "ai-agent-mcp-head";
+    head.innerHTML = `<span class="ai-agent-plugin-card__icon">${PLUG_ICON}</span><div><h3 dir="auto"></h3><p></p></div>`;
+    head.querySelector("h3").textContent = server.name;
+    head.querySelector("p").textContent = `موصّل مخصص · ${hostOf(server.url)}`;
+    wrap.appendChild(head);
 
     // Tabs matching Claude.ai screenshot 2
     const tabs = document.createElement("div");
@@ -490,70 +501,107 @@ export function createPluginsPanel({ onBack, onChanged } = {}) {
         none.textContent = "لم يتم اكتشاف أي أدوات في هذا الخادم.";
         wrap.appendChild(none);
       } else {
+        const hint = document.createElement("p");
+        hint.className = "ai-agent-mcp-hint";
+        hint.textContent = "اختر متى يُسمح للمساعد باستخدام هذه الأدوات.";
+        wrap.appendChild(hint);
         for (const cat of MCP_TOOL_CATEGORIES) {
           const catTools = tools.filter((t) => classifyMcpTool(t) === cat.id);
-          if (!catTools.length) continue;
-
-          const sec = document.createElement("section");
-          sec.className = "ai-agent-mcp-cat";
-          const secHead = document.createElement("div");
-          secHead.className = "ai-agent-mcp-cat__head";
-          const secTitle = document.createElement("h4");
-          secTitle.textContent = `${cat.label} (${catTools.length})`;
-          secHead.appendChild(secTitle);
-
-          if (cat.id === "read") {
-            const allowAllBtn = document.createElement("button");
-            allowAllBtn.type = "button";
-            allowAllBtn.className = "ai-agent-tool-card__mini-btn";
-            allowAllBtn.textContent = "السماح للكل";
-            allowAllBtn.addEventListener("click", () => {
-              const updated = setBulkMcpCategoryPermission(server.id, "read", "allow");
-              servers = listMcpServers();
-              if (updated) renderMcpDetail(updated);
-            });
-            secHead.appendChild(allowAllBtn);
-          }
-          sec.appendChild(secHead);
-
-          for (const t of catTools) {
-            const row = document.createElement("div");
-            row.className = "ai-agent-mcp-tool-row";
-            const info = document.createElement("div");
-            info.className = "ai-agent-mcp-tool-row__info";
-            const nm = document.createElement("code");
-            nm.dir = "ltr";
-            nm.textContent = t.name;
-            const d = document.createElement("span");
-            d.dir = "auto";
-            d.textContent = String(t.description || "").slice(0, 120);
-            info.append(nm, d);
-
-            const sel = document.createElement("select");
-            sel.className = "ai-agent-mcp-perm-select";
-            const cur = getMcpToolPermission(server, t);
-            for (const m of MCP_PERMISSION_MODES) {
-              const opt = document.createElement("option");
-              opt.value = m.id;
-              opt.textContent = m.label;
-              if (m.id === cur) opt.selected = true;
-              sel.appendChild(opt);
-            }
-            sel.addEventListener("change", () => {
-              setMcpToolPermission(server.id, t.name, sel.value);
-              servers = listMcpServers();
-              server.toolPermissions = { ...(server.toolPermissions || {}), [t.name]: sel.value };
-              onChanged?.();
-            });
-            row.append(info, sel);
-            sec.appendChild(row);
-          }
-          wrap.appendChild(sec);
+          if (catTools.length) wrap.appendChild(renderToolCategory(server, cat, catTools));
         }
       }
     }
 
     content.appendChild(wrap);
+  }
+
+  const PERM_ICONS = {
+    allow: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>',
+    ask: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>',
+    disabled: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m5.7 5.7 12.6 12.6"/></svg>',
+  };
+  const collapsedCats = new Set();
+
+  function renderToolCategory(server, cat, catTools) {
+    const sec = document.createElement("section");
+    sec.className = "ai-agent-mcp-cat";
+    const head = document.createElement("div");
+    head.className = "ai-agent-mcp-cat__head";
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "ai-agent-mcp-cat__toggle";
+    const open = !collapsedCats.has(cat.id);
+    toggle.setAttribute("aria-expanded", String(open));
+    toggle.textContent = `${open ? "▾" : "◂"} ${cat.label} (${catTools.length})`;
+    toggle.addEventListener("click", () => {
+      if (open) collapsedCats.add(cat.id);
+      else collapsedCats.delete(cat.id);
+      renderMcpDetail(server);
+    });
+
+    const bulk = document.createElement("select");
+    bulk.className = "ai-agent-mcp-perm-select";
+    bulk.setAttribute("aria-label", `صلاحية كل أدوات ${cat.label}`);
+    const modes = new Set(catTools.map((t) => getMcpToolPermission(server, t)));
+    if (modes.size > 1) bulk.add(new Option("مخصص", "", true, true));
+    for (const m of MCP_PERMISSION_MODES) bulk.add(new Option(m.label, m.id, false, modes.size === 1 && modes.has(m.id)));
+    bulk.addEventListener("change", () => {
+      if (!bulk.value) return;
+      const updated = setBulkMcpCategoryPermission(server.id, cat.id, bulk.value);
+      servers = listMcpServers();
+      onChanged?.();
+      if (updated) renderMcpDetail(updated);
+    });
+    head.append(toggle, bulk);
+    sec.appendChild(head);
+    if (!open) return sec;
+
+    const body = document.createElement("div");
+    body.className = "ai-agent-mcp-cat__body";
+    for (const t of catTools) {
+      const row = document.createElement("div");
+      row.className = "ai-agent-mcp-tool-row";
+      const info = document.createElement("button");
+      info.type = "button";
+      info.className = "ai-agent-mcp-tool-row__info";
+      info.setAttribute("aria-expanded", "false");
+      const nm = document.createElement("code");
+      nm.dir = "ltr";
+      nm.textContent = t.name;
+      const d = document.createElement("span");
+      d.dir = "auto";
+      d.textContent = String(t.description || "");
+      info.append(nm, d);
+      info.addEventListener("click", () => {
+        info.setAttribute("aria-expanded", String(row.classList.toggle("is-open")));
+      });
+
+      const group = document.createElement("div");
+      group.className = "ai-agent-mcp-perm";
+      group.setAttribute("role", "group");
+      group.setAttribute("aria-label", t.name);
+      const current = getMcpToolPermission(server, t);
+      for (const m of MCP_PERMISSION_MODES) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.innerHTML = PERM_ICONS[m.id] || "";
+        b.title = m.label;
+        b.setAttribute("aria-label", m.label);
+        b.setAttribute("aria-pressed", String(m.id === current));
+        b.addEventListener("click", () => {
+          setMcpToolPermission(server.id, t.name, m.id);
+          servers = listMcpServers();
+          server.toolPermissions = { ...(server.toolPermissions || {}), [t.name]: m.id };
+          onChanged?.();
+          renderMcpDetail(server);
+        });
+        group.appendChild(b);
+      }
+      row.append(info, group);
+      body.appendChild(row);
+    }
+    sec.appendChild(body);
+    return sec;
   }
 
   // ── Skill Detail View ─────────────────────────────────────────────────────
@@ -687,6 +735,14 @@ export function createPluginsPanel({ onBack, onChanged } = {}) {
     const list = document.createElement("div");
     list.className = "ai-agent-plugins__list";
 
+    const heading = (text) => {
+      const h = document.createElement("h3");
+      h.className = "ai-agent-plugins__section";
+      h.textContent = text;
+      list.appendChild(h);
+    };
+    if (filteredServers.length) heading(`الموصلات (${filteredServers.length})`);
+
     for (const server of filteredServers) {
       const row = document.createElement("article");
       row.className = `ai-agent-plugin-card${server.enabled === false ? " is-disabled" : ""}`;
@@ -727,6 +783,7 @@ export function createPluginsPanel({ onBack, onChanged } = {}) {
       list.appendChild(row);
     }
 
+    if (filteredSkills.length) heading(`المهارات (${filteredSkills.length})`);
     for (const skill of filteredSkills) {
       const row = document.createElement("article");
       row.className = `ai-agent-plugin-card${skill.enabled === false ? " is-disabled" : ""}`;
@@ -797,10 +854,29 @@ export function createPluginsPanel({ onBack, onChanged } = {}) {
     } else renderList();
   }
 
-  void listAllSkills().then((all) => {
-    skills = all;
+  /** Jumps to a skill's or connector's detail view ({ skillName } | { serverId }). */
+  async function showTarget(next) {
+    skills = await listAllSkills();
+    servers = listMcpServers();
+    const skill = next?.skillName && skills.find((s) => s.name === next.skillName);
+    if (skill) {
+      selectedSkill = skill;
+      view = "skill-detail";
+    } else if (next?.serverId) {
+      selectedServerId = next.serverId;
+      mcpTab = "overview";
+      view = "mcp-detail";
+    } else if (next?.action === "add-mcp") {
+      view = "add-mcp";
+    } else {
+      view = "list";
+      if (next?.section === "skills" || next?.section === "connectors") filter = next.section;
+      if (next?.skillName) showNotice("err", `المهارة «${next.skillName}» لم تعد موجودة.`);
+    }
     render();
-  });
+  }
+  root.showTarget = showTarget;
+  void showTarget(target);
 
   return root;
 }

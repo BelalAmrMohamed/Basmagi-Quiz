@@ -888,6 +888,36 @@ export const CREATE_SKILL_TOOL = {
   },
 };
 
+export const EDIT_SKILL_TOOL = {
+  name: "edit_skill",
+  description:
+    "Update an EXISTING custom skill (never use create_skill for this). Call load_skill first to read the current SKILL.md. Prefer small 'edits' for targeted changes; pass 'body' only to rewrite it. Fields you omit are kept. Built-in skills are read-only.",
+  input_schema: {
+    type: "object",
+    properties: {
+      name: { type: "string", description: "Exact name of the existing skill." },
+      edits: {
+        type: "array",
+        description: "Search-and-replace edits applied to SKILL.md in order.",
+        items: {
+          type: "object",
+          properties: {
+            oldText: { type: "string", description: "Text that occurs exactly once in SKILL.md." },
+            newText: { type: "string", description: "Replacement text." },
+          },
+          required: ["oldText", "newText"],
+        },
+      },
+      body: { type: "string", description: "Complete new SKILL.md instructions (full rewrite)." },
+      displayName: { type: "string", description: "New display title." },
+      description: { type: "string", description: "New short description." },
+      allowedTools: { type: "array", items: { type: "string" }, description: "Replaces the recommended tool names." },
+      resources: { type: "object", description: "Map of relative path -> text to add or overwrite." },
+    },
+    required: ["name"],
+  },
+};
+
 export const ASK_USER_TOOL = {
   name: "ask_user",
   description:
@@ -903,7 +933,7 @@ export const ASK_USER_TOOL = {
           type: "object",
           properties: {
             id: { type: "string", description: "Short unique id for the question." },
-            question: { type: "string", description: "Clear question text." },
+            question: { type: "string", description: "Clear question text. Markdown allowed; wrap math in $...$." },
             type: { type: "string", enum: ["single", "multi", "text"], description: "single = radio buttons, multi = checkboxes, text = free-text essay." },
             options: { type: "array", items: { type: "string" }, description: "Clickable choices for single/multi questions." },
             allowCustom: { type: "boolean", description: "Allow a custom typed answer (default true for single/multi)." },

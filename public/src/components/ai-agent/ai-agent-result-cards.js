@@ -66,6 +66,11 @@ function itemCardSummaryEn(item) {
 export function platformItemCardModelSummary(value, { lang = "ar" } = {}) {
   const item = parseResult(value, ITEM_CARD_PREFIX);
   if (!item) return value;
+  if (item.kind === "skill") {
+    return lang === "en"
+      ? `The skill /${item.id} was ${item.updated ? "updated" : "created and enabled"}; a card that opens it was shown in the chat.`
+      : `تم ${item.updated ? "تحديث" : "إنشاء وتفعيل"} المهارة /${item.id}، وظهرت بطاقة تفتحها في المحادثة.`;
+  }
   if (lang === "en") return itemCardSummaryEn(item);
   const names = { quiz: "الامتحان", lesson: "الدرس", notebook: "الدفتر", folder: "المجلد", course: "المادة" };
   if (item.kind === "youtube_video" || item.kind === "youtube_playlist") {
@@ -109,12 +114,14 @@ const ITEM_KIND_ICONS = {
   youtube_playlist: ATTACHMENT_YOUTUBE_ICON_SVG,
   // folder
   folder: svg('<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z"/>'),
+  // stacked layers: a skill
+  skill: svg('<path d="M12 2 2 7l10 5 10-5-10-5z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/>'),
   // graduation cap: a course
   course: svg('<path d="M22 10 12 5 2 10l10 5 10-5z"/><path d="M6 12v5c3 2 9 2 12 0v-5"/><path d="M22 10v6"/>'),
 };
 const LINK_ARROW_ICON = svg('<path d="M19 12H5"/><path d="m12 19-7-7 7-7"/>');
 
-const CARD_KINDS = ["quiz", "lesson", "notebook", "folder", "course", "youtube_video", "youtube_playlist"];
+const CARD_KINDS = ["quiz", "lesson", "notebook", "folder", "course", "youtube_video", "youtube_playlist", "skill"];
 
 async function openYoutubeItem(item) {
   try {
@@ -147,10 +154,12 @@ export function renderPlatformItemCard(value) {
   if (!item || !CARD_KINDS.includes(item.kind)) return null;
 
   const labelByKind = {
+    skill: item.updated ? "مهارة محدَّثة" : "مهارة جديدة",
     quiz: "امتحان جديد", lesson: "درس جديد", notebook: "دفتر جديد", folder: "مجلد جديد", course: "مادة جديدة",
     youtube_video: ATTACHMENT_KIND_LABEL_AR.youtube_video, youtube_playlist: ATTACHMENT_KIND_LABEL_AR.youtube_playlist,
   };
   const actionByKind = {
+    skill: "افتح المهارة",
     quiz: "ابدأ الامتحان", lesson: "افتح الدرس", notebook: "افتح الدفتر", folder: "افتح المجلد", course: "افتح المادة",
     youtube_video: "شغّل الفيديو", youtube_playlist: "افتح القائمة",
   };
@@ -178,7 +187,19 @@ export function renderPlatformItemCard(value) {
 
   card.append(icon, copy);
 
-  if (isYoutube && item.id) {
+  if (item.kind === "skill") {
+    const open = document.createElement("button");
+    open.type = "button";
+    open.className = "ai-agent-created-item-action";
+    open.addEventListener("click", () => {
+      window.dispatchEvent(new CustomEvent("ai-agent:open-plugins", { detail: { skillName: item.id, anchor: open } }));
+    });
+    const text = document.createElement("span");
+    text.textContent = actionByKind.skill;
+    open.appendChild(text);
+    open.insertAdjacentHTML("beforeend", LINK_ARROW_ICON);
+    card.appendChild(open);
+  } else if (isYoutube && item.id) {
     // YouTube items open in their floating window (no route), loaded on demand.
     const open = document.createElement("button");
     open.type = "button";

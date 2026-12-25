@@ -654,13 +654,26 @@ function setChatPanelForPageKey(key, chatPanel) {
 // close it and focus returns to `returnFocus` (the gear button when it was the opener).
 let activeSettingsLayer = null;
 let activePluginsLayer = null;
+let activePluginsPanel = null;
 
-function openPluginsView(anchor, returnFocus) {
-  if (activePluginsLayer?.isOpen()) return activePluginsLayer;
+// Skill result cards, token tooltips and the composer menu ask for the panel through this event.
+globalThis.window?.addEventListener?.("ai-agent:open-plugins", (event) => {
+  const { anchor, ...target } = event.detail || {};
+  // Cards, tooltips and menu rows can leave the DOM: fall back to the window itself.
+  openPluginsView(anchor?.closest?.(".ai-agent-panel") || null, anchor, target);
+});
+
+function openPluginsView(anchor, returnFocus, target) {
+  if (activePluginsLayer?.isOpen()) {
+    activePluginsPanel?.showTarget?.(target);
+    return activePluginsLayer;
+  }
   let layer = null;
   const panel = createPluginsPanel({
     onBack: () => layer?.close(),
+    target,
   });
+  activePluginsPanel = panel;
   layer = openWindowLayer(anchor || activeWindow?.el, {
     content: panel,
     label: "المهارات والإضافات",

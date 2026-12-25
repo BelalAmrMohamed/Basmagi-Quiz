@@ -12,6 +12,7 @@ export const TOOL_METADATA = {
   load_skill: { label: "تفعيل مهارة", statusLabel: "قراءة تعليمات المهارة…", badge: "Skill", icon: "guide" },
   read_skill_resource: { label: "قراءة مرجع مهارة", statusLabel: "قراءة ملف مرجعي…", badge: "Skill", icon: "info" },
   create_skill: { label: "إنشاء مهارة", statusLabel: "إنشاء المهارة وحفظها…", badge: "Skill", icon: "guide" },
+  edit_skill: { label: "تعديل مهارة", statusLabel: "تحديث المهارة…", badge: "Skill", icon: "edit" },
   ask_user: { label: "أسئلة سريعة", statusLabel: "بانتظار إجاباتك…", badge: "Ask", icon: "info" },
   edit_pdf: { label: "تعديل PDF", statusLabel: "تعديل ملف PDF…", badge: "PDF", icon: "pdf" },
   create_pdf: { label: "إنشاء PDF", statusLabel: "إنشاء ملف PDF…", badge: "PDF", icon: "pdf" },

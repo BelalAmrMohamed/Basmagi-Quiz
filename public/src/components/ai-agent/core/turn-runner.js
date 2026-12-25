@@ -75,7 +75,21 @@ export function findSupersededTreeAttachments(history) {
 /** Tools that create / change / remove library items: restored attachments must be looked up again afterwards. */
 export const LIBRARY_MUTATING_TOOL = /^(create|edit|delete|rename|move|add|remove|update)_/;
 
+/** `Tokens: 41K in · 410 out · 2 tools · 14.2s` (tools and time are omitted when zero/unknown). */
+export function formatUsageLine({ input = 0, output = 0, tools = 0, durationMs = 0 } = {}) {
+  const short = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
+  const parts = [`Tokens: ${short.format(input)} in`, `${short.format(output)} out`];
+  if (tools) parts.push(`${tools} ${tools === 1 ? "tool" : "tools"}`);
+  if (durationMs) {
+    const seconds = durationMs / 1000;
+    parts.push(seconds < 60 ? `${seconds.toFixed(1)}s` : `${Math.floor(seconds / 60)}m ${Math.floor(seconds % 60)}s`);
+  }
+  return parts.join(" · ");
+}
+
 export async function runTurn(deps) {
+  const startedAt = Date.now();
+  let toolCount = 0;
   const total = { input: 0, output: 0 };
   const {
     history, signal, sessionExecutedTools, pendingUndoNotes, settings, auth, apiUrl, serializeWireMessage,
@@ -175,6 +189,7 @@ export async function runTurn(deps) {
         ? (tc, card, sig) => ui.confirmToolCall(tc, card, sig)
         : undefined,
       executeToolCall: async (toolCall) => {
+        toolCount += 1;
         const attachmentHandler = getAttachmentToolHandler ? getAttachmentToolHandler() : null;
         const handler = ATTACHMENT_TOOLS.includes(toolCall?.name) && attachmentHandler ? attachmentHandler : onToolCall;
         if (typeof handler !== "function") {
@@ -245,7 +260,7 @@ export async function runTurn(deps) {
     // Cards go at the very bottom of this response (after the final text),
     // also when the turn errored or was stopped after items were created.
     ui.flushResultCards(pendingResultCards);
-    if (total.input || total.output) ui.showUsage?.(total);
+    if (total.input || total.output) ui.showUsage?.({ ...total, tools: toolCount, durationMs: Date.now() - startedAt });
     ui.finish();
   }
 }

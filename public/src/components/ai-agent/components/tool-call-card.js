@@ -53,6 +53,9 @@ function formatToolOutputForDisplay(raw) {
 
   const item = tryParse("[PLATFORM_ITEM_CARD]");
   if (item) {
+    if (item.kind === "skill") {
+      return `${item.updated ? "تم تحديث المهارة" : "تم إنشاء المهارة"}: ${item.title || item.id} (/${item.id})`;
+    }
     const bits = [item.title || "عنصر", item.detail, item.destination].filter(Boolean);
     return item.existing
       ? `العنصر موجود بالفعل: ${bits.join(" · ")}`

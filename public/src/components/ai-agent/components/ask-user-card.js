@@ -5,19 +5,32 @@
 // answer inputs, and free-text/essay questions.
 // =============================================================================
 
+/** Wraps a bare TeX string (e.g. `O(\\log n)`) in `$…$` so it renders as math. */
+export function toMathMarkdown(text) {
+  const s = String(text || "");
+  if (!/\\[a-zA-Z]+/.test(s) || /[$`\u0600-\u06FF]/.test(s) || s.includes("\\(") || s.includes("\\[")) return s;
+  return `$${s}$`;
+}
+
 /**
  * Renders an inline interactive question card and returns a Promise resolving
  * to the formatted answer string (sent back to the model as the tool result).
  *
  * @param {object} input - `{ title?: string, questions: Array<{id?, question, type, options?, allowCustom?, placeholder?}> }`
- * @param {{ container: HTMLElement, signal?: AbortSignal }} opts
+ * @param {{ container: HTMLElement, signal?: AbortSignal, renderMarkdown?: (md: string) => string }} opts
  * @returns {Promise<string>}
  */
-export function promptAskUserCard(input, { container, signal } = {}) {
+export function promptAskUserCard(input, { container, signal, renderMarkdown } = {}) {
   const questions = Array.isArray(input?.questions) ? input.questions.slice(0, 5) : [];
   if (!questions.length) {
     return Promise.resolve("No questions were provided.");
   }
+
+  // renderMarkdown is the app's sanitising renderer; without it the text stays plain.
+  const setRich = (el, text) => {
+    if (renderMarkdown) el.innerHTML = renderMarkdown(toMathMarkdown(text));
+    else el.textContent = text;
+  };
 
   return new Promise((resolve) => {
     const card = document.createElement("div");
@@ -45,7 +58,8 @@ export function promptAskUserCard(input, { container, signal } = {}) {
 
       const legend = document.createElement("legend");
       legend.className = "ai-agent-ask-card__prompt";
-      legend.textContent = `${idx + 1}. ${String(q?.question || "")}`;
+      legend.dir = "auto";
+      setRich(legend, String(q?.question || ""));
       block.appendChild(legend);
 
       if (qType === "text" || !options.length) {
@@ -73,7 +87,8 @@ export function promptAskUserCard(input, { container, signal } = {}) {
           inp.name = groupName;
           inp.value = optText;
           const span = document.createElement("span");
-          span.textContent = optText;
+          span.dir = "auto";
+          setRich(span, optText);
           label.append(inp, span);
           optsWrap.appendChild(label);
           inputs.push(inp);
@@ -128,9 +143,49 @@ export function promptAskUserCard(input, { container, signal } = {}) {
     skipBtn.className = "ai-agent-ask-card__skip";
     skipBtn.textContent = "تخطي";
 
-    footer.append(submitBtn, skipBtn);
+    const makeBtn = (cls, text) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = cls;
+      b.textContent = text;
+      return b;
+    };
+    const backBtn = makeBtn("ai-agent-ask-card__nav", "السابق");
+    const nextBtn = makeBtn("ai-agent-ask-card__submit", "التالي");
+    const step = document.createElement("span");
+    step.className = "ai-agent-ask-card__step";
+    step.dir = "ltr";
+    step.setAttribute("aria-live", "polite");
+
+    // One question at a time: every block stays in the form (answers are kept), only one is shown.
+    const blocks = Array.from(form.children);
+    const total = blocks.length;
+    let current = 0;
+    const showStep = (index, focus = true) => {
+      current = Math.max(0, Math.min(index, total - 1));
+      blocks.forEach((b, i) => { b.hidden = i !== current; });
+      step.textContent = `${current + 1} / ${total}`;
+      step.hidden = backBtn.hidden = total < 2;
+      backBtn.disabled = current === 0;
+      nextBtn.hidden = current === total - 1;
+      submitBtn.hidden = current !== total - 1;
+      if (focus) blocks[current].querySelector("textarea, input")?.focus?.();
+    };
+    backBtn.addEventListener("click", () => showStep(current - 1));
+    nextBtn.addEventListener("click", () => showStep(current + 1));
+
+    const navGroup = document.createElement("div");
+    navGroup.className = "ai-agent-ask-card__nav-group";
+    navGroup.append(backBtn, nextBtn, submitBtn);
+
+    const metaGroup = document.createElement("div");
+    metaGroup.className = "ai-agent-ask-card__meta-group";
+    metaGroup.append(step, skipBtn);
+
+    footer.append(navGroup, metaGroup);
     form.appendChild(footer);
     card.appendChild(form);
+    showStep(0, false);
 
     let settled = false;
     const finish = (skipped, answers) => {
@@ -138,6 +193,9 @@ export function promptAskUserCard(input, { container, signal } = {}) {
       settled = true;
       signal?.removeEventListener?.("abort", onAbort);
       card.classList.add("is-answered");
+      // Show every question again so the answered card reads as a record.
+      blocks.forEach((b) => { b.hidden = false; });
+      footer.hidden = true;
       form.querySelectorAll("input, textarea, button").forEach((el) => {
         el.disabled = true;
       });
@@ -154,6 +212,8 @@ export function promptAskUserCard(input, { container, signal } = {}) {
 
     form.addEventListener("submit", (e) => {
       e.preventDefault();
+      // Enter inside an input moves to the next question instead of sending early.
+      if (current < total - 1) return showStep(current + 1);
       finish(false, collectors.map((fn) => fn()));
     });
     skipBtn.addEventListener("click", () => finish(true, []));
@@ -161,8 +221,10 @@ export function promptAskUserCard(input, { container, signal } = {}) {
     if (container) {
       container.appendChild(card);
       container.scrollTop = container.scrollHeight;
+      // Again after layout/KaTeX sizing, so the footer is not left under the composer.
+      globalThis.requestAnimationFrame?.(() => card.scrollIntoView?.({ block: "nearest" }));
     }
     const firstInput = form.querySelector("textarea, input[type='text'], input[type='radio'], input[type='checkbox']");
-    firstInput?.focus?.();
+    firstInput?.focus?.({ preventScroll: true });
   });
 }
