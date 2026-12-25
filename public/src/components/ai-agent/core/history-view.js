@@ -7,6 +7,7 @@
 import { buildHistoryRenderPlan } from "./history-render.js";
 import { toolErrorMessage } from "./model-context.js";
 import { createToolGroupAccordion } from "../components/tool-group.js";
+import { createPlanCard } from "../components/plan-card.js";
 
 export function createHistoryView({
   document, messagesEl, appendMessage, buildThinkingBlock, createToolCallCard, renderResultCard, renderCreatorCard,
@@ -18,9 +19,14 @@ export function createHistoryView({
     const pendingCards = [];
     const flushPendingCards = () => appendResultCardsGroup(pendingCards.splice(0));
     const thinkingBlockFor = (thinking) => buildThinkingBlock(thinking.parts, { dir: detectDirection(thinking.directionText), durationMs: thinking.durationMs });
+    let planCard = null; // one per turn
     for (const entry of buildHistoryRenderPlan(history)) {
       const m = history[entry.index];
-      if (entry.kind === "tool") {
+      if (m.role === "user") planCard = null;
+      if (entry.kind === "tool" && m.toolName === "update_plan" && !m.isError) {
+        if (planCard) planCard.update(entry.toolInput);
+        else messagesEl.appendChild((planCard = createPlanCard(entry.toolInput, document)));
+      } else if (entry.kind === "tool") {
         const card = createToolCallCard({
           id: m.toolCallId,
           name: m.toolName || "tool",

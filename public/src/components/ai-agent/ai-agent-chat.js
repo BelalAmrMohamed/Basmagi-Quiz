@@ -49,7 +49,13 @@ import { openAttachmentPreview } from "./ai-agent-attachment-preview.js";
 import { runTurn, formatUsageLine } from "./core/turn-runner.js";
 import { handleBuiltinFileToolCall } from "./core/file-tools.js";
 import { handleBuiltinSkillToolCall, warmupSkillsCache, getCachedSkillsSnapshot, formatSkillsIndex } from "./core/skills-store.js";
-import { getEnabledMcpToolSchemas, resolveMcpToolCall, getMcpToolPermission, callMcpTool } from "./core/mcp-store.js";
+import { getEnabledMcpToolSchemas, resolveMcpToolCall, getMcpToolPermission, callMcpTool, getMcpToolAccessMode } from "./core/mcp-store.js";
+import { resolveActiveTools, describeActivation } from "./core/tool-groups.js";
+import { formatPlanText } from "./core/plan.js";
+import { formatLearnerProfile, handleMemoryToolCall, isMemoryEnabled } from "./core/learner-memory.js";
+import { buildQuizHistory } from "./core/quiz-history.js";
+import { listMistakes } from "../../shared/quiz-mistakes.js";
+import { createPlanCard } from "./components/plan-card.js";
 import { toPersistedMessages, serializeWireMessage as buildWireMessage } from "./core/chat-messages.js";
 import { pruneToolResults } from "./core/stored-results.js";
 import { isQuizDataResult, isCreatorInfoResult } from "./core/model-context.js";
@@ -1815,6 +1821,17 @@ export function createChatPanel(options = {}) {
     const { key: ownKey, hasKey: hasOwnKey } = getOwnKey();
     const provider = getSelectedProvider();
 
+    const mcpSchemas = getEnabledMcpToolSchemas();
+    const toolOptions = () => ({
+      toolNames: isMemoryEnabled() ? toolNames : toolNames?.filter((n) => n !== "save_memory" && n !== "delete_memory"),
+      customTools: mcpSchemas,
+      history,
+      lazyMcp: getMcpToolAccessMode() === "lazy",
+      serverOf: (name) => resolveMcpToolCall(name)?.server?.name,
+    });
+    const activeTools = () => resolveActiveTools(toolOptions());
+    let planCard = null;
+
     await runTurn({
       history,
       signal: currentAbortController.signal,
@@ -1829,8 +1846,8 @@ export function createChatPanel(options = {}) {
         systemPrompt: getSystemPrompt(pageKey, defaultSystemPrompt),
         replyLanguage: getReplyLanguage(), // "auto" or a language the user chose in the settings
         enableTools,
-        toolNames,
-        customTools: getEnabledMcpToolSchemas(),
+        toolNames: () => activeTools().toolNames,
+        customTools: () => activeTools().customTools,
         contextPrompt,
         contextSummary,
         sessionContext: () => ({
@@ -1842,6 +1859,8 @@ export function createChatPanel(options = {}) {
           theme: document.documentElement?.dataset?.theme || "",
           keyMode: hasOwnKey ? "own-key" : "platform-key",
           availableSkills: formatSkillsIndex(getCachedSkillsSnapshot()),
+          learnerProfile: formatLearnerProfile(),
+          deferredTools: enableTools ? activeTools().deferred : [],
         }),
       },
       auth: { isAdminAuthenticated, getAdminToken, isJwtExpired, getUserToken },
@@ -1854,6 +1873,14 @@ export function createChatPanel(options = {}) {
             signal: currentAbortController?.signal,
             renderMarkdown,
           });
+        }
+        if (toolCall?.name === "activate_tools") return describeActivation(toolCall.input, toolOptions());
+        if (toolCall?.name === "update_plan") return formatPlanText(toolCall.input);
+        if (toolCall?.name === "save_memory" || toolCall?.name === "delete_memory") return handleMemoryToolCall(toolCall, ctx);
+        if (toolCall?.name === "get_quiz_history") {
+          let attempts = [];
+          try { attempts = JSON.parse(localStorage.getItem("quiz_user_profile") || "null")?.history || []; } catch { /* corrupt or blocked */ }
+          return buildQuizHistory({ attempts, mistakes: listMistakes() }, toolCall.input || {});
         }
         if (typeof toolCall?.name === "string" && toolCall.name.startsWith("mcp__")) {
           return callMcpTool(toolCall.name, toolCall.input || {});
@@ -1947,6 +1974,17 @@ export function createChatPanel(options = {}) {
         },
         addToolCard: (tc) => {
           if (isStaleTurn()) return null;
+          if (tc.name === "update_plan") {
+            if (planCard?.isConnected) planCard.update(tc.input);
+            else {
+              if (messagesEl.querySelector(".ai-agent-msg--empty")) messagesEl.innerHTML = "";
+              planCard = createPlanCard(tc.input || {});
+              messagesEl.appendChild(planCard);
+              currentToolGroup = null;
+              typingController.moveToBottom();
+            }
+            return planCard;
+          }
           const card = createToolCallCard({
             id: tc.id,
             name: tc.name,

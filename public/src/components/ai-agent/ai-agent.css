@@ -8174,3 +8174,21 @@ html:not([data-motion="reduced"]) .ai-agent-flyout.ai-plug-panel {
 .ai-agent-plugins .ai-agent-mcp-perm-select:hover { border-color: var(--color-primary); }
 .ai-agent-plugins .ai-agent-mcp-perm-select:focus-visible { outline: 2px solid color-mix(in srgb, var(--color-primary) 45%, transparent); outline-offset: 1px; }
 .ai-agent-plugins .ai-agent-mcp-perm-select option { background: var(--color-surface); color: var(--color-text-primary); }
+
+/* update_plan progress card and notebook verification note */
+.ai-agent-plan-card { margin: 6px 0; padding: 10px 12px; border: 1px solid rgba(127, 127, 127, 0.3); border-radius: 12px; }
+.ai-agent-plan-card__head { font-weight: 700; margin-bottom: 6px; }
+.ai-agent-plan-card__list { list-style: none; margin: 0; padding: 0; }
+.ai-agent-plan-card__step { display: flex; gap: 8px; padding: 2px 0; overflow-wrap: anywhere; }
+.ai-agent-plan-card__step.is-done { opacity: 0.65; }
+.ai-agent-plan-card__step.is-in_progress { font-weight: 600; }
+.ai-agent-plan-card__icon { flex: 0 0 1.2em; text-align: center; }
+.ai-agent-created-item-verification { flex-basis: 100%; grid-column: 1 / -1; font-size: 0.85em; opacity: 0.8; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Settings: learner memory */
+.ai-set-memory__toggle { display: flex; align-items: center; gap: 8px; }
+.ai-set-memory__list { list-style: none; margin: 10px 0; padding: 0; display: grid; gap: 8px; }
+.ai-set-memory__item, .ai-set-memory__add { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ai-set-memory__item .ai-set-input, .ai-set-memory__add .ai-set-input { flex: 1 1 140px; width: auto; min-width: 0; }
+.ai-set-memory__kind { font-size: 0.8em; opacity: 0.75; flex-basis: 100%; }
+.ai-set-memory__add { margin-bottom: 8px; }

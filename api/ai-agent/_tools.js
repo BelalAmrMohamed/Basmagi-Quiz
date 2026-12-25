@@ -239,7 +239,7 @@ export const GET_USER_ACTIVITY_TOOL = {
   name: "get_user_activity",
   description:
     "Look up the user's own recent activity on this device: their last created quiz, or the quiz they last took (including its score). Use when the user asks conversationally (e.g. \"how did I do on my last quiz?\" or \"what was the last quiz I made?\") instead of attaching it manually via @-mention. " +
-    "Note: \"last taken\" and \"last result\" both come from the same stored record (this device only tracks the single most recent attempt, not a full history) — if the user asks either question, answer from whichever fields are relevant (quiz identity vs. score).",
+    "Note: \"last taken\" and \"last result\" both come from the same stored record (this device only tracks the single most recent attempt, not a full history) — if the user asks either question, answer from whichever fields are relevant (quiz identity vs. score). For attempt history or weak topics use get_quiz_history.",
   input_schema: {
     type: "object",
     properties: {
@@ -594,6 +594,7 @@ export const CREATE_NOTEBOOK_TOOL = {
   name: "create_notebook",
   description:
     "Create a new interactive executable notebook (MATLAB or C++) and save it directly in the user's library («محتواي»). " +
+    "The code is run once after saving; fix any reported verification error with edit_item before concluding. " +
     "Execute immediately when the user asks to create a notebook; do not ask for confirmation or propose a draft first. " +
     "runtime MUST be 'matlab' or 'cpp'. language is 'ar' or 'en' (defaults to 'ar'). " +
     "Alternate short Markdown cells (explanations) with runnable code cells. Each cell must be clear and self-contained. " +
@@ -979,5 +980,68 @@ export const CREATE_PDF_TOOL = {
       },
     },
     required: ["filename", "title", "markdown"],
+  },
+};
+
+export const ACTIVATE_TOOLS_TOOL = {
+  name: "activate_tools",
+  description:
+    "Load extra tools before using them. The available groups are listed in <session_context>. The loaded tools are available from your next step.",
+  input_schema: {
+    type: "object",
+    properties: { groups: { type: "array", items: { type: "string" }, description: "Group ids to load, e.g. [\"youtube\"]." } },
+    required: ["groups"],
+  },
+};
+
+export const UPDATE_PLAN_TOOL = {
+  name: "update_plan",
+  description:
+    "Show and track a short checklist. Use for requests with 3 or more steps. Send the FULL list every time and update it as you finish each step (max 20 steps).",
+  input_schema: {
+    type: "object",
+    properties: {
+      steps: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: { title: { type: "string" }, status: { type: "string", enum: ["pending", "in_progress", "done", "blocked"] } },
+          required: ["title", "status"],
+        },
+      },
+    },
+    required: ["steps"],
+  },
+};
+
+export const SAVE_MEMORY_TOOL = {
+  name: "save_memory",
+  description:
+    "Remember a durable study fact the user stated (goal, preferred style or difficulty, exam date, weak topic) for future chats. Save only what the user said themselves; never passwords, keys, health or other sensitive data. To change an entry pass its id (shown in the learner profile) as replaceId.",
+  input_schema: {
+    type: "object",
+    properties: {
+      kind: { type: "string", enum: ["goal", "preference", "exam", "weak_topic", "note"] },
+      text: { type: "string", description: "One short sentence (max 200 characters)." },
+      date: { type: "string", description: "YYYY-MM-DD, for exams or deadlines." },
+      replaceId: { type: "string" },
+    },
+    required: ["kind", "text"],
+  },
+};
+
+export const DELETE_MEMORY_TOOL = {
+  name: "delete_memory",
+  description: "Forget a remembered fact when the user asks or it is no longer true. Pass the id shown in the learner profile.",
+  input_schema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] },
+};
+
+export const GET_QUIZ_HISTORY_TOOL = {
+  name: "get_quiz_history",
+  description:
+    "Read the user's quiz attempts on this device: recent scores, per-quiz averages, weakest quizzes and recently missed questions. Call it before advising what to study or review. Optional query filters by title, category or question text.",
+  input_schema: {
+    type: "object",
+    properties: { limit: { type: "integer", description: "Attempts to list (default 10, max 30)." }, query: { type: "string" } },
   },
 };

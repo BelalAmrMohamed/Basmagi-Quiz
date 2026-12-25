@@ -53,6 +53,8 @@ export const PER_USER_KEYS = [
   "user_quizzes", // editor-drafts.js: local workspace
   "quiz_draft",
   "last_quiz_result",
+  "quiz_mistakes_v1", // quiz-mistakes.js
+  "ai_agent_memory_v1", // learner-memory.js
   "quiz_search_history",
 ];
 // Largest values first to drop if the snapshot does not fit in localStorage.

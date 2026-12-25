@@ -60,7 +60,15 @@ function itemCardSummaryEn(item) {
   const title = item.title || "Untitled";
   if (item.existing) return `The ${noun} "${title}" already exists in the user's library (no new copy was added); a card that opens it was shown in the chat.`;
   if (item.kind === "youtube_video" || item.kind === "youtube_playlist") return `The ${noun} "${title}" was added to the user's library; a card that opens it was shown in the chat.`;
-  return `The ${noun} "${title}" was created and added to the user's library; a card that opens it was shown in the chat.`;
+  return `The ${noun} "${title}" was created and added to the user's library; a card that opens it was shown in the chat.${itemChecksSuffix(item.outline)}`;
+}
+
+/** Linter / verification findings the model must act on (the card alone never reaches it). */
+function itemChecksSuffix(outline) {
+  let out = "";
+  if (outline?.lintWarnings?.length) out += ` Lint warnings (fix with edit_item before concluding): ${outline.lintWarnings.join("; ")}`;
+  if (outline?.verification) out += ` Code verification (fix errors with edit_item before concluding): ${outline.verification}`;
+  return out;
 }
 
 export function platformItemCardModelSummary(value, { lang = "ar" } = {}) {
@@ -96,7 +104,10 @@ export function generatedFileModelSummary(value, { lang = "ar" } = {}) {
   if (!file) return value;
   const size = formatBytes(file.sizeBytes);
   const name = file.filename || file.title || (lang === "en" ? "file" : "ملف");
-  if (lang === "en") return `The file "${name}"${size ? ` (${size})` : ""} was created and its card (preview, copy, download) was shown to the user.`;
+  if (lang === "en") {
+    const lint = file.lintWarnings?.length ? ` Lint warnings (fix with edit_pdf before concluding): ${file.lintWarnings.join("; ")}` : "";
+    return `The file "${name}"${size ? ` (${size})` : ""} was created and its card (preview, copy, download) was shown to the user.${lint}`;
+  }
   return `تم إنشاء الملف «${name}»${size ? ` (${size})` : ""} وعرض بطاقته للمستخدم للمعاينة والنسخ والتحميل.`;
 }
 
@@ -268,6 +279,15 @@ export function renderPlatformItemCard(value) {
       details.appendChild(more);
     }
     card.appendChild(details);
+    card.classList.add("has-outline");
+  }
+
+  if (item.outline?.verification) {
+    const note = document.createElement("div");
+    note.className = "ai-agent-created-item-verification";
+    note.dir = "auto";
+    note.textContent = item.outline.verification;
+    card.appendChild(note);
     card.classList.add("has-outline");
   }
 

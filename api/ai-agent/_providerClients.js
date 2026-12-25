@@ -289,10 +289,12 @@ async function callDeepSeek(apiKey, messages, systemPrompt, tools, requestedMode
     let thinking = "";
     const calls = new Map();
     let usage;
+    let finishReason = "";
     await readSse(res.body, { signal: streamOptions.signal, onEvent: ({ data }) => {
       if (!data || data === "[DONE]") return;
       const payload = JSON.parse(data);
       usage = openAiUsage(payload) || usage;
+      finishReason = payload?.choices?.[0]?.finish_reason || finishReason;
       const delta = payload?.choices?.[0]?.delta || {};
       if (delta.reasoning_content) {
         thinking += delta.reasoning_content;
@@ -309,8 +311,7 @@ async function callDeepSeek(apiKey, messages, systemPrompt, tools, requestedMode
       }
     }});
     const toolCalls = [...calls.values()].filter((call) => call.name).map((call, index) => {
-      let input = {};
-      try { input = JSON.parse(call.arguments || "{}"); } catch { input = {}; }
+      const input = parseToolJsonOrThrow(call.arguments, call.name, finishReason, "DeepSeek", null);
       return { id: call.id || `call_${Date.now()}_${index}`, name: call.name, input };
     });
     for (const toolCall of toolCalls) streamOptions.onEvent({ type: "toolCall", toolCall });
@@ -328,12 +329,7 @@ async function callDeepSeek(apiKey, messages, systemPrompt, tools, requestedMode
   const parsedCalls = toolCalls
     .filter((tc) => tc?.function)
     .map((tc) => {
-      let input = {};
-      try {
-        input = JSON.parse(tc.function.arguments || "{}");
-      } catch {
-        input = {};
-      }
+      const input = parseToolJsonOrThrow(tc.function.arguments, tc.function.name, data?.choices?.[0]?.finish_reason, "DeepSeek", null);
       return { id: tc.id, name: tc.function.name, input };
     });
   if (parsedCalls.length) {
@@ -351,16 +347,16 @@ const CLAUDE_IMAGE_MIME_TYPES = new Set([
 
 const CLAUDE_MAX_TOKENS = 8192;
 
-function parseToolJsonOrThrow(rawJson, toolName, stopReason) {
+function parseToolJsonOrThrow(rawJson, toolName, stopReason, provider = "Claude", maxTokens = CLAUDE_MAX_TOKENS) {
   const trimmed = String(rawJson || "").trim();
   if (!trimmed) return {};
   try {
     return JSON.parse(trimmed);
   } catch {
-    const reason = stopReason === "max_tokens"
-      ? `truncated (max_tokens=${CLAUDE_MAX_TOKENS})`
+    const reason = stopReason === "max_tokens" || stopReason === "length"
+      ? `truncated${maxTokens ? ` (max_tokens=${maxTokens})` : ""}`
       : "invalid JSON";
-    const err = new Error(`Claude tool call "${toolName}" arguments were ${reason}.`);
+    const err = new Error(`${provider} tool call "${toolName}" arguments were ${reason}.`);
     err.code = "TOOL_JSON_TRUNCATED";
     throw err;
   }

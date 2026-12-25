@@ -1,0 +1,969 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 2d9bbfc..19d8d60 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
+ 
+ ## [Unreleased]
+ 
++## AI agent: tools and verification
++
++- Rarely used tools (YouTube, Trash, Creator, Skill authoring, Files, and MCP servers in "lazy" mode) are only sent after `activate_tools` or when the chat needs them.
++- New `update_plan` checklist with a progress card.
++- New lesson/PDF linter; notebooks created from Home are run once and errors are reported to the model.
++- Fixed: lint warnings never reached the model; broken DeepSeek tool JSON was silently read as `{}`.
++
+ ## Notebook UI polish
+ 
+ - The "+ Code / + Text" pill under a cell sat on the cell's bottom edge and hid the last line of code while typing. It now sits in the gap between two cells (the gap on wide screens is 16px instead of 6px), so no code is covered.
+diff --git a/api/ai-agent/_providerClients.js b/api/ai-agent/_providerClients.js
+index df5223e..2c71ae6 100644
+--- a/api/ai-agent/_providerClients.js
++++ b/api/ai-agent/_providerClients.js
+@@ -289,10 +289,12 @@ async function callDeepSeek(apiKey, messages, systemPrompt, tools, requestedMode
+     let thinking = "";
+     const calls = new Map();
+     let usage;
++    let finishReason = "";
+     await readSse(res.body, { signal: streamOptions.signal, onEvent: ({ data }) => {
+       if (!data || data === "[DONE]") return;
+       const payload = JSON.parse(data);
+       usage = openAiUsage(payload) || usage;
++      finishReason = payload?.choices?.[0]?.finish_reason || finishReason;
+       const delta = payload?.choices?.[0]?.delta || {};
+       if (delta.reasoning_content) {
+         thinking += delta.reasoning_content;
+@@ -309,8 +311,7 @@ async function callDeepSeek(apiKey, messages, systemPrompt, tools, requestedMode
+       }
+     }});
+     const toolCalls = [...calls.values()].filter((call) => call.name).map((call, index) => {
+-      let input = {};
+-      try { input = JSON.parse(call.arguments || "{}"); } catch { input = {}; }
++      const input = parseToolJsonOrThrow(call.arguments, call.name, finishReason, "DeepSeek", null);
+       return { id: call.id || `call_${Date.now()}_${index}`, name: call.name, input };
+     });
+     for (const toolCall of toolCalls) streamOptions.onEvent({ type: "toolCall", toolCall });
+@@ -328,12 +329,7 @@ async function callDeepSeek(apiKey, messages, systemPrompt, tools, requestedMode
+   const parsedCalls = toolCalls
+     .filter((tc) => tc?.function)
+     .map((tc) => {
+-      let input = {};
+-      try {
+-        input = JSON.parse(tc.function.arguments || "{}");
+-      } catch {
+-        input = {};
+-      }
++      const input = parseToolJsonOrThrow(tc.function.arguments, tc.function.name, data?.choices?.[0]?.finish_reason, "DeepSeek", null);
+       return { id: tc.id, name: tc.function.name, input };
+     });
+   if (parsedCalls.length) {
+@@ -351,16 +347,16 @@ const CLAUDE_IMAGE_MIME_TYPES = new Set([
+ 
+ const CLAUDE_MAX_TOKENS = 8192;
+ 
+-function parseToolJsonOrThrow(rawJson, toolName, stopReason) {
++function parseToolJsonOrThrow(rawJson, toolName, stopReason, provider = "Claude", maxTokens = CLAUDE_MAX_TOKENS) {
+   const trimmed = String(rawJson || "").trim();
+   if (!trimmed) return {};
+   try {
+     return JSON.parse(trimmed);
+   } catch {
+-    const reason = stopReason === "max_tokens"
+-      ? `truncated (max_tokens=${CLAUDE_MAX_TOKENS})`
++    const reason = stopReason === "max_tokens" || stopReason === "length"
++      ? `truncated${maxTokens ? ` (max_tokens=${maxTokens})` : ""}`
+       : "invalid JSON";
+-    const err = new Error(`Claude tool call "${toolName}" arguments were ${reason}.`);
++    const err = new Error(`${provider} tool call "${toolName}" arguments were ${reason}.`);
+     err.code = "TOOL_JSON_TRUNCATED";
+     throw err;
+   }
+diff --git a/api/ai-agent/_tools.js b/api/ai-agent/_tools.js
+index ca59fbf..e0bac47 100644
+--- a/api/ai-agent/_tools.js
++++ b/api/ai-agent/_tools.js
+@@ -594,6 +594,7 @@ export const CREATE_NOTEBOOK_TOOL = {
+   name: "create_notebook",
+   description:
+     "Create a new interactive executable notebook (MATLAB or C++) and save it directly in the user's library («محتواي»). " +
++    "The code is run once after saving; fix any reported verification error with edit_item before concluding. " +
+     "Execute immediately when the user asks to create a notebook; do not ask for confirmation or propose a draft first. " +
+     "runtime MUST be 'matlab' or 'cpp'. language is 'ar' or 'en' (defaults to 'ar'). " +
+     "Alternate short Markdown cells (explanations) with runnable code cells. Each cell must be clear and self-contained. " +
+@@ -981,3 +982,34 @@ export const CREATE_PDF_TOOL = {
+     required: ["filename", "title", "markdown"],
+   },
+ };
++
++export const ACTIVATE_TOOLS_TOOL = {
++  name: "activate_tools",
++  description:
++    "Load extra tools before using them. The available groups are listed in <session_context>. The loaded tools are available from your next step.",
++  input_schema: {
++    type: "object",
++    properties: { groups: { type: "array", items: { type: "string" }, description: "Group ids to load, e.g. [\"youtube\"]." } },
++    required: ["groups"],
++  },
++};
++
++export const UPDATE_PLAN_TOOL = {
++  name: "update_plan",
++  description:
++    "Show and track a short checklist. Use for requests with 3 or more steps. Send the FULL list every time and update it as you finish each step (max 20 steps).",
++  input_schema: {
++    type: "object",
++    properties: {
++      steps: {
++        type: "array",
++        items: {
++          type: "object",
++          properties: { title: { type: "string" }, status: { type: "string", enum: ["pending", "in_progress", "done", "blocked"] } },
++          required: ["title", "status"],
++        },
++      },
++    },
++    required: ["steps"],
++  },
++};
+diff --git a/api/ai-agent/chat.js b/api/ai-agent/chat.js
+index c70ae81..bea9b46 100644
+--- a/api/ai-agent/chat.js
++++ b/api/ai-agent/chat.js
+@@ -98,7 +98,7 @@ import { describeProviderError, buildDebugInfo } from "./_providerErrors.js";
+ import { SEARCH_YOUTUBE_TOOL, LIST_YOUTUBE_TOOL, ADD_YOUTUBE_TOOL, SUMMARIZE_YOUTUBE_TOOL, REMOVE_YOUTUBE_TOOL, CREATE_FILE_TOOL, EDIT_PDF_TOOL, CREATE_PDF_TOOL } from "./_tools.js";
+ import { handleCreatePdfRequest } from "./_pdfMarkdown.js";
+ import { handleMcpProxyRequest } from "./_mcpProxy.js";
+-import { CREATE_QUIZ_TOOL, ADD_LESSON_QUESTION_TOOL, CREATE_LESSON_TOOL, ADD_LESSON_SECTION_TOOL, EDIT_QUIZ_TOOL, EDIT_CURRENT_QUIZ_TOOL, DELETE_QUIZ_TOOL, RESET_QUIZ_PAGE_TOOL, CREATE_FOLDER_TOOL, CREATE_COURSE_TOOL, MOVE_ITEM_TOOL, FETCH_ATTACHED_QUIZ_TOOL, FETCH_ATTACHED_LESSON_TOOL, SEARCH_ATTACHED_CONTENT_TOOL, SEARCH_LIBRARY_TOOL, PARSE_ITEM_INFO_TOOL, GET_USER_ACTIVITY_TOOL, CHECK_USAGE_TOOL, LIST_TRASH_TOOL, RESTORE_TRASH_ITEM_TOOL, GET_CREATOR_INFO_TOOL, DISPLAY_CREATOR_CARD_TOOL, CREATE_FLASHCARDS_TOOL, NOTEBOOK_ADD_CELL_TOOL, NOTEBOOK_EDIT_CELL_TOOL, NOTEBOOK_DELETE_CELL_TOOL, NOTEBOOK_RUN_CELL_TOOL, NOTEBOOK_SET_CELLS_TOOL, NOTEBOOK_RUN_ALL_TOOL, NOTEBOOK_CLEAR_OUTPUTS_TOOL, NOTEBOOK_LIST_FILES_TOOL, NOTEBOOK_READ_FILE_TOOL, NOTEBOOK_WRITE_FILE_TOOL, NOTEBOOK_DELETE_FILE_TOOL, NOTEBOOK_RENAME_FILE_TOOL, NOTEBOOK_LIST_SAMPLES_TOOL, NOTEBOOK_ADD_FROM_SAMPLES_TOOL, NOTEBOOK_SEARCH_CELLS_TOOL, CREATE_NOTEBOOK_TOOL, EDIT_ITEM_TOOL, GET_AUTHORING_GUIDE_TOOL, LOAD_SKILL_TOOL, READ_SKILL_RESOURCE_TOOL, CREATE_SKILL_TOOL, EDIT_SKILL_TOOL, ASK_USER_TOOL } from "./_tools.js";
++import { CREATE_QUIZ_TOOL, ADD_LESSON_QUESTION_TOOL, CREATE_LESSON_TOOL, ADD_LESSON_SECTION_TOOL, EDIT_QUIZ_TOOL, EDIT_CURRENT_QUIZ_TOOL, DELETE_QUIZ_TOOL, RESET_QUIZ_PAGE_TOOL, CREATE_FOLDER_TOOL, CREATE_COURSE_TOOL, MOVE_ITEM_TOOL, FETCH_ATTACHED_QUIZ_TOOL, FETCH_ATTACHED_LESSON_TOOL, SEARCH_ATTACHED_CONTENT_TOOL, SEARCH_LIBRARY_TOOL, PARSE_ITEM_INFO_TOOL, GET_USER_ACTIVITY_TOOL, CHECK_USAGE_TOOL, LIST_TRASH_TOOL, RESTORE_TRASH_ITEM_TOOL, GET_CREATOR_INFO_TOOL, DISPLAY_CREATOR_CARD_TOOL, CREATE_FLASHCARDS_TOOL, NOTEBOOK_ADD_CELL_TOOL, NOTEBOOK_EDIT_CELL_TOOL, NOTEBOOK_DELETE_CELL_TOOL, NOTEBOOK_RUN_CELL_TOOL, NOTEBOOK_SET_CELLS_TOOL, NOTEBOOK_RUN_ALL_TOOL, NOTEBOOK_CLEAR_OUTPUTS_TOOL, NOTEBOOK_LIST_FILES_TOOL, NOTEBOOK_READ_FILE_TOOL, NOTEBOOK_WRITE_FILE_TOOL, NOTEBOOK_DELETE_FILE_TOOL, NOTEBOOK_RENAME_FILE_TOOL, NOTEBOOK_LIST_SAMPLES_TOOL, NOTEBOOK_ADD_FROM_SAMPLES_TOOL, NOTEBOOK_SEARCH_CELLS_TOOL, CREATE_NOTEBOOK_TOOL, EDIT_ITEM_TOOL, GET_AUTHORING_GUIDE_TOOL, LOAD_SKILL_TOOL, READ_SKILL_RESOURCE_TOOL, CREATE_SKILL_TOOL, EDIT_SKILL_TOOL, ASK_USER_TOOL, ACTIVATE_TOOLS_TOOL, UPDATE_PLAN_TOOL } from "./_tools.js";
+ import jwt from "jsonwebtoken";
+ import mammoth from "mammoth";
+ import { makeClient } from "../_supabase.js";
+@@ -437,6 +437,8 @@ export const TOOLS_BY_NAME = {
+   create_skill: CREATE_SKILL_TOOL,
+   edit_skill: EDIT_SKILL_TOOL,
+   ask_user: ASK_USER_TOOL,
++  activate_tools: ACTIVATE_TOOLS_TOOL,
++  update_plan: UPDATE_PLAN_TOOL,
+ };
+ 
+ // Historical default — the home page's original three tools — kept so
+diff --git a/public/src/components/ai-agent/ai-agent-chat.js b/public/src/components/ai-agent/ai-agent-chat.js
+index 8e4a5f0..2daec2e 100644
+--- a/public/src/components/ai-agent/ai-agent-chat.js
++++ b/public/src/components/ai-agent/ai-agent-chat.js
+@@ -49,7 +49,10 @@ import { openAttachmentPreview } from "./ai-agent-attachment-preview.js";
+ import { runTurn, formatUsageLine } from "./core/turn-runner.js";
+ import { handleBuiltinFileToolCall } from "./core/file-tools.js";
+ import { handleBuiltinSkillToolCall, warmupSkillsCache, getCachedSkillsSnapshot, formatSkillsIndex } from "./core/skills-store.js";
+-import { getEnabledMcpToolSchemas, resolveMcpToolCall, getMcpToolPermission, callMcpTool } from "./core/mcp-store.js";
++import { getEnabledMcpToolSchemas, resolveMcpToolCall, getMcpToolPermission, callMcpTool, getMcpToolAccessMode } from "./core/mcp-store.js";
++import { resolveActiveTools, describeActivation } from "./core/tool-groups.js";
++import { formatPlanText } from "./core/plan.js";
++import { createPlanCard } from "./components/plan-card.js";
+ import { toPersistedMessages, serializeWireMessage as buildWireMessage } from "./core/chat-messages.js";
+ import { pruneToolResults } from "./core/stored-results.js";
+ import { isQuizDataResult, isCreatorInfoResult } from "./core/model-context.js";
+@@ -1815,6 +1818,17 @@ export function createChatPanel(options = {}) {
+     const { key: ownKey, hasKey: hasOwnKey } = getOwnKey();
+     const provider = getSelectedProvider();
+ 
++    const mcpSchemas = getEnabledMcpToolSchemas();
++    const toolOptions = () => ({
++      toolNames,
++      customTools: mcpSchemas,
++      history,
++      lazyMcp: getMcpToolAccessMode() === "lazy",
++      serverOf: (name) => resolveMcpToolCall(name)?.server?.name,
++    });
++    const activeTools = () => resolveActiveTools(toolOptions());
++    let planCard = null;
++
+     await runTurn({
+       history,
+       signal: currentAbortController.signal,
+@@ -1829,8 +1843,8 @@ export function createChatPanel(options = {}) {
+         systemPrompt: getSystemPrompt(pageKey, defaultSystemPrompt),
+         replyLanguage: getReplyLanguage(), // "auto" or a language the user chose in the settings
+         enableTools,
+-        toolNames,
+-        customTools: getEnabledMcpToolSchemas(),
++        toolNames: () => activeTools().toolNames,
++        customTools: () => activeTools().customTools,
+         contextPrompt,
+         contextSummary,
+         sessionContext: () => ({
+@@ -1842,6 +1856,7 @@ export function createChatPanel(options = {}) {
+           theme: document.documentElement?.dataset?.theme || "",
+           keyMode: hasOwnKey ? "own-key" : "platform-key",
+           availableSkills: formatSkillsIndex(getCachedSkillsSnapshot()),
++          deferredTools: enableTools ? activeTools().deferred : [],
+         }),
+       },
+       auth: { isAdminAuthenticated, getAdminToken, isJwtExpired, getUserToken },
+@@ -1855,6 +1870,8 @@ export function createChatPanel(options = {}) {
+             renderMarkdown,
+           });
+         }
++        if (toolCall?.name === "activate_tools") return describeActivation(toolCall.input, toolOptions());
++        if (toolCall?.name === "update_plan") return formatPlanText(toolCall.input);
+         if (typeof toolCall?.name === "string" && toolCall.name.startsWith("mcp__")) {
+           return callMcpTool(toolCall.name, toolCall.input || {});
+         }
+@@ -1947,6 +1964,17 @@ export function createChatPanel(options = {}) {
+         },
+         addToolCard: (tc) => {
+           if (isStaleTurn()) return null;
++          if (tc.name === "update_plan") {
++            if (planCard?.isConnected) planCard.update(tc.input);
++            else {
++              if (messagesEl.querySelector(".ai-agent-msg--empty")) messagesEl.innerHTML = "";
++              planCard = createPlanCard(tc.input || {});
++              messagesEl.appendChild(planCard);
++              currentToolGroup = null;
++              typingController.moveToBottom();
++            }
++            return planCard;
++          }
+           const card = createToolCallCard({
+             id: tc.id,
+             name: tc.name,
+diff --git a/public/src/components/ai-agent/ai-agent-default-prompts.js b/public/src/components/ai-agent/ai-agent-default-prompts.js
+index dea1def..025cefa 100644
+--- a/public/src/components/ai-agent/ai-agent-default-prompts.js
++++ b/public/src/components/ai-agent/ai-agent-default-prompts.js
+@@ -46,6 +46,7 @@ Available Tools & Actions:
+ - **search_library**, **parse_item_info**, & **get_user_activity**: Search the catalog, inspect item details/outlines/JSON, and check the user's most recent created or taken quiz on this device.
+ - **check_usage**: Check current platform AI quota/usage and reset timer when the user asks about remaining limits.
+ - **ask_user**: Present 1–5 structured interactive questions (single-choice, multi-select, or free-text) when critical details are missing or the user asks you to gather context first — prefer this over plain-text questions.
++- **activate_tools** & **update_plan**: load a tool group listed in <session_context> before using it; keep a checklist for requests with 3 or more steps.
+ - **load_skill**, **read_skill_resource**, **create_skill**, & **edit_skill**: Load relevant skills listed in <session_context> before drafting, read bundled skill resources, and create or update custom reusable skills when asked.
+ - **search_youtube**, **list_youtube**, **add_youtube**: Search YouTube, list the user's saved YouTube videos and playlists, and save a video or a playlist (by URL) into «محتواي». A playlist is saved as one card. Save only when the user asks.
+ - **summarize_youtube**: Read a video's transcript (URL, video ID, or the title of a saved video) to summarize or explain it, or to build a lesson/quiz from it. Long videos come in parts (the part argument): read every part before a full summary. If it says only the description was available, tell the user that and never invent what was said.
+diff --git a/public/src/components/ai-agent/ai-agent-page-tools.js b/public/src/components/ai-agent/ai-agent-page-tools.js
+index 67f6df7..fc1437f 100644
+--- a/public/src/components/ai-agent/ai-agent-page-tools.js
++++ b/public/src/components/ai-agent/ai-agent-page-tools.js
+@@ -20,7 +20,7 @@ export const CREATOR_TOOL_NAMES = ["get_creator_info", "display_creator_card"];
+ export const FILE_TOOL_NAMES = ["create_file", "create_pdf", "edit_pdf"];
+ 
+ /** Built-in Skills tools (handled centrally by core/skills-store.js). */
+-export const SKILL_TOOL_NAMES = ["load_skill", "read_skill_resource", "create_skill", "edit_skill", "ask_user"];
++export const SKILL_TOOL_NAMES = ["load_skill", "read_skill_resource", "create_skill", "edit_skill", "ask_user", "update_plan"];
+ 
+ /** Home page («محتواي»). */
+ export const HOME_TOOL_NAMES = [
+diff --git a/public/src/components/ai-agent/ai-agent-result-cards.js b/public/src/components/ai-agent/ai-agent-result-cards.js
+index bf12576..c949b51 100644
+--- a/public/src/components/ai-agent/ai-agent-result-cards.js
++++ b/public/src/components/ai-agent/ai-agent-result-cards.js
+@@ -60,7 +60,15 @@ function itemCardSummaryEn(item) {
+   const title = item.title || "Untitled";
+   if (item.existing) return `The ${noun} "${title}" already exists in the user's library (no new copy was added); a card that opens it was shown in the chat.`;
+   if (item.kind === "youtube_video" || item.kind === "youtube_playlist") return `The ${noun} "${title}" was added to the user's library; a card that opens it was shown in the chat.`;
+-  return `The ${noun} "${title}" was created and added to the user's library; a card that opens it was shown in the chat.`;
++  return `The ${noun} "${title}" was created and added to the user's library; a card that opens it was shown in the chat.${itemChecksSuffix(item.outline)}`;
++}
++
++/** Linter / verification findings the model must act on (the card alone never reaches it). */
++function itemChecksSuffix(outline) {
++  let out = "";
++  if (outline?.lintWarnings?.length) out += ` Lint warnings (fix with edit_item before concluding): ${outline.lintWarnings.join("; ")}`;
++  if (outline?.verification) out += ` Code verification (fix errors with edit_item before concluding): ${outline.verification}`;
++  return out;
+ }
+ 
+ export function platformItemCardModelSummary(value, { lang = "ar" } = {}) {
+@@ -96,7 +104,10 @@ export function generatedFileModelSummary(value, { lang = "ar" } = {}) {
+   if (!file) return value;
+   const size = formatBytes(file.sizeBytes);
+   const name = file.filename || file.title || (lang === "en" ? "file" : "ملف");
+-  if (lang === "en") return `The file "${name}"${size ? ` (${size})` : ""} was created and its card (preview, copy, download) was shown to the user.`;
++  if (lang === "en") {
++    const lint = file.lintWarnings?.length ? ` Lint warnings (fix with edit_pdf before concluding): ${file.lintWarnings.join("; ")}` : "";
++    return `The file "${name}"${size ? ` (${size})` : ""} was created and its card (preview, copy, download) was shown to the user.${lint}`;
++  }
+   return `تم إنشاء الملف «${name}»${size ? ` (${size})` : ""} وعرض بطاقته للمستخدم للمعاينة والنسخ والتحميل.`;
+ }
+ 
+@@ -271,6 +282,15 @@ export function renderPlatformItemCard(value) {
+     card.classList.add("has-outline");
+   }
+ 
++  if (item.outline?.verification) {
++    const note = document.createElement("div");
++    note.className = "ai-agent-created-item-verification";
++    note.dir = "auto";
++    note.textContent = item.outline.verification;
++    card.appendChild(note);
++    card.classList.add("has-outline");
++  }
++
+   return card;
+ }
+ 
+diff --git a/public/src/components/ai-agent/ai-agent.css b/public/src/components/ai-agent/ai-agent.css
+index 87b940c..b6a87c9 100644
+--- a/public/src/components/ai-agent/ai-agent.css
++++ b/public/src/components/ai-agent/ai-agent.css
+@@ -8174,3 +8174,13 @@ html:not([data-motion="reduced"]) .ai-agent-flyout.ai-plug-panel {
+ .ai-agent-plugins .ai-agent-mcp-perm-select:hover { border-color: var(--color-primary); }
+ .ai-agent-plugins .ai-agent-mcp-perm-select:focus-visible { outline: 2px solid color-mix(in srgb, var(--color-primary) 45%, transparent); outline-offset: 1px; }
+ .ai-agent-plugins .ai-agent-mcp-perm-select option { background: var(--color-surface); color: var(--color-text-primary); }
++
++/* update_plan progress card and notebook verification note */
++.ai-agent-plan-card { margin: 6px 0; padding: 10px 12px; border: 1px solid rgba(127, 127, 127, 0.3); border-radius: 12px; }
++.ai-agent-plan-card__head { font-weight: 700; margin-bottom: 6px; }
++.ai-agent-plan-card__list { list-style: none; margin: 0; padding: 0; }
++.ai-agent-plan-card__step { display: flex; gap: 8px; padding: 2px 0; overflow-wrap: anywhere; }
++.ai-agent-plan-card__step.is-done { opacity: 0.65; }
++.ai-agent-plan-card__step.is-in_progress { font-weight: 600; }
++.ai-agent-plan-card__icon { flex: 0 0 1.2em; text-align: center; }
++.ai-agent-created-item-verification { flex-basis: 100%; grid-column: 1 / -1; font-size: 0.85em; opacity: 0.8; white-space: pre-wrap; overflow-wrap: anywhere; }
+diff --git a/public/src/components/ai-agent/components/composer-plugins-menu.js b/public/src/components/ai-agent/components/composer-plugins-menu.js
+index d4afd71..0d6ab3a 100644
+--- a/public/src/components/ai-agent/components/composer-plugins-menu.js
++++ b/public/src/components/ai-agent/components/composer-plugins-menu.js
+@@ -244,12 +244,12 @@ export function createPluginsFlyout(anchorBtn, {
+       {
+         id: "lazy",
+         title: "تحميل الأدوات عند الحاجة",
+-        desc: "تتقلص المحادثة بشكل أقل لأن الأدوات لا تُحمَّل مسبقاً.",
++        desc: "استهلاك أقل للرموز: تُحمَّل أدوات الموصلات عندما يحتاجها المساعد.",
+       },
+       {
+         id: "eager",
+         title: "الأدوات محمّلة مسبقاً",
+-        desc: "تتقلص المحادثة أكثر لأن الأدوات موجودة دائماً.",
++        desc: "أسرع في أول استخدام، لكنها تستهلك رموزاً أكثر في كل رسالة.",
+       },
+     ];
+     for (const m of modes) {
+diff --git a/public/src/components/ai-agent/components/plan-card.js b/public/src/components/ai-agent/components/plan-card.js
+new file mode 100644
+index 0000000..ad27658
+--- /dev/null
++++ b/public/src/components/ai-agent/components/plan-card.js
+@@ -0,0 +1,45 @@
++// One progress card per turn for update_plan, updated in place (replaces the generic tool card).
++import { normalizePlanSteps } from "../core/plan.js";
++import { pick } from "../core/ui-strings.js";
++
++const ICONS = { pending: "○", in_progress: "◐", done: "✓", blocked: "!" };
++const LABELS = {
++  pending: { ar: "لم تبدأ", en: "Pending" },
++  in_progress: { ar: "قيد التنفيذ", en: "In progress" },
++  done: { ar: "تمت", en: "Done" },
++  blocked: { ar: "متوقفة", en: "Blocked" },
++};
++
++export function createPlanCard(input, doc = document) {
++  const el = doc.createElement("div");
++  el.className = "ai-agent-plan-card";
++  const head = doc.createElement("div");
++  head.className = "ai-agent-plan-card__head";
++  const list = doc.createElement("ol");
++  list.className = "ai-agent-plan-card__list";
++  el.appendChild(head);
++  el.appendChild(list);
++  el.update = (next) => {
++    const steps = normalizePlanSteps(next);
++    head.textContent = `${pick({ ar: "الخطة", en: "Plan" })} · ${steps.filter((s) => s.status === "done").length}/${steps.length}`;
++    list.textContent = "";
++    for (const step of steps) {
++      const li = doc.createElement("li");
++      li.className = `ai-agent-plan-card__step is-${step.status}`;
++      const icon = doc.createElement("span");
++      icon.className = "ai-agent-plan-card__icon";
++      icon.textContent = ICONS[step.status];
++      icon.title = pick(LABELS[step.status]);
++      const text = doc.createElement("span");
++      text.dir = "auto";
++      text.textContent = step.title;
++      li.appendChild(icon);
++      li.appendChild(text);
++      list.appendChild(li);
++    }
++  };
++  // Tool-card interface the agent loop calls.
++  el.updateStatus = () => {};
++  el.update(input);
++  return el;
++}
+diff --git a/public/src/components/ai-agent/core/agent-loop.js b/public/src/components/ai-agent/core/agent-loop.js
+index 68af2c0..692c06c 100644
+--- a/public/src/components/ai-agent/core/agent-loop.js
++++ b/public/src/components/ai-agent/core/agent-loop.js
+@@ -133,6 +133,7 @@ function stableStringify(val) {
+ // Stateful or re-runnable tools: never skip them as duplicates across steps,
+ // because workspace files, cells, or user activity may have changed since the last call.
+ export const RE_RUNNABLE_TOOLS = new Set([
++  "update_plan",
+   "notebook_run_cell",
+   "notebook_run_all",
+   "get_user_activity",
+@@ -249,6 +250,10 @@ export async function runAgentLoop(params) {
+       });
+     }
+ 
++    // Deferred tool loading: both lists may be functions, re-read on every step.
++    const stepToolNames = typeof toolNames === "function" ? toolNames() : toolNames;
++    const stepCustomTools = typeof customTools === "function" ? customTools() : customTools;
++
+     // Build wire messages
+     // Wire copy only: old tool results / attachments / heavy tool inputs are trimmed, `history` is untouched.
+     const wireMessages = trimContext(
+@@ -354,8 +359,8 @@ export async function runAgentLoop(params) {
+           ownKey: useOwnKey ? ownKey : undefined,
+           systemPrompt,
+           enableTools,
+-          toolNames: toolNames || undefined,
+-          customTools: Array.isArray(customTools) && customTools.length ? customTools : undefined,
++          toolNames: stepToolNames || undefined,
++          customTools: Array.isArray(stepCustomTools) && stepCustomTools.length ? stepCustomTools : undefined,
+           turnId,
+           stream: true,
+         };
+diff --git a/public/src/components/ai-agent/core/context-trim.js b/public/src/components/ai-agent/core/context-trim.js
+index 1117d27..00c9c63 100644
+--- a/public/src/components/ai-agent/core/context-trim.js
++++ b/public/src/components/ai-agent/core/context-trim.js
+@@ -25,7 +25,7 @@ export const KEEP_ATTACHMENT_TURNS = 2;
+ export const MAX_WIRE_BYTES = 3.5 * 1024 * 1024;
+ 
+ // Tool results that carry authoritative rules/specs the model must never lose mid-sentence.
+-export const NEVER_TRIM_TOOLS = new Set(["get_authoring_guide"]);
++export const NEVER_TRIM_TOOLS = new Set(["get_authoring_guide", "update_plan"]);
+ 
+ // Read/discovery tools get a higher cap so IDs, titles, and snippets survive follow-up turns.
+ export const TOOL_RESULT_LIMITS_BY_NAME = {
+@@ -87,6 +87,14 @@ export function summarizeToolInput(input) {
+   return out;
+ }
+ 
++/** Only the newest update_plan result matters; earlier ones shrink to a marker. */
++function supersedeOldPlans(messages) {
++  let last = -1;
++  messages.forEach((m, i) => { if (m?.role === "tool" && m.toolName === "update_plan") last = i; });
++  if (last < 0) return messages;
++  return messages.map((m, i) => (i < last && m?.role === "tool" && m.toolName === "update_plan" ? { ...m, content: "[superseded plan]" } : m));
++}
++
+ /**
+  * @param {object[]} messages wire messages (not mutated)
+  * @param {{trimOldToolInputs?: boolean, maxBytes?: number, debug?: boolean}} [opts]
+@@ -96,6 +104,7 @@ export function trimContext(messages, opts = {}) {
+   if (!Array.isArray(messages) || messages.length === 0) return messages;
+   const { trimOldToolInputs = false, maxBytes = MAX_WIRE_BYTES } = opts;
+   const before = opts.debug ? estimateWireBytes(messages) : 0;
++  messages = supersedeOldPlans(messages);
+   const curIdx = lastUserIndex(messages);
+   if (curIdx <= 0) return messages; // single turn: nothing is "older"
+ 
+diff --git a/public/src/components/ai-agent/core/file-tools.js b/public/src/components/ai-agent/core/file-tools.js
+index bef318f..b7573c8 100644
+--- a/public/src/components/ai-agent/core/file-tools.js
++++ b/public/src/components/ai-agent/core/file-tools.js
+@@ -3,6 +3,7 @@
+ // Pure (DOM-free) handlers for standalone file & PDF creation tools.
+ // =============================================================================
+ 
++import { lintMarkdown } from "./lesson-lint.js";
+ import { createGeneratedFileCardResult, GENERATED_FILE_CARD_PREFIX } from "../ai-agent-result-cards.js";
+ import { formatCompactDiff } from "./compact-diff.js";
+ 
+@@ -187,6 +188,7 @@ export async function handleCreatePdfToolCall(toolCall, { apiUrl = "/api/ai-agen
+     throw err;
+   }
+ 
++  const lintWarnings = lintMarkdown(markdown).slice(0, 6);
+   return createGeneratedFileCardResult({
+     kind: "pdf",
+     filename: data.filename || filename,
+@@ -198,6 +200,7 @@ export async function handleCreatePdfToolCall(toolCall, { apiUrl = "/api/ai-agen
+     sourceMarkdown: markdown,
+     direction,
+     theme,
++    ...(lintWarnings.length ? { lintWarnings } : {}),
+     ...(input.diffSummary ? { diffSummary: input.diffSummary } : {}),
+   });
+ }
+diff --git a/public/src/components/ai-agent/core/history-view.js b/public/src/components/ai-agent/core/history-view.js
+index ebdbfa0..a19dfcb 100644
+--- a/public/src/components/ai-agent/core/history-view.js
++++ b/public/src/components/ai-agent/core/history-view.js
+@@ -7,6 +7,7 @@
+ import { buildHistoryRenderPlan } from "./history-render.js";
+ import { toolErrorMessage } from "./model-context.js";
+ import { createToolGroupAccordion } from "../components/tool-group.js";
++import { createPlanCard } from "../components/plan-card.js";
+ 
+ export function createHistoryView({
+   document, messagesEl, appendMessage, buildThinkingBlock, createToolCallCard, renderResultCard, renderCreatorCard,
+@@ -18,9 +19,14 @@ export function createHistoryView({
+     const pendingCards = [];
+     const flushPendingCards = () => appendResultCardsGroup(pendingCards.splice(0));
+     const thinkingBlockFor = (thinking) => buildThinkingBlock(thinking.parts, { dir: detectDirection(thinking.directionText), durationMs: thinking.durationMs });
++    let planCard = null; // one per turn
+     for (const entry of buildHistoryRenderPlan(history)) {
+       const m = history[entry.index];
+-      if (entry.kind === "tool") {
++      if (m.role === "user") planCard = null;
++      if (entry.kind === "tool" && m.toolName === "update_plan" && !m.isError) {
++        if (planCard) planCard.update(entry.toolInput);
++        else messagesEl.appendChild((planCard = createPlanCard(entry.toolInput, document)));
++      } else if (entry.kind === "tool") {
+         const card = createToolCallCard({
+           id: m.toolCallId,
+           name: m.toolName || "tool",
+diff --git a/public/src/components/ai-agent/core/lesson-lint.js b/public/src/components/ai-agent/core/lesson-lint.js
+new file mode 100644
+index 0000000..399505a
+--- /dev/null
++++ b/public/src/components/ai-agent/core/lesson-lint.js
+@@ -0,0 +1,63 @@
++// PURE deterministic linter for lessons and Markdown (PDF) content.
++import { lintQuizQuestions } from "./quiz-lint.js";
++
++const MAX_WARNINGS = 6;
++
++/** @returns {string[]} */
++export function lintMarkdown(text) {
++  const lines = String(text || "").replace(/\r\n?/g, "\n").split("\n");
++  const issues = [];
++  let fence = "";
++  const prose = [];
++  const headings = []; // {level, title, hasContent}
++  for (const line of lines) {
++    const mark = line.match(/^\s*(`{3,}|~{3,})/)?.[1];
++    if (fence) {
++      if (mark && mark[0] === fence[0] && mark.length >= fence.length) fence = "";
++      continue;
++    }
++    const heading = line.match(/^(#{1,6})\s+(.*)$/);
++    if (heading) {
++      const level = heading[1].length;
++      const prev = headings[headings.length - 1];
++      if (prev && !prev.hasContent && level <= prev.level) issues.push(`empty section "${prev.title}"`);
++      headings.push({ level, title: heading[2].trim().slice(0, 60), hasContent: false });
++      prose.push(heading[2]);
++      continue;
++    }
++    if (line.trim() && headings.length) headings[headings.length - 1].hasContent = true;
++    if (mark) { fence = mark; continue; }
++    prose.push(line);
++  }
++  const last = headings[headings.length - 1];
++  if (last && !last.hasContent) issues.push(`empty section "${last.title}"`);
++  if (fence) issues.push("unclosed code fence");
++
++  const math = prose.join("\n").replace(/(`+)[\s\S]*?\1/g, "").replace(/\\\$/g, "");
++  const display = math.split("$$").length - 1;
++  if (display % 2) issues.push("unbalanced $$ math delimiter");
++  else if ((math.replace(/\$\$/g, "").split("$").length - 1) % 2) issues.push("unbalanced $ math delimiter");
++  return issues;
++}
++
++/** Lints a normalized lesson ({sections: [{title, blocks}]}). @returns {string[]} at most 6 messages */
++export function lintLesson(lesson) {
++  const out = [];
++  const questions = [];
++  const sectionOfQuestion = [];
++  for (const [i, section] of (lesson?.sections || []).entries()) {
++    const where = `Section ${i + 1} "${String(section?.title || "").slice(0, 40)}"`;
++    const blocks = section?.blocks || [];
++    if (!blocks.length || blocks.every((b) => b.type === "markdown" && !String(b.body || "").trim())) out.push(`${where}: empty section`);
++    for (const block of blocks) {
++      const texts = block.type === "markdown" ? [block.body] : block.type === "question" ? [block.prompt, block.explanation] : [];
++      for (const text of texts) for (const issue of lintMarkdown(text)) out.push(`${where}: ${issue}`);
++      if (block.type !== "question") continue;
++      if (block.questionKind === "mcq" && !String(block.explanation || "").trim()) out.push(`${where}: MCQ without explanation`);
++      questions.push({ prompt: block.prompt, options: block.options, correct: block.correctIndexes ?? block.correctIndex });
++      sectionOfQuestion.push(where);
++    }
++  }
++  for (const issue of lintQuizQuestions(questions).issues) out.push(`${sectionOfQuestion[issue.questions[0] - 1]}: ${issue.message}`);
++  return [...new Set(out)].slice(0, MAX_WARNINGS);
++}
+diff --git a/public/src/components/ai-agent/core/model-context.js b/public/src/components/ai-agent/core/model-context.js
+index f62673b..ce4dd19 100644
+--- a/public/src/components/ai-agent/core/model-context.js
++++ b/public/src/components/ai-agent/core/model-context.js
+@@ -67,6 +67,9 @@ export function formatSessionContext(info) {
+   if (info.uiLang) lines.push(`UI language: ${info.uiLang}`);
+   if (info.theme) lines.push(`Theme: ${info.theme}`);
+   if (info.keyMode) lines.push(`API key mode: ${info.keyMode}`);
++  if (info.deferredTools?.length) {
++    lines.push(`Extra tool groups (call activate_tools first):\n${info.deferredTools.map((g) => `- ${g.id}: ${g.purpose}`).join("\n")}`);
++  }
+   if (info.availableSkills) {
+     lines.push(`Available skills (call load_skill(name) when relevant):\n${info.availableSkills}`);
+   }
+diff --git a/public/src/components/ai-agent/core/notebook-verify.js b/public/src/components/ai-agent/core/notebook-verify.js
+new file mode 100644
+index 0000000..95902e0
+--- /dev/null
++++ b/public/src/components/ai-agent/core/notebook-verify.js
+@@ -0,0 +1,81 @@
++// =============================================================================
++// core/notebook-verify.js
++// Runs a freshly created notebook once in an off-screen runtime and reports errors / failed challenges.
++// Never throws; returns "" when nothing could be checked.
++// =============================================================================
++
++export const VERIFY_TIMEOUT_MS = 45_000;
++
++const TIMEOUT = Symbol("timeout");
++
++export async function verifyNotebook({ title, runtime, cells }, { loadRuntime, baseUrl, doc = globalThis.document, win = globalThis.window, storage = globalThis.localStorage, timeoutMs = VERIFY_TIMEOUT_MS } = {}) {
++  // A mounted notebook would be destroyed by mounting a second one.
++  if (!loadRuntime || !doc?.body || !win || win.__mlweb) return "";
++  if (!(cells || []).some((c) => c.type === "code")) return "";
++
++  const id = `verify-${globalThis.crypto.randomUUID()}`;
++  const root = doc.createElement("div");
++  root.setAttribute("aria-hidden", "true");
++  root.setAttribute("inert", "");
++  root.style.cssText = "position:fixed;left:-10000px;top:0;width:800px;height:600px;overflow:hidden;visibility:hidden";
++
++  let handle = null;
++  let cancelled = false;
++  let timer;
++  const problems = [];
++  const unverified = [];
++
++  const run = async () => {
++    const api = await loadRuntime(runtime);
++    if (cancelled || win.__mlweb) return false;
++    doc.body.appendChild(root);
++    const prepared = cells.map((c, i) => {
++      const stdin = c.challenge?.testStdin ?? c.stdin;
++      return {
++        id: `cell-${i + 1}`,
++        type: c.type,
++        source: c.type === "code" && c.challenge?.solution ? c.challenge.solution : c.source,
++        ...(typeof stdin === "string" ? { stdin } : {}),
++        ...(c.challenge ? { challenge: c.challenge } : {}),
++      };
++    });
++    // No `mode`: learner mode. Edit mode would overwrite expectedOutput with whatever the code prints.
++    handle = api.mount({ root, baseUrl, lang: "en", notebook: { id, title, schemaVersion: 1, runtime, cells: prepared } });
++    for (let n = 1; n <= cells.length && !cancelled; n++) {
++      const cell = cells[n - 1];
++      if (cell.type !== "code") continue;
++      const result = await handle.runCellAt(n);
++      if (!result || cancelled) continue;
++      if (result.failed) {
++        problems.push(`cell ${n} failed: ${String(result.output || "").slice(0, 300)}`);
++        break;
++      }
++      if (!cell.challenge) continue;
++      if (!cell.challenge.solution) unverified.push(n);
++      else if (result.challenge?.status !== "pass") {
++        problems.push(`cell ${n} challenge did not pass. Expected: ${String(cell.challenge.expectedOutput).slice(0, 150)} | Got: ${String(result.output || "").slice(0, 150)}`);
++      }
++    }
++    return true;
++  };
++
++  try {
++    const outcome = await Promise.race([run(), new Promise((resolve) => { timer = setTimeout(() => resolve(TIMEOUT), timeoutMs); })]);
++    if (outcome === false) return "";
++    if (outcome === TIMEOUT && !problems.length) return "not verified (the run timed out)";
++    const note = unverified.length ? ` Challenge cells without a solution are unverified: ${unverified.join(", ")}.` : "";
++    return problems.length ? problems.join("; ") + note : `all code cells ran without errors.${note}`;
++  } catch (error) {
++    console.warn("[notebook-verify] could not verify:", error);
++    return "";
++  } finally {
++    cancelled = true;
++    clearTimeout(timer);
++    try { handle?.destroy(); } catch { /* already gone */ }
++    root.remove?.();
++    try {
++      storage?.removeItem(`mlweb.nb.${id}.v1`);
++      storage?.removeItem(`mlweb.hist.${id}.v1`);
++    } catch { /* storage blocked */ }
++  }
++}
+diff --git a/public/src/components/ai-agent/core/plan.js b/public/src/components/ai-agent/core/plan.js
+new file mode 100644
+index 0000000..c2f1aaa
+--- /dev/null
++++ b/public/src/components/ai-agent/core/plan.js
+@@ -0,0 +1,17 @@
++// PURE: the update_plan checklist (input normalizing and the text the model reads back).
++export const PLAN_STATUSES = ["pending", "in_progress", "done", "blocked"];
++export const MAX_PLAN_STEPS = 20;
++const MARKS = { pending: "[ ]", in_progress: "[>]", done: "[x]", blocked: "[!]" };
++
++export function normalizePlanSteps(input) {
++  return (Array.isArray(input?.steps) ? input.steps : [])
++    .map((s) => ({ title: String(s?.title || "").trim().slice(0, 200), status: PLAN_STATUSES.includes(s?.status) ? s.status : "pending" }))
++    .filter((s) => s.title)
++    .slice(0, MAX_PLAN_STEPS);
++}
++
++export function formatPlanText(input) {
++  const steps = normalizePlanSteps(input);
++  if (!steps.length) return "The plan is empty.";
++  return `Plan saved:\n${steps.map((s, i) => `${MARKS[s.status]} ${i + 1}. ${s.title}`).join("\n")}`;
++}
+diff --git a/public/src/components/ai-agent/core/tool-groups.js b/public/src/components/ai-agent/core/tool-groups.js
+new file mode 100644
+index 0000000..68ec713
+--- /dev/null
++++ b/public/src/components/ai-agent/core/tool-groups.js
+@@ -0,0 +1,81 @@
++// =============================================================================
++// core/tool-groups.js
++// PURE (no DOM / storage). Deferred tool loading: rarely used tool schemas are only sent after the model
++// calls activate_tools (or the conversation shows they are needed). State is derived from `history` alone.
++// =============================================================================
++
++import { CREATOR_TOOL_NAMES } from "../ai-agent-page-tools.js";
++
++export const BUILTIN_TOOL_GROUPS = {
++  youtube: { purpose: "search, save, list, read and remove YouTube videos/playlists", tools: ["search_youtube", "list_youtube", "add_youtube", "summarize_youtube", "remove_youtube"] },
++  trash: { purpose: "list and restore deleted items", tools: ["list_trash", "restore_trash_item"] },
++  creator: { purpose: "information about the platform's developer and their contact card", tools: CREATOR_TOOL_NAMES },
++  skills_authoring: { purpose: "create or edit reusable skills", tools: ["create_skill", "edit_skill"] },
++  files: { purpose: "create downloadable files and PDFs, edit a generated PDF", tools: ["create_file", "create_pdf", "edit_pdf"] },
++};
++
++const YOUTUBE_URL_RE = /(?:youtube\.com|youtu\.be)\//i;
++
++function allGroups(toolNames, customTools, lazyMcp, serverOf) {
++  const groups = [];
++  for (const [id, g] of Object.entries(BUILTIN_TOOL_GROUPS)) {
++    const tools = g.tools.filter((n) => toolNames.includes(n));
++    if (tools.length) groups.push({ id, purpose: g.purpose, tools, builtin: true });
++  }
++  if (lazyMcp) {
++    const byServer = new Map();
++    for (const t of customTools) {
++      const server = serverOf?.(t.name);
++      if (!server) continue;
++      if (!byServer.has(server)) byServer.set(server, []);
++      byServer.get(server).push(t.name);
++    }
++    for (const [server, tools] of byServer) {
++      groups.push({ id: `mcp:${server}`, purpose: `tools of the connected server "${server}" (${tools.length})`, tools, builtin: false });
++    }
++  }
++  return groups;
++}
++
++function isActive(group, history) {
++  for (const m of history) {
++    if (m?.role === "assistant") {
++      for (const tc of m.toolCalls || []) {
++        if (group.tools.includes(tc.name)) return true;
++        if (tc.name === "activate_tools" && [].concat(tc.input?.groups || []).includes(group.id)) return true;
++      }
++    } else if (m?.role === "tool" && group.tools.includes(m.toolName)) {
++      return true;
++    } else if (m?.role === "user" && group.id === "youtube" && YOUTUBE_URL_RE.test(String(m.content || ""))) {
++      return true;
++    }
++  }
++  if (!group.builtin) return false;
++  const lastUser = [...history].reverse().find((m) => m?.role === "user" && !m.hidden);
++  return !!(lastUser?.isSlashCommand || String(lastUser?.content || "").trim().startsWith("/"));
++}
++
++/**
++ * @returns {{toolNames: string[]|undefined, customTools: object[], deferred: Array<{id: string, purpose: string, tools: string[]}>}}
++ */
++export function resolveActiveTools({ toolNames, customTools = [], history = [], lazyMcp = false, serverOf } = {}) {
++  const names = toolNames || [];
++  const deferred = allGroups(names, customTools, lazyMcp, serverOf).filter((g) => !isActive(g, history));
++  const hidden = new Set(deferred.flatMap((g) => g.tools));
++  const active = names.filter((n) => !hidden.has(n));
++  if (deferred.length) active.push("activate_tools");
++  return {
++    toolNames: toolNames || deferred.length ? active : undefined,
++    customTools: customTools.filter((t) => !hidden.has(t.name)),
++    deferred,
++  };
++}
++
++/** Result text of an activate_tools call. */
++export function describeActivation(input, { toolNames, customTools = [], lazyMcp = false, serverOf } = {}) {
++  const groups = allGroups(toolNames || [], customTools, lazyMcp, serverOf);
++  const wanted = [].concat(input?.groups || []).map(String);
++  const found = groups.filter((g) => wanted.includes(g.id));
++  if (!found.length) return `Unknown tool group. Valid ids: ${groups.map((g) => g.id).join(", ") || "none"}.`;
++  return `Loaded, available from your next step: ${found.flatMap((g) => g.tools).join(", ")}.`;
++}
+diff --git a/public/src/components/ai-agent/core/tool-meta.js b/public/src/components/ai-agent/core/tool-meta.js
+index c3c7a9b..01f7b8b 100644
+--- a/public/src/components/ai-agent/core/tool-meta.js
++++ b/public/src/components/ai-agent/core/tool-meta.js
+@@ -5,6 +5,8 @@
+ // =============================================================================
+ 
+ export const TOOL_METADATA = {
++  activate_tools: { label: "تحميل أدوات", statusLabel: "تحميل الأدوات…", badge: "Tools", icon: "tool" },
++  update_plan: { label: "تحديث الخطة", statusLabel: "تحديث الخطة…", badge: "Plan", icon: "activity" },
+   create_quiz: { label: "إنشاء امتحان", statusLabel: "إنشاء الامتحان…", badge: "Quiz", icon: "quiz" },
+   create_lesson: { label: "إنشاء درس", statusLabel: "إنشاء الدرس…", badge: "Lesson", icon: "lesson" },
+   create_notebook: { label: "إنشاء دفتر", statusLabel: "إنشاء الدفتر…", badge: "Notebook", icon: "notebook" },
+diff --git a/public/src/components/ai-agent/core/tool-registry.js b/public/src/components/ai-agent/core/tool-registry.js
+index f3af353..f61b91c 100644
+--- a/public/src/components/ai-agent/core/tool-registry.js
++++ b/public/src/components/ai-agent/core/tool-registry.js
+@@ -12,6 +12,9 @@ import { renderUserContentView } from "../../../features/home/user-content-view.
+ import { renderRootCategories } from "../../../features/home/root-view.js";
+ import { buildLocalNotebookEntry } from "../../../features/home/local-notebook.js";
+ import { validateNotebookRecord } from "../../../features/home/notebook-input.js";
++import { verifyNotebook } from "./notebook-verify.js";
++import { loadRuntime } from "../../../shared/runtime-loader.js";
++import { RUNTIME_CONFIG } from "../../../shared/runtime-config.js";
+ import { normalizeLessonJson } from "../../../features/lesson/lesson-json.js";
+ import { applyDraftPatch } from "./item-patch-engine.js";
+ import { fingerprint } from "./undo.js";
+@@ -131,7 +134,13 @@ export async function handleCreateNotebookToolCall(toolCall, ctx) {
+     // Ignore render error if outside home view
+   }
+ 
++  const verification = await verifyNotebook(
++    { title, runtime, cells: entry.notebook.content.cells },
++    { loadRuntime, baseUrl: RUNTIME_CONFIG[runtime].base },
++  );
++
+   return createItemCardResult({
++    ...(verification ? { outline: { verification } } : {}),
+     kind: "notebook",
+     id: entry.id,
+     title,
+diff --git a/public/src/features/home/user-content-view.js b/public/src/features/home/user-content-view.js
+index 2ea51c9..c2db1c2 100644
+--- a/public/src/features/home/user-content-view.js
++++ b/public/src/features/home/user-content-view.js
+@@ -7,6 +7,7 @@ import {
+   handleRestoreTrashItemToolCall,
+ } from "../../components/ai-agent/core/tool-registry.js";
+ import { lintQuizQuestions } from "../../components/ai-agent/core/quiz-lint.js";
++import { lintLesson } from "../../components/ai-agent/core/lesson-lint.js";
+ // ============================================================================
+ // public/src/features/home/user-content-view.js
+ // USER CONTENT VIEW — the "محتواي" (My Content) screen: card grid,
+@@ -280,6 +281,7 @@ function handleCreateLessonToolCall(toolCall) {
+   const outline = {
+     count: sections.length,
+     items: sections.slice(0, 12).map((s, idx) => `${idx + 1}. ${String(s?.title || "").slice(0, 90)}`),
++    lintWarnings: lintLesson(lesson),
+   };
+   return createdItemResult("lesson", saved, items, `${sections.length} ${sections.length === 1 ? "قسم" : "أقسام"} · جاهز للقراءة`, outline);
+ }
+diff --git a/public/src/features/notebook/notebook-agent-tools.js b/public/src/features/notebook/notebook-agent-tools.js
+index 40ffb52..e10602b 100644
+--- a/public/src/features/notebook/notebook-agent-tools.js
++++ b/public/src/features/notebook/notebook-agent-tools.js
+@@ -26,6 +26,7 @@ export const NOTEBOOK_AGENT_TOOLS = [
+   "create_file",
+   "create_pdf",
+   "edit_pdf",
++  "update_plan",
+ ];
+ 
+ const SOURCE_CAP = 1500;
+diff --git a/tests/ai-agent-phase1.test.js b/tests/ai-agent-phase1.test.js
+new file mode 100644
+index 0000000..198ab2c
+--- /dev/null
++++ b/tests/ai-agent-phase1.test.js
+@@ -0,0 +1,93 @@
++import "./helpers/dom-stub.js";
++import test from "node:test";
++import assert from "node:assert/strict";
++import { resolveActiveTools, describeActivation } from "../public/src/components/ai-agent/core/tool-groups.js";
++import { HOME_TOOL_NAMES } from "../public/src/components/ai-agent/ai-agent-page-tools.js";
++import { createItemCardResult, createGeneratedFileCardResult, toolResultForModel } from "../public/src/components/ai-agent/ai-agent-result-cards.js";
++import { lintMarkdown, lintLesson } from "../public/src/components/ai-agent/core/lesson-lint.js";
++import { verifyNotebook } from "../public/src/components/ai-agent/core/notebook-verify.js";
++import { trimContext } from "../public/src/components/ai-agent/core/context-trim.js";
++import { runAgentLoop } from "../public/src/components/ai-agent/core/agent-loop.js";
++import { TOOLS_BY_NAME } from "../api/ai-agent/chat.js";
++
++const user = (content, extra = {}) => ({ role: "user", content, ...extra });
++const resolve = (history, extra = {}) => resolveActiveTools({ toolNames: HOME_TOOL_NAMES, history, ...extra });
++
++test("rare tools are deferred on a plain turn", () => {
++  const { toolNames } = resolve([user("make a quiz")]);
++  for (const name of ["search_youtube", "list_trash", "create_pdf", "create_skill"]) assert.ok(!toolNames.includes(name), name);
++  for (const name of ["create_quiz", "update_plan", "activate_tools"]) assert.ok(toolNames.includes(name), name);
++});
++
++test("groups activate from activate_tools, earlier calls, YouTube links and slash commands", () => {
++  const call = (name, input = {}) => ({ role: "assistant", content: "", toolCalls: [{ name, input }] });
++  assert.ok(resolve([user("x"), call("activate_tools", { groups: ["trash"] })]).toolNames.includes("list_trash"));
++  assert.ok(resolve([user("x"), call("create_pdf")]).toolNames.includes("edit_pdf"));
++  assert.ok(resolve([user("see https://youtu.be/abc")]).toolNames.includes("add_youtube"));
++  assert.ok(resolve([user("/pdf", { isSlashCommand: true })]).toolNames.includes("create_pdf"));
++});
++
++test("MCP servers are deferred only in lazy mode", () => {
++  const customTools = [{ name: "mcp__a__read" }];
++  const opts = { customTools, serverOf: () => "a" };
++  assert.equal(resolve([user("x")], opts).customTools.length, 1);
++  assert.equal(resolve([user("x")], { ...opts, lazyMcp: true }).customTools.length, 0);
++  assert.match(describeActivation({ groups: ["mcp:a"] }, { ...opts, toolNames: [], lazyMcp: true }), /mcp__a__read/);
++  assert.match(describeActivation({ groups: ["nope"] }, { toolNames: HOME_TOOL_NAMES }), /youtube/);
++});
++
++test("new tools are known to the server", () => {
++  assert.ok(TOOLS_BY_NAME.activate_tools && TOOLS_BY_NAME.update_plan);
++});
++
++test("tool names are re-read on every loop step", async () => {
++  const sent = [];
++  const original = globalThis.fetch;
++  globalThis.fetch = async (_url, init) => {
++    sent.push(JSON.parse(init.body).toolNames);
++    const body = sent.length === 1 ? { toolCalls: [{ name: "activate_tools", input: { groups: ["trash"] } }] } : { text: "done" };
++    return new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
++  };
++  const history = [user("restore")];
++  try {
++    await runAgentLoop({
++      history, provider: "google", apiUrl: (u) => u,
++      toolNames: () => resolve(history).toolNames,
++      executeToolCall: async () => "ok",
++    });
++  } finally { globalThis.fetch = original; }
++  assert.ok(!sent[0].includes("list_trash"));
++  assert.ok(sent[1].includes("list_trash"));
++});
++
++test("only the latest plan survives trimming", () => {
++  const plan = (content) => ({ role: "tool", toolName: "update_plan", content });
++  const out = trimContext([user("a"), plan("old"), plan("new".repeat(400)), user("b")]);
++  assert.equal(out[1].content, "[superseded plan]");
++  assert.equal(out[2].content.length, 1200);
++});
++
++test("lint warnings and verification reach the model", () => {
++  const item = toolResultForModel(createItemCardResult({ kind: "quiz", title: "Q", outline: { lintWarnings: ["dup"], verification: "cell 2 failed" } }));
++  assert.match(item, /dup/);
++  assert.match(item, /cell 2 failed/);
++  assert.match(toolResultForModel(createGeneratedFileCardResult({ filename: "a.pdf", lintWarnings: ["unclosed code fence"] })), /unclosed/);
++});
++
++test("markdown and lesson linting", () => {
++  assert.deepEqual(lintMarkdown("# A\ntext `$x` \\$5 $y$\n```\n$\n```"), []);
++  assert.ok(lintMarkdown("$x").length);
++  assert.ok(lintMarkdown("```js\ncode").length);
++  assert.ok(lintMarkdown("## A\n## B\nx").length);
++  const warnings = lintLesson({ sections: [{ title: "S", blocks: [{ type: "question", questionKind: "mcq", prompt: "p", options: ["a", "a"], correctIndex: 0 }] }] });
++  assert.ok(warnings.some((w) => /explanation/.test(w)) && warnings.some((w) => /duplicate option/.test(w)));
++});
++
++test("notebook verification reports a failing cell and cleans up", async () => {
++  let destroyed = false;
++  const doc = { body: { appendChild() {} }, createElement: () => ({ style: {}, setAttribute() {}, remove() {} }) };
++  const loadRuntime = async () => ({ mount: () => ({ runCellAt: async () => ({ failed: true, output: "Undefined x" }), destroy: () => { destroyed = true; } }) });
++  const text = await verifyNotebook({ title: "t", runtime: "matlab", cells: [{ type: "code", source: "x" }] }, { loadRuntime, doc, win: {}, storage: null });
++  assert.match(text, /cell 1 failed: Undefined x/);
++  assert.ok(destroyed);
++});

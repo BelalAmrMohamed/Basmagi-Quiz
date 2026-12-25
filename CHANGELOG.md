@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## AI agent: learner memory
+
+- Local, user-editable memory (`save_memory` / `delete_memory`, Settings → Memory), injected into the session context.
+- Missed questions are logged on the device; new `get_quiz_history` tool reports scores, weak quizzes and recent mistakes.
+
+## AI agent: tools and verification
+
+- Rarely used tools (YouTube, Trash, Creator, Skill authoring, Files, and MCP servers in "lazy" mode) are only sent after `activate_tools` or when the chat needs them.
+- New `update_plan` checklist with a progress card.
+- New lesson/PDF linter; notebooks created from Home are run once and errors are reported to the model.
+- Fixed: lint warnings never reached the model; broken DeepSeek tool JSON was silently read as `{}`.
+
 ## Notebook UI polish
 
 - The "+ Code / + Text" pill under a cell sat on the cell's bottom edge and hid the last line of code while typing. It now sits in the gap between two cells (the gap on wide screens is 16px instead of 6px), so no code is covered.
