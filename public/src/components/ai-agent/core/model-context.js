@@ -10,7 +10,7 @@
 // =============================================================================
 
 /** Tags this module owns; the same names appear in the system prompts (ai-agent-default-prompts.js). */
-export const CONTEXT_TAGS = ["library_context", "session_context", "attachment", "user_message", "slash_command"];
+export const CONTEXT_TAGS = ["conversation_summary", "library_context", "session_context", "attachment", "user_message", "slash_command"];
 
 /** Quotes and angle brackets of an attribute value. */
 export function escapeAttr(value) {

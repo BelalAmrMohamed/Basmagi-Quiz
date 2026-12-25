@@ -1045,3 +1045,18 @@ export const GET_QUIZ_HISTORY_TOOL = {
     properties: { limit: { type: "integer", description: "Attempts to list (default 10, max 30)." }, query: { type: "string" } },
   },
 };
+
+export const DIGEST_SOURCE_TOOL = {
+  name: "digest_source",
+  description:
+    "Read a long source (YouTube video, attached quiz, or attached lesson/notebook) in full and get back a compact fact sheet. Prefer it for long sources; use the fetch/summarize tools when you need the exact wording. id is the video link/title or the attached item's id.",
+  input_schema: {
+    type: "object",
+    properties: {
+      sourceType: { type: "string", enum: ["youtube", "quiz", "lesson"] },
+      id: { type: "string" },
+      focus: { type: "string", description: "What to extract." },
+    },
+    required: ["sourceType", "id"],
+  },
+};

@@ -47,6 +47,7 @@ export const PARALLEL_SAFE_TOOLS = new Set([
   "parse_item_info",
   "get_user_activity",
   "get_quiz_history",
+  "digest_source",
   "check_usage",
   "list_trash",
   "get_creator_info",
@@ -258,7 +259,7 @@ export async function runAgentLoop(params) {
     // Build wire messages
     // Wire copy only: old tool results / attachments / heavy tool inputs are trimmed, `history` is untouched.
     const wireMessages = trimContext(
-      history.map((m) => (toWireMessage ? toWireMessage(m) : m)),
+      (params.selectMessages ? params.selectMessages(history) : history).map((m) => (toWireMessage ? toWireMessage(m) : m)),
       { trimOldToolInputs: true, debug: !!globalThis.__AI_AGENT_DEBUG_CONTEXT__ },
     );
 

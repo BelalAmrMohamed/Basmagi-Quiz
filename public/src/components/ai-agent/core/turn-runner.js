@@ -11,6 +11,10 @@
 
 import { runAgentLoop, newTurnId, getToolCallSignature } from "./agent-loop.js";
 import { createToolContext } from "./undo.js";
+import { askHelper } from "./helper-llm.js";
+import { maybeCompact, selectCompacted, validCompaction } from "./compaction.js";
+import { recordToolStat } from "./tool-stats.js";
+import { pick } from "./ui-strings.js";
 import { lastUserMessage, replyLanguageLine, wrapLibraryContext, wrapSessionContext, formatSessionContext } from "./model-context.js";
 
 export const ATTACHMENT_TOOLS = ["fetch_attached_quiz", "fetch_attached_lesson", "search_attached_content"];
@@ -138,7 +142,38 @@ export async function runTurn(deps) {
       if (signal?.aborted) return { success: false, aborted: true };
     }
 
+    const ask = (systemPrompt, text) => askHelper({
+      apiUrl,
+      provider: settings.provider,
+      useOwnKey: useOwnKeyNow,
+      ownKey: settings.ownKey,
+      authToken,
+      turnId,
+      systemPrompt,
+      text,
+      signal,
+    });
+
+    let compaction = null;
+    if (deps.compaction) {
+      compaction = deps.compaction.get();
+      if (!validCompaction(history, compaction)) compaction = null;
+      const next = await maybeCompact({
+        history,
+        compaction,
+        serialize: (m) => serializeWireMessage(m),
+        ask,
+        onStart: () => ui.setStep({ label: pick({ ar: "جاري تلخيص الرسائل الأقدم…", en: "Summarizing older messages…" }), kind: "thinking" }),
+      });
+      if (signal?.aborted) return { success: false, aborted: true };
+      compaction = next || compaction;
+      deps.compaction.set(compaction);
+    }
+    const firstKept = compaction ? selectCompacted(history, compaction)[0] : history[0];
+    const summaryBlock = compaction ? `<conversation_summary>\n${compaction.text.replace(/<\/?conversation_summary>/g, "")}\n</conversation_summary>` : "";
+
     const loopResult = await runAgentLoop({
+      selectMessages: (all) => selectCompacted(all, compaction),
       history,
       systemPrompt: settings.systemPrompt,
       provider: settings.provider,
@@ -157,7 +192,8 @@ export async function runTurn(deps) {
         const wire = serializeWireMessage(m, { compactAttachmentIds: findSupersededTreeAttachments(history) });
         if (wire.role !== "user") return wire;
         const prefix = [];
-        if (m === history[0] && combinedContext) prefix.push(wrapLibraryContext(combinedContext));
+        if (m === firstKept && combinedContext) prefix.push(wrapLibraryContext(combinedContext));
+        if (m === firstKept && summaryBlock) prefix.push(summaryBlock);
         if (m === lastUser && sessionContextText) prefix.push(wrapSessionContext(sessionContextText));
         if (prefix.length) wire.content = [...prefix, wire.content].filter(Boolean).join("\n\n");
         // The turn being answered ends with one English line pointing at <user_message> (language-free in Auto; names the language only when the user chose one), so Arabic
@@ -186,7 +222,11 @@ export async function runTurn(deps) {
         return card;
       },
       confirmToolCall: typeof ui.confirmToolCall === "function"
-        ? (tc, card, sig) => ui.confirmToolCall(tc, card, sig)
+        ? async (tc, card, sig) => {
+          const approved = await ui.confirmToolCall(tc, card, sig);
+          if (!approved) recordToolStat(tc.name, "declined");
+          return approved;
+        }
         : undefined,
       executeToolCall: async (toolCall) => {
         toolCount += 1;
@@ -204,7 +244,7 @@ export async function runTurn(deps) {
             sessionExecutedTools?.delete?.(sig);
             pendingUndoNotes.push(label);
           },
-          { attachments: collectConversationAttachments(history), history },
+          { attachments: collectConversationAttachments(history), history, askHelper: ask },
         );
         // Attach single-card manual retry for retryable failures.
         card?.setRetry?.(async () => {
@@ -224,7 +264,14 @@ export async function runTurn(deps) {
             });
           }
         });
-        const resultText = await handler(toolCall, ctx);
+        let resultText;
+        try {
+          resultText = await handler(toolCall, ctx);
+        } catch (toolErr) {
+          recordToolStat(toolCall?.name, "error", toolErr?.agentMessage || toolErr?.message);
+          throw toolErr;
+        }
+        recordToolStat(toolCall?.name, "ok");
         if (LIBRARY_MUTATING_TOOL.test(String(toolCall?.name || ""))) onLibraryChanged?.();
         if (resultText) {
           const resultCard = renderResultCard(resultText);

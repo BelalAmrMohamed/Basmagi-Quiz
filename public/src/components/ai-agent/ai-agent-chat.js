@@ -28,7 +28,11 @@ function isJwtExpired(token, skewSeconds = 30) {
     return true;
   }
 }
-import { saveConversation, deriveConversationTitle } from "./ai-agent-history-idb.js";
+import { saveConversation, deriveConversationTitle, listConversations, setPending } from "./ai-agent-history-idb.js";
+import { digestSource } from "./core/digest.js";
+import { repairInterrupted } from "./core/resume.js";
+import { createResumeBanner, findResumable, holdTurnLock } from "./components/resume-banner.js";
+import { handleAttachedQuizToolCall, handleAttachedLessonToolCall } from "./ai-agent-attachment-tools.js";
 // PHASE 3c: reuses this widget's own self-contained anchored-popover
 // engine (ai-agent-dropdown.js), the same one used for the history
 // sidebar's per-item "⋮" menu (ai-agent-history.js) and the sidebar's
@@ -275,6 +279,46 @@ export function createChatPanel(options = {}) {
   /** @type {AbortController | null} */
   let currentAbortController = null;
   let activeTurnSeq = 0;
+  // Phase 3: `turnPending` is saved with the chat so a turn cut off by a refresh can offer Resume.
+  let turnPending = false;
+  let releaseTurnLock = null;
+  let compaction = null;
+  let pageUnloading = false;
+  // A refresh aborts the in-flight request: that must not be saved as "finished".
+  globalThis.addEventListener?.("pagehide", () => { pageUnloading = true; });
+  globalThis.addEventListener?.("beforeunload", () => { pageUnloading = true; });
+  globalThis.addEventListener?.("pageshow", () => { pageUnloading = false; });
+  async function persistConversation() {
+    await saveConversation({
+      id: conversationId,
+      pageKey,
+      title: deriveConversationTitle(history),
+      createdAt: conversationCreatedAt,
+      updatedAt: Date.now(),
+      messages: prunePdfPayloads(pruneToolResults(toPersistedMessages(history))),
+      pending: turnPending,
+      compaction,
+    });
+    if (typeof onHistoryChanged === "function") onHistoryChanged();
+  }
+  function endPendingTurn() {
+    releaseTurnLock?.();
+    releaseTurnLock = null;
+    if (!turnPending || pageUnloading) return;
+    turnPending = false;
+    void persistConversation().catch((err) => console.warn("[ai-agent-chat] failed to save conversation:", err));
+  }
+  function resumeInterrupted() {
+    if (isGenerating || !history.length) return;
+    if (repairInterrupted(history) === "retry") retryLastTurn();
+    else resendLastUserTurn({ isRetry: true });
+  }
+  function showResumeBanner(onResume, id) {
+    messagesEl.appendChild(createResumeBanner({
+      onResume,
+      onDismiss: () => { void setPending(id, false).catch(() => {}); },
+    }));
+  }
   let isGenerating = false;
   // Notifies listeners (the AI window's minimized "working" indicator) whenever
   // a generation starts/ends. Listeners live on the panel: panel.onGeneratingChange(fn).
@@ -1598,6 +1642,7 @@ export function createChatPanel(options = {}) {
    */
   function abortCurrentTurn(reason = "تم إيقاف الرد بواسطة المستخدم.") {
     activeTurnSeq += 1;
+    endPendingTurn();
     if (currentAbortController) {
       try {
         currentAbortController.abort();
@@ -1832,7 +1877,15 @@ export function createChatPanel(options = {}) {
     const activeTools = () => resolveActiveTools(toolOptions());
     let planCard = null;
 
+    messagesEl.querySelectorAll(".ai-agent-resume").forEach((node) => node.remove());
+    turnPending = true;
+    releaseTurnLock?.();
+    releaseTurnLock = holdTurnLock(conversationId);
+    await persistConversation().catch((err) => console.warn("[ai-agent-chat] failed to save conversation:", err));
+    if (isStaleTurn()) return;
+
     await runTurn({
+      compaction: { get: () => compaction, set: (next) => { if (!isStaleTurn()) compaction = next; } },
       history,
       signal: currentAbortController.signal,
       sessionExecutedTools,
@@ -1877,6 +1930,18 @@ export function createChatPanel(options = {}) {
         if (toolCall?.name === "activate_tools") return describeActivation(toolCall.input, toolOptions());
         if (toolCall?.name === "update_plan") return formatPlanText(toolCall.input);
         if (toolCall?.name === "save_memory" || toolCall?.name === "delete_memory") return handleMemoryToolCall(toolCall, ctx);
+        if (toolCall?.name === "digest_source") {
+          const { sourceType, id } = toolCall.input || {};
+          const readPart = async (part) => {
+            if (sourceType === "youtube") {
+              const { handleYoutubeToolCall } = await import("../../features/home/youtube-agent-tools.js");
+              return handleYoutubeToolCall({ name: "summarize_youtube", input: { video: id, part } });
+            }
+            if (sourceType === "quiz") return handleAttachedQuizToolCall({ input: { quizId: id, part } }, null, ctx);
+            return handleAttachedLessonToolCall({ input: { lessonId: id, part } }, null, ctx);
+          };
+          return digestSource(toolCall.input || {}, { readPart, ask: ctx.askHelper });
+        }
         if (toolCall?.name === "get_quiz_history") {
           let attempts = [];
           try { attempts = JSON.parse(localStorage.getItem("quiz_user_profile") || "null")?.history || []; } catch { /* corrupt or blocked */ }
@@ -1897,17 +1962,7 @@ export function createChatPanel(options = {}) {
       renderCreatorCard,
       beforeTurn: () => attachmentHydrator.hydrateAll(history),
       onLibraryChanged: invalidateAttachmentLookups,
-      persist: async () => {
-        await saveConversation({
-          id: conversationId,
-          pageKey,
-          title: deriveConversationTitle(history),
-          createdAt: conversationCreatedAt,
-          updatedAt: Date.now(),
-          messages: prunePdfPayloads(pruneToolResults(toPersistedMessages(history))),
-        });
-        if (typeof onHistoryChanged === "function") onHistoryChanged();
-      },
+      persist: persistConversation,
       ui: {
         onThinking: (thinking) => {
           if (isStaleTurn()) return;
@@ -2050,6 +2105,7 @@ export function createChatPanel(options = {}) {
         },
         finish: () => {
           if (isStaleTurn()) return;
+          endPendingTurn();
           finishThinkingStep(turnDir);
           typingController.clear();
           currentAbortController = null;
@@ -2486,12 +2542,20 @@ export function createChatPanel(options = {}) {
       }),
     );
 
+    compaction = conversation.compaction || null;
+    turnPending = false;
     messagesEl.innerHTML = "";
     if (!history.length) {
       renderEmptyState();
       renderSuggestions(); // same wipe as refreshAvailability: chips go back after the empty state
     } else {
       renderHistory();
+      if (conversation.pending) {
+        const loadedId = conversation.id;
+        void findResumable([conversation], { maxAgeMs: Infinity }).then((found) => {
+          if (found && conversationId === loadedId && !isGenerating) showResumeBanner(resumeInterrupted, loadedId);
+        });
+      }
     }
     // Resolve the restored attachments without blocking the UI (failures keep the stored summary).
     // The cards were drawn from stubs; when the lookups end, mark the ones whose item no longer exists.
@@ -2530,6 +2594,8 @@ export function createChatPanel(options = {}) {
     conversationId = crypto.randomUUID();
     conversationCreatedAt = Date.now();
     history.length = 0;
+    compaction = null;
+    turnPending = false;
     startNewTurnThinking();
     renderAttachmentChips();
     messagesEl.innerHTML = "";
@@ -2567,6 +2633,7 @@ export function createChatPanel(options = {}) {
     history.length = 0;
     startNewTurnThinking();
     history.push(...branchMessages);
+    compaction = branch.compaction || null;
 
     messagesEl.innerHTML = "";
     renderHistory(); // same renderer as loadConversation: tool cards and one thinking block per turn
@@ -2609,6 +2676,19 @@ export function createChatPanel(options = {}) {
   panel.isGenerating = function isGeneratingStatus() {
     return isGenerating;
   };
+
+  // Offer to resume the newest chat of this page if a refresh cut its turn off. Never resumes on its own.
+  void listConversations(pageKey)
+    .then(async (list) => {
+      const newest = [...list].sort((a, b) => b.updatedAt - a.updatedAt)[0];
+      const found = newest && (await findResumable([newest]));
+      if (!found || history.length || isGenerating) return;
+      showResumeBanner(() => {
+        panel.loadConversation(found);
+        resumeInterrupted();
+      }, found.id);
+    })
+    .catch(() => {});
 
   panel.stopSpeaking = function stopSpeakingAction() {
     stopSpeaking();

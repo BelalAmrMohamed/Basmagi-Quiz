@@ -8192,3 +8192,12 @@ html:not([data-motion="reduced"]) .ai-agent-flyout.ai-plug-panel {
 .ai-set-memory__item .ai-set-input, .ai-set-memory__add .ai-set-input { flex: 1 1 140px; width: auto; min-width: 0; }
 .ai-set-memory__kind { font-size: 0.8em; opacity: 0.75; flex-basis: 100%; }
 .ai-set-memory__add { margin-bottom: 8px; }
+
+/* Resume banner and tool statistics */
+.ai-agent-resume { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; padding: 10px 12px; border: 1px solid rgba(127, 127, 127, 0.3); border-radius: 12px; }
+.ai-agent-resume span { flex: 1 1 auto; }
+.ai-set-stats summary { cursor: pointer; }
+.ai-set-stats__body { overflow-x: auto; margin-top: 8px; }
+.ai-set-stats__table { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
+.ai-set-stats__table th, .ai-set-stats__table td { text-align: start; padding: 3px 6px; border-bottom: 1px solid rgba(127, 127, 127, 0.25); }
+.ai-set-stats__body .ai-set-btn { margin-inline-end: 6px; }
