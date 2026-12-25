@@ -13,13 +13,24 @@ Run `npm run map` to regenerate this file.
 منصة إمتحانات بصمجي/
 ├── _config.yml
 ├── CHANGELOG.md
+├── desktop.ini
 ├── LICENSE
 ├── package-lock.json
 ├── package.json
 ├── PROJECT_STRUCTURE.md
 ├── README.md
 ├── vercel.json
-├── api/ [1.02 MB, 23380 LOC]
+├── api/ [1.01 MB, 23329 LOC]
+│   ├── _admin/ [140.04 KB, 3323 LOC]
+│   │   ├── control.js
+│   │   ├── items.js
+│   │   ├── lessons.js
+│   │   ├── notebooks.js
+│   │   ├── shared.js
+│   │   ├── stats.js
+│   │   ├── trash.js
+│   │   └── youtube.js
+│   │
 │   ├── _og/ [159.61 KB, 3507 LOC]
 │   │   ├── blocks.js
 │   │   ├── common.js
@@ -30,7 +41,7 @@ Run `npm run map` to regenerate this file.
 │   │   ├── quiz.js
 │   │   └── version.js
 │   │
-│   ├── ai-agent/ [255.19 KB, 5792 LOC]
+│   ├── ai-agent/ [257.74 KB, 5853 LOC]
 │   │   ├── _botGenerators.js
 │   │   ├── _botLoop.js
 │   │   ├── _botTools.js
@@ -95,7 +106,7 @@ Run `npm run map` to regenerate this file.
 │   ├── upload-quiz.js
 │   └── user-profile.js
 │
-├── docs/ [104.18 KB, 1471 LOC]
+├── docs/ [104.8 KB, 1480 LOC]
 │   ├── plans/ [64.67 KB, 507 LOC]
 │   │   ├── ai-agent-on-quiz-page-prompt.md
 │   │   ├── Cpp-runtime-PLAN_remaining.md
@@ -126,7 +137,7 @@ Run `npm run map` to regenerate this file.
 │       ├── hub.html
 │       └── legal.html
 │
-├── public/ [223.96 MB, 198228 LOC]
+├── public/ [224.02 MB, 199652 LOC]
 │   ├── assets/ [216.33 MB, 4593 LOC]
 │   │   ├── document-pages/ [918.4 KB, 741 LOC]
 │   │   │   ├── chatGPT/ [370.92 KB, 313 LOC]
@@ -416,13 +427,13 @@ Run `npm run map` to regenerate this file.
 │   │       ├── memfs.gz
 │   │       └── sysroot.tar.gz
 │   │
-│   ├── src/ [6.4 MB, 173881 LOC]
-│   │   ├── components/ [1.42 MB, 38333 LOC]
-│   │   │   ├── ai-agent/ [939.56 KB, 23307 LOC]
-│   │   │   │   ├── components/ [11.17 KB, 270 LOC]
+│   ├── src/ [6.46 MB, 175305 LOC]
+│   │   ├── components/ [1.47 MB, 39725 LOC]
+│   │   │   ├── ai-agent/ [992.53 KB, 24699 LOC]
+│   │   │   │   ├── components/ [29.23 KB, 721 LOC]
 │   │   │   │   │   └── ... (max depth reached)
 │   │   │   │   │
-│   │   │   │   ├── core/ [200.11 KB, 4393 LOC]
+│   │   │   │   ├── core/ [222.55 KB, 4899 LOC]
 │   │   │   │   │   └── ... (max depth reached)
 │   │   │   │   │
 │   │   │   │   ├── ai-agent-actions.js
@@ -505,7 +516,7 @@ Run `npm run map` to regenerate this file.
 │   │   │       ├── tooltip.css
 │   │   │       └── tooltip.js
 │   │   │
-│   │   ├── features/ [3.98 MB, 110085 LOC]
+│   │   ├── features/ [3.98 MB, 110117 LOC]
 │   │   │   ├── about/ [75.73 KB, 1016 LOC]
 │   │   │   │   ├── about-build.css
 │   │   │   │   ├── about-chat.css
@@ -559,7 +570,7 @@ Run `npm run map` to regenerate this file.
 │   │   │   │   ├── export-to-quiz.js
 │   │   │   │   └── export-to-word.js
 │   │   │   │
-│   │   │   ├── home/ [1.31 MB, 33679 LOC]
+│   │   │   ├── home/ [1.31 MB, 33711 LOC]
 │   │   │   │   ├── admin-bulk-model.js
 │   │   │   │   ├── admin-bulk-move.js
 │   │   │   │   ├── admin-icons.js
@@ -1274,7 +1285,7 @@ Run `npm run map` to regenerate this file.
 │   │
 │   └── config.toml
 │
-└── tests/ [832.05 KB, 15934 LOC]
+└── tests/ [832.29 KB, 15936 LOC]
     ├── helpers/ [29.15 KB, 605 LOC]
     │   ├── dom-stub.js
     │   ├── fake-admin-server.js
@@ -1445,22 +1456,22 @@ Run `npm run map` to regenerate this file.
 
 | Directory | Lines of Code |
 |-----------|---------------|
-| `public` | 198228 |
+| `public` | 199652 |
 | `runtimes` | 25100 |
-| `api` | 23380 |
+| `api` | 23329 |
 | `supabase` | 20154 |
-| `tests` | 15934 |
+| `tests` | 15936 |
 | `scripts` | 10066 |
-| `(root)` | 2704 |
+| `(root)` | 2712 |
 | `docs-src` | 1785 |
-| `docs` | 1471 |
+| `docs` | 1480 |
 
 ### Top 10 Largest Code Files
 
 | File | Lines of Code |
 |------|---------------|
 | `supabase/functions/ai-bot/index.ts` | 7146 |
-| `public/src/components/ai-agent/ai-agent.css` | 6699 |
+| `public/src/components/ai-agent/ai-agent.css` | 7037 |
 | `public/src/features/create-quiz/create-quiz.js` | 6011 |
 | `public/src/features/lesson/lesson.css` | 5054 |
 | `public/src/features/create-quiz/create-quiz.css` | 5053 |
@@ -1468,31 +1479,32 @@ Run `npm run map` to regenerate this file.
 | `public/src/features/home/index.css` | 4031 |
 | `public/src/features/quiz/quiz.js` | 3902 |
 | `public/src/features/create-lesson/create-lesson.js` | 3859 |
-| `api/admin.js` | 3662 |
+| `public/src/features/profile/profile.css` | 3631 |
 
 ### Code Files
 
 | Extension | Files | Lines of Code | Size |
 |-----------|-------|---------------|------------|
-| .js | 615 | 162103 | 9.78 MB |
+| .js | 626 | 163140 | 9.81 MB |
 | .ts | 101 | 31376 | 7.9 MB |
 | .sql | 71 | 4508 | 212.11 KB |
-| .css | 70 | 61282 | 1.74 MB |
+| .css | 70 | 61620 | 1.74 MB |
 | .mjs | 54 | 7312 | 458.83 KB |
 | .html | 39 | 21557 | 1.32 MB |
 | .json | 29 | 1091 | 1.66 MB |
 | .webp | 21 | 3275 | 822.16 KB |
 | .py | 18 | 1567 | 99.03 KB |
-| .md | 14 | 3826 | 237.79 KB |
+| .md | 14 | 3840 | 238.61 KB |
 | .sh | 5 | 176 | 12.96 KB |
 | .txt | 4 | 137 | 9.4 KB |
 | .xml | 2 | 23 | 1.65 KB |
+| .ini | 1 | 3 | 202 B |
 | (no extension) | 1 | 22 | 1.06 KB |
 | .skill | 1 | 13 | 2.63 KB |
 | .m | 1 | 75 | 3.37 KB |
 | .toml | 1 | 438 | 16.09 KB |
 | .yml | 1 | 41 | 1.02 KB |
-| **Total** | **1048** | **298822** | **24.24 MB** |
+| **Total** | **1060** | **300214** | **24.28 MB** |
 
 ### Binary / Media Files (Physical Size)
 
@@ -1512,5 +1524,5 @@ Run `npm run map` to regenerate this file.
 | .gif | 1 | 13.63 KB |
 | **Total** | **212** | **211.68 MB** |
 
-**Grand Total Files:** 1260  
-**Total Repository Size:** 235.92 MB
+**Grand Total Files:** 1272  
+**Total Repository Size:** 235.96 MB

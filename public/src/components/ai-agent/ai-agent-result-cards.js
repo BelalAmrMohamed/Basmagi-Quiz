@@ -203,6 +203,53 @@ export function renderPlatformItemCard(value) {
     card.appendChild(link);
   }
 
+  if (item.outline && Array.isArray(item.outline.items) && item.outline.items.length) {
+    const details = document.createElement("details");
+    details.className = "ai-agent-created-item-outline";
+    const summary = document.createElement("summary");
+    summary.className = "ai-agent-created-item-outline__summary";
+    const parts = [];
+    if (item.kind === "quiz" && item.outline.types) {
+      const t = item.outline.types;
+      if (t.mcq) parts.push(`${t.mcq} اختيار من متعدد`);
+      if (t.complete) parts.push(`${t.complete} أكمل`);
+      if (t.essay) parts.push(`${t.essay} مقالي`);
+    }
+    const warnCount = Array.isArray(item.outline.lintWarnings) ? item.outline.lintWarnings.length : 0;
+    const labelText = item.kind === "quiz" ? "معاينة الأسئلة" : "معاينة الأقسام";
+    summary.textContent = `${labelText}${parts.length ? ` (${parts.join(" · ")})` : ""}${warnCount ? ` · ⚠ ${warnCount}` : ""}`;
+    details.appendChild(summary);
+
+    if (warnCount) {
+      const warnBox = document.createElement("ul");
+      warnBox.className = "ai-agent-created-item-outline__warnings";
+      for (const w of item.outline.lintWarnings) {
+        const li = document.createElement("li");
+        li.textContent = w;
+        warnBox.appendChild(li);
+      }
+      details.appendChild(warnBox);
+    }
+
+    const list = document.createElement("ol");
+    list.className = "ai-agent-created-item-outline__list";
+    for (const line of item.outline.items) {
+      const li = document.createElement("li");
+      li.dir = "auto";
+      li.textContent = line;
+      list.appendChild(li);
+    }
+    details.appendChild(list);
+    if (item.outline.count > item.outline.items.length) {
+      const more = document.createElement("div");
+      more.className = "ai-agent-created-item-outline__more";
+      more.textContent = `+ ${item.outline.count - item.outline.items.length} عناصر إضافية`;
+      details.appendChild(more);
+    }
+    card.appendChild(details);
+    card.classList.add("has-outline");
+  }
+
   return card;
 }
 

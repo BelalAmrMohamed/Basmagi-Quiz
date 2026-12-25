@@ -208,10 +208,14 @@ async function callGoogleAIStudio(apiKey, messages, systemPrompt, tools, request
 async function callDeepSeek(apiKey, messages, systemPrompt, tools, requestedModel, _effort, streamOptions = {}) {
   const chatMessages = messages.map((m) => {
     if (m.role === "tool") {
+      const rawContent = typeof m.content === "string" ? m.content : JSON.stringify(m.content);
+      const content = m.isError && !rawContent.startsWith("[Tool error]:")
+        ? `[Tool error]: ${rawContent}`
+        : rawContent;
       return {
         role: "tool",
         tool_call_id: m.toolCallId || m.toolName || "call_default",
-        content: typeof m.content === "string" ? m.content : JSON.stringify(m.content),
+        content,
       };
     }
     if (m.role === "assistant") {
@@ -280,6 +284,10 @@ async function callDeepSeek(apiKey, messages, systemPrompt, tools, requestedMode
       const payload = JSON.parse(data);
       usage = openAiUsage(payload) || usage;
       const delta = payload?.choices?.[0]?.delta || {};
+      if (delta.reasoning_content) {
+        thinking += delta.reasoning_content;
+        streamOptions.onEvent({ type: "thinking", delta: delta.reasoning_content });
+      }
       if (delta.content) { text += delta.content; streamOptions.onEvent({ type: "text", delta: delta.content }); }
       for (const frag of delta.tool_calls || []) {
         const index = Number.isInteger(frag.index) ? frag.index : calls.size;
@@ -296,13 +304,15 @@ async function callDeepSeek(apiKey, messages, systemPrompt, tools, requestedMode
       return { id: call.id || `call_${Date.now()}_${index}`, name: call.name, input };
     });
     for (const toolCall of toolCalls) streamOptions.onEvent({ type: "toolCall", toolCall });
-    return { text, ...(toolCalls.length ? { toolCalls } : {}), ...(usage ? { usage } : {}) };
+    return { text, ...(thinking.trim() ? { thinking: thinking.trim() } : {}), ...(toolCalls.length ? { toolCalls } : {}), ...(usage ? { usage } : {}) };
   }
 
   const data = await res.json();
   const message = data?.choices?.[0]?.message;
   const text = message?.content || "";
+  const thinking = typeof message?.reasoning_content === "string" ? message.reasoning_content.trim() : "";
   const result = { text };
+  if (thinking) result.thinking = thinking;
   if (openAiUsage(data)) result.usage = openAiUsage(data);
   const toolCalls = Array.isArray(message?.tool_calls) ? message.tool_calls : [];
   const parsedCalls = toolCalls

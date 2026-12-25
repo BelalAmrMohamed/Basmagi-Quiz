@@ -40,12 +40,28 @@ export async function readSse(body, { signal, onEvent } = {}) {
   };
 
   try {
-    while (true) {
-      if (signal?.aborted) throw signal.reason || new DOMException("Aborted", "AbortError");
-      const { value, done } = await reader.read();
-      buffer += decoder.decode(value || new Uint8Array(), { stream: !done });
-      consumeLines(done);
-      if (done) { dispatch(); break; }
+    let rejectAbort;
+    const abortPromise = new Promise((_, reject) => {
+      rejectAbort = reject;
+    });
+    abortPromise.catch(() => {}); // prevent unhandledRejection if signal aborts between reads
+    const onAbort = () => {
+      const err = signal?.reason || new DOMException("Aborted", "AbortError");
+      try { reader.cancel(err); } catch { /* already closed */ }
+      rejectAbort(err);
+    };
+    if (signal?.aborted) onAbort();
+    signal?.addEventListener?.("abort", onAbort, { once: true });
+    try {
+      while (true) {
+        if (signal?.aborted) throw signal.reason || new DOMException("Aborted", "AbortError");
+        const { value, done } = await Promise.race([reader.read(), abortPromise]);
+        buffer += decoder.decode(value || new Uint8Array(), { stream: !done });
+        consumeLines(done);
+        if (done) { dispatch(); break; }
+      }
+    } finally {
+      signal?.removeEventListener?.("abort", onAbort);
     }
   } catch (error) {
     try { await reader.cancel(error); } catch { /* already closed */ }

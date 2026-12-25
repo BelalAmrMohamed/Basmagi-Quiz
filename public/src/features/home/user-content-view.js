@@ -1,4 +1,12 @@
-import { handleCreateNotebookToolCall, handleEditItemToolCall, handleGetAuthoringGuideToolCall } from "../../components/ai-agent/core/tool-registry.js";
+import {
+  handleCreateNotebookToolCall,
+  handleEditItemToolCall,
+  handleGetAuthoringGuideToolCall,
+  handleCheckUsageToolCall,
+  handleListTrashToolCall,
+  handleRestoreTrashItemToolCall,
+} from "../../components/ai-agent/core/tool-registry.js";
+import { lintQuizQuestions } from "../../components/ai-agent/core/quiz-lint.js";
 // ============================================================================
 // public/src/features/home/user-content-view.js
 // USER CONTENT VIEW — the "محتواي" (My Content) screen: card grid,
@@ -123,7 +131,7 @@ function getUserItemDestination(item, items) {
   return ancestors.length ? ancestors.join(" / ") : "محتواي الرئيسية";
 }
 
-function createdItemResult(kind, item, items, detail) {
+function createdItemResult(kind, item, items, detail, outline = null) {
   return createItemCardResult({
     kind,
     id: item.id || item.meta?.id,
@@ -131,6 +139,7 @@ function createdItemResult(kind, item, items, detail) {
     detail,
     destination: getUserItemDestination(item, items),
     href: userItemRoute({ ...item, kind }, items),
+    ...(outline ? { outline } : {}),
   });
 }
 import { moveToTrash, restoreTrashBatch, getTrashItemCount, hasTrashBatch } from "./user-content-trash.js";
@@ -199,7 +208,20 @@ function handleCreateQuizToolCall(toolCall) {
   renderUserContentView();
   const items = JSON.parse(getFromStorage("user_quizzes", "[]"));
   const saved = items.find((item) => (item.id || item.meta?.id) === result.id) || result;
-  return createdItemResult("quiz", saved, items, `${questions.length} سؤال${questions.length === 1 ? "" : "اً"} · جاهز للحل الآن`);
+  const lint = lintQuizQuestions(questions);
+  const counts = { mcq: 0, complete: 0, essay: 0 };
+  for (const q of questions) {
+    if (q?.questionKind === "complete") counts.complete++;
+    else if (Array.isArray(q?.options) && q.options.length) counts.mcq++;
+    else counts.essay++;
+  }
+  const outline = {
+    count: questions.length,
+    types: counts,
+    items: questions.slice(0, 12).map((q, idx) => `${idx + 1}. ${String(q?.q || "").slice(0, 90)}`),
+    lintWarnings: lint.issues.map((it) => it.message).slice(0, 6),
+  };
+  return createdItemResult("quiz", saved, items, `${questions.length} سؤال${questions.length === 1 ? "" : "اً"} · جاهز للحل الآن`, outline);
 }
 
 function handleCreateLessonToolCall(toolCall) {
@@ -255,7 +277,11 @@ function handleCreateLessonToolCall(toolCall) {
   renderUserContentView();
   const items = JSON.parse(getFromStorage("user_quizzes", "[]"));
   const saved = items.find((item) => (item.id || item.meta?.id) === id) || entry;
-  return createdItemResult("lesson", saved, items, `${sections.length} ${sections.length === 1 ? "قسم" : "أقسام"} · جاهز للقراءة`);
+  const outline = {
+    count: sections.length,
+    items: sections.slice(0, 12).map((s, idx) => `${idx + 1}. ${String(s?.title || "").slice(0, 90)}`),
+  };
+  return createdItemResult("lesson", saved, items, `${sections.length} ${sections.length === 1 ? "قسم" : "أقسام"} · جاهز للقراءة`, outline);
 }
 
 /**
@@ -616,11 +642,17 @@ function buildFolderTreeContextPrompt(userContent) {
 async function handleQuizToolCall(toolCall, ctx) {
   switch (toolCall?.name) {
     case "create_notebook":
-      return handleCreateNotebookToolCall(toolCall);
+      return handleCreateNotebookToolCall(toolCall, ctx);
     case "edit_item":
       return handleEditItemToolCall(toolCall, ctx);
     case "get_authoring_guide":
       return handleGetAuthoringGuideToolCall(toolCall);
+    case "check_usage":
+      return handleCheckUsageToolCall();
+    case "list_trash":
+      return handleListTrashToolCall();
+    case "restore_trash_item":
+      return handleRestoreTrashItemToolCall(toolCall);
     case "create_lesson":
       return handleCreateLessonToolCall(toolCall);
     case "create_quiz":

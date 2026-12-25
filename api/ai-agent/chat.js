@@ -97,7 +97,7 @@ import { OWN_KEY_DEFAULT_MODELS, resolveModelId, resolvePlatformModelId } from "
 import { describeProviderError, buildDebugInfo } from "./_providerErrors.js";
 import { SEARCH_YOUTUBE_TOOL, LIST_YOUTUBE_TOOL, ADD_YOUTUBE_TOOL, SUMMARIZE_YOUTUBE_TOOL, REMOVE_YOUTUBE_TOOL, CREATE_FILE_TOOL, EDIT_PDF_TOOL, CREATE_PDF_TOOL } from "./_tools.js";
 import { handleCreatePdfRequest } from "./_pdfMarkdown.js";
-import { CREATE_QUIZ_TOOL, ADD_LESSON_QUESTION_TOOL, CREATE_LESSON_TOOL, ADD_LESSON_SECTION_TOOL, EDIT_QUIZ_TOOL, EDIT_CURRENT_QUIZ_TOOL, DELETE_QUIZ_TOOL, RESET_QUIZ_PAGE_TOOL, CREATE_FOLDER_TOOL, CREATE_COURSE_TOOL, MOVE_ITEM_TOOL, FETCH_ATTACHED_QUIZ_TOOL, FETCH_ATTACHED_LESSON_TOOL, SEARCH_ATTACHED_CONTENT_TOOL, SEARCH_LIBRARY_TOOL, PARSE_ITEM_INFO_TOOL, GET_USER_ACTIVITY_TOOL, GET_CREATOR_INFO_TOOL, DISPLAY_CREATOR_CARD_TOOL, CREATE_FLASHCARDS_TOOL, NOTEBOOK_ADD_CELL_TOOL, NOTEBOOK_EDIT_CELL_TOOL, NOTEBOOK_DELETE_CELL_TOOL, NOTEBOOK_RUN_CELL_TOOL, NOTEBOOK_SET_CELLS_TOOL, NOTEBOOK_RUN_ALL_TOOL, NOTEBOOK_CLEAR_OUTPUTS_TOOL, NOTEBOOK_LIST_FILES_TOOL, NOTEBOOK_READ_FILE_TOOL, NOTEBOOK_WRITE_FILE_TOOL, NOTEBOOK_DELETE_FILE_TOOL, NOTEBOOK_RENAME_FILE_TOOL, NOTEBOOK_LIST_SAMPLES_TOOL, NOTEBOOK_ADD_FROM_SAMPLES_TOOL, NOTEBOOK_SEARCH_CELLS_TOOL, CREATE_NOTEBOOK_TOOL, EDIT_ITEM_TOOL, GET_AUTHORING_GUIDE_TOOL } from "./_tools.js";
+import { CREATE_QUIZ_TOOL, ADD_LESSON_QUESTION_TOOL, CREATE_LESSON_TOOL, ADD_LESSON_SECTION_TOOL, EDIT_QUIZ_TOOL, EDIT_CURRENT_QUIZ_TOOL, DELETE_QUIZ_TOOL, RESET_QUIZ_PAGE_TOOL, CREATE_FOLDER_TOOL, CREATE_COURSE_TOOL, MOVE_ITEM_TOOL, FETCH_ATTACHED_QUIZ_TOOL, FETCH_ATTACHED_LESSON_TOOL, SEARCH_ATTACHED_CONTENT_TOOL, SEARCH_LIBRARY_TOOL, PARSE_ITEM_INFO_TOOL, GET_USER_ACTIVITY_TOOL, CHECK_USAGE_TOOL, LIST_TRASH_TOOL, RESTORE_TRASH_ITEM_TOOL, GET_CREATOR_INFO_TOOL, DISPLAY_CREATOR_CARD_TOOL, CREATE_FLASHCARDS_TOOL, NOTEBOOK_ADD_CELL_TOOL, NOTEBOOK_EDIT_CELL_TOOL, NOTEBOOK_DELETE_CELL_TOOL, NOTEBOOK_RUN_CELL_TOOL, NOTEBOOK_SET_CELLS_TOOL, NOTEBOOK_RUN_ALL_TOOL, NOTEBOOK_CLEAR_OUTPUTS_TOOL, NOTEBOOK_LIST_FILES_TOOL, NOTEBOOK_READ_FILE_TOOL, NOTEBOOK_WRITE_FILE_TOOL, NOTEBOOK_DELETE_FILE_TOOL, NOTEBOOK_RENAME_FILE_TOOL, NOTEBOOK_LIST_SAMPLES_TOOL, NOTEBOOK_ADD_FROM_SAMPLES_TOOL, NOTEBOOK_SEARCH_CELLS_TOOL, CREATE_NOTEBOOK_TOOL, EDIT_ITEM_TOOL, GET_AUTHORING_GUIDE_TOOL } from "./_tools.js";
 import jwt from "jsonwebtoken";
 import mammoth from "mammoth";
 import { makeClient } from "../_supabase.js";
@@ -414,6 +414,9 @@ export const TOOLS_BY_NAME = {
   search_library: SEARCH_LIBRARY_TOOL,
   parse_item_info: PARSE_ITEM_INFO_TOOL,
   get_user_activity: GET_USER_ACTIVITY_TOOL,
+  check_usage: CHECK_USAGE_TOOL,
+  list_trash: LIST_TRASH_TOOL,
+  restore_trash_item: RESTORE_TRASH_ITEM_TOOL,
   get_creator_info: GET_CREATOR_INFO_TOOL,
   display_creator_card: DISPLAY_CREATOR_CARD_TOOL,
   create_flashcards: CREATE_FLASHCARDS_TOOL,
@@ -487,6 +490,13 @@ export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
 
   if (req.body?.action === "createPdf") {
+    const ip =
+      req.headers["x-forwarded-for"]?.split(",")[0]?.trim() ||
+      req.socket?.remoteAddress ||
+      "unknown";
+    if (await isRateLimitedAsync(`chat-pdf:${ip}`, 15)) {
+      return res.status(429).json({ error: "طلبات كثيرة جدًا لإنشاء PDF، حاول لاحقًا" });
+    }
     return handleCreatePdfRequest(req, res);
   }
 
@@ -508,6 +518,12 @@ export default async function handler(req, res) {
   const requestedNames = Array.isArray(toolNames) && toolNames.length
     ? toolNames
     : DEFAULT_TOOL_NAMES;
+  const droppedToolNames = enableTools
+    ? requestedNames.filter((name) => !TOOLS_BY_NAME[name])
+    : [];
+  if (droppedToolNames.length) {
+    console.warn("[ai-agent/chat] Dropped unknown toolNames:", droppedToolNames);
+  }
   const tools = enableTools
     ? requestedNames.map((name) => TOOLS_BY_NAME[name]).filter(Boolean)
     : undefined;

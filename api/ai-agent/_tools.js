@@ -249,6 +249,41 @@ export const GET_USER_ACTIVITY_TOOL = {
   },
 };
 
+export const CHECK_USAGE_TOOL = {
+  name: "check_usage",
+  description:
+    "Check the current platform AI API-key pool usage and reset timer (read-only). Use when the user asks how much quota or usage is left, or when limits reset.",
+  input_schema: {
+    type: "object",
+    properties: {},
+    required: [],
+  },
+};
+
+export const LIST_TRASH_TOOL = {
+  name: "list_trash",
+  description:
+    "List items currently inside the user's local trash («سلة المهملات» in «محتواي»), newest deletion first, with batchId, label, itemCount, deletedAt, and expiresAt. Read-only. Call restore_trash_item to restore one.",
+  input_schema: {
+    type: "object",
+    properties: {},
+    required: [],
+  },
+};
+
+export const RESTORE_TRASH_ITEM_TOOL = {
+  name: "restore_trash_item",
+  description:
+    "Restore a deleted item/batch from the user's local trash back into «محتواي». Identify it by exact `batchId` or `label` from list_trash. Execute immediately when the user asks to restore a specific item.",
+  input_schema: {
+    type: "object",
+    properties: {
+      batchId: { type: "string", description: "Exact batchId returned by list_trash." },
+      label: { type: "string", description: "Exact label/title of the trashed item if batchId is omitted." },
+    },
+  },
+};
+
 export const GET_CREATOR_INFO_TOOL = {
   name: "get_creator_info",
   description: "Read the full public profile and contact links of Basamgy's creator, Belal Amr Mohamed, from the site's About page. Use to answer factual questions about the creator; this is public creator information, not private information about the current chat user.",

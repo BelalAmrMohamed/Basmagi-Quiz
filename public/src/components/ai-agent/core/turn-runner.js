@@ -9,9 +9,9 @@
 // change (Phase 6a of docs/plans/ai-agent-improvements-plan.md).
 // =============================================================================
 
-import { runAgentLoop, newTurnId } from "./agent-loop.js";
+import { runAgentLoop, newTurnId, getToolCallSignature } from "./agent-loop.js";
 import { createToolContext } from "./undo.js";
-import { lastUserMessage, replyLanguageLine, wrapLibraryContext } from "./model-context.js";
+import { lastUserMessage, replyLanguageLine, wrapLibraryContext, wrapSessionContext, formatSessionContext } from "./model-context.js";
 
 export const ATTACHMENT_TOOLS = ["fetch_attached_quiz", "fetch_attached_lesson", "search_attached_content"];
 
@@ -104,6 +104,10 @@ export async function runTurn(deps) {
       : "";
   const combinedContext = [resolvedContextPrompt, summaryText].filter(Boolean).join("\n\n");
 
+  const resolvedSessionRaw =
+    typeof settings.sessionContext === "function" ? settings.sessionContext() : settings.sessionContext;
+  const sessionContextText = formatSessionContext(resolvedSessionRaw);
+
   const lastUser = lastUserMessage(history);
 
   try {
@@ -137,12 +141,15 @@ export async function runTurn(deps) {
       toWireMessage: (m) => {
         const wire = serializeWireMessage(m, { compactAttachmentIds: findSupersededTreeAttachments(history) });
         if (wire.role !== "user") return wire;
-        if (m === history[0] && combinedContext) {
-          wire.content = [wrapLibraryContext(combinedContext), wire.content].filter(Boolean).join("\n\n");
-        }
+        const prefix = [];
+        if (m === history[0] && combinedContext) prefix.push(wrapLibraryContext(combinedContext));
+        if (m === lastUser && sessionContextText) prefix.push(wrapSessionContext(sessionContextText));
+        if (prefix.length) wire.content = [...prefix, wire.content].filter(Boolean).join("\n\n");
         // The turn being answered ends with one English line pointing at <user_message> (language-free in Auto; names the language only when the user chose one), so Arabic
         // context, attachments and tool results above it cannot decide the reply language. Also on attachment-only turns.
-        if (m === lastUser) wire.content = [wire.content, replyLanguageLine(settings.replyLanguage)].filter(Boolean).join("\n\n");
+        if (m === lastUser) {
+          wire.content = [wire.content, replyLanguageLine(settings.replyLanguage)].filter(Boolean).join("\n\n");
+        }
         return wire;
       },
       sessionExecutedTools,
@@ -163,6 +170,9 @@ export async function runTurn(deps) {
         if (tc.id) cardsByCallId.set(tc.id, card);
         return card;
       },
+      confirmToolCall: typeof ui.confirmToolCall === "function"
+        ? (tc, card, sig) => ui.confirmToolCall(tc, card, sig)
+        : undefined,
       executeToolCall: async (toolCall) => {
         const attachmentHandler = getAttachmentToolHandler ? getAttachmentToolHandler() : null;
         const handler = ATTACHMENT_TOOLS.includes(toolCall?.name) && attachmentHandler ? attachmentHandler : onToolCall;
@@ -170,7 +180,34 @@ export async function runTurn(deps) {
           throw new Error(`لا يوجد معالج متاح للأداة: ${toolCall?.name}`);
         }
         // Second argument: handlers may call ctx.registerUndo(...) (see core/undo.js).
-        const ctx = createToolContext(cardsByCallId.get(toolCall?.id), (label) => pendingUndoNotes.push(label), { attachments: collectConversationAttachments(history) });
+        const sig = getToolCallSignature(toolCall);
+        const card = cardsByCallId.get(toolCall?.id);
+        const ctx = createToolContext(
+          card,
+          (label) => {
+            sessionExecutedTools?.delete?.(sig);
+            pendingUndoNotes.push(label);
+          },
+          { attachments: collectConversationAttachments(history), history },
+        );
+        // Attach single-card manual retry for retryable failures.
+        card?.setRetry?.(async () => {
+          card.updateStatus?.("running");
+          try {
+            const retried = await handler(toolCall, ctx);
+            if (LIBRARY_MUTATING_TOOL.test(String(toolCall?.name || ""))) onLibraryChanged?.();
+            card.updateStatus?.("success", { result: typeof retried === "string" ? retried : JSON.stringify(retried ?? "") });
+            if (retried) {
+              const rc = renderResultCard(retried) || renderCreatorCard(retried);
+              if (rc) ui.flushResultCards([rc]);
+            }
+          } catch (retryErr) {
+            card.updateStatus?.("error", {
+              error: retryErr?.userMessage || retryErr?.message || "فشل تنفيذ الأداة.",
+              canRetry: !retryErr?.nonRetryable,
+            });
+          }
+        });
         const resultText = await handler(toolCall, ctx);
         if (LIBRARY_MUTATING_TOOL.test(String(toolCall?.name || ""))) onLibraryChanged?.();
         if (resultText) {

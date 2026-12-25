@@ -9,6 +9,17 @@ Issues in here have to be studies and tested well, then turned into a plan, befo
 
 ## New Features
 
+### AI Agent Design: Left for a good model like Claude Sonnet 5.6
+- The Design of tool use needs to be improved.
+
+Can we implement these:
+- Skills: Adding skills (`.skill` files) to the AI Agent, so users can add skills themseves, with some skills supported, like Claude Code and Claude.ai.
+- MCP Servers: Allowing users to connect the AI Agent with Custom MCP Servers, and having all of the features from Claude.ai (See the first screenshot):
+   - Automatically discovering the type of MCP Server: No Authintication, API, etc.
+   - Approval Settings for each tool individually, with Tool-sorting (e.g., Read-only, Write/Delete, etc.)
+   - Exposed Prompts with  
+
+
 ### Documents Pages
 `basmagi-quiz.vercel.app/docs` and the others.
 

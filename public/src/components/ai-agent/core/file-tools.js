@@ -4,6 +4,7 @@
 // =============================================================================
 
 import { createGeneratedFileCardResult, GENERATED_FILE_CARD_PREFIX } from "../ai-agent-result-cards.js";
+import { formatCompactDiff } from "./compact-diff.js";
 
 const MAX_TEXT_FILE_BYTES = 500 * 1024;
 const MAX_PDF_MARKDOWN_BYTES = 200 * 1024;
@@ -197,6 +198,7 @@ export async function handleCreatePdfToolCall(toolCall, { apiUrl = "/api/ai-agen
     sourceMarkdown: markdown,
     direction,
     theme,
+    ...(input.diffSummary ? { diffSummary: input.diffSummary } : {}),
   });
 }
 
@@ -221,12 +223,13 @@ function findPdf(history, filename) {
 
 export async function handleEditPdfToolCall(toolCall, opts = {}) {
   const { filename, edits } = toolCall?.input || {};
-  const file = findPdf(opts.history, filename);
+  const file = findPdf(opts.history ?? opts.ctx?.history, filename);
   if (!file?.sourceMarkdown) {
     throw fail("لم يتم العثور على ملف PDF المطلوب تعديله.", `No generated PDF named "${filename}" in this conversation. Use create_pdf.`);
   }
   if (!Array.isArray(edits) || !edits.length) throw fail("لا توجد تعديلات.", "'edits' must be a non-empty array.");
-  let markdown = file.sourceMarkdown;
+  const beforeMarkdown = file.sourceMarkdown;
+  let markdown = beforeMarkdown;
   for (const { old_str: oldStr, new_str: newStr = "" } of edits) {
     const parts = oldStr ? markdown.split(oldStr) : [];
     if (parts.length !== 2) {
@@ -234,8 +237,9 @@ export async function handleEditPdfToolCall(toolCall, opts = {}) {
     }
     markdown = parts.join(String(newStr));
   }
+  const diffSummary = formatCompactDiff(beforeMarkdown, markdown, 18);
   const { title, direction, theme } = file;
-  return handleCreatePdfToolCall({ input: { filename: file.filename, title, direction, theme, markdown } }, opts);
+  return handleCreatePdfToolCall({ input: { filename: file.filename, title, direction, theme, markdown, diffSummary } }, opts);
 }
 
 /**
