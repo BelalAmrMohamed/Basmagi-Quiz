@@ -3,6 +3,7 @@
 // Pure (DOM-free) handlers for standalone file & PDF creation tools.
 // =============================================================================
 
+import { lintMarkdown } from "./lesson-lint.js";
 import { createGeneratedFileCardResult, GENERATED_FILE_CARD_PREFIX } from "../ai-agent-result-cards.js";
 import { formatCompactDiff } from "./compact-diff.js";
 
@@ -187,6 +188,7 @@ export async function handleCreatePdfToolCall(toolCall, { apiUrl = "/api/ai-agen
     throw err;
   }
 
+  const lintWarnings = lintMarkdown(markdown).slice(0, 6);
   return createGeneratedFileCardResult({
     kind: "pdf",
     filename: data.filename || filename,
@@ -198,6 +200,7 @@ export async function handleCreatePdfToolCall(toolCall, { apiUrl = "/api/ai-agen
     sourceMarkdown: markdown,
     direction,
     theme,
+    ...(lintWarnings.length ? { lintWarnings } : {}),
     ...(input.diffSummary ? { diffSummary: input.diffSummary } : {}),
   });
 }

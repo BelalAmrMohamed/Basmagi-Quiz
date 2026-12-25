@@ -15,6 +15,7 @@ test("every home tool is handled by user-content-view.js, attachment path, built
       !ATTACHMENT_TOOLS.includes(name) &&
       !FILE_TOOL_NAMES.includes(name) &&
       !SKILL_TOOL_NAMES.includes(name) &&
+      name !== "get_quiz_history" && // handled centrally in ai-agent-chat.js
       !src.includes(`case "${name}":`),
   );
   assert.deepEqual(missing, []);

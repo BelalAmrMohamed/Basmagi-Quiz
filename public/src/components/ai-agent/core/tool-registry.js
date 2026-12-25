@@ -12,6 +12,9 @@ import { renderUserContentView } from "../../../features/home/user-content-view.
 import { renderRootCategories } from "../../../features/home/root-view.js";
 import { buildLocalNotebookEntry } from "../../../features/home/local-notebook.js";
 import { validateNotebookRecord } from "../../../features/home/notebook-input.js";
+import { verifyNotebook } from "./notebook-verify.js";
+import { loadRuntime } from "../../../shared/runtime-loader.js";
+import { RUNTIME_CONFIG } from "../../../shared/runtime-config.js";
 import { normalizeLessonJson } from "../../../features/lesson/lesson-json.js";
 import { applyDraftPatch } from "./item-patch-engine.js";
 import { fingerprint } from "./undo.js";
@@ -131,7 +134,13 @@ export async function handleCreateNotebookToolCall(toolCall, ctx) {
     // Ignore render error if outside home view
   }
 
+  const verification = await verifyNotebook(
+    { title, runtime, cells: entry.notebook.content.cells },
+    { loadRuntime, baseUrl: RUNTIME_CONFIG[runtime].base },
+  );
+
   return createItemCardResult({
+    ...(verification ? { outline: { verification } } : {}),
     kind: "notebook",
     id: entry.id,
     title,

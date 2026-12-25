@@ -17,6 +17,7 @@ import { getFromStorage, setInStorage } from "../../shared/storage-helpers.js";
 import { isAdminAuthenticated } from "../../shared/adminAuth.js";
 import { normalizeReplyLanguage, REPLY_LANGUAGE_AUTO, REPLY_LANGUAGE_MAX_LENGTH, REPLY_LANGUAGE_PRESETS, replyLanguageChoice } from "./core/reply-language.js";
 import { pick } from "./core/ui-strings.js";
+import { createMemorySettings } from "./components/memory-settings.js";
 import { getModels, getModelMeta, getEffortLevels, DEFAULT_MODELS, OWN_KEY_DEFAULT_MODELS } from "../../shared/ai-models.js";
 
 const PROVIDER_STORAGE_KEY = "ai_agent_provider";
@@ -519,6 +520,15 @@ export function createSettingsPanel(options = {}) {
   langInput.addEventListener("change", saveLang);
   langGroup.appendChild(langCard);
   content.appendChild(langGroup);
+
+  // ══ 2c) Learner memory ══
+  const memoryGroup = group(
+    `${id}-g-memory`,
+    pick({ ar: "الذاكرة", en: "Memory" }),
+    pick({ ar: "ما يتذكره المساعد عن مذاكرتك. يبقى على هذا الجهاز فقط، ويُرسل مع رسائلك إلى النموذج.", en: "What the assistant remembers about your studying. Stored on this device only, and sent with your messages to the model." }),
+  );
+  memoryGroup.appendChild(createMemorySettings());
+  content.appendChild(memoryGroup);
 
   // ══ 3) Phone / external apps ══
   const phoneGroup = group(`${id}-g-phone`, "الوصول من الهاتف والتطبيقات الخارجية");

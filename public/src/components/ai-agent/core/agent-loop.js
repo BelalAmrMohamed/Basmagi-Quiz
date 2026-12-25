@@ -46,6 +46,7 @@ export const PARALLEL_SAFE_TOOLS = new Set([
   "summarize_youtube",
   "parse_item_info",
   "get_user_activity",
+  "get_quiz_history",
   "check_usage",
   "list_trash",
   "get_creator_info",
@@ -133,6 +134,7 @@ function stableStringify(val) {
 // Stateful or re-runnable tools: never skip them as duplicates across steps,
 // because workspace files, cells, or user activity may have changed since the last call.
 export const RE_RUNNABLE_TOOLS = new Set([
+  "update_plan",
   "notebook_run_cell",
   "notebook_run_all",
   "get_user_activity",
@@ -249,6 +251,10 @@ export async function runAgentLoop(params) {
       });
     }
 
+    // Deferred tool loading: both lists may be functions, re-read on every step.
+    const stepToolNames = typeof toolNames === "function" ? toolNames() : toolNames;
+    const stepCustomTools = typeof customTools === "function" ? customTools() : customTools;
+
     // Build wire messages
     // Wire copy only: old tool results / attachments / heavy tool inputs are trimmed, `history` is untouched.
     const wireMessages = trimContext(
@@ -354,8 +360,8 @@ export async function runAgentLoop(params) {
           ownKey: useOwnKey ? ownKey : undefined,
           systemPrompt,
           enableTools,
-          toolNames: toolNames || undefined,
-          customTools: Array.isArray(customTools) && customTools.length ? customTools : undefined,
+          toolNames: stepToolNames || undefined,
+          customTools: Array.isArray(stepCustomTools) && stepCustomTools.length ? stepCustomTools : undefined,
           turnId,
           stream: true,
         };

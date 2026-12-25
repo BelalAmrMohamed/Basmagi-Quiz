@@ -26,6 +26,9 @@ export const NOTEBOOK_AGENT_TOOLS = [
   "create_file",
   "create_pdf",
   "edit_pdf",
+  "update_plan",
+  "save_memory",
+  "delete_memory",
 ];
 
 const SOURCE_CAP = 1500;

@@ -87,3 +87,41 @@ test("provider errors before stream open keep upstream status for JSON mapping",
     );
   } finally { globalThis.fetch = originalFetch; }
 });
+
+test("Claude raises max_tokens and marks system prompt and last tool for caching", async () => {
+  let request;
+  globalThis.fetch = async (_url, init) => {
+    request = JSON.parse(init.body);
+    return sseResponse([
+      ["content_block_start", { index: 0, content_block: { type: "text", text: "" } }],
+      ["content_block_delta", { index: 0, delta: { type: "text_delta", text: "ok" } }],
+      ["content_block_stop", { index: 0 }],
+    ]);
+  };
+  try {
+    const tools = [
+      { name: "tool_a", description: "A", input_schema: { type: "object", properties: {} } },
+      { name: "tool_b", description: "B", input_schema: { type: "object", properties: {} } },
+    ];
+    await callProvider("claude", "key", [{ role: "user", content: "go" }], "System prompt", tools, undefined, undefined, { onOpen() {}, onEvent() {} });
+    assert.ok(request.max_tokens >= 8192);
+    assert.deepEqual(request.system, [{ type: "text", text: "System prompt", cache_control: { type: "ephemeral" } }]);
+    assert.equal(request.tools[0].cache_control, undefined);
+    assert.deepEqual(request.tools[1].cache_control, { type: "ephemeral" });
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("Claude throws instead of silently returning {} when tool JSON is truncated", async () => {
+  globalThis.fetch = async () => sseResponse([
+    ["content_block_start", { index: 0, content_block: { type: "tool_use", id: "tc", name: "create_quiz", input: {} } }],
+    ["content_block_delta", { index: 0, delta: { type: "input_json_delta", partial_json: "{\"title\":\"Cut" } }],
+    ["content_block_stop", { index: 0 }],
+    ["message_delta", { delta: { stop_reason: "max_tokens" }, usage: { output_tokens: 8192 } }],
+  ]);
+  try {
+    await assert.rejects(
+      callProvider("claude", "key", [{ role: "user", content: "go" }], "", [], undefined, undefined, { onOpen() {}, onEvent() {} }),
+      (error) => error.code === "TOOL_JSON_TRUNCATED" && /create_quiz/.test(error.message),
+    );
+  } finally { globalThis.fetch = originalFetch; }
+});

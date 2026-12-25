@@ -25,7 +25,7 @@ export const KEEP_ATTACHMENT_TURNS = 2;
 export const MAX_WIRE_BYTES = 3.5 * 1024 * 1024;
 
 // Tool results that carry authoritative rules/specs the model must never lose mid-sentence.
-export const NEVER_TRIM_TOOLS = new Set(["get_authoring_guide"]);
+export const NEVER_TRIM_TOOLS = new Set(["get_authoring_guide", "update_plan"]);
 
 // Read/discovery tools get a higher cap so IDs, titles, and snippets survive follow-up turns.
 export const TOOL_RESULT_LIMITS_BY_NAME = {
@@ -87,6 +87,14 @@ export function summarizeToolInput(input) {
   return out;
 }
 
+/** Only the newest update_plan result matters; earlier ones shrink to a marker. */
+function supersedeOldPlans(messages) {
+  let last = -1;
+  messages.forEach((m, i) => { if (m?.role === "tool" && m.toolName === "update_plan") last = i; });
+  if (last < 0) return messages;
+  return messages.map((m, i) => (i < last && m?.role === "tool" && m.toolName === "update_plan" ? { ...m, content: "[superseded plan]" } : m));
+}
+
 /**
  * @param {object[]} messages wire messages (not mutated)
  * @param {{trimOldToolInputs?: boolean, maxBytes?: number, debug?: boolean}} [opts]
@@ -96,6 +104,7 @@ export function trimContext(messages, opts = {}) {
   if (!Array.isArray(messages) || messages.length === 0) return messages;
   const { trimOldToolInputs = false, maxBytes = MAX_WIRE_BYTES } = opts;
   const before = opts.debug ? estimateWireBytes(messages) : 0;
+  messages = supersedeOldPlans(messages);
   const curIdx = lastUserIndex(messages);
   if (curIdx <= 0) return messages; // single turn: nothing is "older"
 

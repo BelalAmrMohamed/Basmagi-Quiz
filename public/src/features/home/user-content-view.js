@@ -7,6 +7,7 @@ import {
   handleRestoreTrashItemToolCall,
 } from "../../components/ai-agent/core/tool-registry.js";
 import { lintQuizQuestions } from "../../components/ai-agent/core/quiz-lint.js";
+import { lintLesson } from "../../components/ai-agent/core/lesson-lint.js";
 // ============================================================================
 // public/src/features/home/user-content-view.js
 // USER CONTENT VIEW — the "محتواي" (My Content) screen: card grid,
@@ -280,6 +281,7 @@ function handleCreateLessonToolCall(toolCall) {
   const outline = {
     count: sections.length,
     items: sections.slice(0, 12).map((s, idx) => `${idx + 1}. ${String(s?.title || "").slice(0, 90)}`),
+    lintWarnings: lintLesson(lesson),
   };
   return createdItemResult("lesson", saved, items, `${sections.length} ${sections.length === 1 ? "قسم" : "أقسام"} · جاهز للقراءة`, outline);
 }

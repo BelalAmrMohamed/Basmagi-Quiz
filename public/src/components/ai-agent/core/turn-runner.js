@@ -72,8 +72,8 @@ export function findSupersededTreeAttachments(history) {
  *   onThinking(thinking), onAssistantMessage(text, thinking), setStep({label,kind,step}),
  *   resetToolGroup(), addToolCard(tc) -> card, flushResultCards(cards), showError(msg, debug?), finish()
  */
-/** Tools that create / change / remove library items: restored attachments must be looked up again afterwards. */
-export const LIBRARY_MUTATING_TOOL = /^(create|edit|delete|rename|move|add|remove|update)_/;
+/** Tools that create / change / remove / restore library items: restored attachments must be looked up again afterwards. */
+export const LIBRARY_MUTATING_TOOL = /^(?:create_quiz|create_lesson|create_notebook|create_folder|create_course|edit_quiz|edit_item|delete_quiz|delete_item|move_item|add_youtube|remove_youtube|add_lesson_section|add_lesson_question|restore_trash_item)$/;
 
 /** `Tokens: 41K in · 410 out · 2 tools · 14.2s` (tools and time are omitted when zero/unknown). */
 export function formatUsageLine({ input = 0, output = 0, tools = 0, durationMs = 0 } = {}) {

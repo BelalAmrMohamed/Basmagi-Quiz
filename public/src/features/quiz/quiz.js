@@ -14,6 +14,7 @@ initMenuIconDrawing();
 import { getManifest } from "../../shared/quizManifest.js";
 import { initMenuIconDrawing } from "../../components/side-menu/menu-icon-draw.js";
 import { gameEngine } from "../../shared/gameEngine.js";
+import { recordMistakes } from "../../shared/quiz-mistakes.js";
 import {
   _confirm,
   _alert,
@@ -2944,6 +2945,22 @@ async function finish(skipconfirmationNotification) {
   };
 
   const gamifiedResult = gameEngine.processResult(rawResult);
+
+  // Password-protected questions are never copied anywhere the AI agent can read.
+  if (!(metaData.passwordProtected || metaData.password || metaData.protected)) {
+    recordMistakes({
+      examId,
+      title: metaData.title,
+      category: metaData.category,
+      questions: questions
+        .filter((q, i) => {
+          if (isCompleteQuestion(q)) return !gradeCompleteQuestion(q, userAnswers[i]).allCorrect;
+          if (isEssayQuestion(q)) return false;
+          return !isAnswerCorrect(userAnswers[i], q.correct ?? q.answer);
+        })
+        .map((q) => q.q),
+    });
+  }
 
   const finalOutput = {
     ...rawResult,

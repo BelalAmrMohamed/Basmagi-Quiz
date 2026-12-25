@@ -289,10 +289,12 @@ async function callDeepSeek(apiKey, messages, systemPrompt, tools, requestedMode
     let thinking = "";
     const calls = new Map();
     let usage;
+    let finishReason = "";
     await readSse(res.body, { signal: streamOptions.signal, onEvent: ({ data }) => {
       if (!data || data === "[DONE]") return;
       const payload = JSON.parse(data);
       usage = openAiUsage(payload) || usage;
+      finishReason = payload?.choices?.[0]?.finish_reason || finishReason;
       const delta = payload?.choices?.[0]?.delta || {};
       if (delta.reasoning_content) {
         thinking += delta.reasoning_content;
@@ -309,8 +311,7 @@ async function callDeepSeek(apiKey, messages, systemPrompt, tools, requestedMode
       }
     }});
     const toolCalls = [...calls.values()].filter((call) => call.name).map((call, index) => {
-      let input = {};
-      try { input = JSON.parse(call.arguments || "{}"); } catch { input = {}; }
+      const input = parseToolJsonOrThrow(call.arguments, call.name, finishReason, "DeepSeek", null);
       return { id: call.id || `call_${Date.now()}_${index}`, name: call.name, input };
     });
     for (const toolCall of toolCalls) streamOptions.onEvent({ type: "toolCall", toolCall });
@@ -328,12 +329,7 @@ async function callDeepSeek(apiKey, messages, systemPrompt, tools, requestedMode
   const parsedCalls = toolCalls
     .filter((tc) => tc?.function)
     .map((tc) => {
-      let input = {};
-      try {
-        input = JSON.parse(tc.function.arguments || "{}");
-      } catch {
-        input = {};
-      }
+      const input = parseToolJsonOrThrow(tc.function.arguments, tc.function.name, data?.choices?.[0]?.finish_reason, "DeepSeek", null);
       return { id: tc.id, name: tc.function.name, input };
     });
   if (parsedCalls.length) {
@@ -348,6 +344,23 @@ const CLAUDE_IMAGE_MIME_TYPES = new Set([
   "image/gif",
   "image/webp",
 ]);
+
+const CLAUDE_MAX_TOKENS = 8192;
+
+function parseToolJsonOrThrow(rawJson, toolName, stopReason, provider = "Claude", maxTokens = CLAUDE_MAX_TOKENS) {
+  const trimmed = String(rawJson || "").trim();
+  if (!trimmed) return {};
+  try {
+    return JSON.parse(trimmed);
+  } catch {
+    const reason = stopReason === "max_tokens" || stopReason === "length"
+      ? `truncated${maxTokens ? ` (max_tokens=${maxTokens})` : ""}`
+      : "invalid JSON";
+    const err = new Error(`${provider} tool call "${toolName}" arguments were ${reason}.`);
+    err.code = "TOOL_JSON_TRUNCATED";
+    throw err;
+  }
+}
 
 async function callClaude(apiKey, messages, systemPrompt, tools, requestedModel, _effort, streamOptions = {}) {
   const claudeMessages = [];
@@ -410,17 +423,27 @@ async function callClaude(apiKey, messages, systemPrompt, tools, requestedModel,
 
   const body = {
     model: resolveModel("claude", requestedModel),
-    max_tokens: 2048,
+    max_tokens: CLAUDE_MAX_TOKENS,
     messages: claudeMessages,
     ...(streamOptions.onEvent ? { stream: true } : {}),
   };
 
   if (systemPrompt) {
-    body.system = systemPrompt;
+    body.system = [
+      {
+        type: "text",
+        text: systemPrompt,
+        cache_control: { type: "ephemeral" },
+      },
+    ];
   }
 
   if (Array.isArray(tools) && tools.length) {
-    body.tools = tools;
+    body.tools = tools.map((tool, idx) =>
+      idx === tools.length - 1
+        ? { ...tool, cache_control: { type: "ephemeral" } }
+        : tool,
+    );
   }
 
   const res = await fetch("https://api.anthropic.com/v1/messages", {
@@ -445,13 +468,17 @@ async function callClaude(apiKey, messages, systemPrompt, tools, requestedModel,
     streamOptions.onOpen?.();
     let text = "";
     let thinking = "";
+    let stopReason = "";
     const calls = new Map();
     const usage = { input: 0, output: 0 };
     await readSse(res.body, { signal: streamOptions.signal, onEvent: ({ event, data }) => {
       if (!data) return;
       const payload = JSON.parse(data);
       if (event === "message_start") usage.input = anthropicInput(payload.message?.usage);
-      if (event === "message_delta") usage.output = payload.usage?.output_tokens || usage.output;
+      if (event === "message_delta") {
+        usage.output = payload.usage?.output_tokens || usage.output;
+        if (payload.delta?.stop_reason) stopReason = payload.delta.stop_reason;
+      }
       if (event === "content_block_start" && payload.content_block?.type === "tool_use") {
         calls.set(payload.index, { id: payload.content_block.id, name: payload.content_block.name, json: "" });
       } else if (event === "content_block_delta") {
@@ -463,14 +490,17 @@ async function callClaude(apiKey, messages, systemPrompt, tools, requestedModel,
         const call = calls.get(payload.index);
         if (call && !call.emitted) {
           call.emitted = true;
-          let input = {};
-          try { input = JSON.parse(call.json || "{}"); } catch { input = {}; }
-          call.input = input;
-          streamOptions.onEvent({ type: "toolCall", toolCall: { id: call.id, name: call.name, input } });
+          call.input = parseToolJsonOrThrow(call.json, call.name, stopReason);
+          streamOptions.onEvent({ type: "toolCall", toolCall: { id: call.id, name: call.name, input: call.input } });
         }
       }
     }});
-    const toolCalls = [...calls.values()].filter((call) => call.name).map((call) => ({ id: call.id, name: call.name, input: call.input || {} }));
+    const toolCalls = [...calls.values()].filter((call) => call.name).map((call) => {
+      if (!call.emitted) {
+        call.input = parseToolJsonOrThrow(call.json, call.name, stopReason);
+      }
+      return { id: call.id, name: call.name, input: call.input || {} };
+    });
     return { text, ...(thinking ? { thinking } : {}), ...(toolCalls.length ? { toolCalls } : {}), ...(usage.input ? { usage } : {}) };
   }
 

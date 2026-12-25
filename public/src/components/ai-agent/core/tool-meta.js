@@ -5,6 +5,11 @@
 // =============================================================================
 
 export const TOOL_METADATA = {
+  activate_tools: { label: "تحميل أدوات", statusLabel: "تحميل الأدوات…", badge: "Tools", icon: "tool" },
+  update_plan: { label: "تحديث الخطة", statusLabel: "تحديث الخطة…", badge: "Plan", icon: "activity" },
+  save_memory: { label: "حفظ في الذاكرة", statusLabel: "حفظ في الذاكرة…", badge: "Memory", icon: "info" },
+  delete_memory: { label: "حذف من الذاكرة", statusLabel: "حذف من الذاكرة…", badge: "Memory", icon: "trash" },
+  get_quiz_history: { label: "سجل الامتحانات", statusLabel: "قراءة سجل الامتحانات…", badge: "History", icon: "activity" },
   create_quiz: { label: "إنشاء امتحان", statusLabel: "إنشاء الامتحان…", badge: "Quiz", icon: "quiz" },
   create_lesson: { label: "إنشاء درس", statusLabel: "إنشاء الدرس…", badge: "Lesson", icon: "lesson" },
   create_notebook: { label: "إنشاء دفتر", statusLabel: "إنشاء الدفتر…", badge: "Notebook", icon: "notebook" },
