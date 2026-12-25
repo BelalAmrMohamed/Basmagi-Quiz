@@ -19,6 +19,9 @@ export const CREATOR_TOOL_NAMES = ["get_creator_info", "display_creator_card"];
 /** Standalone file & PDF creation tools (handled centrally by tool-registry.js). */
 export const FILE_TOOL_NAMES = ["create_file", "create_pdf", "edit_pdf"];
 
+/** Built-in Skills tools (handled centrally by core/skills-store.js). */
+export const SKILL_TOOL_NAMES = ["load_skill", "read_skill_resource", "create_skill", "ask_user"];
+
 /** Home page («محتواي»). */
 export const HOME_TOOL_NAMES = [
   "create_lesson",
@@ -45,13 +48,14 @@ export const HOME_TOOL_NAMES = [
   "remove_youtube",
   ...CREATOR_TOOL_NAMES,
   ...FILE_TOOL_NAMES,
+  ...SKILL_TOOL_NAMES,
 ];
 
 /** Quiz editor page (create-quiz.html). */
-export const CREATE_QUIZ_PAGE_TOOL_NAMES = ["edit_current_quiz", "reset_quiz_page", ...FILE_TOOL_NAMES];
+export const CREATE_QUIZ_PAGE_TOOL_NAMES = ["edit_current_quiz", "reset_quiz_page", ...FILE_TOOL_NAMES, ...SKILL_TOOL_NAMES];
 
 /** Lesson editor page (create-lesson.html). */
-export const CREATE_LESSON_PAGE_TOOL_NAMES = ["create_lesson", "add_lesson_section", "add_lesson_question", ...FILE_TOOL_NAMES];
+export const CREATE_LESSON_PAGE_TOOL_NAMES = ["create_lesson", "add_lesson_section", "add_lesson_question", ...FILE_TOOL_NAMES, ...SKILL_TOOL_NAMES];
 
 /** Lesson reading page (lesson.html). */
-export const LESSON_VIEW_TOOL_NAMES = ["create_quiz", "create_flashcards", "fetch_attached_quiz", "fetch_attached_lesson", ...FILE_TOOL_NAMES];
+export const LESSON_VIEW_TOOL_NAMES = ["create_quiz", "create_flashcards", "fetch_attached_quiz", "fetch_attached_lesson", ...FILE_TOOL_NAMES, ...SKILL_TOOL_NAMES];

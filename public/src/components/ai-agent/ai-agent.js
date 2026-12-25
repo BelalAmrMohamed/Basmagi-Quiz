@@ -49,6 +49,7 @@
 import { closePreviewPane } from "./ai-agent-preview-pane.js";
 import { createChatPanel } from "./ai-agent-chat.js";
 import { createSettingsPanel, getExportThinking, setExportThinking } from "./ai-agent-settings.js";
+import { createPluginsPanel } from "./ai-agent-plugins.js";
 import { pick } from "./core/ui-strings.js";
 import { createHistoryPanel } from "./ai-agent-history.js";
 import { openAgentDropdown } from "./ai-agent-dropdown.js";
@@ -65,6 +66,7 @@ const CHECK_ICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="15" heigh
 const DOWNLOAD_ICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>`;
 const COPY_ICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>`;
 const SETTINGS_ICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`;
+const PLUGINS_ICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>`;
 // The following three mirror side-menu.js's own collapsed-favicon/
 // collapse-button icons exactly (same paths, same lucide icons:
 // panel-right-open / panel-left / panel-left-open) — see side-menu.css's
@@ -500,6 +502,15 @@ function buildWidgetContent(options = {}, existingChatPanel = null, branchHandle
   });
   sidebar.appendChild(sidebarSettingsBtn);
 
+  const sidebarPluginsBtn = document.createElement("button");
+  sidebarPluginsBtn.type = "button";
+  sidebarPluginsBtn.className = "ai-agent-sidebar-btn";
+  sidebarPluginsBtn.innerHTML = `${PLUGINS_ICON_SVG}<span>الإضافات والمهارات</span>`;
+  sidebarPluginsBtn.addEventListener("click", () => {
+    openPluginsView(sidebarPluginsBtn, sidebarPluginsBtn);
+  });
+  sidebar.appendChild(sidebarPluginsBtn);
+
   // ── Telegram bot button (opens QR/link modal) ──
   const sidebarTelegramBtn = document.createElement("button");
   sidebarTelegramBtn.type = "button";
@@ -642,6 +653,28 @@ function setChatPanelForPageKey(key, chatPanel) {
 // underneath is untouched (a running generation continues), Esc / the back button
 // close it and focus returns to `returnFocus` (the gear button when it was the opener).
 let activeSettingsLayer = null;
+let activePluginsLayer = null;
+
+function openPluginsView(anchor, returnFocus) {
+  if (activePluginsLayer?.isOpen()) return activePluginsLayer;
+  let layer = null;
+  const panel = createPluginsPanel({
+    onBack: () => layer?.close(),
+  });
+  layer = openWindowLayer(anchor || activeWindow?.el, {
+    content: panel,
+    label: "المهارات والإضافات",
+    variant: "slide",
+    className: "aiw-layer--settings",
+    initialFocus: panel.focusTarget,
+    returnFocus,
+    onClose: () => {
+      activePluginsLayer = null;
+    },
+  });
+  activePluginsLayer = layer;
+  return layer;
+}
 
 function openSettingsView(anchor, options, onChange, returnFocus) {
   if (activeSettingsLayer?.isOpen()) return activeSettingsLayer;

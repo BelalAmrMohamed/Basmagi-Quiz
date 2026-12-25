@@ -50,6 +50,8 @@ export const PARALLEL_SAFE_TOOLS = new Set([
   "list_trash",
   "get_creator_info",
   "get_authoring_guide",
+  "load_skill",
+  "read_skill_resource",
   "fetch_attached_quiz",
   "fetch_attached_lesson",
   "search_attached_content",
@@ -203,6 +205,7 @@ export async function runAgentLoop(params) {
     authToken,
     enableTools = true,
     toolNames,
+    customTools,
     signal,
     apiUrl,
     executeToolCall,
@@ -352,6 +355,7 @@ export async function runAgentLoop(params) {
           systemPrompt,
           enableTools,
           toolNames: toolNames || undefined,
+          customTools: Array.isArray(customTools) && customTools.length ? customTools : undefined,
           turnId,
           stream: true,
         };
@@ -591,7 +595,8 @@ export async function runAgentLoop(params) {
     // touches history or cards, so a batch can run it concurrently.
     const runOne = async (entry) => {
       try {
-        if (DESTRUCTIVE_TOOLS.has(entry.tc?.name) && typeof confirmToolCall === "function") {
+        const isMcp = typeof entry.tc?.name === "string" && entry.tc.name.startsWith("mcp__");
+        if ((DESTRUCTIVE_TOOLS.has(entry.tc?.name) || isMcp) && typeof confirmToolCall === "function") {
           const approved = await confirmToolCall(entry.tc, entry.card, signal);
           if (!approved) {
             return { ok: false, declined: true };

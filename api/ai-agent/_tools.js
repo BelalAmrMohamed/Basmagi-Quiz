@@ -68,7 +68,7 @@ export const EDIT_QUIZ_TOOL = {
 export const DELETE_QUIZ_TOOL = {
   name: "delete_quiz",
   description:
-    "Delete a quiz (it is moved to the trash and can be restored from the tool card's undo button or the trash panel). Only call this when the user has explicitly confirmed deletion of this specific quiz by name (e.g. they asked to delete it and then replied yes/احذف/تمام to your confirmation). Never call this speculatively or as a suggestion.",
+    "Delete a quiz (it is moved to the trash and can be restored from the tool card's undo button or the trash panel). Call this tool DIRECTLY when the user asks to delete a specific quiz by name — do NOT ask for text confirmation first in chat, because the UI automatically shows an inline confirmation card (تأكيد التنفيذ / إلغاء) before executing.",
   input_schema: {
     type: "object",
     properties: {
@@ -153,7 +153,7 @@ export const MOVE_ITEM_TOOL = {
 export const RESET_QUIZ_PAGE_TOOL = {
   name: "reset_quiz_page",
   description:
-    "Clear the quiz currently being edited on this page — its title, description, and every question. Only call this when the user has explicitly confirmed they want to start over from a blank quiz (e.g. after you've warned them this deletes everything currently on the page and they replied yes/امسح/ابدأ من جديد/تمام). Use it only for \"clear the page and stop there\". Do NOT use this tool if the user wants to replace the current quiz with a different one — call edit_quiz once with the new title, description and all the new questions instead; that replaces everything in a single step.",
+    "Clear the quiz currently being edited on this page — its title, description, and every question. Call this tool DIRECTLY when the user asks to clear the page — do NOT ask for text confirmation first, because the UI automatically displays an inline confirmation card before clearing. Do NOT use this tool if the user wants to replace the current quiz with a different one — call edit_quiz once with the new title, description and all the new questions instead.",
   input_schema: {
     type: "object",
     properties: {},
@@ -438,7 +438,7 @@ export const NOTEBOOK_EDIT_CELL_TOOL = {
 
 export const NOTEBOOK_DELETE_CELL_TOOL = {
   name: "notebook_delete_cell",
-  description: "Delete one cell from the open notebook by its 1-based number. ALWAYS show which cell will be deleted and get explicit confirmation first, unless the user used the explicit /delete-cell command naming the cell.",
+  description: "Delete one cell from the open notebook by its 1-based number. Call this tool directly when the user specifies which cell to delete — do NOT ask for text confirmation first, because the UI automatically shows an inline confirmation card.",
   input_schema: {
     type: "object",
     properties: { cell: { type: "integer", description: "1-based cell number." } },
@@ -529,7 +529,7 @@ export const NOTEBOOK_WRITE_FILE_TOOL = {
 
 export const NOTEBOOK_DELETE_FILE_TOOL = {
   name: "notebook_delete_file",
-  description: "Delete a file from the notebook's virtual workspace (Current Folder). Ask for confirmation first if the user did not explicitly request deleting that specific file.",
+  description: "Delete a file from the notebook's virtual workspace (Current Folder). Call directly when the user specifies the file — do NOT ask for text confirmation first, because the UI automatically shows an inline confirmation card.",
   input_schema: {
     type: "object",
     properties: {
@@ -762,7 +762,7 @@ export const REMOVE_YOUTUBE_TOOL = {
   name: "remove_youtube",
   description:
     "Remove a saved YouTube video or playlist from the user's library («محتواي»). It moves to the trash and the user can undo it from the tool card. " +
-    "Identify it by its exact title (as shown by list_youtube) or its YouTube URL/ID. ALWAYS confirm with the user before calling this. Use move_item (not this) to move it to another folder.",
+    "Identify it by its exact title (as shown by list_youtube) or its YouTube URL/ID. Call this tool directly when the user asks to remove it — do NOT ask for text confirmation first, because the UI automatically shows an inline confirmation card. Use move_item (not this) to move it to another folder.",
   input_schema: {
     type: "object",
     properties: {
@@ -840,6 +840,80 @@ export const EDIT_PDF_TOOL = {
       },
     },
     required: ["filename", "edits"],
+  },
+};
+
+export const LOAD_SKILL_TOOL = {
+  name: "load_skill",
+  description:
+    "Load the full instructions (SKILL.md) and list of bundled reference files for an enabled skill listed in <session_context> -> Available skills. Call this when a user request matches a skill's description or trigger, before drafting your response.",
+  input_schema: {
+    type: "object",
+    properties: {
+      name: { type: "string", description: "Exact skill name from the Available skills list." },
+    },
+    required: ["name"],
+  },
+};
+
+export const READ_SKILL_RESOURCE_TOOL = {
+  name: "read_skill_resource",
+  description:
+    "Read a bundled reference, template, or asset file inside an installed skill (e.g. 'references/checklist.md'). Use the file paths returned by load_skill.",
+  input_schema: {
+    type: "object",
+    properties: {
+      skillName: { type: "string", description: "Exact skill name." },
+      path: { type: "string", description: "Relative path inside the skill bundle." },
+    },
+    required: ["skillName", "path"],
+  },
+};
+
+export const CREATE_SKILL_TOOL = {
+  name: "create_skill",
+  description:
+    "Create and install a new reusable custom skill (Claude Code / Claude.ai SKILL.md format) directly into the user's Skills library. Use when the user asks you to create, save, or distill a skill from the conversation, workflow, or experience. It becomes immediately available in the «المهارات» panel and as a /skill-name slash command.",
+  input_schema: {
+    type: "object",
+    properties: {
+      name: { type: "string", description: "Short slug identifier, e.g. 'exam-math-formatter'." },
+      displayName: { type: "string", description: "Human-readable display title (Arabic or English)." },
+      description: { type: "string", description: "Concise 1-2 sentence summary of when to use this skill." },
+      body: { type: "string", description: "Complete Markdown instructions for SKILL.md." },
+      allowedTools: { type: "array", items: { type: "string" }, description: "Optional recommended tool names." },
+      resources: { type: "object", description: "Optional map of relative path -> text content (e.g. templates/rubric.md)." },
+    },
+    required: ["name", "description", "body"],
+  },
+};
+
+export const ASK_USER_TOOL = {
+  name: "ask_user",
+  description:
+    "Ask the user 1–5 structured interactive questions in chat (single choice, multi-select, or free-text essay) with clickable option cards and an optional custom answer field. Use this whenever the user says 'ask me the context you need first' or when critical details are missing — prefer this over asking plain-text questions.",
+  input_schema: {
+    type: "object",
+    properties: {
+      title: { type: "string", description: "Optional short heading for the question card." },
+      questions: {
+        type: "array",
+        description: "Ordered list of questions (1–5).",
+        items: {
+          type: "object",
+          properties: {
+            id: { type: "string", description: "Short unique id for the question." },
+            question: { type: "string", description: "Clear question text." },
+            type: { type: "string", enum: ["single", "multi", "text"], description: "single = radio buttons, multi = checkboxes, text = free-text essay." },
+            options: { type: "array", items: { type: "string" }, description: "Clickable choices for single/multi questions." },
+            allowCustom: { type: "boolean", description: "Allow a custom typed answer (default true for single/multi)." },
+            placeholder: { type: "string", description: "Optional placeholder for text/custom input." },
+          },
+          required: ["question", "type"],
+        },
+      },
+    },
+    required: ["questions"],
   },
 };
 

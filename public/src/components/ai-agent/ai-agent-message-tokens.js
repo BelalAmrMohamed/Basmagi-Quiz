@@ -27,11 +27,12 @@ const mentionName = (mention) => String(mention?.name ?? mention?.token ?? "").t
 
 function describeCommand(command) {
   const name = commandName(command);
+  const isSkill = Boolean(command?.isSkill);
   return {
-    kind: "command",
+    kind: isSkill ? "skill" : "command",
     name: `/${name}`,
-    description: command.description || command.label || "أمر المساعد",
-    purpose: command.label || "تنفيذ أمر للمساعد",
+    description: command.description || command.label || (isSkill ? "مهارة للمساعد" : "أمر المساعد"),
+    purpose: isSkill ? (command.label ? `Skill · ${command.label}` : "Skill") : (command.label || "تنفيذ أمر للمساعد"),
     usage: command.placeholder ? `/${name} ${command.placeholder}` : `/${name}`,
   };
 }
@@ -70,11 +71,12 @@ function findHelpTokens(text, index) {
     for (const match of text.matchAll(COMMAND_REGEX)) {
       const command = index.commands.get(match[1].toLowerCase());
       if (command) {
+        const help = describeCommand(command);
         tokens.push({
           start: match.index,
           end: match.index + match[0].length,
-          type: "command",
-          help: describeCommand(command),
+          type: help.kind,
+          help,
         });
       }
     }
@@ -100,7 +102,7 @@ function findHelpTokens(text, index) {
 function buildTooltipContent(tooltip, help) {
   const badge = document.createElement("span");
   badge.className = `ai-agent__token-tooltip__badge ai-agent__token-tooltip__badge--${help.kind}`;
-  badge.textContent = help.kind === "command" ? "أمر" : "إشارة";
+  badge.textContent = help.kind === "skill" ? "مهارة · Skill" : help.kind === "command" ? "أمر" : "إشارة";
   const title = document.createElement("strong");
   title.className = "ai-agent__token-tooltip__title";
   title.dir = "auto";

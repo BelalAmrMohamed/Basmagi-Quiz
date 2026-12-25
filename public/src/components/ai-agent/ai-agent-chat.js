@@ -44,9 +44,12 @@ import { prunePdfPayloads, toolResultForModel, renderResultCard, resultCardModel
 import { normalizeSuggestions, refreshEmptyState } from "./ai-agent-suggested-prompts.js";
 import { createToolCallCard } from "./components/tool-call-card.js";
 import { createToolGroupAccordion } from "./components/tool-group.js";
+import { promptAskUserCard } from "./components/ask-user-card.js";
 import { openAttachmentPreview } from "./ai-agent-attachment-preview.js";
 import { runTurn } from "./core/turn-runner.js";
 import { handleBuiltinFileToolCall } from "./core/file-tools.js";
+import { handleBuiltinSkillToolCall, warmupSkillsCache, getCachedSkillsSnapshot, formatSkillsIndex } from "./core/skills-store.js";
+import { getEnabledMcpToolSchemas, resolveMcpToolCall, getMcpToolPermission, callMcpTool } from "./core/mcp-store.js";
 import { toPersistedMessages, serializeWireMessage as buildWireMessage } from "./core/chat-messages.js";
 import { pruneToolResults } from "./core/stored-results.js";
 import { isQuizDataResult, isCreatorInfoResult } from "./core/model-context.js";
@@ -250,6 +253,7 @@ export function createChatPanel(options = {}) {
 
   /** @type {Array<{role: "user"|"assistant", content: string}>} */
   const history = [];
+  void warmupSkillsCache();
   // Restores the attachments of a reopened chat (references -> real items); see core/attachment-refs.js.
   const attachmentHydrator = createAttachmentHydrator(attachmentHydrationResolvers);
   // The ONE thinking block of the turn being answered (every agent step writes into it). A new user message, or
@@ -1743,6 +1747,7 @@ export function createChatPanel(options = {}) {
         replyLanguage: getReplyLanguage(), // "auto" or a language the user chose in the settings
         enableTools,
         toolNames,
+        customTools: getEnabledMcpToolSchemas(),
         contextPrompt,
         contextSummary,
         sessionContext: () => ({
@@ -1753,12 +1758,24 @@ export function createChatPanel(options = {}) {
           uiLang: document.documentElement?.lang || "ar",
           theme: document.documentElement?.dataset?.theme || "",
           keyMode: hasOwnKey ? "own-key" : "platform-key",
+          availableSkills: formatSkillsIndex(getCachedSkillsSnapshot()),
         }),
       },
       auth: { isAdminAuthenticated, getAdminToken, isJwtExpired, getUserToken },
       apiUrl,
       serializeWireMessage,
       onToolCall: async (toolCall, ctx) => {
+        if (toolCall?.name === "ask_user") {
+          return promptAskUserCard(toolCall.input || {}, {
+            container: messagesEl,
+            signal: currentAbortController?.signal,
+          });
+        }
+        if (typeof toolCall?.name === "string" && toolCall.name.startsWith("mcp__")) {
+          return callMcpTool(toolCall.name, toolCall.input || {});
+        }
+        const skillResult = await handleBuiltinSkillToolCall(toolCall);
+        if (skillResult !== null) return skillResult;
         const builtinResult = handleBuiltinFileToolCall(toolCall, { apiUrl, history });
         if (builtinResult) return builtinResult;
         if (typeof onToolCall === "function") return onToolCall(toolCall, ctx);
@@ -1873,6 +1890,19 @@ export function createChatPanel(options = {}) {
         },
         confirmToolCall: (tc, card, sig) => {
           if (isStaleTurn()) return false;
+          // For MCP tools, consult the server's per-tool permission setting.
+          if (typeof tc?.name === "string" && tc.name.startsWith("mcp__")) {
+            const match = resolveMcpToolCall(tc.name);
+            if (!match) return false;
+            const perm = getMcpToolPermission(match.server, match.tool);
+            if (perm === "allow") return true;
+            if (perm === "disabled") return false;
+            if (!card || typeof card.requestConfirmation !== "function") return true;
+            return card.requestConfirmation(
+              `أداة MCP من «${match.server.name}»: هل تؤكد تشغيل «${match.tool.name}»؟`,
+              sig,
+            );
+          }
           if (!card || typeof card.requestConfirmation !== "function") return true;
           const target = tc?.input?.title || tc?.input?.item || tc?.input?.path || (tc?.input?.cell != null ? `الخلية #${tc.input.cell}` : "");
           const prompt = target

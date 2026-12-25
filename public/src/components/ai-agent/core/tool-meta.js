@@ -9,6 +9,10 @@ export const TOOL_METADATA = {
   create_lesson: { label: "إنشاء درس", statusLabel: "إنشاء الدرس…", badge: "Lesson", icon: "lesson" },
   create_notebook: { label: "إنشاء دفتر", statusLabel: "إنشاء الدفتر…", badge: "Notebook", icon: "notebook" },
   create_file: { label: "إنشاء ملف", statusLabel: "إنشاء الملف…", badge: "File", icon: "file" },
+  load_skill: { label: "تفعيل مهارة", statusLabel: "قراءة تعليمات المهارة…", badge: "Skill", icon: "guide" },
+  read_skill_resource: { label: "قراءة مرجع مهارة", statusLabel: "قراءة ملف مرجعي…", badge: "Skill", icon: "info" },
+  create_skill: { label: "إنشاء مهارة", statusLabel: "إنشاء المهارة وحفظها…", badge: "Skill", icon: "guide" },
+  ask_user: { label: "أسئلة سريعة", statusLabel: "بانتظار إجاباتك…", badge: "Ask", icon: "info" },
   edit_pdf: { label: "تعديل PDF", statusLabel: "تعديل ملف PDF…", badge: "PDF", icon: "pdf" },
   create_pdf: { label: "إنشاء PDF", statusLabel: "إنشاء ملف PDF…", badge: "PDF", icon: "pdf" },
   edit_quiz: { label: "تعديل الامتحان", statusLabel: "تعديل الامتحان…", badge: "Edit", icon: "edit" },
@@ -57,7 +61,19 @@ export const TOOL_METADATA = {
 };
 
 export function getToolMeta(toolName) {
-  return TOOL_METADATA[toolName] || {
+  if (TOOL_METADATA[toolName]) return TOOL_METADATA[toolName];
+  if (typeof toolName === "string" && toolName.startsWith("mcp__")) {
+    const parts = toolName.split("__");
+    const server = parts[1] || "mcp";
+    const name = parts.slice(2).join("__") || toolName;
+    return {
+      label: `${name} (${server})`,
+      statusLabel: `تشغيل ${name}…`,
+      badge: "MCP",
+      icon: "tool",
+    };
+  }
+  return {
     label: toolName,
     statusLabel: "جاري تنفيذ الأداة…",
     badge: "Tool",

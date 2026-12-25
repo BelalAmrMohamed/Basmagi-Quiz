@@ -97,7 +97,8 @@ import { OWN_KEY_DEFAULT_MODELS, resolveModelId, resolvePlatformModelId } from "
 import { describeProviderError, buildDebugInfo } from "./_providerErrors.js";
 import { SEARCH_YOUTUBE_TOOL, LIST_YOUTUBE_TOOL, ADD_YOUTUBE_TOOL, SUMMARIZE_YOUTUBE_TOOL, REMOVE_YOUTUBE_TOOL, CREATE_FILE_TOOL, EDIT_PDF_TOOL, CREATE_PDF_TOOL } from "./_tools.js";
 import { handleCreatePdfRequest } from "./_pdfMarkdown.js";
-import { CREATE_QUIZ_TOOL, ADD_LESSON_QUESTION_TOOL, CREATE_LESSON_TOOL, ADD_LESSON_SECTION_TOOL, EDIT_QUIZ_TOOL, EDIT_CURRENT_QUIZ_TOOL, DELETE_QUIZ_TOOL, RESET_QUIZ_PAGE_TOOL, CREATE_FOLDER_TOOL, CREATE_COURSE_TOOL, MOVE_ITEM_TOOL, FETCH_ATTACHED_QUIZ_TOOL, FETCH_ATTACHED_LESSON_TOOL, SEARCH_ATTACHED_CONTENT_TOOL, SEARCH_LIBRARY_TOOL, PARSE_ITEM_INFO_TOOL, GET_USER_ACTIVITY_TOOL, CHECK_USAGE_TOOL, LIST_TRASH_TOOL, RESTORE_TRASH_ITEM_TOOL, GET_CREATOR_INFO_TOOL, DISPLAY_CREATOR_CARD_TOOL, CREATE_FLASHCARDS_TOOL, NOTEBOOK_ADD_CELL_TOOL, NOTEBOOK_EDIT_CELL_TOOL, NOTEBOOK_DELETE_CELL_TOOL, NOTEBOOK_RUN_CELL_TOOL, NOTEBOOK_SET_CELLS_TOOL, NOTEBOOK_RUN_ALL_TOOL, NOTEBOOK_CLEAR_OUTPUTS_TOOL, NOTEBOOK_LIST_FILES_TOOL, NOTEBOOK_READ_FILE_TOOL, NOTEBOOK_WRITE_FILE_TOOL, NOTEBOOK_DELETE_FILE_TOOL, NOTEBOOK_RENAME_FILE_TOOL, NOTEBOOK_LIST_SAMPLES_TOOL, NOTEBOOK_ADD_FROM_SAMPLES_TOOL, NOTEBOOK_SEARCH_CELLS_TOOL, CREATE_NOTEBOOK_TOOL, EDIT_ITEM_TOOL, GET_AUTHORING_GUIDE_TOOL } from "./_tools.js";
+import { handleMcpProxyRequest } from "./_mcpProxy.js";
+import { CREATE_QUIZ_TOOL, ADD_LESSON_QUESTION_TOOL, CREATE_LESSON_TOOL, ADD_LESSON_SECTION_TOOL, EDIT_QUIZ_TOOL, EDIT_CURRENT_QUIZ_TOOL, DELETE_QUIZ_TOOL, RESET_QUIZ_PAGE_TOOL, CREATE_FOLDER_TOOL, CREATE_COURSE_TOOL, MOVE_ITEM_TOOL, FETCH_ATTACHED_QUIZ_TOOL, FETCH_ATTACHED_LESSON_TOOL, SEARCH_ATTACHED_CONTENT_TOOL, SEARCH_LIBRARY_TOOL, PARSE_ITEM_INFO_TOOL, GET_USER_ACTIVITY_TOOL, CHECK_USAGE_TOOL, LIST_TRASH_TOOL, RESTORE_TRASH_ITEM_TOOL, GET_CREATOR_INFO_TOOL, DISPLAY_CREATOR_CARD_TOOL, CREATE_FLASHCARDS_TOOL, NOTEBOOK_ADD_CELL_TOOL, NOTEBOOK_EDIT_CELL_TOOL, NOTEBOOK_DELETE_CELL_TOOL, NOTEBOOK_RUN_CELL_TOOL, NOTEBOOK_SET_CELLS_TOOL, NOTEBOOK_RUN_ALL_TOOL, NOTEBOOK_CLEAR_OUTPUTS_TOOL, NOTEBOOK_LIST_FILES_TOOL, NOTEBOOK_READ_FILE_TOOL, NOTEBOOK_WRITE_FILE_TOOL, NOTEBOOK_DELETE_FILE_TOOL, NOTEBOOK_RENAME_FILE_TOOL, NOTEBOOK_LIST_SAMPLES_TOOL, NOTEBOOK_ADD_FROM_SAMPLES_TOOL, NOTEBOOK_SEARCH_CELLS_TOOL, CREATE_NOTEBOOK_TOOL, EDIT_ITEM_TOOL, GET_AUTHORING_GUIDE_TOOL, LOAD_SKILL_TOOL, READ_SKILL_RESOURCE_TOOL, CREATE_SKILL_TOOL, ASK_USER_TOOL } from "./_tools.js";
 import jwt from "jsonwebtoken";
 import mammoth from "mammoth";
 import { makeClient } from "../_supabase.js";
@@ -431,6 +432,10 @@ export const TOOLS_BY_NAME = {
   create_file: CREATE_FILE_TOOL,
   create_pdf: CREATE_PDF_TOOL,
   edit_pdf: EDIT_PDF_TOOL,
+  load_skill: LOAD_SKILL_TOOL,
+  read_skill_resource: READ_SKILL_RESOURCE_TOOL,
+  create_skill: CREATE_SKILL_TOOL,
+  ask_user: ASK_USER_TOOL,
 };
 
 // Historical default — the home page's original three tools — kept so
@@ -500,7 +505,11 @@ export default async function handler(req, res) {
     return handleCreatePdfRequest(req, res);
   }
 
-  const { provider, model, effort, messages, useOwnKey, ownKey, systemPrompt, enableTools, toolNames, turnId, stream } =
+  if (req.body?.action === "mcpProxy") {
+    return handleMcpProxyRequest(req, res);
+  }
+
+  const { provider, model, effort, messages, useOwnKey, ownKey, systemPrompt, enableTools, toolNames, customTools, turnId, stream } =
     req.body || {};
 
   if (!isSupportedProvider(provider)) {
@@ -524,8 +533,23 @@ export default async function handler(req, res) {
   if (droppedToolNames.length) {
     console.warn("[ai-agent/chat] Dropped unknown toolNames:", droppedToolNames);
   }
-  const tools = enableTools
+  const sanitizedCustomTools = Array.isArray(customTools)
+    ? customTools
+        .filter((t) => t && typeof t.name === "string" && /^mcp__[a-zA-Z0-9_-]{1,60}$/.test(t.name))
+        .slice(0, 64)
+        .map((t) => ({
+          name: t.name,
+          description: String(t.description || "Custom MCP tool").slice(0, 1000),
+          input_schema: t.input_schema && typeof t.input_schema === "object" && t.input_schema.type === "object"
+            ? t.input_schema
+            : { type: "object", properties: {} },
+        }))
+    : [];
+  const baseTools = enableTools
     ? requestedNames.map((name) => TOOLS_BY_NAME[name]).filter(Boolean)
+    : [];
+  const tools = enableTools && (baseTools.length || sanitizedCustomTools.length)
+    ? [...baseTools, ...sanitizedCustomTools]
     : undefined;
 
   try {

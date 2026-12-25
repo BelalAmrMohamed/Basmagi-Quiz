@@ -135,6 +135,7 @@ export async function runTurn(deps) {
       authToken,
       enableTools: settings.enableTools,
       toolNames: settings.toolNames || undefined,
+      customTools: settings.customTools || undefined,
       turnId,
       signal,
       apiUrl,

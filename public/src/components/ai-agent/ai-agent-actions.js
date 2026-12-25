@@ -15,7 +15,11 @@
 //      to execute tools immediately with NO confirmation step.
 // =============================================================================
 
+import { getCachedSkillsSnapshot } from "./core/skills-store.js";
+import { getMcpPromptActions } from "./core/mcp-store.js";
+
 // Standard SVG icons for actions
+const ICON_SKILL = `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>`;
 const ICON_QUIZ = `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>`;
 const ICON_NOTEBOOK = `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m8 10 3 2-3 2"/><path d="M13 15h3"/></svg>`;
 const ICON_FOLDER = `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>`;
@@ -58,29 +62,63 @@ export function unregisterPageActions(pageKeyOrMatcher) {
 }
 
 /**
- * Retrieves the registered actions for a given pageKey.
+ * Converts enabled skills into slash-command actions so they appear in the `/`
+ * menu and get highlighted with rich tooltips inside chat messages.
+ */
+function buildSkillActions(existingCommands = new Set()) {
+    const skills = getCachedSkillsSnapshot();
+    const out = [];
+    for (const s of skills) {
+        if (!s || s.enabled === false || !s.name) continue;
+        const cmd = String(s.name).trim();
+        if (existingCommands.has(cmd.toLowerCase())) continue;
+        out.push({
+            id: `skill:${cmd}`,
+            command: cmd,
+            label: s.displayName || cmd,
+            description: s.description || "مهارة مخصصة للمساعد",
+            icon: ICON_SKILL,
+            isSkill: true,
+            badge: "Skill",
+            systemDirective: `The user explicitly invoked the skill /${cmd}. Call load_skill("${cmd}") FIRST to read its full instructions, then follow them carefully.`,
+            placeholder: "تفاصيل الطلب أو المرفق...",
+        });
+    }
+    return out;
+}
+
+/**
+ * Retrieves the registered actions for a given pageKey, plus enabled skills.
  * Checks instanceActions first, then exact pageKey, then pattern matchers.
  * @param {string} pageKey
  * @param {Array<object>} [instanceActions]
  * @returns {Array<object>}
  */
 export function getPageActions(pageKey, instanceActions = null) {
+    let base = [];
     if (Array.isArray(instanceActions)) {
-        return instanceActions;
-    }
-    const key = pageKey || "default";
-    if (pageActionsRegistry.has(key)) {
-        return pageActionsRegistry.get(key) || [];
-    }
-    for (const entry of patternActionsRegistry) {
-        if (typeof entry.matcher === "function" && entry.matcher(key)) {
-            return entry.actions || [];
+        base = instanceActions;
+    } else {
+        const key = pageKey || "default";
+        if (pageActionsRegistry.has(key)) {
+            base = pageActionsRegistry.get(key) || [];
+        } else {
+            for (const entry of patternActionsRegistry) {
+                if (typeof entry.matcher === "function" && entry.matcher(key)) {
+                    base = entry.actions || [];
+                    break;
+                }
+                if (entry.matcher instanceof RegExp && entry.matcher.test(key)) {
+                    base = entry.actions || [];
+                    break;
+                }
+            }
         }
-        if (entry.matcher instanceof RegExp && entry.matcher.test(key)) {
-            return entry.actions || [];
-        }
     }
-    return [];
+    const existing = new Set(base.map((a) => String(a?.command || "").trim().toLowerCase()).filter(Boolean));
+    const skills = buildSkillActions(existing);
+    const mcpPrompts = getMcpPromptActions().filter((p) => !existing.has(String(p.command).toLowerCase()));
+    return skills.length || mcpPrompts.length ? [...base, ...skills, ...mcpPrompts] : base;
 }
 
 // ── Built-in Standard Action Sets ─────────────────────────────────────────────

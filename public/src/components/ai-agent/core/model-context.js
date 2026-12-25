@@ -67,6 +67,9 @@ export function formatSessionContext(info) {
   if (info.uiLang) lines.push(`UI language: ${info.uiLang}`);
   if (info.theme) lines.push(`Theme: ${info.theme}`);
   if (info.keyMode) lines.push(`API key mode: ${info.keyMode}`);
+  if (info.availableSkills) {
+    lines.push(`Available skills (call load_skill(name) when relevant):\n${info.availableSkills}`);
+  }
   return lines.join("\n");
 }
 
