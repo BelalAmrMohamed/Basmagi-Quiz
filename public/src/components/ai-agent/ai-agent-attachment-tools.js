@@ -12,6 +12,8 @@
 // the panel.
 // =============================================================================
 
+import { extractImageRefs } from "./core/image-view.js";
+import { getMediaUrlCandidates } from "../../shared/media-resolve.js";
 import { resolveUserItemById, readUserContent } from "./ai-agent-item-lookup.js";
 import { findPlatformItemById, loadPlatformNotebookAttachment } from "./ai-agent-library-search.js";
 import { findNodeInAttachments, collectLeafNodes } from "./core/platform-attachment.js";
@@ -87,14 +89,7 @@ async function loadLessonOrNotebook(requestedId, attachments) {
   return { kind: "empty", title, hint };
 }
 
-/**
- * fetch_attached_quiz
- * @param {{input?: {quizId?: string, part?: number}}} toolCall
- * @param {object|null} [attachment] - the attachment the panel was opened with (optional hint)
- * @param {{attachments?: object[], setDetail?: Function}} [ctx]
- */
-export async function handleAttachedQuizToolCall(toolCall, attachment = null, ctx = null) {
-  const requestedId = String(toolCall?.input?.quizId || "");
+async function loadQuiz(requestedId, attachment, ctx) {
   const attachments = attachmentList(attachment, ctx);
   const direct = attachments.find((a) => a.kind === "quiz" && [a.id, a.dbId].some((v) => sameId(v, requestedId))) || null;
   const target = direct || findNodeInAttachments(attachments, requestedId, ["quiz"]);
@@ -125,6 +120,18 @@ export async function handleAttachedQuizToolCall(toolCall, attachment = null, ct
     payload = { meta: loaded.meta || {}, stats: loaded.stats || {}, questions: loaded.questions || [] };
   }
   if (!title && !payload) throw new Error("الامتحان المطلوب غير موجود.");
+  return { title, payload };
+}
+
+/**
+ * fetch_attached_quiz
+ * @param {{input?: {quizId?: string, part?: number}}} toolCall
+ * @param {object|null} [attachment] - the attachment the panel was opened with (optional hint)
+ * @param {{attachments?: object[], setDetail?: Function}} [ctx]
+ */
+export async function handleAttachedQuizToolCall(toolCall, attachment = null, ctx = null) {
+  const requestedId = String(toolCall?.input?.quizId || "");
+  const { title, payload } = await loadQuiz(requestedId, attachment, ctx);
   const questions = Array.isArray(payload?.questions) ? payload.questions : [];
   const rawStart = Number(toolCall?.input?.start);
   const rawEnd = Number(toolCall?.input?.end);
@@ -260,4 +267,24 @@ export function handleAttachmentToolCall(toolCall, attachment = null, ctx = null
   const err = new Error(`Unknown attachment tool: ${toolCall?.name}`);
   err.userMessage = "أداة غير معروفة.";
   throw err;
+}
+
+/** The images of a lesson/notebook or quiz, in reading order, as `view_image` candidates. */
+export async function collectItemImages({ source, id }, ctx = null) {
+  const requestedId = String(id || "");
+  let title;
+  let payload;
+  if (source === "quiz") {
+    ({ title, payload } = await loadQuiz(requestedId, null, ctx));
+  } else {
+    const loaded = await loadLessonOrNotebook(requestedId, attachmentList(null, ctx));
+    if (loaded.kind === "protected") throw new Error(protectedReply(loaded.hint, loaded.title, requestedId));
+    ({ title, payload } = loaded);
+  }
+  const base = payload?.meta?.mediaBaseUrl || payload?.mediaBaseUrl || null;
+  const assets = payload?.assets || [];
+  return extractImageRefs(payload || {}).map((ref) => {
+    const asset = assets.find((a) => a?.path === ref.replace(/^\.?\//, ""));
+    return { src: asset?.url || getMediaUrlCandidates(ref, base)[0] || ref, label: title };
+  });
 }

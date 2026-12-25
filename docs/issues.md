@@ -9,6 +9,31 @@ Issues in here have to be studies and tested well, then turned into a plan, befo
 
 ## New Features
 
+### AI Agent
+* **Viewing Images**: The UI of viewing images should be redesigned: ![screenshot 1](image.png), ![screenshot 2](image-1.png).
+
+**Bugs and gaps**
+- The create-quiz and create-lesson pages don't offer sub-agents or `view_image`.
+- Sub-agents on the notebook page can't use the notebook's own read tools, so they can't inspect cells.
+- Reloading mid-run shows a sub-agent as interrupted and loses its tool calls.
+- Sub-agent steps count toward the same per-message step cap, so several parallel ones could use it up.
+
+**New features**
+- A stop button on each sub-agent card, so one stuck task doesn't force you to stop the whole reply.
+- `view_image` for PDF pages, which would help with scanned lectures and past exams.
+
+**Improvements**
+- Show the current step in the collapsed sub-agent header, such as "Searching the library…".
+- Show retries on the card too, so a "model unavailable" delay inside a sub-agent doesn't look like a freeze.
+
+**UI/UX**
+- In your second screenshot, the "تم تنفيذ أداة واحدة" pill also looks off-centre.
+- Collapse older answered question cards automatically and keep the latest one open. You'd still see every option on expanding, and long chats would be easier to scan.
+- The bright lime scrollbars in the sidebar stand out more than the content, so I'd tone them down.
+
+### Notebook Page
+Plot and Imhist and other windows don't get all the features other windows get, see `public\src\features\notebook\image-tool-window.css` and the other related files.
+
 ### Documents Pages
 `basmagi-quiz.vercel.app/docs` and the others.
 

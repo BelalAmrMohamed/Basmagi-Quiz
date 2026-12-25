@@ -10,6 +10,7 @@ export const TOOL_METADATA = {
   save_memory: { label: "حفظ في الذاكرة", statusLabel: "حفظ في الذاكرة…", badge: "Memory", icon: "info" },
   delete_memory: { label: "حذف من الذاكرة", statusLabel: "حذف من الذاكرة…", badge: "Memory", icon: "trash" },
   get_quiz_history: { label: "سجل الامتحانات", statusLabel: "قراءة سجل الامتحانات…", badge: "History", icon: "activity" },
+  digest_source: { label: "قراءة وتلخيص مصدر", statusLabel: "قراءة المصدر…", badge: "Read", icon: "info" },
   create_quiz: { label: "إنشاء امتحان", statusLabel: "إنشاء الامتحان…", badge: "Quiz", icon: "quiz" },
   create_lesson: { label: "إنشاء درس", statusLabel: "إنشاء الدرس…", badge: "Lesson", icon: "lesson" },
   create_notebook: { label: "إنشاء دفتر", statusLabel: "إنشاء الدفتر…", badge: "Notebook", icon: "notebook" },

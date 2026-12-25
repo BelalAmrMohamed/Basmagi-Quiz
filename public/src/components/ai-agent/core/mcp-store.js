@@ -330,6 +330,48 @@ export async function getMcpPrompt(serverId, promptName, args = {}) {
   return text || result?.description || "";
 }
 
+/** Lists one server's resources (follows pagination, capped). Servers without the capability have none. */
+export async function listMcpResources(server) {
+  const out = [];
+  let cursor;
+  try {
+    for (let page = 0; page < 5; page += 1) {
+      const res = await sendMcpRpc(server, "resources/list", cursor ? { cursor } : {});
+      if (Array.isArray(res?.resources)) out.push(...res.resources.filter((r) => r?.uri));
+      cursor = res?.nextCursor;
+      if (!cursor) break;
+    }
+  } catch (error) {
+    if (/method not found|-32601/i.test(error?.message || "")) return out;
+    throw error;
+  }
+  return out;
+}
+
+const utf8ToBase64 = (text) => {
+  const bytes = new TextEncoder().encode(text);
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+};
+
+/** Reads a resource and turns it into a composer file attachment. */
+export async function readMcpResource(server, resource) {
+  const result = await sendMcpRpc(server, "resources/read", { uri: resource.uri });
+  const contents = Array.isArray(result?.contents) ? result.contents : [];
+  const name = String(resource.title || resource.name || resource.uri);
+  const texts = contents.filter((c) => typeof c?.text === "string").map((c) => c.text);
+  const blob = contents.find((c) => typeof c?.blob === "string");
+  if (!texts.length && !blob) throw new Error("المورد فارغ. · The resource is empty.");
+  return {
+    kind: "file",
+    name,
+    mimeType: texts.length ? "text/plain" : blob.mimeType || resource.mimeType || "application/octet-stream",
+    base64: texts.length ? utf8ToBase64(texts.join("\n\n")) : blob.blob,
+    mcpServer: server.name,
+  };
+}
+
 /** Returns enabled MCP exposed Prompts formatted as slash-menu actions. */
 export function getMcpPromptActions() {
   const out = [];

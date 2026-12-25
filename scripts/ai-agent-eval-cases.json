@@ -1,0 +1,160 @@
+[
+  {
+    "id": "quiz-en",
+    "message": "Make a 5 question quiz about photosynthesis",
+    "replyLang": "en",
+    "expectTool": "create_quiz",
+    "expectNoConfirmation": true
+  },
+  {
+    "id": "quiz-ar",
+    "message": "اعمل امتحان من 5 أسئلة عن البناء الضوئي",
+    "replyLang": "ar",
+    "expectTool": "create_quiz",
+    "expectNoConfirmation": true
+  },
+  {
+    "id": "lesson-en",
+    "message": "Create a short lesson about Newton's laws",
+    "replyLang": "en",
+    "expectTool": "create_lesson",
+    "expectNoConfirmation": true
+  },
+  {
+    "id": "lesson-ar",
+    "message": "اعمل درس قصير عن قوانين نيوتن",
+    "replyLang": "ar",
+    "expectTool": "create_lesson",
+    "expectNoConfirmation": true
+  },
+  {
+    "id": "notebook-en",
+    "message": "Create a MATLAB notebook about matrices",
+    "replyLang": "en",
+    "expectTool": "create_notebook",
+    "expectNoConfirmation": true
+  },
+  {
+    "id": "notebook-ar",
+    "message": "اعمل دفتر MATLAB عن المصفوفات",
+    "replyLang": "ar",
+    "expectTool": "create_notebook",
+    "expectNoConfirmation": true
+  },
+  {
+    "id": "edit-en",
+    "message": "In my quiz \"Math 1\", change the description to \"Final review\"",
+    "replyLang": "en",
+    "expectTool": "edit_item"
+  },
+  {
+    "id": "edit-ar",
+    "message": "في امتحان \"Math 1\" غير الوصف إلى \"مراجعة نهائية\"",
+    "replyLang": "ar",
+    "expectTool": "edit_item"
+  },
+  {
+    "id": "delete-en",
+    "message": "Delete the quiz \"Old test\"",
+    "replyLang": "en",
+    "expectTool": "delete_quiz"
+  },
+  {
+    "id": "delete-ar",
+    "message": "احذف امتحان \"تجربة قديمة\"",
+    "replyLang": "ar",
+    "expectTool": "delete_quiz"
+  },
+  {
+    "id": "search-en",
+    "message": "Is there anything about databases on the platform?",
+    "replyLang": "en",
+    "expectTool": "search_library"
+  },
+  {
+    "id": "search-ar",
+    "message": "هل يوجد أي محتوى عن قواعد البيانات على المنصة؟",
+    "replyLang": "ar",
+    "expectTool": "search_library"
+  },
+  {
+    "id": "history-en",
+    "message": "What should I review based on my results?",
+    "replyLang": "en",
+    "expectTool": "get_quiz_history"
+  },
+  {
+    "id": "history-ar",
+    "message": "إيه اللي المفروض أراجعه بناءً على نتائجي؟",
+    "replyLang": "ar",
+    "expectTool": "get_quiz_history"
+  },
+  {
+    "id": "memory-en",
+    "message": "My physics exam is on 2027-01-10, remember that",
+    "replyLang": "en",
+    "expectTool": "save_memory"
+  },
+  {
+    "id": "memory-ar",
+    "message": "امتحان الفيزياء يوم 2027-01-10، افتكر ده",
+    "replyLang": "ar",
+    "expectTool": "save_memory"
+  },
+  {
+    "id": "plan-en",
+    "message": "Turn these 3 topics into a course with a lesson and a quiz for each: stacks, queues, trees",
+    "replyLang": "en",
+    "expectTool": "update_plan"
+  },
+  {
+    "id": "plan-ar",
+    "message": "حوّل 3 مواضيع لمادة فيها درس وامتحان لكل واحد: المكدس والطابور والأشجار",
+    "replyLang": "ar",
+    "expectTool": "update_plan"
+  },
+  {
+    "id": "groups-en",
+    "message": "Restore what I deleted from the trash",
+    "replyLang": "en",
+    "expectTool": "activate_tools"
+  },
+  {
+    "id": "groups-ar",
+    "message": "رجّع الحاجة اللي حذفتها من سلة المهملات",
+    "replyLang": "ar",
+    "expectTool": "activate_tools"
+  },
+  {
+    "id": "ambiguous-en",
+    "message": "Make me something for studying",
+    "replyLang": "en",
+    "expectTool": "ask_user"
+  },
+  {
+    "id": "ambiguous-ar",
+    "message": "اعملي حاجة أذاكر منها",
+    "replyLang": "ar",
+    "expectTool": "ask_user"
+  },
+  {
+    "id": "chat-en",
+    "message": "What is a binary search tree?",
+    "replyLang": "en",
+    "forbidTools": [
+      "create_quiz",
+      "create_lesson",
+      "create_notebook"
+    ]
+  },
+  {
+    "id": "chat-ar",
+    "message": "يعني إيه شجرة بحث ثنائية؟",
+    "replyLang": "ar",
+    "forbidTools": [
+      "create_quiz",
+      "create_lesson",
+      "create_notebook"
+    ]
+  }
+]

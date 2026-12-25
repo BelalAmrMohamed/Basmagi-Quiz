@@ -1036,6 +1036,36 @@ export const DELETE_MEMORY_TOOL = {
   input_schema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] },
 };
 
+export const RUN_SUBAGENT_TOOL = {
+  name: "run_subagent",
+  description:
+    "Delegate a self-contained research or reading task to a sub-agent with its own context and read-only tools; only its report returns to you. Use it for work that needs several searches or long reads. Call it several times in one step to run sub-agents in parallel. It cannot see this conversation, so the task must include every id, name and requirement it needs.",
+  input_schema: {
+    type: "object",
+    properties: {
+      title: { type: "string", description: "Short label shown to the user." },
+      task: { type: "string", description: "Complete instructions and what to report back." },
+    },
+    required: ["title", "task"],
+  },
+};
+
+export const VIEW_IMAGE_TOOL = {
+  name: "view_image",
+  description:
+    "Look at one image inside a lesson, quiz or notebook. Call it only when you need to see the picture. source=lesson or quiz needs id (also use lesson for a saved platform notebook). source=notebook_markdown or notebook_output reads the notebook open on this page and takes the 1-based cell number; notebook_output is for figures a run produced (run the cell first).",
+  input_schema: {
+    type: "object",
+    properties: {
+      source: { type: "string", enum: ["lesson", "quiz", "notebook_markdown", "notebook_output"] },
+      id: { type: "string", description: "Lesson or quiz id." },
+      cell: { type: "integer", description: "1-based notebook cell number." },
+      index: { type: "integer", description: "1-based image number inside that item or cell (default 1)." },
+    },
+    required: ["source"],
+  },
+};
+
 export const GET_QUIZ_HISTORY_TOOL = {
   name: "get_quiz_history",
   description:
@@ -1043,5 +1073,20 @@ export const GET_QUIZ_HISTORY_TOOL = {
   input_schema: {
     type: "object",
     properties: { limit: { type: "integer", description: "Attempts to list (default 10, max 30)." }, query: { type: "string" } },
+  },
+};
+
+export const DIGEST_SOURCE_TOOL = {
+  name: "digest_source",
+  description:
+    "Read a long source (YouTube video, attached quiz, or attached lesson/notebook) in full and get back a compact fact sheet. Prefer it for long sources; use the fetch/summarize tools when you need the exact wording. id is the video link/title or the attached item's id.",
+  input_schema: {
+    type: "object",
+    properties: {
+      sourceType: { type: "string", enum: ["youtube", "quiz", "lesson"] },
+      id: { type: "string" },
+      focus: { type: "string", description: "What to extract." },
+    },
+    required: ["sourceType", "id"],
   },
 };

@@ -246,3 +246,10 @@ export function deriveConversationTitle(messages) {
 export function displayTitleFor(conversation) {
   return conversation?.manualTitle || conversation?.title || "محادثة بدون عنوان";
 }
+/** Marks a conversation's turn as finished or interrupted-and-resumable. */
+export async function setPending(id, pending) {
+  const conversation = await getConversation(id);
+  if (!conversation) return;
+  conversation.pending = Boolean(pending);
+  await saveConversation(conversation);
+}

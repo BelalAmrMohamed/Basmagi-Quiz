@@ -5,7 +5,7 @@
 //                       scrollable Skills + MCP Prompts list, Manage footer
 //   Level 3 (Connectors): MCP server rows with live pill toggle switches,
 //                         plus «وصول الأدوات» (Tool access) submenu
-//   Level 3 (Files):    Attach local file, attach quiz/folder, upload skill
+//   Level 3 (Files):    Resources of connected MCP servers, grouped by server
 //   Level 4 (Tool access): Load tools when needed / Tools already loaded
 // On narrow viewports (< 680px), submenus drill in inside the same panel.
 // =============================================================================
@@ -15,9 +15,12 @@ import {
   listMcpServers,
   setMcpServerEnabled,
   getMcpPromptActions,
+  listMcpResources,
+  readMcpResource,
   getMcpToolAccessMode,
   setMcpToolAccessMode,
 } from "../core/mcp-store.js";
+import { pick } from "../core/ui-strings.js";
 
 const SVG = (paths, size = 16, cls = "") =>
   `<svg${cls ? ` class="${cls}"` : ""} xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
@@ -30,8 +33,6 @@ const ICON_PLUG = SVG('<path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/
 const ICON_CHEVRON_LEFT = SVG('<path d="m15 18-6-6 6-6"/>', 14, "ai-plug-chev");
 const ICON_CHEVRON_RIGHT = SVG('<path d="m9 18 6-6-6-6"/>', 14, "ai-plug-chev");
 const ICON_EXTERNAL = SVG('<path d="M7 17 17 7"/><path d="M7 7h10v10"/>', 14, "ai-plug-ext");
-const ICON_UPLOAD = SVG('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>', 15);
-const ICON_LIBRARY = SVG('<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>', 15);
 const ICON_SLIDERS = SVG('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>', 15);
 const ICON_CHECK = SVG('<path d="M20 6 9 17l-5-5"/>', 15, "ai-plug-check");
 const ICON_PLUS = SVG('<path d="M12 5v14"/><path d="M5 12h14"/>', 15);
@@ -127,16 +128,14 @@ function positionBeside(panel, anchorEl, { preferLeft = true, alignTop = true } 
  * @param {{
  *   onInvoke: (command: string) => void,
  *   onManage: (target?: object) => void,
- *   onAttachFile?: () => void,
- *   onAttachPlatform?: () => void,
+ *   onAttachResource?: (attachment: object) => void,
  *   focusSearch?: boolean,
  * }} actions
  */
 export function createPluginsFlyout(anchorBtn, {
   onInvoke,
   onManage,
-  onAttachFile,
-  onAttachPlatform,
+  onAttachResource,
   focusSearch = false,
 } = {}) {
   const isCompact = () => window.innerWidth < 680;
@@ -333,22 +332,75 @@ export function createPluginsFlyout(anchorBtn, {
     panel.appendChild(toolAccessBtn);
   };
 
+  // Resources are listed once per menu opening; every server loads and fails on its own.
+  const resourceRequests = new Map();
   const buildFilesContent = (panel, onBackMobile) => {
     panel.replaceChildren();
     if (onBackMobile) {
-      panel.append(buildBackRow("إضافات", onBackMobile), divider());
+      panel.append(buildBackRow(pick({ ar: "إضافات", en: "Add-ons" }), onBackMobile), divider());
     }
-    const items = [
-      { icon: ICON_UPLOAD, label: "رفع ملف من الجهاز", onClick: () => onAttachFile?.() },
-      { icon: ICON_LIBRARY, label: "إرفاق امتحان أو مجلد", onClick: () => onAttachPlatform?.() },
-      { icon: ICON_SKILL, label: "رفع مهارة (.skill / SKILL.md)", onClick: () => onManage?.({ section: "skills" }) },
-    ];
-    for (const item of items) {
-      const btn = el("button", "ai-plug-row");
-      btn.type = "button";
-      btn.append(iconBox(item.icon), el("span", "ai-plug-row__label", item.label));
-      btn.addEventListener("click", () => item.onClick());
-      panel.appendChild(btn);
+    const servers = listMcpServers().filter((s) => s.enabled !== false);
+    if (!servers.length) {
+      panel.appendChild(el("div", "ai-plug-empty", pick({ ar: "لا توجد موصلات مفعّلة.", en: "No connectors enabled." })));
+      return;
+    }
+    const list = el("div", "ai-plug-scroll");
+    panel.appendChild(list);
+    for (const server of servers) {
+      const group = el("div", "ai-plug-res-group");
+      const heading = el("div", "ai-plug-section-label ai-plug-res-head");
+      const serverName = el("span", "", server.name);
+      serverName.dir = "auto";
+      heading.append(serverBadge(server.name, { small: true }), serverName);
+      const status = el("div", "ai-plug-empty", pick({ ar: "جاري التحميل…", en: "Loading…" }));
+      group.append(heading, status);
+      list.appendChild(group);
+      const load = () => {
+        if (!resourceRequests.has(server.id)) resourceRequests.set(server.id, listMcpResources(server));
+        resourceRequests.get(server.id).then((resources) => {
+          if (!resources.length) {
+            status.textContent = pick({ ar: "لا توجد ملفات.", en: "No files." });
+            return;
+          }
+          status.remove();
+          for (const resource of resources) {
+            const btn = el("button", "ai-plug-row ai-plug-row--item");
+            btn.type = "button";
+            btn.title = resource.description || resource.uri;
+            const label = el("span", "ai-plug-row__label", resource.title || resource.name || resource.uri);
+            label.dir = "auto";
+            btn.append(serverBadge(server.name), label);
+            btn.addEventListener("click", async () => {
+              btn.disabled = true;
+              btn.classList.add("is-muted");
+              try {
+                await onAttachResource?.(await readMcpResource(server, resource));
+              } catch (error) {
+                btn.disabled = false;
+                btn.classList.remove("is-muted");
+                btn.title = error?.message || "";
+                group.querySelector(".ai-plug-res-error")?.remove();
+                group.appendChild(el("div", "ai-plug-empty ai-plug-res-error", pick({ ar: "تعذرت قراءة الملف.", en: "Could not read the file." })));
+              }
+            });
+            group.appendChild(btn);
+          }
+          if (!isCompact() && panel !== root) childFlyouts.get(2)?.anchor && positionBeside(panel, childFlyouts.get(2).anchor, { preferLeft: true, alignTop: true });
+        }).catch((error) => {
+          resourceRequests.delete(server.id);
+          status.textContent = pick({ ar: "تعذر تحميل الملفات.", en: "Could not load files." });
+          status.title = error?.message || "";
+          const retry = el("button", "ai-plug-res-retry", pick({ ar: "إعادة المحاولة", en: "Retry" }));
+          retry.type = "button";
+          retry.addEventListener("click", () => {
+            retry.remove();
+            status.textContent = pick({ ar: "جاري التحميل…", en: "Loading…" });
+            load();
+          });
+          status.appendChild(retry);
+        });
+      };
+      load();
     }
   };
 

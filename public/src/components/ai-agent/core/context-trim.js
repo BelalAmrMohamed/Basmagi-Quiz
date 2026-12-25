@@ -30,6 +30,7 @@ export const NEVER_TRIM_TOOLS = new Set(["get_authoring_guide", "update_plan"]);
 // Read/discovery tools get a higher cap so IDs, titles, and snippets survive follow-up turns.
 export const TOOL_RESULT_LIMITS_BY_NAME = {
   search_library: { limit: 1800, keep: 1200 },
+  digest_source: { limit: 4000, keep: 3000 },
   parse_item_info: { limit: 1800, keep: 1200 },
   search_attached_content: { limit: 1600, keep: 1000 },
   notebook_search_cells: { limit: 1600, keep: 1000 },

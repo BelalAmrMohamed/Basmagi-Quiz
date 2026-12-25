@@ -5,6 +5,8 @@
 // answer inputs, and free-text/essay questions.
 // =============================================================================
 
+import { createAskSummary, buildAskRecord } from "./ask-summary.js";
+
 /** Wraps a bare TeX string (e.g. `O(\\log n)`) in `$…$` so it renders as math. */
 export function toMathMarkdown(text) {
   const s = String(text || "");
@@ -20,7 +22,7 @@ export function toMathMarkdown(text) {
  * @param {{ container: HTMLElement, signal?: AbortSignal, renderMarkdown?: (md: string) => string }} opts
  * @returns {Promise<string>}
  */
-export function promptAskUserCard(input, { container, signal, renderMarkdown } = {}) {
+export function promptAskUserCard(input, { container, signal, renderMarkdown, onSettle } = {}) {
   const questions = Array.isArray(input?.questions) ? input.questions.slice(0, 5) : [];
   if (!questions.length) {
     return Promise.resolve("No questions were provided.");
@@ -119,11 +121,12 @@ export function promptAskUserCard(input, { container, signal, renderMarkdown } =
         collectors.push(() => {
           const selected = inputs.filter((i) => i.checked).map((i) => i.value);
           const customVal = customInput ? customInput.value.trim() : "";
+          const custom = customVal && (qType === "multi" || !selected.includes(customVal)) ? customVal : "";
           if (qType === "multi") {
             if (customVal) selected.push(customVal);
-            return { id: qId, question: q.question, answer: selected.join(", ") };
+            return { id: qId, question: q.question, answer: selected.join(", "), chosen: selected, custom };
           }
-          return { id: qId, question: q.question, answer: customVal || selected[0] || "" };
+          return { id: qId, question: q.question, answer: customVal || selected[0] || "", chosen: customVal ? [customVal] : selected, custom };
         });
       }
 
@@ -188,11 +191,15 @@ export function promptAskUserCard(input, { container, signal, renderMarkdown } =
     showStep(0, false);
 
     let settled = false;
-    const finish = (skipped, answers) => {
+    const finish = (skipped, answers, cancelled = false) => {
       if (settled) return;
       settled = true;
       signal?.removeEventListener?.("abort", onAbort);
       card.classList.add("is-answered");
+      const record = buildAskRecord(input, answers, cancelled ? "cancelled" : skipped ? "skipped" : "answered");
+      onSettle?.(record);
+      // The form is replaced by a compact read-only summary.
+      card.replaceWith?.(createAskSummary(record, { document, setRich }));
       // Show every question again so the answered card reads as a record.
       blocks.forEach((b) => { b.hidden = false; });
       footer.hidden = true;
@@ -207,7 +214,7 @@ export function promptAskUserCard(input, { container, signal, renderMarkdown } =
       resolve(`User answers:\n${lines.join("\n")}`);
     };
 
-    const onAbort = () => finish(true, []);
+    const onAbort = () => finish(true, [], true);
     signal?.addEventListener?.("abort", onAbort, { once: true });
 
     form.addEventListener("submit", (e) => {

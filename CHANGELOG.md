@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## AI agent: long tasks, resume, evals
+
+- Older turns of long chats are summarized for the model (the saved chat is unchanged).
+- New `digest_source` tool reads long videos/items in isolated helper calls and returns a fact sheet.
+- A turn cut off by a refresh offers Resume.
+- Local tool statistics in Settings; manual live eval script `npm run eval:ai-agent`.
+
 ## AI agent: learner memory
 
 - Local, user-editable memory (`save_memory` / `delete_memory`, Settings → Memory), injected into the session context.

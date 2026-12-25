@@ -4,10 +4,13 @@
 // client-side tool dispatcher. Every change is validated with the shared content rules and
 // applied through the runtime handle (getCells / setCells / describe / runCellAt).
 // =============================================================================
+import { extractImageRefs, pickImage } from "../../components/ai-agent/core/image-view.js";
 import { checkNotebook, normalizeChallenge } from "../../shared/content-rules.js";
 import { fingerprint, isUnchangedSince } from "../../components/ai-agent/core/undo.js";
 
 export const NOTEBOOK_AGENT_TOOLS = [
+  "run_subagent",
+  "view_image",
   "notebook_add_cell",
   "notebook_edit_cell",
   "notebook_delete_cell",
@@ -123,6 +126,27 @@ export async function runNotebookTool(toolCall, { handle, runtime, bridge = null
   const name = toolCall?.name;
   const rtApi = mlweb || globalThis.window?.__mlweb || null;
   const rtFiles = getRuntimeFilesMap(runtimeFiles ?? rtApi?.files);
+
+  if (name === "view_image") {
+    const cell = handle.getCells()[Number(input.cell) - 1];
+    if (!cell) throw fail(`الخلية ${input.cell} غير موجودة.`, `Cell ${input.cell} does not exist.`);
+    let candidates;
+    if (input.source === "notebook_output") {
+      const figures = (await handle.figureImages?.(Number(input.cell))) || [];
+      candidates = figures.map((f) => ({ src: f.src, label: `Cell ${input.cell} · Figure ${f.fig}` }));
+    } else {
+      const wsFiles = bridge ? await bridge.list().catch(() => []) : [];
+      candidates = extractImageRefs(cell.source).map((ref) => {
+        const path = ref.replace(/^\.?\//, "");
+        const rt = rtFiles?.get(path);
+        const local = wsFiles.find((f) => f.path === path)?.blob || (rt?.data instanceof Uint8Array ? new Blob([rt.data]) : null);
+        return { src: local || (assets || []).find((a) => a.path === path)?.url || ref, label: `Cell ${input.cell}` };
+      });
+    }
+    const { text, view } = await pickImage(input, candidates);
+    ctx?.setImage?.(view);
+    return text;
+  }
 
   if (name === "notebook_list_files") {
     const seen = new Set();

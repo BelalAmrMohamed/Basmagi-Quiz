@@ -23,7 +23,8 @@ import { renderSide, hasSidePanels } from './side-panel';
 import { renderToolbar, createImportInput, setResetState } from './toolbar';
 import { hasError } from './outputs';
 import { RunProgress, formatElapsed, type TipSession } from './run-progress';
-import { fileToImage } from './images';
+import { fileToImage, rgbToDataUrl } from './images';
+import { plotToPng, renderPlot } from './plot-view';
 
 export interface ShellHandle {
   getCells(): HostCell[];
@@ -39,6 +40,8 @@ export interface ShellHandle {
   /** Run the 1-based cell `n` and resolve with what it printed. Null when `n` is not a code cell. */
   runCellAt(n: number): Promise<CellDescription | null>;
   clearOutputs(n?: number): void;
+  /** The figures currently produced by the 1-based cell `n`, as image data URLs. */
+  figureImages(n: number): Promise<Array<{ fig: number; src: string }>>;
   destroy(): void;
 }
 
@@ -824,6 +827,28 @@ export function mountShell(engine: Engine, opts: MountOptions, extraAr: Record<s
     markPublished,
     clearCodeCells,
     describe: () => state.cells.map(describeCell),
+    async figureImages(n) {
+      const images: Array<{ fig: number; src: string }> = [];
+      for (const o of state.cells[n - 1]?.outs ?? []) {
+        if (o.k === 'img') images.push({ fig: o.fig, src: rgbToDataUrl(o.w, o.h, o.rgb) });
+        if (o.k !== 'plot') continue;
+        const svg = renderPlot(o.spec);
+        const host = document.createElement('div');
+        host.style.cssText = 'position:absolute;left:-10000px;top:0';
+        host.append(svg as unknown as Node);
+        (document.querySelector('#notebook') ?? document.body).append(host);
+        try {
+          const blob = await plotToPng(svg);
+          const src = await new Promise<string>((resolve) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result));
+            reader.readAsDataURL(blob);
+          });
+          images.push({ fig: o.fig, src });
+        } finally { host.remove(); }
+      }
+      return images;
+    },
     async runCellAt(n) {
       const c = state.cells[n - 1];
       if (!c || c.type !== 'code') return null;
