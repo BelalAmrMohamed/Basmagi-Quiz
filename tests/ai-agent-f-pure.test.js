@@ -91,8 +91,9 @@ test("runTurn: Auto (and a missing setting) keep the language-free line", async 
   }
 });
 test("runTurn: a tool that changes the library fires onLibraryChanged; a reader tool does not", async () => {
-  assert.ok(LIBRARY_MUTATING_TOOL.test("create_quiz") && LIBRARY_MUTATING_TOOL.test("edit_item") && LIBRARY_MUTATING_TOOL.test("delete_item"));
+  assert.ok(LIBRARY_MUTATING_TOOL.test("create_quiz") && LIBRARY_MUTATING_TOOL.test("edit_item") && LIBRARY_MUTATING_TOOL.test("delete_item") && LIBRARY_MUTATING_TOOL.test("restore_trash_item"));
   assert.ok(!LIBRARY_MUTATING_TOOL.test("fetch_attached_quiz") && !LIBRARY_MUTATING_TOOL.test("search_library"));
+  assert.ok(!LIBRARY_MUTATING_TOOL.test("create_file") && !LIBRARY_MUTATING_TOOL.test("create_pdf") && !LIBRARY_MUTATING_TOOL.test("edit_pdf") && !LIBRARY_MUTATING_TOOL.test("create_flashcards") && !LIBRARY_MUTATING_TOOL.test("create_skill") && !LIBRARY_MUTATING_TOOL.test("edit_skill"));
   let changed = 0;
   const fake = installFakeChat([{ toolCalls: [{ id: "1", name: "search_library", input: {} }] }, { toolCalls: [{ id: "2", name: "create_quiz", input: { title: "A" } }] }, { text: "done" }]);
   try {
