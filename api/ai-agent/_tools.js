@@ -1053,11 +1053,12 @@ export const RUN_SUBAGENT_TOOL = {
 export const VIEW_IMAGE_TOOL = {
   name: "view_image",
   description:
-    "Look at one image inside a lesson, quiz or notebook. Call it only when you need to see the picture. source=lesson or quiz needs id (also use lesson for a saved platform notebook). source=notebook_markdown or notebook_output reads the notebook open on this page and takes the 1-based cell number; notebook_output is for figures a run produced (run the cell first).",
+    "Look at one image inside a lesson, quiz or notebook, or one page of a PDF attached to this chat (source=pdf: index is the page number, name is the file name). Call it only when you need to see the picture. source=lesson or quiz needs id (also use lesson for a saved platform notebook). source=notebook_markdown or notebook_output reads the notebook open on this page and takes the 1-based cell number; notebook_output is for figures a run produced (run the cell first).",
   input_schema: {
     type: "object",
     properties: {
-      source: { type: "string", enum: ["lesson", "quiz", "notebook_markdown", "notebook_output"] },
+      source: { type: "string", enum: ["lesson", "quiz", "notebook_markdown", "notebook_output", "pdf"] },
+      name: { type: "string", description: "Attached PDF file name (default: the latest PDF)." },
       id: { type: "string", description: "Lesson or quiz id." },
       cell: { type: "integer", description: "1-based notebook cell number." },
       index: { type: "integer", description: "1-based image number inside that item or cell (default 1)." },

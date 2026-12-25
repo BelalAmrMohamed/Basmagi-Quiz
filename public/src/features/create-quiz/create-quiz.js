@@ -1,3 +1,4 @@
+import { handleReadOnlyLibraryToolCall } from "../../components/ai-agent/ai-agent-readonly-tools.js";
 // public/src/features/create-quiz/create-quiz.js
 
 import "../../shared/text-direction-sync.js";
@@ -5933,6 +5934,7 @@ function handleAiResetPageToolCall(toolCall, ctx) {
  * @returns {string} chat bubble text
  */
 function handleCreateQuizPageToolCall(toolCall, ctx) {
+  if (["search_library", "parse_item_info", "get_user_activity"].includes(toolCall?.name)) return handleReadOnlyLibraryToolCall(toolCall);
   switch (toolCall?.name) {
     case "edit_quiz":
       return handleAiEditQuizToolCall(toolCall, ctx);

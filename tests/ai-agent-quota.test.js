@@ -41,7 +41,7 @@ test("a valid turnId uses the turn RPC with the right args", async () => {
   const f = fakeRpc({ data: [{ allowed: true, usage_count: 3, charged: true }], error: null });
   const r = await chargeAgentTurn({ rpc: f.rpc, profileId: "p1", turnId: TURN, dailyLimit: 15 });
   assert.equal(f.calls[0].name, "increment_ai_agent_usage_turn");
-  assert.deepEqual(f.calls[0].args, { p_profile_id: "p1", p_turn_id: TURN, p_daily_limit: 15, p_max_steps: 60 });
+  assert.deepEqual(f.calls[0].args, { p_profile_id: "p1", p_turn_id: TURN, p_daily_limit: 15, p_max_steps: 150 });
   assert.deepEqual(r, { allowed: true, usageCount: 3, charged: true });
 });
 

@@ -7,7 +7,7 @@
 import { buildHistoryRenderPlan } from "./history-render.js";
 import { toolErrorMessage } from "./model-context.js";
 import { createToolGroupAccordion } from "../components/tool-group.js";
-import { createAskSummary, buildAskRecord } from "../components/ask-summary.js";
+import { createAskSummary, buildAskRecord, collapseOlderAskSummaries } from "../components/ask-summary.js";
 import { createSubagentCard } from "../components/subagent-card.js";
 import { createImageReadCard } from "../components/image-read-card.js";
 import { createPlanCard } from "../components/plan-card.js";
@@ -23,7 +23,7 @@ export function createHistoryView({
       if (history.some((x, i) => i > index && x.role === "tool" && x.toolCallId === tc.id)) continue;
       messagesEl.appendChild(tc.name === "ask_user"
         ? createAskSummary(buildAskRecord(tc.input, [], "cancelled"), { document })
-        : createSubagentCard({
+        : createSubagentCard(tc.progress ? { ...tc.progress, status: "failed", endedAt: tc.progress.startedAt, error: "Interrupted before it finished." } : {
           title: tc.input?.title || tc.input?.task || "Sub-agent", task: tc.input?.task || "", status: "failed",
           startedAt: 0, endedAt: 0, calls: [], usage: {}, result: "", error: "Interrupted before it finished.",
         }, { document }));
@@ -87,6 +87,7 @@ export function createHistoryView({
       drawUnanswered(history, entry.index);
     }
     flushPendingCards();
+    collapseOlderAskSummaries(messagesEl);
   }
   return { render };
 }

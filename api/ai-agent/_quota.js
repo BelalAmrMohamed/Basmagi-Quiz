@@ -15,7 +15,7 @@
 // so this file has no imports and can be unit-tested with a fake.
 // =============================================================================
 
-export const MAX_FREE_STEPS_PER_TURN = 60;
+export const MAX_FREE_STEPS_PER_TURN = 150;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

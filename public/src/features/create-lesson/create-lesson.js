@@ -1,3 +1,4 @@
+import { handleReadOnlyLibraryToolCall } from "../../components/ai-agent/ai-agent-readonly-tools.js";
 // =============================================================================
 // public/src/features/create-lesson/create-lesson.js
 // LESSON AUTHORING — /create-lesson page logic.
@@ -1119,6 +1120,7 @@ function addLessonQuestionFromAgent(toolCall) {
 }
 
 function handleLessonEditorToolCall(toolCall) {
+  if (["search_library", "parse_item_info", "get_user_activity"].includes(toolCall?.name)) return handleReadOnlyLibraryToolCall(toolCall);
     switch (toolCall?.name) {
         case "create_lesson":
             return createLessonFromAgent(toolCall);

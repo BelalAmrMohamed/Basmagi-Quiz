@@ -48,6 +48,8 @@ import { prunePdfPayloads, toolResultForModel, renderResultCard, resultCardModel
 import { normalizeSuggestions, refreshEmptyState } from "./ai-agent-suggested-prompts.js";
 import { createToolCallCard } from "./components/tool-call-card.js";
 import { createToolGroupAccordion } from "./components/tool-group.js";
+import { pickPdfPage } from "./core/pdf-pages.js";
+import { collapseOlderAskSummaries } from "./components/ask-summary.js";
 import { promptAskUserCard } from "./components/ask-user-card.js";
 import { openAttachmentPreview } from "./ai-agent-attachment-preview.js";
 import { runTurn, formatUsageLine, ATTACHMENT_TOOLS } from "./core/turn-runner.js";
@@ -1952,6 +1954,16 @@ export function createChatPanel(options = {}) {
           });
           const allowed = (toolOptions().toolNames || []).filter((n) => SUBAGENT_TOOL_NAMES.includes(n));
           const useOwnKey = hasOwnKey && !isAdminAuthenticated();
+          // Own signal per sub-agent: its Stop button ends only this one; stopping the reply ends all.
+          const turnSignal = currentAbortController?.signal;
+          const own = new AbortController();
+          const abortOwn = () => own.abort();
+          turnSignal?.addEventListener("abort", abortOwn, { once: true });
+          liveCards.get(toolCall.id)?.setStop?.(abortOwn);
+          const pageContext = allowed.some((n) => n.startsWith("notebook_"))
+            ? (typeof contextPrompt === "function" ? contextPrompt() : contextPrompt)
+            : "";
+          let savedAt = 0;
           try {
             const { text, record } = await runSubagent(toolCall.input, {
               loopParams: {
@@ -1963,7 +1975,7 @@ export function createChatPanel(options = {}) {
                 turnId: ctx?.turnId,
                 toolNames: allowed,
                 customTools: readOnlyMcp,
-                signal: currentAbortController?.signal,
+                signal: own.signal,
                 apiUrl,
                 toWireMessage: serializeWireMessage,
               },
@@ -1975,18 +1987,36 @@ export function createChatPanel(options = {}) {
                 const attachmentTool = ATTACHMENT_TOOLS.includes(inner.name) && attachmentToolHandler;
                 return attachmentTool ? attachmentToolHandler(inner, innerCtx) : handleTool(inner, innerCtx);
               },
-              onUpdate: (next) => liveCards.get(toolCall.id)?.update?.(next),
+              context: pageContext,
+              onUpdate: (next) => {
+                liveCards.get(toolCall.id)?.update?.(next);
+                // Kept on the call itself so a reload mid-run still has the steps (saved at most once a second).
+                toolCall.progress = next;
+                if (next.status === "running" && Date.now() - savedAt >= 1000) {
+                  savedAt = Date.now();
+                  persistConversation().catch(() => {});
+                }
+              },
             });
             toolCall.resultMeta = { subagent: record };
             return text;
           } catch (error) {
+            if (own.signal.aborted && !turnSignal?.aborted) {
+              error.nonRetryable = true;
+              error.agentMessage = "The user stopped this sub-agent. Continue without it.";
+            }
             if (error.record) toolCall.resultMeta = { subagent: error.record };
             throw error;
+          } finally {
+            turnSignal?.removeEventListener("abort", abortOwn);
+            delete toolCall.progress; // the finished record lives on the tool result
           }
         }
         if (toolCall?.name === "view_image" && !String(toolCall.input?.source).startsWith("notebook_")) {
           const input = toolCall.input || {};
-          const { text, view } = await pickImage(input, await collectItemImages(input, ctx));
+          const { text, view } = input.source === "pdf"
+            ? await pickPdfPage(input, [...history.flatMap((m) => m.attachments || []), ...(ctx?.attachments || [])])
+            : await pickImage(input, await collectItemImages(input, ctx));
           ctx.setImage(view);
           return text;
         }
@@ -1995,7 +2025,10 @@ export function createChatPanel(options = {}) {
             container: messagesEl,
             signal: currentAbortController?.signal,
             renderMarkdown,
-            onSettle: (record) => { toolCall.resultMeta = { askRecord: record }; },
+            onSettle: (record) => {
+              toolCall.resultMeta = { askRecord: record };
+              queueMicrotask(() => collapseOlderAskSummaries(messagesEl)); // after the summary is mounted
+            },
           });
         }
         if (toolCall?.name === "activate_tools") return describeActivation(toolCall.input, toolOptions());

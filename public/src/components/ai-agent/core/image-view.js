@@ -1,7 +1,7 @@
 // view_image: finds the images of a lesson, quiz or notebook, shrinks the requested one and hands it to the model.
 // Tool results are text only, so the image travels as an attachment on a user message added to the wire copy.
 
-export const IMAGE_SOURCES = ["lesson", "quiz", "notebook_markdown", "notebook_output"];
+export const IMAGE_SOURCES = ["lesson", "quiz", "notebook_markdown", "notebook_output", "pdf"];
 export const IMAGE_MAX_SIDE = 1024;
 const MAX_IMAGES_PER_STEP = 6;
 
