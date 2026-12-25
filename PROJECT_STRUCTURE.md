@@ -20,7 +20,7 @@ Run `npm run map` to regenerate this file.
 ├── PROJECT_STRUCTURE.md
 ├── README.md
 ├── vercel.json
-├── api/ [1.03 MB, 23712 LOC]
+├── api/ [1.03 MB, 23746 LOC]
 │   ├── _admin/ [140.04 KB, 3323 LOC]
 │   │   ├── control.js
 │   │   ├── items.js
@@ -41,7 +41,7 @@ Run `npm run map` to regenerate this file.
 │   │   ├── quiz.js
 │   │   └── version.js
 │   │
-│   ├── ai-agent/ [272.74 KB, 6236 LOC]
+│   ├── ai-agent/ [273.71 KB, 6270 LOC]
 │   │   ├── _botGenerators.js
 │   │   ├── _botLoop.js
 │   │   ├── _botTools.js
@@ -107,13 +107,11 @@ Run `npm run map` to regenerate this file.
 │   ├── upload-quiz.js
 │   └── user-profile.js
 │
-├── docs/ [104.14 KB, 1469 LOC]
-│   ├── plans/ [64.67 KB, 507 LOC]
+├── docs/ [49.06 KB, 1033 LOC]
+│   ├── plans/ [9.54 KB, 71 LOC]
+│   │   ├── AI-Agent_Upgrade_Plan.md
 │   │   ├── ai-agent-on-quiz-page-prompt.md
-│   │   ├── Cpp-runtime-PLAN_remaining.md
-│   │   ├── figure-windows-and-camera-follow-ups.md
-│   │   ├── gemini-auto-retry-plan.md
-│   │   └── lesson-video-export-plan.md
+│   │   └── Cpp-runtime-PLAN_remaining.md
 │   │
 │   ├── Database-Schema-Context.md
 │   ├── issues.md
@@ -138,7 +136,7 @@ Run `npm run map` to regenerate this file.
 │       ├── hub.html
 │       └── legal.html
 │
-├── public/ [224.17 MB, 203834 LOC]
+├── public/ [224.17 MB, 203838 LOC]
 │   ├── assets/ [216.33 MB, 4593 LOC]
 │   │   ├── document-pages/ [918.4 KB, 741 LOC]
 │   │   │   ├── chatGPT/ [370.92 KB, 313 LOC]
@@ -428,13 +426,13 @@ Run `npm run map` to regenerate this file.
 │   │       ├── memfs.gz
 │   │       └── sysroot.tar.gz
 │   │
-│   ├── src/ [6.61 MB, 179487 LOC]
-│   │   ├── components/ [1.62 MB, 43907 LOC]
-│   │   │   ├── ai-agent/ [1.12 MB, 28881 LOC]
+│   ├── src/ [6.61 MB, 179491 LOC]
+│   │   ├── components/ [1.62 MB, 43911 LOC]
+│   │   │   ├── ai-agent/ [1.12 MB, 28885 LOC]
 │   │   │   │   ├── components/ [61.4 KB, 1539 LOC]
 │   │   │   │   │   └── ... (max depth reached)
 │   │   │   │   │
-│   │   │   │   ├── core/ [261.88 KB, 5930 LOC]
+│   │   │   │   ├── core/ [262.05 KB, 5930 LOC]
 │   │   │   │   │   └── ... (max depth reached)
 │   │   │   │   │
 │   │   │   │   ├── ai-agent-actions.js
@@ -1287,7 +1285,7 @@ Run `npm run map` to regenerate this file.
 │   │
 │   └── config.toml
 │
-└── tests/ [840.58 KB, 16134 LOC]
+└── tests/ [842.93 KB, 16173 LOC]
     ├── helpers/ [29.15 KB, 605 LOC]
     │   ├── dom-stub.js
     │   ├── fake-admin-server.js
@@ -1460,15 +1458,15 @@ Run `npm run map` to regenerate this file.
 
 | Directory | Lines of Code |
 |-----------|---------------|
-| `public` | 203834 |
+| `public` | 203838 |
 | `runtimes` | 25100 |
-| `api` | 23712 |
+| `api` | 23746 |
 | `supabase` | 20154 |
-| `tests` | 16134 |
+| `tests` | 16173 |
 | `scripts` | 10066 |
-| `(root)` | 2734 |
+| `(root)` | 2728 |
 | `docs-src` | 1785 |
-| `docs` | 1469 |
+| `docs` | 1033 |
 
 ### Top 10 Largest Code Files
 
@@ -1489,7 +1487,7 @@ Run `npm run map` to regenerate this file.
 
 | Extension | Files | Lines of Code | Size |
 |-----------|-------|---------------|------------|
-| .js | 635 | 166763 | 9.95 MB |
+| .js | 635 | 166840 | 9.96 MB |
 | .ts | 101 | 31376 | 7.9 MB |
 | .sql | 71 | 4508 | 212.11 KB |
 | .css | 70 | 62760 | 1.78 MB |
@@ -1498,7 +1496,7 @@ Run `npm run map` to regenerate this file.
 | .json | 29 | 1091 | 1.66 MB |
 | .webp | 21 | 3275 | 822.16 KB |
 | .py | 18 | 1567 | 99.03 KB |
-| .md | 14 | 3851 | 238.63 KB |
+| .md | 12 | 3409 | 183.43 KB |
 | .sh | 5 | 176 | 12.96 KB |
 | .txt | 4 | 137 | 9.4 KB |
 | .xml | 2 | 23 | 1.65 KB |
@@ -1508,7 +1506,7 @@ Run `npm run map` to regenerate this file.
 | .m | 1 | 75 | 3.37 KB |
 | .toml | 1 | 438 | 16.09 KB |
 | .yml | 1 | 41 | 1.02 KB |
-| **Total** | **1069** | **304988** | **24.45 MB** |
+| **Total** | **1067** | **304623** | **24.4 MB** |
 
 ### Binary / Media Files (Physical Size)
 
@@ -1528,5 +1526,5 @@ Run `npm run map` to regenerate this file.
 | .gif | 1 | 13.63 KB |
 | **Total** | **212** | **211.68 MB** |
 
-**Grand Total Files:** 1281  
-**Total Repository Size:** 236.14 MB
+**Grand Total Files:** 1279  
+**Total Repository Size:** 236.09 MB

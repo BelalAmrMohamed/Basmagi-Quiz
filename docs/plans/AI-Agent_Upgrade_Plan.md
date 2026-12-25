@@ -1,4 +1,9 @@
-### What It's Missing to Be a True "Agent"
+# Important Notes
+- "switching devices mid-task" is not possible, because normal users don't sign in, only admins must sign in, for normal users it's optional.
+- "Live LLM Evals & Tool Telemetry" Must run rarely, the platform depends on Free API Keys from Google.
+- Some of the items listed below are already implemented.
+
+# What It's Missing to Be a True "Agent"
 
 1. **Cross-Session Memory & a Real Learner Model (Biggest Gap)**
    - Conversations live isolated per `pageKey` inside IndexedDB ([ai-agent-history-idb.js](file:/public/src/components/ai-agent/ai-agent-history-idb.js)), and [get_user_activity](file:/public/src/components/ai-agent/ai-agent-readonly-tools.js#L258-L275) only exposes the single `last_quiz_result` record—not an attempt history or weak-topic profile.
