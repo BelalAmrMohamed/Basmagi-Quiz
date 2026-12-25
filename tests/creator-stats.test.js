@@ -104,6 +104,6 @@ test("report data is only requested with the creator's own token (source check)"
   const fs = await import("node:fs");
   const src = fs.readFileSync(new URL("../public/src/features/profile/creatorStats.js", import.meta.url), "utf8");
   assert.match(src, /if \(!own \|\| !token\) return;/);
-  const api = fs.readFileSync(new URL("../api/admin.js", import.meta.url), "utf8");
+  const api = fs.readFileSync(new URL("../api/_admin/stats.js", import.meta.url), "utf8");
   assert.match(api, /opAction === "creator-reports"/);
 });
