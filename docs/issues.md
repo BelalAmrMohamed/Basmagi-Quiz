@@ -9,7 +9,9 @@ Issues in here have to be studies and tested well, then turned into a plan, befo
 
 ## Patches
 
-*No issues found for now.*
+### AI Agent Editing Notebooks
+* Notebooks created/edited by the AI Agent may show this page: ![Screenshot](image.png).
+* Notebook in user content `/my-content` should get a "Apply edits" to apply the `Local edits` and reset the `Local edits` label.  
 
 ---
 
