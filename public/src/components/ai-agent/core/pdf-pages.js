@@ -1,4 +1,4 @@
-// view_image source=pdf: renders one page of a PDF attached to the chat. pdf.js is loaded only when first used.
+// view_image source=pdf: renders one page of a chat PDF (attached or generated). pdf.js is loaded only when first used.
 import { pickImage } from "./image-view.js";
 
 const BASE = "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/";
@@ -9,7 +9,10 @@ async function loadPdfJs() {
   library ||= import(`${BASE}build/pdf.min.mjs`).then((pdfjs) => {
     pdfjs.GlobalWorkerOptions.workerSrc = `${BASE}build/pdf.worker.min.mjs`;
     return pdfjs;
-  }).catch((error) => { library = null; throw error; });
+  }).catch(() => {
+    library = null;
+    throw userError("The PDF viewer could not be loaded. It needs an internet connection the first time.");
+  });
   return library;
 }
 
@@ -21,8 +24,8 @@ export function findPdf(attachments, name = "") {
   const wanted = String(name).trim().toLowerCase();
   const found = wanted ? pdfs.findLast((a) => String(a.name).toLowerCase().includes(wanted)) : pdfs.at(-1);
   if (found) return found;
-  if (!pdfs.length) throw userError("No attached PDF is available in this chat. Ask the user to attach it again.");
-  throw userError(`No attached PDF matches "${name}". Attached: ${pdfs.map((a) => a.name).join(", ")}.`);
+  if (!pdfs.length) throw userError("No PDF is available in this chat. Create one with create_pdf or ask the user to attach it.");
+  throw userError(`No PDF matches "${name}". Available: ${pdfs.map((a) => a.name).join(", ")}.`);
 }
 
 export async function pickPdfPage(input, attachments, { load = loadPdfJs, doc = globalThis.document } = {}) {

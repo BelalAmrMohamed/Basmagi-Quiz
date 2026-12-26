@@ -4,8 +4,18 @@ export const MAX_PLAN_STEPS = 20;
 const MARKS = { pending: "[ ]", in_progress: "[>]", done: "[x]", blocked: "[!]" };
 
 export function normalizePlanSteps(input) {
-  return (Array.isArray(input?.steps) ? input.steps : [])
-    .map((s) => ({ title: String(s?.title || "").trim().slice(0, 200), status: PLAN_STATUSES.includes(s?.status) ? s.status : "pending" }))
+  // Models sometimes send the list as a JSON string, plain strings, or other key names.
+  let steps = input?.steps;
+  if (typeof steps === "string") {
+    try { steps = JSON.parse(steps); } catch { steps = steps.split("\n"); }
+  }
+  return (Array.isArray(steps) ? steps : [])
+    .map((s) => {
+      const title = typeof s === "string" ? s : s?.title || s?.step || s?.content || s?.text || s?.description || "";
+      const raw = String(s?.status || "").toLowerCase().replace(/[- ]/g, "_");
+      const status = raw === "completed" ? "done" : raw;
+      return { title: String(title).trim().slice(0, 200), status: PLAN_STATUSES.includes(status) ? status : "pending" };
+    })
     .filter((s) => s.title)
     .slice(0, MAX_PLAN_STEPS);
 }

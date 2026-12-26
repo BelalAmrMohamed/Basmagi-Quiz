@@ -21,6 +21,8 @@ import {
   setMcpToolAccessMode,
 } from "../core/mcp-store.js";
 import { pick } from "../core/ui-strings.js";
+import { createConnectorBadge } from "../core/connector-icon.js";
+import { getToolMeta } from "../core/tool-meta.js";
 
 const SVG = (paths, size = 16, cls = "") =>
   `<svg${cls ? ` class="${cls}"` : ""} xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
@@ -37,21 +39,6 @@ const ICON_SLIDERS = SVG('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 
 const ICON_CHECK = SVG('<path d="M20 6 9 17l-5-5"/>', 15, "ai-plug-check");
 const ICON_PLUS = SVG('<path d="M12 5v14"/><path d="M5 12h14"/>', 15);
 
-const BADGE_TONES = ["slate", "emerald", "indigo", "sky", "amber", "violet"];
-
-function hashTone(str) {
-  let h = 0;
-  const s = String(str || "");
-  for (let i = 0; i < s.length; i += 1) h = ((h << 5) - h + s.charCodeAt(i)) | 0;
-  return BADGE_TONES[Math.abs(h) % BADGE_TONES.length];
-}
-
-function monogramOf(name) {
-  const clean = String(name || "").trim();
-  const match = clean.match(/[A-Za-z0-9\u0600-\u06FF]/);
-  return (match ? match[0] : "M").toUpperCase();
-}
-
 function el(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -66,9 +53,7 @@ function iconBox(svgHtml, className = "ai-plug-icon") {
 }
 
 function serverBadge(name, { small = false } = {}) {
-  const badge = el("span", `ai-plug-badge ai-plug-badge--${hashTone(name)}${small ? " ai-plug-badge--sm" : ""}`, monogramOf(name));
-  badge.setAttribute("aria-hidden", "true");
-  return badge;
+  return createConnectorBadge(name, small ? "sm" : "");
 }
 
 function divider() {
@@ -137,6 +122,7 @@ export function createPluginsFlyout(anchorBtn, {
   onManage,
   onAttachResource,
   focusSearch = false,
+  pageTools = [],
 } = {}) {
   const isCompact = () => window.innerWidth < 680;
 
@@ -332,6 +318,19 @@ export function createPluginsFlyout(anchorBtn, {
     panel.appendChild(toolAccessBtn);
   };
 
+  // Placeholder rows while a connector answers. Setting textContent later replaces them.
+  const showSkeleton = (status) => {
+    const box = el("div", "ai-plug-skeleton");
+    box.setAttribute("role", "status");
+    box.setAttribute("aria-label", pick({ ar: "جاري التحميل…", en: "Loading…" }));
+    for (let i = 0; i < 3; i += 1) {
+      const row = el("div", "ai-plug-skeleton__row");
+      row.append(el("span", "ai-plug-skeleton__dot"), el("span", "ai-plug-skeleton__bar"));
+      box.appendChild(row);
+    }
+    status.replaceChildren(box);
+  };
+
   // Resources are listed once per menu opening; every server loads and fails on its own.
   const resourceRequests = new Map();
   const buildFilesContent = (panel, onBackMobile) => {
@@ -352,7 +351,8 @@ export function createPluginsFlyout(anchorBtn, {
       const serverName = el("span", "", server.name);
       serverName.dir = "auto";
       heading.append(serverBadge(server.name, { small: true }), serverName);
-      const status = el("div", "ai-plug-empty", pick({ ar: "جاري التحميل…", en: "Loading…" }));
+      const status = el("div", "ai-plug-empty");
+      showSkeleton(status);
       group.append(heading, status);
       list.appendChild(group);
       const load = () => {
@@ -394,7 +394,7 @@ export function createPluginsFlyout(anchorBtn, {
           retry.type = "button";
           retry.addEventListener("click", () => {
             retry.remove();
-            status.textContent = pick({ ar: "جاري التحميل…", en: "Loading…" });
+            showSkeleton(status);
             load();
           });
           status.appendChild(retry);
@@ -402,6 +402,20 @@ export function createPluginsFlyout(anchorBtn, {
       };
       load();
     }
+  };
+
+  // Read-only list of what the agent can do on this page.
+  const buildPageToolsContent = (panel, onBackMobile) => {
+    panel.replaceChildren();
+    if (onBackMobile) panel.append(buildBackRow("إضافات", onBackMobile), divider());
+    const list = el("div", "ai-plug-scroll");
+    for (const name of pageTools) {
+      const row = el("div", "ai-plug-row ai-plug-row--item");
+      row.title = name;
+      row.append(iconBox(ICON_CHECK), el("span", "ai-plug-row__label", getToolMeta(name).label));
+      list.appendChild(row);
+    }
+    panel.appendChild(list);
   };
 
   // Dynamic containers updated when search changes or a connector toggles
@@ -511,6 +525,11 @@ export function createPluginsFlyout(anchorBtn, {
       positionBeside(root, anchorBtn, { preferLeft: true, alignTop: false });
       return;
     }
+    if (isCompact() && drillView === "page-tools") {
+      buildPageToolsContent(root, () => { drillView = null; renderMain(); });
+      positionBeside(root, anchorBtn, { preferLeft: true, alignTop: false });
+      return;
+    }
     if (isCompact() && drillView === "files") {
       buildFilesContent(root, () => { drillView = null; renderMain(); });
       positionBeside(root, anchorBtn, { preferLeft: true, alignTop: false });
@@ -575,7 +594,19 @@ export function createPluginsFlyout(anchorBtn, {
       "files",
     );
 
-    navGroup.append(connectorsBtn, filesBtn, divider());
+    navGroup.append(connectorsBtn, filesBtn);
+    if (pageTools.length) {
+      const toolsBtn = el("button", "ai-plug-row ai-plug-row--sub");
+      toolsBtn.type = "button";
+      toolsBtn.append(
+        iconBox(ICON_SLIDERS),
+        el("span", "ai-plug-row__label", `أدوات هذه الصفحة (${pageTools.length})`),
+        iconBox(ICON_CHEVRON_LEFT, "ai-plug-row__end"),
+      );
+      bindSubmenuRow(toolsBtn, 2, "ai-plug-panel--page-tools", (sub) => buildPageToolsContent(sub, null), "page-tools");
+      navGroup.append(toolsBtn);
+    }
+    navGroup.append(divider());
 
     // Scrollable skills & MCP prompts
     listEl = el("div", "ai-plug-scroll");

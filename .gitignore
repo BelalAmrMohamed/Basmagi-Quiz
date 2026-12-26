@@ -42,3 +42,6 @@ tests/og-output/
 # Generated locally or during the Vercel build; deploy it from the build output,
 # not from Git.
 /public/dist/
+
+# I don't know why this file pops up in Windows Explorer, but it does. It is not needed.
+desktop.ini
