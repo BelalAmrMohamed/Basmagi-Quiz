@@ -75,6 +75,37 @@ function saveRect(key: string, r: Rect) {
 }
 export const FIGWIN_PREFS_KEY = PREFS_KEY;
 const NARROW = 640;
+// Same values as the Image Tool windows (public/src/features/notebook/image-tool-window.js).
+const SNAP = 14, AERO_EDGE = 14, AERO_CORNER = 110;
+const RESIZE_DIRS = ['e', 's', 'w', 'n', 'se', 'sw', 'ne', 'nw'];
+/** Every floating notebook window: figure windows and Image Tool windows. */
+const ALL_WINDOWS = '.mlfw, .mlweb-imtool-win';
+
+/** The candidate within SNAP px of `cur` (closest wins), else `cur`. */
+function nearest(cur: number, candidates: number[]): number {
+  let best = cur, bestD = SNAP;
+  for (const c of candidates) { const d = Math.abs(c - cur); if (d < bestD) { bestD = d; best = c; } }
+  return best;
+}
+/** Edges of the other visible (not minimized / maximized) windows. */
+function otherRects(self: HTMLElement) {
+  return Array.from(document.querySelectorAll<HTMLElement>(ALL_WINDOWS))
+    .filter((e) => e !== self && !['is-min', 'is-max', 'is-minimized', 'is-maximized'].some((c) => e.classList.contains(c)))
+    .map((e) => ({ l: e.offsetLeft, t: e.offsetTop, r: e.offsetLeft + e.offsetWidth, b: e.offsetTop + e.offsetHeight }));
+}
+/** Aero Snap: halves at the side edges, quarters near their corners. */
+function aeroZone(x: number, y: number): string | null {
+  const side = x <= AERO_EDGE ? 'left' : x >= window.innerWidth - AERO_EDGE ? 'right' : null;
+  if (!side) return null;
+  return y <= AERO_CORNER ? `top-${side}` : y >= window.innerHeight - AERO_CORNER ? `bottom-${side}` : side;
+}
+function aeroRect(zone: string): Rect {
+  const iw = window.innerWidth, ih = window.innerHeight, hw = Math.floor(iw / 2), hh = Math.floor(ih / 2);
+  const l = zone.endsWith('right') ? iw - hw : 0;
+  if (zone === 'left' || zone === 'right') return { l, t: 0, w: hw, h: ih };
+  return { l, t: zone.startsWith('top') ? 0 : ih - hh, w: hw, h: hh };
+}
+const place = (el: HTMLElement, r: Rect) => Object.assign(el.style, { left: r.l + 'px', top: r.t + 'px', width: r.w + 'px', height: r.h + 'px' });
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const pad2 = (n: number) => String(n).padStart(2, '0');
 /** MATLAB's preview timestamp: 07-Dec-2026 14:03:09 */
@@ -134,16 +165,19 @@ export function createFigureWindows(ctx: Ctx, onChange: () => void = () => {}): 
   const wins = new Map<string, Win>();
   const plots = new Map<string, { svg: SVGSVGElement; o: FigOut; zoom: Zoom }>();
   const plotUi = new Map<string, { reset: HTMLButtonElement }>();
-  let cascade = 0, localZ = 10000, minOrder = 0, video: { win: Win; el: HTMLVideoElement; info: VideoInfo; by: 'host' | 'user' | 'off' } | null = null;
+  let cascade = 0, localZ = 10000, video: { win: Win; el: HTMLVideoElement; info: VideoInfo; by: 'host' | 'user' | 'off' } | null = null;
 
   /** One z-order with the imtool windows when the host page has them. */
   const nextZ = () => {
     const shared = (window as any).MLWebImageTool?.nextZ?.();
     return typeof shared === 'number' ? shared : ++localZ;
   };
+  /** One stack of minimized tabs, shared with the Image Tool windows. */
   const layoutMinimized = () => {
-    let i = 0;
-    for (const w of wins.values()) if (w.el.classList.contains('is-min')) w.el.style.setProperty('--mlfw-min-offset', `${i++ * 58}px`);
+    document.querySelectorAll<HTMLElement>('.mlfw.is-min, .mlweb-imtool-win.is-minimized').forEach((el, i) => {
+      el.style.setProperty('--mlfw-min-offset', `${i * 58}px`);
+      el.style.setProperty('--mlweb-minimized-offset', `${i * 58}px`);
+    });
   };
 
   function makeWindow(key: string, title: string, size: { w: number; h: number }): Win {
@@ -159,7 +193,7 @@ export function createFigureWindows(ctx: Ctx, onChange: () => void = () => {}): 
     const body = h('div', { class: 'mlfw-body' }), foot = h('div', { class: 'mlfw-foot' });
     const rz = (cls: string) => h('div', { class: 'mlfw-rz ' + cls, 'data-dir': cls.replace('rz-', ''), 'aria-hidden': 'true' });
     const el = h('div', { class: 'mlfw', role: 'dialog', 'aria-modal': 'false', 'aria-label': title, tabindex: '-1', dir: ctx.lang === 'ar' ? 'rtl' : 'ltr' },
-      bar, body, foot, rz('rz-e'), rz('rz-s'), rz('rz-se'));
+      bar, body, foot, ...RESIZE_DIRS.map((d) => rz('rz-' + d)));
 
     // size and cascaded position, always inside the viewport
     const vw = window.innerWidth, vh = window.innerHeight, narrow = vw < NARROW;
@@ -178,7 +212,8 @@ export function createFigureWindows(ctx: Ctx, onChange: () => void = () => {}): 
     const active = document.activeElement as HTMLElement | null;
     const opener = active && active !== document.body && typeof active.focus === 'function' ? active : null;
     document.body.append(el);
-    const remember = () => { if (!el.classList.contains('is-max') && !el.classList.contains('is-min') && window.innerWidth >= NARROW) saveRect(key, { l: el.offsetLeft, t: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight }); };
+    let snapRestore: { w: number; h: number } | null = null, lastMinToggle = 0;
+    const remember = () => { if (!snapRestore && !el.classList.contains('is-max') && !el.classList.contains('is-min') && window.innerWidth >= NARROW) saveRect(key, { l: el.offsetLeft, t: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight }); };
 
     const win: Win = {
       el, body, foot, title: titleEl,
@@ -205,14 +240,15 @@ export function createFigureWindows(ctx: Ctx, onChange: () => void = () => {}): 
       if (el.classList.contains('is-min')) toggleMin();
       if (saved) {
         el.classList.remove('is-max'); Object.assign(el.style, { left: saved.l, top: saved.t, width: saved.w, height: saved.h }); saved = null;
-        setLabel(maxBtn, t('Maximize')); win.focus();
+        setLabel(maxBtn, t('Maximize')); maxBtn.innerHTML = svgIcon(ICON.max); win.focus();
       } else {
         saved = { l: el.style.left, t: el.style.top, w: el.style.width, h: el.style.height };
-        el.classList.add('is-max'); setLabel(maxBtn, t('Restore')); win.focus();
+        el.classList.add('is-max'); setLabel(maxBtn, t('Restore')); maxBtn.innerHTML = svgIcon(ICON.restore); win.focus();
       }
     };
     const toggleMin = () => {
       if (saved) toggleMax();
+      lastMinToggle = Date.now();
       const on = el.classList.toggle('is-min');
       setLabel(minBtn, on ? t('Restore') : t('Minimize'));
       layoutMinimized(); win.focus();
@@ -227,20 +263,60 @@ export function createFigureWindows(ctx: Ctx, onChange: () => void = () => {}): 
       e.stopPropagation();
       if (el.classList.contains('is-max')) toggleMax(); else win.close();
     });
-    bar.addEventListener('dblclick', (e) => { if (!(e.target as HTMLElement).closest('button')) (el.classList.contains('is-min') ? toggleMin : toggleMax)(); });
+    bar.addEventListener('dblclick', (e) => {
+      // the first click of a double-click on a minimized tab already restored it: do not maximize too
+      if ((e.target as HTMLElement).closest('button') || el.classList.contains('is-min') || Date.now() - lastMinToggle < 600) return;
+      toggleMax();
+    });
     bar.addEventListener('click', (e) => { if (el.classList.contains('is-min') && !(e.target as HTMLElement).closest('button')) toggleMin(); });
 
     // drag by the title bar
     bar.addEventListener('pointerdown', (e) => {
       if ((e.target as HTMLElement).closest('button') || el.classList.contains('is-max') || el.classList.contains('is-min')) return;
       e.preventDefault();
-      const x0 = e.clientX, y0 = e.clientY, l0 = el.offsetLeft, t0 = el.offsetTop;
+      const x0 = e.clientX, y0 = e.clientY, t0 = el.offsetTop;
+      let l0 = el.offsetLeft, zone: string | null = null, preview: HTMLElement | null = null;
+      const grab = Math.min(0.9, Math.max(0.1, (x0 - l0) / (el.offsetWidth || 1)));
       bar.setPointerCapture(e.pointerId);
+      const setZone = (z: string | null) => {
+        if (z === zone) return;
+        zone = z;
+        if (!z) { preview?.remove(); preview = null; return; }
+        if (!preview) {
+          preview = h('div', { class: 'mlfw-snap' });
+          preview.style.zIndex = el.style.zIndex;
+          place(preview, { l: el.offsetLeft, t: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight });
+          document.body.insertBefore(preview, el);
+          preview.getBoundingClientRect(); // commit the start rect so the transition runs
+        }
+        place(preview, aeroRect(z));
+      };
       const move = (m: PointerEvent) => {
-        el.style.left = Math.max(-el.offsetWidth + 100, Math.min(window.innerWidth - 100, l0 + m.clientX - x0)) + 'px';
-        el.style.top = Math.max(0, Math.min(window.innerHeight - 40, t0 + m.clientY - y0)) + 'px';
+        // dragging a snapped window out restores its previous size
+        if (snapRestore && Math.hypot(m.clientX - x0, m.clientY - y0) > 4) {
+          el.style.width = snapRestore.w + 'px'; el.style.height = snapRestore.h + 'px';
+          l0 = Math.round(x0 - snapRestore.w * grab);
+          snapRestore = null;
+        }
+        const w = el.offsetWidth, hh = el.offsetHeight, iw = window.innerWidth, ih = window.innerHeight;
+        let l = Math.max(-w + 100, Math.min(iw - 100, l0 + m.clientX - x0));
+        let tp = Math.max(0, Math.min(ih - 40, t0 + m.clientY - y0));
+        // magnetic edges: the screen and neighbouring windows
+        const xs = [0, iw - w], ys = [0, ih - hh];
+        for (const o of otherRects(el)) {
+          if (tp < o.b + SNAP && tp + hh > o.t - SNAP) xs.push(o.r, o.l - w, o.l, o.r - w);
+          if (l < o.r + SNAP && l + w > o.l - SNAP) ys.push(o.b, o.t - hh, o.t, o.b - hh);
+        }
+        el.style.left = nearest(l, xs) + 'px'; el.style.top = nearest(tp, ys) + 'px';
+        setZone(aeroZone(m.clientX, m.clientY));
       };
       const up = (u: PointerEvent) => {
+        const target = zone;
+        setZone(null);
+        if (target && u.type === 'pointerup') {
+          snapRestore ??= { w: el.offsetWidth, h: el.offsetHeight };
+          place(el, aeroRect(target));
+        }
         try { bar.releasePointerCapture(u.pointerId); } catch { /* already released */ }
         remember();
         bar.removeEventListener('pointermove', move); bar.removeEventListener('pointerup', up); bar.removeEventListener('pointercancel', up);
@@ -253,11 +329,24 @@ export function createFigureWindows(ctx: Ctx, onChange: () => void = () => {}): 
       handle.addEventListener('pointerdown', (e) => {
         if (el.classList.contains('is-max') || el.classList.contains('is-min')) return;
         e.preventDefault(); e.stopPropagation(); win.focus();
-        const dir = handle.dataset.dir!, x0 = e.clientX, y0 = e.clientY, w0 = el.offsetWidth, h0 = el.offsetHeight;
+        const dir = handle.dataset.dir!, x0 = e.clientX, y0 = e.clientY, w0 = el.offsetWidth, h0 = el.offsetHeight, l0 = el.offsetLeft, t0 = el.offsetTop;
+        snapRestore = null;
         handle.setPointerCapture(e.pointerId);
         const move = (m: PointerEvent) => {
-          if (dir.includes('e')) el.style.width = Math.max(280, Math.min(window.innerWidth - el.offsetLeft, w0 + m.clientX - x0)) + 'px';
-          if (dir.includes('s')) el.style.height = Math.max(200, Math.min(window.innerHeight - el.offsetTop, h0 + m.clientY - y0)) + 'px';
+          const dx = m.clientX - x0, dy = m.clientY - y0, minW = 280, minH = 200;
+          let w = w0, hh = h0, l = l0, tp = t0;
+          if (dir.includes('e')) w = Math.max(minW, w0 + dx);
+          if (dir.includes('s')) hh = Math.max(minH, h0 + dy);
+          if (dir.includes('w')) { w = Math.max(minW, w0 - dx); l = l0 + w0 - w; }
+          if (dir.includes('n')) { hh = Math.max(minH, h0 - dy); tp = t0 + h0 - hh; }
+          const others = otherRects(el);
+          const xs = others.filter((o) => tp < o.b + SNAP && tp + hh > o.t - SNAP).flatMap((o) => [o.l, o.r]);
+          const ys = others.filter((o) => l < o.r + SNAP && l + w > o.l - SNAP).flatMap((o) => [o.t, o.b]);
+          if (dir.includes('e')) { const r = nearest(l + w, [window.innerWidth, ...xs]); if (r - l >= minW) w = r - l; }
+          if (dir.includes('s')) { const b = nearest(tp + hh, [window.innerHeight, ...ys]); if (b - tp >= minH) hh = b - tp; }
+          if (dir.includes('w')) { const nl = nearest(l, [0, ...xs]); if (l + w - nl >= minW) { w = l + w - nl; l = nl; } }
+          if (dir.includes('n')) { const nt = nearest(tp, [0, ...ys]); if (tp + hh - nt >= minH) { hh = tp + hh - nt; tp = nt; } }
+          place(el, { l, t: tp, w, h: hh });
         };
         const up = (u: PointerEvent) => {
           try { handle.releasePointerCapture(u.pointerId); } catch { /* already released */ }
@@ -267,7 +356,6 @@ export function createFigureWindows(ctx: Ctx, onChange: () => void = () => {}): 
         handle.addEventListener('pointermove', move); handle.addEventListener('pointerup', up); handle.addEventListener('pointercancel', up);
       });
     }
-    void minOrder;
     return win;
   }
 
@@ -328,6 +416,8 @@ export function createFigureWindows(ctx: Ctx, onChange: () => void = () => {}): 
       const reset = act(t('Reset zoom'), () => plots.get(key)?.zoom.reset(), { title: t('Reset zoom') + ' (0)' });
       reset.disabled = true;
       plotUi.set(key, { reset });
+      const zoomOut = act('−', () => plots.get(key)?.zoom.zoomBy(1.25), { title: t('Zoom out') + ' (-)', 'aria-label': t('Zoom out') });
+      const zoomIn = act('+', () => plots.get(key)?.zoom.zoomBy(0.8), { title: t('Zoom in') + ' (+)', 'aria-label': t('Zoom in') });
       const copyOk = typeof (window as any).ClipboardItem === 'function' && !!navigator.clipboard?.write;
       const copy = act(t('Copy image'), async () => {
         if (!copyOk) { say(t('Copying images is not supported by this browser')); return; }
@@ -338,7 +428,7 @@ export function createFigureWindows(ctx: Ctx, onChange: () => void = () => {}): 
       if (!copyOk) { copy.setAttribute('aria-disabled', 'true'); copy.title = t('Copying images is not supported by this browser'); }
       const save = act(t('Save PNG'), async () => { const png = figurePng(key); if (png) download(`figure${o.fig}.png`, await png); });
       const hint = h('span', { class: 'mlfw-meta mlfw-hint' }, t('Scroll to zoom, drag to pan'));
-      const tools = h('div', { class: 'mlfw-tools', role: 'toolbar', 'aria-label': t('Figure tools') }, hint, reset, copy, save);
+      const tools = h('div', { class: 'mlfw-tools', role: 'toolbar', 'aria-label': t('Figure tools') }, hint, zoomOut, zoomIn, reset, copy, save);
       self.foot.append(tools, status);
       self.el.addEventListener('keydown', (e) => {
         if (e.target instanceof HTMLButtonElement || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -351,7 +441,7 @@ export function createFigureWindows(ctx: Ctx, onChange: () => void = () => {}): 
       win.el.classList.add('is-plot');
     } else if (focus) win.focus();
     draw(key, win, o);
-    if (focus && win.el.classList.contains('is-min')) win.el.classList.remove('is-min');
+    if (focus && win.el.classList.contains('is-min')) win.el.querySelector<HTMLButtonElement>('.mlfw-btn.is-min')!.click(); // restores, relabels and restacks the tabs
   }
 
   function showVideo(v: VideoInfo | null) {

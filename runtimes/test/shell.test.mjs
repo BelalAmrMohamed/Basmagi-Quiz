@@ -681,20 +681,20 @@ test('figure windows: geometry is remembered per cell and figure, and a broken o
   const win1 = () => w.document.querySelectorAll('.mlfw.is-plot')[0];
   // drag the first window by its title bar, then resize it from the corner
   const bar = win1().querySelector('.mlfw-bar'), l0 = win1().offsetLeft, t0 = win1().offsetTop;
-  bar.dispatchEvent(ptr(w, 'pointerdown', 300, 200)); bar.dispatchEvent(ptr(w, 'pointermove', 340, 230)); bar.dispatchEvent(ptr(w, 'pointerup', 340, 230));
-  assert.equal(win1().offsetLeft, l0 + 40); assert.equal(win1().offsetTop, t0 + 30);
+  bar.dispatchEvent(ptr(w, 'pointerdown', 300, 200)); bar.dispatchEvent(ptr(w, 'pointermove', 360, 230)); bar.dispatchEvent(ptr(w, 'pointerup', 360, 230));
+  assert.equal(win1().offsetLeft, l0 + 60); assert.equal(win1().offsetTop, t0 + 30);
   const rz = win1().querySelector('.rz-se'), w0 = win1().offsetWidth;
   rz.dispatchEvent(ptr(w, 'pointerdown', 500, 500)); rz.dispatchEvent(ptr(w, 'pointermove', 560, 530)); rz.dispatchEvent(ptr(w, 'pointerup', 560, 530));
   const saved = JSON.parse(w.localStorage.getItem('mlweb-figwin-prefs'));
   const keys = Object.keys(saved);
   assert.equal(keys.length, 1, 'only the figure the learner moved is stored'); assert.match(keys[0], /^fig:\d+:1$/);
-  assert.deepEqual(saved[keys[0]], { l: l0 + 40, t: t0 + 30, w: w0 + 60, h: saved[keys[0]].h });
+  assert.deepEqual(saved[keys[0]], { l: l0 + 60, t: t0 + 30, w: w0 + 60, h: saved[keys[0]].h });
   // a new page (new cell ids restart the same way) opens figure 1 where it was left, figure 2 at its default
   const store = w.localStorage.getItem('mlweb-figwin-prefs');
   dom = env(); w = dom.window; fakeLayout(w); w.localStorage.setItem('mlweb-figwin-prefs', store);
   await plotShell(w, [1, 2]);
   const [a, b] = [...w.document.querySelectorAll('.mlfw.is-plot')];
-  assert.equal(a.style.left, `${l0 + 40}px`); assert.equal(a.style.width, `${w0 + 60}px`);
+  assert.equal(a.style.left, `${l0 + 60}px`); assert.equal(a.style.width, `${w0 + 60}px`);
   assert.notEqual(b.style.left, a.style.left, 'figure 2 keeps the cascade default');
   // garbage, wrong types, and a storage that throws
   for (const bad of ['{not json', '[1,2]', '{"fig:1:1":{"l":"x","t":1,"w":1,"h":1}}', 'null']) {
@@ -779,7 +779,7 @@ test('plot window: wheel zoom, drag pan, reset, keyboard zoom, and the footer ac
   win.dispatchEvent(new w.KeyboardEvent('keydown', { key: '+', bubbles: true })); assert.ok(vb()[2] < W, '+ zooms in');
   win.dispatchEvent(new w.KeyboardEvent('keydown', { key: '0', bubbles: true })); assert.equal(vb()[2], W, '0 resets');
   const labels = [...win.querySelectorAll('.mlfw-act')].map((b) => b.textContent);
-  assert.deepEqual(labels, ['Reset zoom', 'Copy image', 'Save PNG']);
+  assert.deepEqual(labels, ['−', '+', 'Reset zoom', 'Copy image', 'Save PNG']);
   // Copy image without the clipboard API says so instead of failing silently
   const copy = [...win.querySelectorAll('.mlfw-act')].find((b) => b.textContent === 'Copy image');
   assert.equal(copy.getAttribute('aria-disabled'), 'true'); copy.click(); await tick(w, 10);
@@ -1045,7 +1045,7 @@ test('imshow windows: off by default (inline), opt-in from the menu opens a wind
   assert.ok(win, 'the image opened in a figure window'); assert.equal(win.getAttribute('aria-label'), 'Figure 1');
   assert.ok(win.querySelector('svg.mlfw-svg image'), 'drawn as an image the zoom code can magnify');
   assert.equal(win.querySelector('svg.mlfw-svg').getAttribute('viewBox'), '0 0 2 2');
-  const labels = [...win.querySelectorAll('.mlfw-act')].map((b) => b.textContent); assert.deepEqual(labels, ['Reset zoom', 'Copy image', 'Save PNG']);
+  const labels = [...win.querySelectorAll('.mlfw-act')].map((b) => b.textContent); assert.deepEqual(labels, ['−', '+', 'Reset zoom', 'Copy image', 'Save PNG']);
   // the choice is remembered: a fresh page starts with it on
   const store = w.localStorage.getItem('mlweb-imshow-windows');
   dom = env(); w = dom.window; canvasStubs(w); w.localStorage.setItem('mlweb-imshow-windows', store);

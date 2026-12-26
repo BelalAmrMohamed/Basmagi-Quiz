@@ -90,9 +90,20 @@ html[data-theme="dark"] .mlfw-act, html[data-theme="dark-slate"] .mlfw-act { col
 .mlfw-rz.rz-e { top: 40px; right: 0; bottom: 14px; width: 7px; cursor: ew-resize; }
 .mlfw-rz.rz-s { left: 0; right: 14px; bottom: 0; height: 7px; cursor: ns-resize; }
 .mlfw-rz.rz-se { right: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize; }
+.mlfw-rz.rz-w { top: 40px; left: 0; bottom: 14px; width: 7px; cursor: ew-resize; }
+.mlfw-rz.rz-n { left: 14px; right: 14px; top: 0; height: 5px; cursor: ns-resize; }
+.mlfw-rz.rz-sw { left: 0; bottom: 0; width: 14px; height: 14px; cursor: nesw-resize; }
+.mlfw-rz.rz-ne { right: 0; top: 0; width: 10px; height: 10px; cursor: nesw-resize; }
+.mlfw-rz.rz-nw { left: 0; top: 0; width: 10px; height: 10px; cursor: nwse-resize; }
+.mlfw-snap {
+  position: fixed; box-sizing: border-box; pointer-events: none; border-radius: 10px;
+  background: color-mix(in srgb, var(--color-primary, #4c8dff) 18%, transparent);
+  border: 2px solid color-mix(in srgb, var(--color-primary, #4c8dff) 75%, white);
+  transition: left .16s ease, top .16s ease, width .16s ease, height .16s ease;
+}
 .mlfw-rz.rz-se::after { content: ""; position: absolute; right: 3px; bottom: 3px; width: 8px; height: 8px; border-right: 2px solid var(--color-text-secondary, #667085); border-bottom: 2px solid var(--color-text-secondary, #667085); opacity: .6; }
 
-.mlfw.is-max { inset: 0 !important; width: auto !important; height: auto !important; border-radius: 0; border: 0; z-index: 12000 !important; }
+.mlfw.is-max { inset: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px) !important; width: auto !important; height: auto !important; border-radius: 0; border: 0; z-index: 12000 !important; }
 .mlfw.is-max .mlfw-bar { cursor: default; }
 .mlfw.is-max .mlfw-rz { display: none; }
 .mlfw.is-min {
@@ -100,7 +111,11 @@ html[data-theme="dark"] .mlfw-act, html[data-theme="dark-slate"] .mlfw-act { col
   width: min(280px, calc(100vw - 32px)) !important; height: 44px !important; min-width: 0; min-height: 0;
 }
 .mlfw.is-min .mlfw-body, .mlfw.is-min .mlfw-foot, .mlfw.is-min .mlfw-rz { display: none; }
-.mlfw.is-min .mlfw-bar { cursor: pointer; }
+.mlfw.is-min .mlfw-bar { cursor: pointer; min-height: 42px; }
+.mlfw.is-min .mlfw-btn.is-min { display: none; }
+@media (max-width: 600px) {
+  .mlfw.is-min { bottom: calc(var(--bottom-nav-height, 54px) + 12px + env(safe-area-inset-bottom, 0px) + var(--mlfw-min-offset, 0px)) !important; left: 8px !important; }
+}
 
 /* The card left in the cell while the figure lives in its window. */
 .mlweb .fig.fig-win .cap { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -123,5 +138,5 @@ html[data-theme="dark"] .mlfw-act, html[data-theme="dark-slate"] .mlfw-act { col
   .mlfw-bar { min-height: 48px; padding-inline: 108px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .mlfw-btn { transition: none; }
+  .mlfw-btn, .mlfw-snap { transition: none; }
 }
