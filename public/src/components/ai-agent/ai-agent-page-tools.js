@@ -10,6 +10,8 @@
 // for the model.
 // =============================================================================
 
+import { TOOL_CATALOG, AGENT_PAGES, toolsForPage } from "./core/tool-catalog.js";
+
 /** Read-only library tools (handled by ai-agent-readonly-tools.js). */
 export const READONLY_LIBRARY_TOOL_NAMES = ["search_library", "parse_item_info", "get_user_activity"];
 
@@ -25,43 +27,11 @@ export const SKILL_TOOL_NAMES = ["load_skill", "read_skill_resource", "create_sk
 /** Sub-agents and on-demand image reading (handled centrally in ai-agent-chat.js). */
 export const AGENT_TOOL_NAMES = ["run_subagent", "view_image"];
 
-/** Home page («محتواي»). */
-export const HOME_TOOL_NAMES = [
-  "create_lesson",
-  "create_quiz",
-  "create_notebook",
-  "edit_quiz",
-  "edit_item",
-  "delete_quiz",
-  "create_folder",
-  "create_course",
-  "move_item",
-  "fetch_attached_quiz",
-  "fetch_attached_lesson",
-  "search_attached_content",
-  "get_authoring_guide",
-  "check_usage",
-  "get_quiz_history",
-  "digest_source",
-  "list_trash",
-  "restore_trash_item",
-  ...READONLY_LIBRARY_TOOL_NAMES,
-  "search_youtube",
-  "list_youtube",
-  "add_youtube",
-  "summarize_youtube",
-  "remove_youtube",
-  ...CREATOR_TOOL_NAMES,
-  ...FILE_TOOL_NAMES,
-  ...SKILL_TOOL_NAMES,
-  ...AGENT_TOOL_NAMES,
-];
+/** Tools every page with an agent offers (all handled centrally). */
+export const CORE_TOOL_NAMES = Object.keys(TOOL_CATALOG).filter((name) => TOOL_CATALOG[name].pages === AGENT_PAGES);
 
-/** Quiz editor page (create-quiz.html). */
-export const CREATE_QUIZ_PAGE_TOOL_NAMES = ["edit_current_quiz", "reset_quiz_page", ...FILE_TOOL_NAMES, ...SKILL_TOOL_NAMES, ...READONLY_LIBRARY_TOOL_NAMES, ...AGENT_TOOL_NAMES];
-
-/** Lesson editor page (create-lesson.html). */
-export const CREATE_LESSON_PAGE_TOOL_NAMES = ["create_lesson", "add_lesson_section", "add_lesson_question", ...FILE_TOOL_NAMES, ...SKILL_TOOL_NAMES, ...READONLY_LIBRARY_TOOL_NAMES, ...AGENT_TOOL_NAMES];
-
-/** Lesson reading page (lesson.html). */
-export const LESSON_VIEW_TOOL_NAMES = ["get_quiz_history", "digest_source", "create_quiz", "create_flashcards", "fetch_attached_quiz", "fetch_attached_lesson", ...FILE_TOOL_NAMES, ...SKILL_TOOL_NAMES, ...AGENT_TOOL_NAMES];
+/** Page lists; edit core/tool-catalog.js to change them. */
+export const HOME_TOOL_NAMES = toolsForPage("home");
+export const CREATE_QUIZ_PAGE_TOOL_NAMES = toolsForPage("createQuiz");
+export const CREATE_LESSON_PAGE_TOOL_NAMES = toolsForPage("createLesson");
+export const LESSON_VIEW_TOOL_NAMES = toolsForPage("lesson");

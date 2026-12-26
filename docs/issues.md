@@ -10,14 +10,8 @@ Issues in here have to be studies and tested well, then turned into a plan, befo
 ## New Features
 
 ### AI Agent
-* The `view_image` tool is specifically designed to preview PDF files that the **user** attaches directly to the conversation, it is currently not possible to use this same tool to preview a PDF file generated internally by the assistant
-* Sometimes the AI Agent creates an empty Plan checklist.
-* ![Screenshot](image.png). Fix this error.
-* `.ai-agent-plan-card` should support RTL & LTR text.
-* Improve the design of `.ai-agent-plan-card`.
-* The animation/shimmer on the `.ai-agent-typing-label` is visually buggy, fix it.
-
-CRITICAL ISSUE: I discovered that the AI Agents is missing important tools on some pages, I discovered it by accident while chatting with it on the `/notebook/` page, it wasn't able to use the interactive questions tool with me. That is extremely important to fix, for other tools, too.
+* ai-agent-chat.js is very large. Splitting tool dispatch out of it would be a natural first step, alongside the registry.
+* Spaced review on the home page, using the quiz history and mistakes you already store: "5 questions due today".
 
 ### Notebook Page
 Plot and Imhist and other windows don't get all the features other windows get, see `public\src\features\notebook\image-tool-window.css` and the other related files.

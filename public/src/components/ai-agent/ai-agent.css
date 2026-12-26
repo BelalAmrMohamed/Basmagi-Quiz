@@ -1012,26 +1012,42 @@ html:not([data-motion="reduced"]) .ai-agent-dropdown-menu--actions .ai-agent-dro
   font-weight: 600;
 }
 
+/* Typing indicator: plain shimmering text + small Stop button */
+@keyframes aiAgentShimmer {
+  from {
+    background-position: 200% 0;
+  }
+
+  to {
+    background-position: 0% 0;
+  }
+}
+
+html[data-motion="reduced"] .ai-agent-typing-label {
+  animation: none;
+}
+
 .ai-agent-typing {
-  align-self: flex-end;
   display: flex;
   align-items: center;
-  gap: 10px;
   max-width: 88%;
-  padding: 8px 14px;
   border-radius: 14px;
-  background: var(--color-surface, #ffffff);
-  border: 1px solid color-mix(in srgb, var(--color-primary) 20%, var(--color-border));
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
   transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-  direction: rtl;
+  align-self: flex-start;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 4px 2px;
+  direction: ltr;
+  gap: 8px;
 }
 
 /* Tool execution state: distinct indigo-accented tint and glowing border */
 .ai-agent-typing--tool {
   border-color: color-mix(in srgb, var(--color-primary) 45%, var(--color-border));
-  background: color-mix(in srgb, var(--color-primary) 6%, var(--color-surface, #ffffff));
-  box-shadow: 0 2px 14px color-mix(in srgb, var(--color-primary) 14%, transparent);
+  background: transparent;
+  border: 0;
+  box-shadow: none;
 }
 
 .ai-agent-typing-icon {
@@ -1039,18 +1055,18 @@ html:not([data-motion="reduced"]) .ai-agent-dropdown-menu--actions .ai-agent-dro
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
   border-radius: 50%;
-  background: color-mix(in srgb, var(--color-primary) 12%, var(--color-background-secondary));
   color: var(--color-primary);
   animation: aiAgentTypingIconPulse 1.8s infinite ease-in-out;
   transition: background-color 0.2s ease, color 0.2s ease;
+  width: 18px;
+  height: 18px;
+  background: transparent;
 }
 
 .ai-agent-typing-icon svg {
-  width: 15px;
-  height: 15px;
+  width: 14px;
+  height: 14px;
 }
 
 .ai-agent-typing--tool .ai-agent-typing-icon {
@@ -1104,12 +1120,16 @@ html:not([data-motion="reduced"]) .ai-agent-dropdown-menu--actions .ai-agent-dro
 
 .ai-agent-typing-label {
   font-size: 0.8rem;
-  font-weight: 600;
-  color: var(--color-text-primary);
   line-height: 1.3;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  font-weight: 500;
+  color: transparent;
+  background: linear-gradient(90deg, var(--color-text-tertiary) 30%, var(--color-text-primary) 50%, var(--color-text-tertiary) 70%) 0 0 / 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  animation: aiAgentShimmer 1.8s linear infinite;
 }
 
 .ai-agent-typing-label:empty {
@@ -1123,9 +1143,9 @@ html:not([data-motion="reduced"]) .ai-agent-dropdown-menu--actions .ai-agent-dro
 }
 
 .ai-agent-typing-dots {
-  display: flex;
   align-items: center;
   gap: 4px;
+  display: none;
 }
 
 .ai-agent-typing-dots span {
@@ -1175,24 +1195,26 @@ html:not([data-motion="reduced"]) .ai-agent-dropdown-menu--actions .ai-agent-dro
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 3px 8px;
   margin-inline-start: 4px;
-  border-radius: 8px;
   border: 1px solid color-mix(in srgb, var(--color-error, #ef4444) 35%, transparent);
-  background: color-mix(in srgb, var(--color-error, #ef4444) 10%, transparent);
-  color: var(--color-error, #ef4444);
   font-size: 0.74rem;
   font-weight: 600;
   font-family: inherit;
   cursor: pointer;
   flex-shrink: 0;
   transition: background-color 0.15s ease, transform 0.15s ease, border-color 0.15s ease;
+  border-radius: 999px;
+  padding: 2px 10px;
+  color: var(--color-text-secondary);
+  border-color: var(--color-border);
+  background: transparent;
 }
 
 .ai-agent-typing-stop-btn:hover {
-  background: color-mix(in srgb, var(--color-error, #ef4444) 20%, transparent);
-  border-color: var(--color-error, #ef4444);
-  transform: scale(1.04);
+  color: var(--color-error);
+  border-color: var(--color-error);
+  background: transparent;
+  transform: none;
 }
 
 .ai-agent-typing-stop-btn:active {
@@ -5490,72 +5512,6 @@ html[data-motion="reduced"] .ai-agent-thinking--live .ai-agent-thinking-label {
   -webkit-text-fill-color: currentColor;
 }
 
-/* Typing indicator: plain shimmering text + small Stop button */
-.ai-agent-typing {
-  align-self: flex-start;
-  background: transparent;
-  border: 0;
-  box-shadow: none;
-  padding: 4px 2px;
-  direction: ltr;
-  gap: 8px;
-}
-
-.ai-agent-typing--tool {
-  background: transparent;
-  border: 0;
-  box-shadow: none;
-}
-
-.ai-agent-typing-icon {
-  width: 18px;
-  height: 18px;
-  background: transparent;
-}
-
-.ai-agent-typing-icon svg {
-  width: 14px;
-  height: 14px;
-}
-
-.ai-agent-typing-dots {
-  display: none;
-}
-
-.ai-agent-typing-label {
-  font-weight: 500;
-  color: transparent;
-  background: linear-gradient(90deg, var(--color-text-tertiary) 30%, var(--color-text-primary) 50%, var(--color-text-tertiary) 70%) 0 0 / 250% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  animation: aiAgentShimmer 1.8s linear infinite;
-}
-
-@keyframes aiAgentShimmer {
-  from {
-    background-position: 100% 0;
-  }
-
-  to {
-    background-position: -100% 0;
-  }
-}
-
-.ai-agent-typing-stop-btn {
-  border-radius: 999px;
-  padding: 2px 10px;
-  color: var(--color-text-secondary);
-  border-color: var(--color-border);
-  background: transparent;
-}
-
-.ai-agent-typing-stop-btn:hover {
-  color: var(--color-error);
-  border-color: var(--color-error);
-  background: transparent;
-  transform: none;
-}
-
 /* Centered, readable message column (like claude.ai / chatgpt.com) */
 .ai-agent-chat-messages {
   align-items: center;
@@ -8176,13 +8132,26 @@ html:not([data-motion="reduced"]) .ai-agent-flyout.ai-plug-panel {
 .ai-agent-plugins .ai-agent-mcp-perm-select option { background: var(--color-surface); color: var(--color-text-primary); }
 
 /* update_plan progress card and notebook verification note */
-.ai-agent-plan-card { margin: 6px 0; padding: 10px 12px; border: 1px solid rgba(127, 127, 127, 0.3); border-radius: 12px; }
-.ai-agent-plan-card__head { font-weight: 700; margin-bottom: 6px; }
-.ai-agent-plan-card__list { list-style: none; margin: 0; padding: 0; }
-.ai-agent-plan-card__step { display: flex; gap: 8px; padding: 2px 0; overflow-wrap: anywhere; }
-.ai-agent-plan-card__step.is-done { opacity: 0.65; }
+.ai-agent-plan-card { margin: 8px 0; padding: 14px 16px; border: 1px solid var(--color-border); border-radius: 14px; background: var(--color-surface); text-align: start; }
+.ai-agent-plan-card[hidden] { display: none; }
+.ai-agent-plan-card__head { width: 100%; padding: 0; border: 0; background: none; font-family: inherit; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 0.85rem; font-weight: 700; color: var(--color-text-primary); }
+.ai-agent-plan-card__count { padding: 1px 9px; border-radius: 999px; background: var(--color-background-secondary); color: var(--color-text-secondary); font-size: 0.72rem; font-variant-numeric: tabular-nums; }
+.ai-agent-plan-card.is-collapsed :is(.ai-agent-plan-card__bar, .ai-agent-plan-card__list) { display: none; }
+.ai-agent-plan-card__bar { height: 4px; margin: 10px 0; border-radius: 999px; background: var(--color-background-secondary); overflow: hidden; }
+.ai-agent-plan-card__bar span { display: block; height: 100%; border-radius: inherit; background: var(--color-primary); transition: width 0.3s ease; }
+.ai-agent-plan-card__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.ai-agent-plan-card__step { display: flex; align-items: flex-start; gap: 10px; font-size: 0.85rem; line-height: 1.5; color: var(--color-text-primary); overflow-wrap: anywhere; }
+.ai-agent-plan-card__step > span:last-child { min-width: 0; }
+.ai-agent-plan-card__step.is-pending { color: var(--color-text-secondary); }
+.ai-agent-plan-card__step.is-done { color: var(--color-text-secondary); }
+.ai-agent-plan-card__step.is-done > span:last-child { text-decoration: line-through; text-decoration-thickness: 1px; }
 .ai-agent-plan-card__step.is-in_progress { font-weight: 600; }
-.ai-agent-plan-card__icon { flex: 0 0 1.2em; text-align: center; }
+.ai-agent-plan-card__icon { flex: 0 0 18px; box-sizing: border-box; width: 18px; height: 18px; margin-top: 1px; display: grid; place-items: center; border: 2px solid var(--color-border); border-radius: 50%; font-size: 0; line-height: 1; }
+.is-done > .ai-agent-plan-card__icon { border-color: var(--color-success); background: var(--color-success); color: #fff; font-size: 11px; }
+.is-blocked > .ai-agent-plan-card__icon { border-color: var(--color-error); color: var(--color-error); font-size: 11px; font-weight: 700; }
+.is-in_progress > .ai-agent-plan-card__icon { border-color: var(--color-primary); border-top-color: transparent; animation: aiAgentPlanSpin 0.9s linear infinite; }
+@keyframes aiAgentPlanSpin { to { transform: rotate(360deg); } }
+html[data-motion="reduced"] .is-in_progress > .ai-agent-plan-card__icon { animation: none; }
 .ai-agent-created-item-verification { flex-basis: 100%; grid-column: 1 / -1; font-size: 0.85em; opacity: 0.8; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* Settings: learner memory */
@@ -8280,3 +8249,20 @@ html:not([data-motion="reduced"]) .ai-agent-flyout.ai-plug-panel {
 .ai-agent-tool-group.ai-agent-msg-wrap--assistant { align-self: center; width: min(100%, 760px); max-width: 760px; margin-inline: auto; }
 /* Quieter scrollbars inside the agent. */
 [class*="ai-agent"] { scrollbar-color: color-mix(in srgb, var(--color-text-secondary, #888) 30%, transparent) transparent; }
+
+/* Connector icon sizes, and the loading placeholder of the Files submenu */
+.ai-plug-badge--lg { width: 100%; height: 100%; border-radius: inherit; font-size: 0.95rem; }
+.ai-agent-slash-row-icon.ai-agent-slash-row-icon--connector { border: 0; background: none; }
+.ai-agent-slash-row-header { flex-wrap: wrap; row-gap: 4px; }
+.ai-agent-plugin-card__icon:has(.ai-plug-badge--lg) { border: 0; background: none; padding: 0; }
+.ai-plug-skeleton { display: grid; gap: 10px; padding: 4px 2px; }
+.ai-plug-skeleton__row { display: flex; align-items: center; gap: 8px; }
+.ai-plug-skeleton__dot, .ai-plug-skeleton__bar {
+  background: linear-gradient(90deg, var(--color-background-secondary) 30%, var(--color-border) 50%, var(--color-background-secondary) 70%) 0 0 / 200% 100%;
+  animation: aiAgentShimmer 1.4s linear infinite;
+}
+.ai-plug-skeleton__dot { width: 18px; height: 18px; border-radius: 6px; flex: 0 0 18px; }
+.ai-plug-skeleton__bar { height: 10px; border-radius: 999px; flex: 1; }
+.ai-plug-skeleton__row:nth-child(2) .ai-plug-skeleton__bar { max-width: 75%; }
+.ai-plug-skeleton__row:nth-child(3) .ai-plug-skeleton__bar { max-width: 55%; }
+html[data-motion="reduced"] :is(.ai-plug-skeleton__dot, .ai-plug-skeleton__bar) { animation: none; }

@@ -3,6 +3,8 @@
 // Temporary | For performance debugging
 console.log("result.js loaded successfully");
 
+import { buildPracticeQuiz } from "./practice-quiz.js";
+import { CORE_TOOL_NAMES } from "../../components/ai-agent/ai-agent-page-tools.js";
 import { getManifest } from "../../shared/quizManifest.js";
 import { gameEngine } from "../../shared/gameEngine.js";
 import { profileStore } from "../../shared/profileStore.js";
@@ -487,6 +489,26 @@ document.addEventListener("DOMContentLoaded", async () => {
     const wrongOrSkipped = perQuestion.filter((q) => !q.wasCorrect);
     const omittedCorrectCount = perQuestion.length - wrongOrSkipped.length;
 
+    // One click: replay only the wrong and skipped questions as a temporary quiz.
+    const meta = result.meta || {};
+    const practice = meta.passwordProtected || meta.password || meta.protected ? null : buildPracticeQuiz({
+      examId: result.examId,
+      title: result.examTitle,
+      questions: questions.filter((q, i) => !perQuestion[i].wasCorrect),
+    });
+    if (practice && scoreHeader) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "nav-btn primary practice-mistakes-btn";
+      button.textContent = `تدرّب على أخطائك (${practice.questions.length})`;
+      button.addEventListener("click", () => {
+        sessionStorage.setItem("active_user_quiz", JSON.stringify(practice));
+        localStorage.removeItem(`quiz_state_${practice.id}`);
+        window.location.href = `/quiz/${encodeURIComponent(practice.id)}?type=user`;
+      });
+      scoreHeader.appendChild(button);
+    }
+
     const resultSummaryForAI = {
       quizTitle: result.examTitle || "",
       percentage: actualPercentage,
@@ -503,8 +525,9 @@ document.addEventListener("DOMContentLoaded", async () => {
         defaultSystemPrompt: buildResultSystemPrompt(resultSummaryForAI),
         suggestedPrompts: buildResultSuggestedPrompts(resultSummaryForAI),
         placeholder: "اسأل عن نتيجتك أو اطلب توصيات...",
-        // No enableTools/onToolCall here — analysis only, no quiz creation
-        // ability on this page (see IMPLEMENTATION_PLAN_v2.md Task 3C step 5).
+        // Core tools only (questions, plan, skills, files…): no quiz creation on this page.
+        enableTools: true,
+        toolNames: CORE_TOOL_NAMES,
       }),
     );
   }

@@ -4,9 +4,10 @@
 // calls activate_tools (or the conversation shows they are needed). State is derived from `history` alone.
 // =============================================================================
 
-import { CREATOR_TOOL_NAMES } from "../ai-agent-page-tools.js";
+import { CREATOR_TOOL_NAMES, READONLY_LIBRARY_TOOL_NAMES } from "../ai-agent-page-tools.js";
 
 export const BUILTIN_TOOL_GROUPS = {
+  library: { purpose: "search and inspect the user's library and activity", tools: READONLY_LIBRARY_TOOL_NAMES },
   youtube: { purpose: "search, save, list, read and remove YouTube videos/playlists", tools: ["search_youtube", "list_youtube", "add_youtube", "summarize_youtube", "remove_youtube"] },
   trash: { purpose: "list and restore deleted items", tools: ["list_trash", "restore_trash_item"] },
   creator: { purpose: "information about the platform's developer and their contact card", tools: CREATOR_TOOL_NAMES },
@@ -16,9 +17,10 @@ export const BUILTIN_TOOL_GROUPS = {
 
 const YOUTUBE_URL_RE = /(?:youtube\.com|youtu\.be)\//i;
 
-function allGroups(toolNames, customTools, lazyMcp, serverOf) {
+function allGroups(toolNames, customTools, lazyMcp, serverOf, deferLibrary) {
   const groups = [];
   for (const [id, g] of Object.entries(BUILTIN_TOOL_GROUPS)) {
+    if (id === "library" && !deferLibrary) continue; // loaded up front on the home and editor pages
     const tools = g.tools.filter((n) => toolNames.includes(n));
     if (tools.length) groups.push({ id, purpose: g.purpose, tools, builtin: true });
   }
@@ -58,9 +60,9 @@ function isActive(group, history) {
 /**
  * @returns {{toolNames: string[]|undefined, customTools: object[], deferred: Array<{id: string, purpose: string, tools: string[]}>}}
  */
-export function resolveActiveTools({ toolNames, customTools = [], history = [], lazyMcp = false, serverOf } = {}) {
+export function resolveActiveTools({ toolNames, customTools = [], history = [], lazyMcp = false, serverOf, deferLibrary = false } = {}) {
   const names = toolNames || [];
-  const deferred = allGroups(names, customTools, lazyMcp, serverOf).filter((g) => !isActive(g, history));
+  const deferred = allGroups(names, customTools, lazyMcp, serverOf, deferLibrary).filter((g) => !isActive(g, history));
   const hidden = new Set(deferred.flatMap((g) => g.tools));
   const active = names.filter((n) => !hidden.has(n));
   if (deferred.length) active.push("activate_tools");
@@ -72,8 +74,8 @@ export function resolveActiveTools({ toolNames, customTools = [], history = [], 
 }
 
 /** Result text of an activate_tools call. */
-export function describeActivation(input, { toolNames, customTools = [], lazyMcp = false, serverOf } = {}) {
-  const groups = allGroups(toolNames || [], customTools, lazyMcp, serverOf);
+export function describeActivation(input, { toolNames, customTools = [], lazyMcp = false, serverOf, deferLibrary = false } = {}) {
+  const groups = allGroups(toolNames || [], customTools, lazyMcp, serverOf, deferLibrary);
   const wanted = [].concat(input?.groups || []).map(String);
   const found = groups.filter((g) => wanted.includes(g.id));
   if (!found.length) return `Unknown tool group. Valid ids: ${groups.map((g) => g.id).join(", ") || "none"}.`;

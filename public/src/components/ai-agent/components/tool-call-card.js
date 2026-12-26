@@ -11,6 +11,7 @@
 // - Keyboard-accessible expand/collapse
 // =============================================================================
 
+import { createConnectorBadge, connectorNameForTool } from "../core/connector-icon.js";
 import { getToolMeta, getToolPrimaryInput } from "../core/tool-meta.js";
 
 const SPINNER_SVG = `<svg class="ai-agent-tool-card__spinner" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" stroke-opacity="0.25"/><path d="M12 2a10 10 0 0 1 10 10"/></svg>`;
@@ -173,6 +174,8 @@ export function createToolCallCard(cfg) {
   badge.textContent = name;
 
   titleGroup.append(title, badge);
+  const connector = connectorNameForTool(name);
+  if (connector) titleGroup.prepend(createConnectorBadge(connector, "sm"));
 
   const metaGroup = document.createElement("div");
   metaGroup.className = "ai-agent-tool-card__meta";

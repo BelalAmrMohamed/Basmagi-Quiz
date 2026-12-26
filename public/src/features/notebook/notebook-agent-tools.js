@@ -4,35 +4,12 @@
 // client-side tool dispatcher. Every change is validated with the shared content rules and
 // applied through the runtime handle (getCells / setCells / describe / runCellAt).
 // =============================================================================
+import { toolsForPage } from "../../components/ai-agent/core/tool-catalog.js";
 import { extractImageRefs, pickImage } from "../../components/ai-agent/core/image-view.js";
 import { checkNotebook, normalizeChallenge } from "../../shared/content-rules.js";
 import { fingerprint, isUnchangedSince } from "../../components/ai-agent/core/undo.js";
 
-export const NOTEBOOK_AGENT_TOOLS = [
-  "run_subagent",
-  "view_image",
-  "notebook_add_cell",
-  "notebook_edit_cell",
-  "notebook_delete_cell",
-  "notebook_set_cells",
-  "notebook_search_cells",
-  "notebook_run_cell",
-  "notebook_run_all",
-  "notebook_clear_outputs",
-  "notebook_list_files",
-  "notebook_read_file",
-  "notebook_write_file",
-  "notebook_delete_file",
-  "notebook_rename_file",
-  "notebook_list_samples",
-  "notebook_add_from_samples",
-  "create_file",
-  "create_pdf",
-  "edit_pdf",
-  "update_plan",
-  "save_memory",
-  "delete_memory",
-];
+export const NOTEBOOK_AGENT_TOOLS = toolsForPage("notebook");
 
 const SOURCE_CAP = 1500;
 const CONTEXT_CAP = 14000;

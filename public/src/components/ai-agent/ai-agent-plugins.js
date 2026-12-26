@@ -10,6 +10,7 @@
 // - Skills list, enable/disable toggles, detail preview, and delete
 // =============================================================================
 
+import { createConnectorBadge } from "./core/connector-icon.js";
 import { parseSkillFile } from "./core/skill-parser.js";
 import {
   listAllSkills,
@@ -375,6 +376,7 @@ export function createPluginsPanel({ onBack, onChanged, target } = {}) {
     head.className = "ai-agent-mcp-head";
     head.innerHTML = `<span class="ai-agent-plugin-card__icon">${PLUG_ICON}</span><div><h3 dir="auto"></h3><p></p></div>`;
     head.querySelector("h3").textContent = server.name;
+    head.querySelector(".ai-agent-plugin-card__icon").replaceChildren(createConnectorBadge(server.name, "lg"));
     head.querySelector("p").textContent = `موصّل مخصص · ${hostOf(server.url)}`;
     wrap.appendChild(head);
 
@@ -757,6 +759,7 @@ export function createPluginsPanel({ onBack, onChanged, target } = {}) {
         </div>
       `;
       row.querySelector(".ai-agent-plugin-card__name").textContent = server.name;
+      row.querySelector(".ai-agent-plugin-card__icon").replaceChildren(createConnectorBadge(server.name, "lg"));
       const controls = document.createElement("div");
       controls.className = "ai-agent-plugin-card__controls";
       const sw = document.createElement("label");

@@ -57,7 +57,7 @@ import { handleBuiltinFileToolCall } from "./core/file-tools.js";
 import { handleBuiltinSkillToolCall, warmupSkillsCache, getCachedSkillsSnapshot, formatSkillsIndex } from "./core/skills-store.js";
 import { getEnabledMcpToolSchemas, resolveMcpToolCall, getMcpToolPermission, callMcpTool, getMcpToolAccessMode, classifyMcpTool } from "./core/mcp-store.js";
 import { resolveActiveTools, describeActivation } from "./core/tool-groups.js";
-import { formatPlanText } from "./core/plan.js";
+import { formatPlanText, normalizePlanSteps } from "./core/plan.js";
 import { formatLearnerProfile, handleMemoryToolCall, isMemoryEnabled } from "./core/learner-memory.js";
 import { buildQuizHistory } from "./core/quiz-history.js";
 import { listMistakes } from "../../shared/quiz-mistakes.js";
@@ -66,6 +66,11 @@ import { runSubagent, SUBAGENT_TOOL_NAMES } from "./core/subagent.js";
 import { pickImage } from "./core/image-view.js";
 import { createSubagentCard } from "./components/subagent-card.js";
 import { createImageReadCard } from "./components/image-read-card.js";
+import { handleReadOnlyLibraryToolCall } from "./ai-agent-readonly-tools.js";
+import { handleCreatorToolCall } from "./ai-agent-creator-tools.js";
+import { READONLY_LIBRARY_TOOL_NAMES, CREATOR_TOOL_NAMES } from "./ai-agent-page-tools.js";
+import { handleGetAuthoringGuideToolCall } from "./core/tool-registry.js";
+import { listChatPdfs } from "./core/file-tools.js";
 import { createPlanCard } from "./components/plan-card.js";
 import { toPersistedMessages, serializeWireMessage as buildWireMessage } from "./core/chat-messages.js";
 import { pruneToolResults } from "./core/stored-results.js";
@@ -863,6 +868,7 @@ export function createChatPanel(options = {}) {
           if (pluginsFlyout) return;
           anchorItem.classList.add("is-open");
           pluginsFlyout = createPluginsFlyout(anchorItem, {
+            pageTools: enableTools ? (toolNames || []).filter((n) => isMemoryEnabled() || (n !== "save_memory" && n !== "delete_memory")) : [],
             focusSearch,
             onInvoke: (cmd) => { closeFlyout(); invokeFromMenu(cmd); },
             onManage: (target) => { closeFlyout(); manageFromMenu(target); },
@@ -1893,6 +1899,7 @@ export function createChatPanel(options = {}) {
         ?.filter((n) => n !== "view_image" || provider !== "deepseek"),
       customTools: mcpSchemas,
       history,
+      deferLibrary: /^(notebook|result|lesson-)/.test(pageKey || ""),
       lazyMcp: getMcpToolAccessMode() === "lazy",
       serverOf: (name) => resolveMcpToolCall(name)?.server?.name,
     });
@@ -2015,7 +2022,7 @@ export function createChatPanel(options = {}) {
         if (toolCall?.name === "view_image" && !String(toolCall.input?.source).startsWith("notebook_")) {
           const input = toolCall.input || {};
           const { text, view } = input.source === "pdf"
-            ? await pickPdfPage(input, [...history.flatMap((m) => m.attachments || []), ...(ctx?.attachments || [])])
+            ? await pickPdfPage(input, [...listChatPdfs(history), ...(ctx?.attachments || [])])
             : await pickImage(input, await collectItemImages(input, ctx));
           ctx.setImage(view);
           return text;
@@ -2032,7 +2039,14 @@ export function createChatPanel(options = {}) {
           });
         }
         if (toolCall?.name === "activate_tools") return describeActivation(toolCall.input, toolOptions());
-        if (toolCall?.name === "update_plan") return formatPlanText(toolCall.input);
+        if (toolCall?.name === "update_plan") {
+          if (!normalizePlanSteps(toolCall.input).length) {
+            const error = new Error("update_plan needs at least one step with a title.");
+            error.agentMessage = 'The plan was empty. Send steps: [{"title": "...", "status": "pending"}].';
+            throw error;
+          }
+          return formatPlanText(toolCall.input);
+        }
         if (toolCall?.name === "save_memory" || toolCall?.name === "delete_memory") return handleMemoryToolCall(toolCall, ctx);
         if (toolCall?.name === "digest_source") {
           const { sourceType, id } = toolCall.input || {};
@@ -2054,6 +2068,10 @@ export function createChatPanel(options = {}) {
         if (typeof toolCall?.name === "string" && toolCall.name.startsWith("mcp__")) {
           return callMcpTool(toolCall.name, toolCall.input || {});
         }
+        if (toolCall?.name === "get_authoring_guide") return handleGetAuthoringGuideToolCall(toolCall);
+        // Core library/creator tools work on every page, whatever its own handler knows.
+        if (READONLY_LIBRARY_TOOL_NAMES.includes(toolCall?.name)) return handleReadOnlyLibraryToolCall(toolCall);
+        if (CREATOR_TOOL_NAMES.includes(toolCall?.name)) return handleCreatorToolCall(toolCall);
         const skillResult = await handleBuiltinSkillToolCall(toolCall);
         if (skillResult !== null) return skillResult;
         const builtinResult = handleBuiltinFileToolCall(toolCall, { apiUrl, history });

@@ -16,6 +16,7 @@
 // =============================================================================
 
 import { getCachedSkillsSnapshot } from "./core/skills-store.js";
+import { createConnectorBadge } from "./core/connector-icon.js";
 import { getMcpPromptActions } from "./core/mcp-store.js";
 
 // Standard SVG icons for actions
@@ -469,9 +470,14 @@ export function createSlashMenu(options) {
         const icon = document.createElement("span");
         icon.className = "ai-agent-slash-row-icon";
         icon.setAttribute("aria-hidden", "true");
-        const iconTemplate = document.createElement("template");
-        iconTemplate.innerHTML = action.icon || ICON_SPARKLE;
-        icon.appendChild(iconTemplate.content);
+        if (action.isMcpPrompt) {
+            icon.classList.add("ai-agent-slash-row-icon--connector");
+            icon.appendChild(createConnectorBadge(action.badge, "lg"));
+        } else {
+            const iconTemplate = document.createElement("template");
+            iconTemplate.innerHTML = action.icon || ICON_SPARKLE;
+            icon.appendChild(iconTemplate.content);
+        }
 
         const text = document.createElement("span");
         text.className = "ai-agent-slash-row-text";
