@@ -214,13 +214,12 @@ function nearest(cur, candidates) {
   return best;
 }
 
+/** One stack of minimized tabs, shared with the figure windows (runtimes/shared/figure-window.ts). */
 function layoutMinimizedWindows() {
-  let index = 0;
-  for (const [win] of openWindows) {
-    if (!win.classList.contains('is-minimized')) continue;
-    win.style.setProperty('--mlweb-minimized-offset', `${index * 58}px`);
-    index += 1;
-  }
+  document.querySelectorAll('.mlfw.is-min, .mlweb-imtool-win.is-minimized').forEach((el, i) => {
+    el.style.setProperty('--mlweb-minimized-offset', `${i * 58}px`);
+    el.style.setProperty('--mlfw-min-offset', `${i * 58}px`);
+  });
 }
 
 /**
@@ -626,6 +625,11 @@ class ImageToolWindow {
     const out = [];
     for (const [el, inst] of openWindows) {
       if (inst === this || inst.isMinimized || inst.isMaximized) continue;
+      const l = el.offsetLeft, t = el.offsetTop;
+      out.push({ l, t, r: l + el.offsetWidth, b: t + el.offsetHeight });
+    }
+    // figure windows attract too
+    for (const el of document.querySelectorAll('.mlfw:not(.is-min):not(.is-max)')) {
       const l = el.offsetLeft, t = el.offsetTop;
       out.push({ l, t, r: l + el.offsetWidth, b: t + el.offsetHeight });
     }
