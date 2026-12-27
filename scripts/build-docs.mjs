@@ -28,6 +28,7 @@ const BASE_STYLES = new Set([
   "src/components/side-menu/side-menu.css",
   "src/components/notifications/notifications.css",
   "src/features/documents/documents.css",
+  "src/features/documents/docs-topbar.css",
 ]);
 
 const escapeAttr = (s) =>

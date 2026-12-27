@@ -1,17 +1,11 @@
 // apple.com-style top bar for the doc pages: every page, with its sections in a fly-out.
+// Its stylesheet (docs-topbar.css) is linked in each page's <head> so the bar never flashes unstyled.
 // Phones: a menu button opens a full-screen list whose rows expand to the sections.
 import { DOCS_LINKS, DOCS_SECTIONS } from "./docs-nav.js";
 
 const CHEVRON = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`;
 
 export function mountDocsTopbar() {
-  if (!document.querySelector("link[data-docs-bar]")) {
-    const css = document.createElement("link");
-    css.rel = "stylesheet";
-    css.href = "/src/features/documents/docs-topbar.css";
-    css.dataset.docsBar = "";
-    document.head.appendChild(css);
-  }
   const host = document.querySelector("main");
   if (!host || document.querySelector(".docs-bar")) return;
 

@@ -33,7 +33,8 @@ const RAYS = [
 
 async function mount(host, opts = {}) {
   const T = await import(SRC);
-  const s = { speed: 1, follow: true, light: false, ...opts };
+  // float: touch screens have no cursor to follow, so the model turns by itself (CSS adds the levitation)
+  const s = { speed: 1, follow: true, light: false, yaw: 0, float: matchMedia("(hover: none)").matches, ...opts };
 
   const R = new T.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "low-power" });
   R.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -227,7 +228,7 @@ async function mount(host, opts = {}) {
   };
 
   let tx = 0, ty = 0, t = 0, last = 0, flash = 0, jelly = 0, spin = 0, spinGoal = 0, turnX = 0, turnY = 0;
-  let raf = 0, seen = true, nextThought = 1.5, alive = true;
+  let raf = 0, seen = true, nextThought = 1.5, nextSpin = 8, alive = true;
   const clamp = T.MathUtils.clamp;
 
   function frame(now) {
@@ -241,12 +242,14 @@ async function mount(host, opts = {}) {
     spin += (spinGoal - spin) * (1 - Math.exp(-dt * 4.5));
     if (Math.abs(spinGoal - spin) < 0.004) spin = spinGoal = 0; // whole turns: 0 looks the same
 
-    const goalY = idle ? (s.follow ? tx * 0.45 : Math.sin(t * 0.6) * 0.25) : 0;
+    const sway = s.float ? Math.sin(t * 0.7 + 2) * 0.55 + tx * 0.3 : s.follow ? tx * 0.45 : Math.sin(t * 0.6) * 0.25;
+    const goalY = idle ? sway : 0;
+    if (idle && s.float && (nextSpin -= dt) <= 0) { spinGoal -= Math.PI * 2; nextSpin = 8; }
     const goalX = idle && s.follow ? ty * 0.2 : 0;
     const ease = 1 - Math.exp(-dt * 6);
     turnY += (goalY - turnY) * ease;
     turnX += (goalX - turnX) * ease;
-    brain.rotation.set(turnX, turnY + spin, 0);
+    brain.rotation.set(turnX, turnY + spin + s.yaw, 0);
 
     const wobble = Math.sin((1 - jelly) * 24) * jelly * jelly * 0.1;
     rig.scale.set(1 + wobble, 1 - wobble, 1);

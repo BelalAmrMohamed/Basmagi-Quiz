@@ -4,11 +4,13 @@
       "src/features/documents/documents-shell.js",
       "src/features/documents/about-stats.js",
       "src/features/about/about-journey.js",
+      "src/features/about/about-mind.js",
       "src/pages/about-inline.js"
     ],
     "css": [
       "src/styles/themes.css",
       "src/components/side-menu/side-menu.css",
+      "src/features/documents/docs-topbar.css",
       "src/components/notifications/notifications.css",
       "src/features/about/about.css",
       "src/features/about/about-story.css",
@@ -16,6 +18,7 @@
       "src/features/about/about-build.css",
       "src/features/about/about-chat.css",
       "src/features/about/about-person.css",
+      "src/features/about/about-mind.css",
       "src/features/about/about-responsive.css",
       "src/components/telegram-bot-card/telegram-bot-card.css"
     ]
@@ -86,6 +89,7 @@
       "src/styles/themes.css",
       "src/components/side-menu/side-menu.css",
       "src/features/documents/documents.css",
+      "src/features/documents/docs-topbar.css",
       "src/features/documents/doc-hub.css"
     ]
   },
@@ -99,6 +103,7 @@
       "src/styles/themes.css",
       "src/components/side-menu/side-menu.css",
       "src/features/documents/documents.css",
+      "src/features/documents/docs-topbar.css",
       "src/components/notifications/notifications.css",
       "src/components/telegram-bot-card/telegram-bot-card.css",
       "src/features/documents/doc-steps.css"
@@ -112,7 +117,8 @@
     "css": [
       "src/styles/themes.css",
       "src/components/side-menu/side-menu.css",
-      "src/features/documents/documents.css"
+      "src/features/documents/documents.css",
+      "src/features/documents/docs-topbar.css"
     ]
   },
   "how-to-upload-content": {
@@ -123,7 +129,8 @@
     "css": [
       "src/styles/themes.css",
       "src/components/side-menu/side-menu.css",
-      "src/features/documents/documents.css"
+      "src/features/documents/documents.css",
+      "src/features/documents/docs-topbar.css"
     ]
   },
   "how-to-use-ai-agent": {
@@ -136,6 +143,7 @@
       "src/styles/themes.css",
       "src/components/side-menu/side-menu.css",
       "src/features/documents/documents.css",
+      "src/features/documents/docs-topbar.css",
       "src/components/notifications/notifications.css",
       "src/components/telegram-bot-card/telegram-bot-card.css"
     ]
@@ -207,7 +215,8 @@
     "css": [
       "src/styles/themes.css",
       "src/components/side-menu/side-menu.css",
-      "src/features/documents/documents.css"
+      "src/features/documents/documents.css",
+      "src/features/documents/docs-topbar.css"
     ]
   },
   "profile": {
@@ -310,7 +319,8 @@
     "css": [
       "src/styles/themes.css",
       "src/components/side-menu/side-menu.css",
-      "src/features/documents/documents.css"
+      "src/features/documents/documents.css",
+      "src/features/documents/docs-topbar.css"
     ]
   },
   "admin": {

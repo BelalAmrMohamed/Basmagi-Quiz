@@ -5,7 +5,8 @@
   const HOOK = "M 101.5 93.5 C 101.5 76.5, 112.5 66, 128 66 C 143.5 66, 154 76, 154 90.5 C 154 101.5, 148 107.5, 141 112.5 C 136.5 116, 135.5 118.5, 135.5 124.5 C 135.5 126.5, 134 128, 132 128 L 122.5 128 C 120.5 128, 119 126.5, 119 124.5 L 119 122 C 119 113.5, 122 108.5, 128.5 103.5 C 134 99.5, 137 96.5, 137 91 C 137 85, 133 81.5, 127.5 81.5 C 121.5 81.5, 118.5 85.5, 118.5 92.5 C 118.5 94.5, 117 96, 115 96 L 104 96 C 102.5 96, 101.5 95, 101.5 93.5 Z";
   async function mount(host, opts = {}) {
     const T = await import(SRC);
-    const s = { glow: 1, speed: 1, boost: 0, follow: true, light: false, arabic: false, ...opts };
+    // float: touch screens have no cursor to follow, so the model turns by itself (CSS adds the levitation)
+    const s = { glow: 1, speed: 1, boost: 0, follow: true, light: false, arabic: false, yaw: 0, float: matchMedia('(hover: none)').matches, ...opts };
     const img = new Image(); img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(ART); await img.decode();
     const canvas = (size, draw) => { const c = document.createElement('canvas'); c.width = c.height = size; draw(c.getContext('2d')); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t; };
     const art = canvas(1024, g => g.drawImage(img, 0, 0, 1024, 1024)); art.anisotropy = 4;
@@ -49,8 +50,13 @@
       if (cmd[0] === 'M') hook.moveTo(p[0].x, p[0].y); else if (cmd[0] === 'L') hook.lineTo(p[0].x, p[0].y); else if (cmd[0] === 'C') hook.bezierCurveTo(p[0].x, p[0].y, p[1].x, p[1].y, p[2].x, p[2].y);
     });
     const mark = new T.Group(); bulb.add(mark);
-    const ink = [flat('#2c1d59'), flat('#160c36')];
-    [hook, roundRect(-9, -24, 17, 17, 3)].forEach(q => add(extrude(q, 16), ink, mark).position.z = 62);
+    const ink = [flat('#2c1d59'), flat('#160c36')], faces = [[], []];
+    [hook, roundRect(-9, -24, 17, 17, 3)].forEach(q => {
+      const front = add(extrude(q, 16), ink, mark); front.position.z = 62; faces[0].push(front);
+      // a second mark on the back, so a full turn never shows a blank bulb
+      const turned = new T.Group(); turned.rotation.y = Math.PI; mark.add(turned);
+      add(extrude(q, 16), ink, turned).position.z = 62; faces[1].push(turned);
+    });
 
     // nine rays, same size and angle as the favicon: [cx, cy, width, height, angle]
     const gold = [flat('#ffd500'), flat('#e59a00')];
@@ -68,6 +74,7 @@
     const glyphs = [['?', '#2c1d59'], ['?', '#f08c00'], ['?', '#7c4dff'], ['?', '#0ea5e9'], ['?', '#16a34a'], ['!', '#ef4444']].map(([ch, color]) => canvas(96, g => { g.font = '900 80px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 8; g.strokeStyle = '#fff'; g.strokeText(ch, 48, 50); g.fillStyle = color; g.fillText(ch, 48, 50); }));
     const parts = [];
     const drop = i => { const [p] = parts.splice(i, 1); scene.remove(p); p.material.dispose(); };
+    let turnY = 0, spin = 0, spinGoal = 0, nextSpin = 4;
     let tx = 0, ty = 0, t = 0, last = performance.now(), flash = 0, raf = 0, seen = true, frames = 0, since = last, fps = 0;
     const clamp = T.MathUtils.clamp;
     const move = e => { const r = host.getBoundingClientRect(); tx = clamp((e.clientX - r.left - r.width / 2) / 500, -1, 1); ty = clamp((e.clientY - r.top - r.height / 2) / 500, -1, 1); };
@@ -81,9 +88,17 @@
       if (++frames && now - since > 500) { fps = Math.round(frames * 1000 / (now - since)); frames = 0; since = now; }
       const power = s.glow * (1 + s.boost) + flash * 1.5, ease = 1 - Math.exp(-dt * 6);
       const idle = s.speed > 0; // false in High Performance Mode: still at rest, clicks still animate
-      bulb.rotation.y += ((idle ? (s.follow ? tx * .38 : Math.sin(t * .7) * .22) : 0) - bulb.rotation.y) * ease;
+      const sway = s.float ? Math.sin(t * .8) * .5 + tx * .25 : s.follow ? tx * .38 : Math.sin(t * .7) * .22;
+      turnY += ((idle ? sway : 0) - turnY) * ease;
+      if (idle && s.float && (nextSpin -= dt) <= 0) { spinGoal += Math.PI * 2; nextSpin = 8; }
+      spin += (spinGoal - spin) * (1 - Math.exp(-dt * 2.2));
+      if (Math.abs(spinGoal - spin) < .004) spin = spinGoal = 0; // whole turns: 0 looks the same
+      bulb.rotation.y = turnY + spin + s.yaw;
       bulb.rotation.x += ((idle && s.follow ? ty * .18 : 0) - bulb.rotation.x) * ease;
-      rig.rotation.z = -bulb.rotation.y * .15;
+      rig.rotation.z = -turnY * .15;
+      // only the mark facing the viewer: the other would peek out past the glass
+      const facing = Math.cos(bulb.rotation.y);
+      faces.forEach((list, side) => list.forEach(m => { m.visible = (side ? -facing : facing) > -.1; }));
       rig.position.y = Math.sin(t * 1.6) * 3;
       rig.scale.setScalar(1 + Math.sin(flash * Math.PI) * .05);
       mark.scale.x = s.arabic ? -1 : 1;
@@ -94,7 +109,7 @@
       for (let i = parts.length - 1; i >= 0; i--) { const p = parts[i], u = p.userData; u.life -= dt; u.v.y -= dt * u.g; p.position.addScaledVector(u.v, dt); p.material.rotation += u.spin * dt; p.material.opacity = Math.min(1, u.life * 2); if (u.life <= 0) drop(i); }
       R.render(scene, cam);
       // nothing moving: stop drawing until a click, setting change or resize wakes the loop
-      if (!idle && !parts.length && !flash && Math.abs(bulb.rotation.y) + Math.abs(bulb.rotation.x) < .002) { cancelAnimationFrame(raf); raf = 0; }
+      if (!idle && !parts.length && !flash && !spin && Math.abs(turnY) + Math.abs(bulb.rotation.x) < .002) { cancelAnimationFrame(raf); raf = 0; }
     }
     const sync = () => { const run = seen && !document.hidden; if (run && !raf) { last = since = performance.now(); frames = 0; raf = requestAnimationFrame(frame); } else if (!run && raf) { cancelAnimationFrame(raf); raf = 0; } };
     const io = new IntersectionObserver(e => { seen = e[0].isIntersecting; sync(); }); io.observe(host);

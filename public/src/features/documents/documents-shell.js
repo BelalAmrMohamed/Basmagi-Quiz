@@ -620,10 +620,9 @@ await import("../../components/side-menu/side-menu.js");
     const rect = content.getBoundingClientRect();
     const contentTop = rect.top + window.scrollY;
     const contentHeight = content.scrollHeight;
-    const viewport = window.innerHeight;
-    const scrolled = window.scrollY + viewport - contentTop;
-    const total = Math.max(contentHeight, 1);
-    const ratio = Math.min(1, Math.max(0, scrolled / total));
+    // 0 at the top of the page, 1 once the end of the content reaches the bottom of the screen.
+    const total = contentTop + contentHeight - window.innerHeight;
+    const ratio = total > 0 ? Math.min(1, Math.max(0, window.scrollY / total)) : 0;
     fill.style.transform = `scaleX(${ratio})`;
   }
 
@@ -639,6 +638,8 @@ await import("../../components/side-menu/side-menu.js");
 
   window.addEventListener("scroll", scheduleUpdate, { passive: true });
   window.addEventListener("resize", scheduleUpdate);
+  // images and video cards change the content height after load
+  if ("ResizeObserver" in window) new ResizeObserver(scheduleUpdate).observe(content);
   updateProgress();
 })();
 

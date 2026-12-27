@@ -4189,3 +4189,120 @@ kbd {
     max-width: 100%;
   }
 }
+
+/* Phones: the models sit in the top corners with the countdown between them, and the title and
+   subtitle get the full width underneath, so each stays on one line. */
+@media (max-width: 600px) {
+  .header {
+    padding-top: 12px;
+  }
+
+  /* the back button sits over the header's top-left corner: keep the bulb clear of it */
+  .container:has(#breadcrumb.show) .header {
+    padding-top: 50px;
+  }
+
+  .header-content {
+    --model-bleed: 0px;
+  }
+
+  .header-content {
+    --model-size: clamp(68px, 20vw, 100px);
+    display: grid;
+    grid-template-columns: var(--model-size) minmax(0, 1fr) var(--model-size);
+    justify-items: center;
+  }
+
+  .header-content > * {
+    grid-column: 1 / -1;
+  }
+
+  .header-content > :not(.header-bulb, .header-brain) {
+    max-width: 100%;
+  }
+
+  .header-content > .header-bulb,
+  .header-content > .header-brain {
+    position: relative;
+    inset: auto;
+    translate: none;
+    grid-row: 1;
+    margin-bottom: 4px;
+  }
+
+  /* physical sides in an RTL page: the bulb stays left, the brain right */
+  .header-content > .header-bulb { grid-column: 3; }
+  .header-content > .header-brain { grid-column: 1; }
+
+  .header-content > .header-countdown {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: center;
+    margin: 0 0 4px;
+    font-size: clamp(0.78rem, 3.4vw, 0.95rem);
+    line-height: 1.5;
+    text-wrap: balance;
+  }
+
+  /* Anchored to the model's right edge so the label never leaves the header. */
+  .header-brain__open {
+    left: auto;
+    right: 0;
+    translate: none;
+    padding: 6px 12px;
+    font-size: 0.78rem;
+  }
+
+  .header h1 {
+    font-size: clamp(1.15rem, 6.6vw, 1.75rem);
+    margin-bottom: 6px;
+    white-space: nowrap;
+  }
+
+  .header p.header-subtitle {
+    font-size: clamp(0.78rem, 3.7vw, 0.95rem);
+  }
+}
+
+/* ── Levitation: with no cursor to follow, the models float over their shadows ── */
+@media (hover: none) {
+  .header-bulb::after,
+  .header-brain__model::after {
+    content: "";
+    position: absolute;
+    left: 25%;
+    right: 25%;
+    bottom: -2px;
+    height: 7px;
+    border-radius: 50%;
+    background: radial-gradient(closest-side, color-mix(in srgb, var(--color-text-primary) 28%, transparent), transparent);
+    pointer-events: none;
+    animation: headerShadow 3.6s ease-in-out infinite;
+  }
+
+  .header-bulb > *,
+  .header-brain__model > * {
+    animation: headerLevitate 3.6s ease-in-out infinite;
+  }
+
+  /* half a cycle apart, so the two never move in step */
+  .header-brain__model > *,
+  .header-brain__model::after {
+    animation-delay: -1.8s;
+  }
+
+  html[data-motion="reduced"] :is(.header-bulb, .header-brain__model) > *,
+  html[data-motion="reduced"] :is(.header-bulb, .header-brain__model)::after {
+    animation: none;
+  }
+}
+
+@keyframes headerLevitate {
+  0%, 100% { translate: 0 3px; rotate: -3deg; }
+  50% { translate: 0 -8px; rotate: 3deg; }
+}
+
+@keyframes headerShadow {
+  0%, 100% { scale: 1; opacity: 1; }
+  50% { scale: 0.65; opacity: 0.45; }
+}
