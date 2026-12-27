@@ -210,7 +210,7 @@ export function collectQuestionBlocks(normalizedContent) {
 // LOCAL PROGRESS STATE
 // ============================================================================
 // One localStorage key per lesson. Key style mirrors the existing
-// "user_quizzes" convention (lowercase, underscore-separated, app-scoped
+// "basmagi_library" convention (lowercase, underscore-separated, app-scoped
 // prefix) with the lesson id appended: `lesson_progress_<lessonId>`.
 //
 // ⚠️ SHAPE STABILITY: Phase 4's cross-lesson aggregation reads this exact
@@ -397,7 +397,7 @@ export function resolveRevealedSections(normalizedContent, progress) {
  * mirroring quiz-schema.js's saveNewUserQuiz() guard. The server-side
  * equivalent is hasLessonNameCollision() in api/_itemActions.js.
  *
- * @param {Array} userItems - the live user_quizzes array
+ * @param {Array} userItems - the live basmagi_library array
  * @param {{title: string, parentId: string|null, excludeId?: string}} candidate
  * @returns {boolean}
  */

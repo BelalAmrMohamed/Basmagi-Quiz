@@ -183,7 +183,7 @@
       "src/components/notifications/notifications.css",
       "assets/notebook-runtime/runtime.css",
       "src/components/ai-agent/ai-agent.css",
-      "src/features/notebook/notebook.css",
+      "src/components/download-quiz-modal/download-quiz-modal.css", "src/features/notebook/notebook.css",
       "src/features/notebook/notebook-editor.css",
       "src/features/notebook/image-tool-window.css",
       "src/styles/embed-mode.css"

@@ -11,6 +11,7 @@ console.log("quiz.js loaded successfully");
 // injected later in the page's lifecycle.
 initMenuIconDrawing();
 
+import { LIBRARY_KEY } from "../../shared/library-key.js";
 import { getManifest } from "../../shared/quizManifest.js";
 import { initMenuIconDrawing } from "../../components/side-menu/menu-icon-draw.js";
 import { gameEngine } from "../../shared/gameEngine.js";
@@ -1168,12 +1169,12 @@ async function init() {
       // page reload of quiz.html?id=…&type=user.  If the session storage item
       // was cleared (e.g. another quiz was opened in the same tab), the quiz
       // would show "Quiz not found!" and redirect to root instead of reloading.
-      // As a fallback, scan the localStorage user_quizzes array for a matching
+      // As a fallback, scan the localStorage basmagi_library array for a matching
       // entry and restore it into sessionStorage so the quiz can continue.
       if (!userQuizData && examId) {
         try {
           const allUserContent = JSON.parse(
-            localStorage.getItem("user_quizzes") || "[]",
+            localStorage.getItem(LIBRARY_KEY) || "[]",
           );
           const recovered = allUserContent.find((q) => q.id === examId);
           if (recovered) {
@@ -1204,7 +1205,7 @@ async function init() {
       if (userQuizQuestions.length === 0 && examId) {
         try {
           const allUserContent = JSON.parse(
-            localStorage.getItem("user_quizzes") || "[]",
+            localStorage.getItem(LIBRARY_KEY) || "[]",
           );
           const recovered = allUserContent.find(
             (q) => q.id === examId && Array.isArray(q.questions) && q.questions.length > 0,

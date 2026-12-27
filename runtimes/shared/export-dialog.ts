@@ -134,13 +134,16 @@ export function createExportDialog(ctx: Ctx) {
       : t('No outputs yet: run the cells first. Outputs are not saved with the notebook, only what is on screen can be exported.');
     openDialog(d);
   };
+  const run = (format: string, withOutputs: boolean) => {
+    (format === 'script' ? exportScript : format === 'html' ? exportHtml : exportIpynb)(ctx, withOutputs);
+  };
   const accept = () => {
     const format = d.querySelector<HTMLInputElement>('input[name="exportFormat"]:checked')?.value || 'ipynb';
     const withOutputs = d.querySelector<HTMLInputElement>('#exportOutputs')!.checked && hasOutputs(ctx);
     closeDialog(d);
     try {
       if (format === 'zip') { void window.__mlwebExport?.zip?.(); return; }
-      (format === 'script' ? exportScript : format === 'html' ? exportHtml : exportIpynb)(ctx, withOutputs);
+      run(format, withOutputs);
     } catch (e) {
       ctx.notify(t('Export failed: ') + (e instanceof Error ? e.message : String(e)));
     }
@@ -150,7 +153,7 @@ export function createExportDialog(ctx: Ctx) {
   d.querySelectorAll('[data-export-cancel]').forEach((b) => on(b, 'click', () => closeDialog(d)));
   on(d.querySelector('[data-export-accept]'), 'click', accept);
   on(d, 'click', (e) => { if (e.target === e.currentTarget) closeDialog(d); });
-  return { element: d, open, dispose: () => cleanups.splice(0).forEach((f) => f()) };
+  return { element: d, open, run, hasOutputs: () => hasOutputs(ctx), dispose: () => cleanups.splice(0).forEach((f) => f()) };
 }
 
 /** Import a .m/.cpp script or .ipynb into cells (used when the host provides no __mlwebImport). */

@@ -1,3 +1,4 @@
+import { LIBRARY_KEY } from "../../shared/library-key.js";
 import { showNotification } from "../../components/notifications/notifications.js";
 import { isLessonProtected, requestLessonPassword, verifyLocalLessonPassword, unlockRemoteLesson } from "../lesson/lesson-access.js";
 import { renderBlock } from "../lesson/lesson-blocks.js";
@@ -231,7 +232,7 @@ document.querySelectorAll(".lesson-question[data-question-kind='essay']").forEac
 function localRowFromLesson(lesson) {
   if (lesson?.lesson) return lesson;
   try {
-    const rows = JSON.parse(localStorage.getItem("user_quizzes") || "[]");
+    const rows = JSON.parse(localStorage.getItem(LIBRARY_KEY) || "[]");
     return Array.isArray(rows) ? rows.find((row) => (row.id || row.meta?.id) === lesson?.id) || lesson : lesson;
   } catch {
     return lesson;

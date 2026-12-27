@@ -1,7 +1,7 @@
 // =============================================================================
 // public/src/features/home/local-youtube-playlist.js
 // PURE helpers (no DOM / network / storage) for personal YouTube playlist
-// objects in «محتواي». One playlist is one row in `user_quizzes` with
+// objects in «محتواي». One playlist is one row in `basmagi_library` with
 // meta.type "youtube_playlist": a snapshot of its ordered videos taken at import
 // time (IDs, titles, durations, thumbnails). Refreshing from YouTube is later.
 // =============================================================================

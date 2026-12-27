@@ -392,6 +392,12 @@ body.sidebar-expanded {
   padding-top: 6px;
 }
 
+/* The separator above is a border; the runtime's button:hover would paint it in the accent color. */
+.mlweb .toolbar-menu-items button[data-nb-drive-first]:hover:not(:disabled),
+.mlweb .toolbar-menu-items button[data-nb-drive]+button:not([data-nb-drive]):hover:not(:disabled) {
+  border-top-color: var(--line, rgba(128, 128, 128, .3));
+}
+
 .mlweb .toolbar-menu-items button[data-nb-drive="disconnect"] {
   color: var(--err, #d93025);
 }
@@ -409,4 +415,101 @@ body.sidebar-expanded {
       body {
         padding-right: 0;
     }
+}
+.mlweb .toolbar-menu-items button[data-nb-undo-apply][hidden],
+.mlweb .toolbar-menu-items button[data-nb-details][hidden] {
+  display: none;
+}
+
+.mlweb #saveState.nb-clickable {
+  cursor: pointer;
+}
+
+.mlweb .toolbar-menu.nb-unapplied>summary {
+  position: relative;
+}
+
+.mlweb .toolbar-menu.nb-unapplied>summary::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  inset-inline-end: 3px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent, #3b82f6);
+}
+
+.mlweb .nb-state-pop {
+  position: fixed;
+  z-index: 1000;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+
+.nb-details-dialog {
+  width: min(440px, 92vw);
+  padding: 18px;
+  border: 1px solid rgba(128, 128, 128, .35);
+  border-radius: 14px;
+  background: var(--panel, Canvas);
+  color: var(--ink, CanvasText);
+}
+
+.nb-details-dialog::backdrop {
+  background: rgba(0, 0, 0, .55);
+}
+
+.nb-details-dialog form {
+  display: grid;
+  gap: 12px;
+}
+
+.nb-details-dialog h3 {
+  margin: 0;
+}
+
+.nb-details-dialog label {
+  display: grid;
+  gap: 4px;
+  font-size: .9rem;
+}
+
+.nb-details-dialog :is(input, textarea, button) {
+  font: inherit;
+  padding: 8px 10px;
+  border: 1px solid rgba(128, 128, 128, .4);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+}
+
+.nb-details-dialog form>div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.nb-details-dialog button {
+  cursor: pointer;
+}
+
+.nb-details-error {
+  margin: 0;
+  color: var(--err, #d93025);
+}
+
+.nb-details-error:empty {
+  display: none;
+}
+
+.nb-dl-outputs {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
 }

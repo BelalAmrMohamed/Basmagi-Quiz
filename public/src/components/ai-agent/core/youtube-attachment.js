@@ -36,7 +36,7 @@ function safeUrl(isPlaylist, id) {
   }
 }
 
-/** Normalizes a published manifest item or a local user_quizzes row. */
+/** Normalizes a published manifest item or a local basmagi_library row. */
 function normalize(source) {
   if (source?.meta?.type === "youtube_video" || source?.meta?.type === "youtube_playlist") {
     const m = source.meta;

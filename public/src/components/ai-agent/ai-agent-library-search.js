@@ -2,7 +2,7 @@
 // public/src/components/ai-agent/ai-agent-library-search.js
 // Headless (no DOM) keyword search across BOTH data sources the AI Agent's
 // `@` mention menu and `search_library`/`parse_item_info` tools need:
-//   - the user's own library (`user_quizzes` in localStorage — via
+//   - the user's own library (`basmagi_library` in localStorage — via
 //     ai-agent-item-lookup.js, already pure/DOM-free)
 //   - the platform's main-page content (Supabase courses, folders, quizzes,
 //     lessons, notebooks and YouTube items, via the client-side manifest — see quizManifest.js's own

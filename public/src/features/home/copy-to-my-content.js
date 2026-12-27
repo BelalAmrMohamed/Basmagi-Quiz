@@ -1,7 +1,7 @@
 // ============================================================================
 // public/src/features/home/copy-to-my-content.js
 // COPY TO MY CONTENT — "نسخ إلى محتواي": clones any manifest exam (static or
-// database-backed) into the visitor's own localStorage "user_quizzes" list,
+// database-backed) into the visitor's own localStorage "basmagi_library" list,
 // exactly as if they'd re-imported its JSON via the create-quiz modal.
 // ============================================================================
 // Available on every quiz, every user, no auth required (see Phase 0 spec,
@@ -12,6 +12,7 @@
 // schema-identical.
 // ============================================================================
 
+import { LIBRARY_KEY } from "../../shared/library-key.js";
 import { getFromStorage, setInStorage } from "../../shared/storage-helpers.js";
 import { buildUserQuizEntry } from "./quiz-schema.js";
 import { loadFullQuizData } from "./quiz-data-loader.js";
@@ -72,7 +73,7 @@ export async function copyQuizToUserContent(exam) {
   copiesInFlight.add(key);
 
   try {
-    const userContent = JSON.parse(getFromStorage("user_quizzes", "[]"));
+    const userContent = JSON.parse(getFromStorage(LIBRARY_KEY, "[]"));
 
     if (hasSameLevelCollision(userContent, { type: "quiz", title, parentId: null })) {
       showNotification(
@@ -127,9 +128,9 @@ export async function copyQuizToUserContent(exam) {
     entry.meta.id = entry.id;
     entry.meta.parentId = null;
 
-    const latestUserContent = JSON.parse(getFromStorage("user_quizzes", "[]"));
+    const latestUserContent = JSON.parse(getFromStorage(LIBRARY_KEY, "[]"));
     latestUserContent.push(entry);
-    setInStorage("user_quizzes", JSON.stringify(latestUserContent));
+    setInStorage(LIBRARY_KEY, JSON.stringify(latestUserContent));
 
     showNotification(
       "تم النسخ",
@@ -149,7 +150,7 @@ export async function copyLessonToUserContent(lesson) {
   if (copiesInFlight.has(key)) return false;
   copiesInFlight.add(key);
   try {
-    const current = JSON.parse(getFromStorage("user_quizzes", "[]"));
+    const current = JSON.parse(getFromStorage(LIBRARY_KEY, "[]"));
     if (hasSameLevelCollision(current, { type: "lesson", title, parentId: null })) {
       showNotification("موجود بالفعل", "يوجد درس بهذا الاسم في المستوى الرئيسي من محتواي بالفعل.", "warning");
       return false;
@@ -212,7 +213,7 @@ export async function copyLessonToUserContent(lesson) {
       questions: [],
     };
     current.push(entry);
-    if (!setInStorage("user_quizzes", JSON.stringify(current))) {
+    if (!setInStorage(LIBRARY_KEY, JSON.stringify(current))) {
       throw new Error("تعذّر حفظ الدرس في محتواي. تحقق من مساحة التخزين.");
     }
     // Refresh the root card's count without rendering either home view:
@@ -278,7 +279,7 @@ export async function copyCategoryTreeToUserContent(rootNode, categoryTree, root
   }
   copiesInFlight.add(key);
 
-  const userContent = JSON.parse(getFromStorage("user_quizzes", "[]"));
+  const userContent = JSON.parse(getFromStorage(LIBRARY_KEY, "[]"));
   const copiedIds = new Map();
   const newEntries = [];
   let rootBlocked = false;
@@ -470,9 +471,9 @@ export async function copyCategoryTreeToUserContent(rootNode, categoryTree, root
       }
     }
 
-    const latestUserContent = JSON.parse(getFromStorage("user_quizzes", "[]"));
+    const latestUserContent = JSON.parse(getFromStorage(LIBRARY_KEY, "[]"));
     setInStorage(
-      "user_quizzes",
+      LIBRARY_KEY,
       JSON.stringify(latestUserContent.concat(newEntries)),
     );
 

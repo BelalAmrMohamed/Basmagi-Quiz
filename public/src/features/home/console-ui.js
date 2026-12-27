@@ -6,6 +6,7 @@
 // boot animation. No exports — nothing else in the app depends on its internals.
 // ============================================================================
 
+import { LIBRARY_KEY } from "../../shared/library-key.js";
 import "../../shared/console-core.js";
 import { userProfile } from "../../shared/userProfile.js";
 import { getFromStorage } from "../../shared/storage-helpers.js";
@@ -136,7 +137,7 @@ import { getCourseItemCount } from "./course-count.js";
     log.rule('═', 60);
     log.title('📊 Platform Stats');
     const subscribedIds = safe(() => userProfile.getSubscribedCourseIds(), []);
-    const userContent = safe(() => JSON.parse(getFromStorage('user_quizzes', '[]')), []);
+    const userContent = safe(() => JSON.parse(getFromStorage(LIBRARY_KEY, '[]')), []);
     const treeStats = getCategoryTreeStats(getCategoryTree());
     log.kv('  subscribed courses:', String(subscribedIds.length));
     log.kv('  categories loaded:', String(treeStats.categories));

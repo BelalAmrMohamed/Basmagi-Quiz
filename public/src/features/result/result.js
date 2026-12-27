@@ -3,6 +3,7 @@
 // Temporary | For performance debugging
 console.log("result.js loaded successfully");
 
+import { LIBRARY_KEY } from "../../shared/library-key.js";
 import { buildPracticeQuiz } from "./practice-quiz.js";
 import { CORE_TOOL_NAMES } from "../../components/ai-agent/ai-agent-page-tools.js";
 import { getManifest } from "../../shared/quizManifest.js";
@@ -281,7 +282,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   } else {
     try {
       const userContent = JSON.parse(
-        localStorage.getItem("user_quizzes") || "[]",
+        localStorage.getItem(LIBRARY_KEY) || "[]",
       );
       const found = userContent.find((q) => q.id === result.examId);
       if (found) {

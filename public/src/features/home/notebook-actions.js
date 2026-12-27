@@ -153,7 +153,8 @@ export function downloadNotebook(row, kind) {
   }
 }
 
-export function showNotebookDownloadModal(row, triggerBtn = null) {
+/** @param {{ exportWithOutputs?: ((format: "ipynb"|"script"|"html") => void) | null }} [extra] set by the notebook page when cells have output */
+export function showNotebookDownloadModal(row, triggerBtn = null, { exportWithOutputs = null } = {}) {
   const overlay = document.createElement("div");
   overlay.className = "modal-overlay download-modal-overlay";
   overlay.setAttribute("role", "dialog");
@@ -197,6 +198,9 @@ export function showNotebookDownloadModal(row, triggerBtn = null) {
     if (event.key === "Escape") close();
   };
 
+  let outputsBox = null;
+  const OUTPUT_FORMATS = { ipynb: "ipynb", m: "script", cpp: "script", html: "html" };
+
   for (const option of formats) {
     const copyable = ["ipynb", "m", "cpp", "json", "html"].includes(option.kind);
     grid.appendChild(buildExportCard({
@@ -214,6 +218,10 @@ export function showNotebookDownloadModal(row, triggerBtn = null) {
         return htmlOf(nb);
       },
       onDownload: () => {
+        if (outputsBox?.checked && OUTPUT_FORMATS[option.kind]) {
+          exportWithOutputs(OUTPUT_FORMATS[option.kind]);
+          return close();
+        }
         const r = downloadNotebook(row, option.kind);
         if (r && typeof r.then === "function") r.then((ok) => { if (ok) close(); });
         else if (r) close();
@@ -223,6 +231,14 @@ export function showNotebookDownloadModal(row, triggerBtn = null) {
 
   const sourceActions = buildSourceActions(row?.source || row?.meta?.source);
   if (sourceActions) grid.appendChild(sourceActions);
+
+  if (exportWithOutputs) {
+    const label = document.createElement("label");
+    label.className = "nb-dl-outputs";
+    outputsBox = Object.assign(document.createElement("input"), { type: "checkbox", checked: true });
+    label.append(outputsBox, "تضمين مخرجات الخلايا (ipynb / الكود / HTML)");
+    grid.appendChild(label);
+  }
 
   modal.append(header, grid);
   overlay.appendChild(modal);

@@ -45,7 +45,7 @@ const BLOCK_LABELS = {
  * writes). Reads `row.lesson` through normalizeLessonContent() rather than
  * assuming the shape, the same way openLessonById() does when editing.
  *
- * @param {object} row - a user_quizzes entry with meta.type === "lesson"
+ * @param {object} row - a basmagi_library entry with meta.type === "lesson"
  * @returns {{
  *   id: string, title: string, createdAt: string|null, updatedAt: string|null,
  *   sectionCount: number, hiddenSectionCount: number, blockCount: number,

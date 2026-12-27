@@ -5,6 +5,7 @@
 // Link / share / embed actions are intentionally absent for now.
 // =============================================================================
 
+import { LIBRARY_KEY } from "../../shared/library-key.js";
 import { getFromStorage, setInStorage } from "../../shared/storage-helpers.js";
 import { buildLocalYoutubeVideoEntry, findSameLevelVideoDuplicate } from "./local-youtube-video.js";
 import { buildLocalYoutubePlaylistEntry, findSameLevelPlaylistDuplicate } from "./local-youtube-playlist.js";
@@ -28,7 +29,7 @@ export async function copyYoutubeToUserContent(item) {
   if (copying.has(item.id)) return false;
   copying.add(item.id);
   try {
-    const list = JSON.parse(getFromStorage("user_quizzes", "[]"));
+    const list = JSON.parse(getFromStorage(LIBRARY_KEY, "[]"));
     const duplicate = isPlaylist(item)
       ? findSameLevelPlaylistDuplicate(list, item.playlistId, null)
       : findSameLevelVideoDuplicate(list, item.youtubeId, null);
@@ -60,7 +61,7 @@ export async function copyYoutubeToUserContent(item) {
       });
     }
     list.push(entry);
-    setInStorage("user_quizzes", JSON.stringify(list));
+    setInStorage(LIBRARY_KEY, JSON.stringify(list));
     const { refreshUserContentCard } = await import("./course-count.js");
     refreshUserContentCard();
     showNotification("تم النسخ", `تم نسخ «${item.title}» إلى محتواي.`, "success");

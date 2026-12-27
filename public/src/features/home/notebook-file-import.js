@@ -8,6 +8,7 @@
 // A notebook whose title already exists at the target level asks the user
 // whether to add « (2)» or skip it (with an «apply to all» checkbox).
 // =============================================================================
+import { LIBRARY_KEY } from "../../shared/library-key.js";
 import { getFromStorage, setInStorage } from "../../shared/storage-helpers.js";
 import { showNotification } from "../../components/notifications/notifications.js";
 import { hasSameLevelCollision, currentFolderId } from "./user-content-folders.js";
@@ -85,7 +86,7 @@ export async function importNotebookFiles(files, { parentId = currentFolderId ||
   const result = { created: 0, skipped: 0, failed: [] };
   let userItems;
   try {
-    userItems = JSON.parse(getFromStorage("user_quizzes", "[]"));
+    userItems = JSON.parse(getFromStorage(LIBRARY_KEY, "[]"));
     if (!Array.isArray(userItems)) throw new Error("not a list");
   } catch {
     showNotification("تعذّرت قراءة محتواي", "تعذّر تحميل العناصر المحفوظة. أصلح البيانات ثم حاول مجدداً.", "error");
@@ -127,7 +128,7 @@ export async function importNotebookFiles(files, { parentId = currentFolderId ||
   }
 
   if (result.created) {
-    if (!setInStorage("user_quizzes", JSON.stringify(userItems))) {
+    if (!setInStorage(LIBRARY_KEY, JSON.stringify(userItems))) {
       showNotification("تعذّر حفظ الدفاتر", "تعذّر الحفظ محلياً. قد تكون مساحة التخزين ممتلئة — احذف عناصر غير مستخدمة ثم أعد المحاولة.", "error");
       return { created: 0, skipped: result.skipped, failed: [...result.failed, { name: "—", reason: "تعذّر الحفظ" }] };
     }

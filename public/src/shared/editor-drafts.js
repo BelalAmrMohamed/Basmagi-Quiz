@@ -1,7 +1,8 @@
 // Drafts intentionally live outside the workspace item tree, so incomplete
 // editors cannot appear as quizzes or lessons in "محتواي".
+import { LIBRARY_KEY } from "./library-key.js";
 const DRAFTS_KEY = "user_quiz_drafts";
-const WORKSPACE_KEY = "user_quizzes";
+const WORKSPACE_KEY = LIBRARY_KEY;
 
 export function readEditorDrafts() {
   try {

@@ -16,6 +16,7 @@
 // writes. Cross-device sync was deliberately dropped from scope.
 // ============================================================================
 
+import { LIBRARY_KEY } from "../../shared/library-key.js";
 import { container } from "../home/dom-refs.js";
 import { escapeHtml } from "../home/escape-html.js";
 import { courseHref, buildFolderEntry } from "./lesson-embeds.js";
@@ -99,7 +100,7 @@ async function fetchLesson(idOrSlug) {
       const active = JSON.parse(sessionStorage.getItem("active_user_lesson") || "null");
       let row = active && active.meta?.type === "lesson" && (active.id || active.meta?.id) === idOrSlug ? active : null;
       if (!row) {
-        const local = JSON.parse(localStorage.getItem("user_quizzes") || "[]");
+        const local = JSON.parse(localStorage.getItem(LIBRARY_KEY) || "[]");
         row = Array.isArray(local)
           ? local.find((item) => (item.id || item.meta?.id) === idOrSlug && item.meta?.type === "lesson")
           : null;
@@ -242,7 +243,7 @@ async function fetchLessonRefs(lessonIds, currentLessonId) {
     const requestedLocal = lessonIds.filter((id) => !UUID_RE.test(String(id)));
     if (requestedLocal.length) {
       try {
-        const rows = JSON.parse(localStorage.getItem("user_quizzes") || "[]");
+        const rows = JSON.parse(localStorage.getItem(LIBRARY_KEY) || "[]");
         const wanted = new Set(requestedLocal.map(String));
         for (const row of Array.isArray(rows) ? rows : []) {
           const id = String(row?.id || row?.meta?.id || "");

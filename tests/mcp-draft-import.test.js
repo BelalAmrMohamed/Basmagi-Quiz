@@ -27,7 +27,7 @@ globalThis.fetch = async (url, opts = {}) => {
 };
 
 const { importMcpDraftFromUrl, peekPendingHighlight, takePendingHighlight } = await import("../public/src/features/home/mcp-draft-import.js");
-const items = () => JSON.parse(store.get("user_quizzes") || "[]");
+const items = () => JSON.parse(store.get("basmagi_library") || "[]");
 const open = (code) => { currentUrl = `https://x.test/my-content?draft=${code}`; return importMcpDraftFromUrl(); };
 
 const quiz = { meta: { title: "Quiz A", source: "not a url" }, questions: [{ q: "2+2?", options: ["3", "4"], correct: 1 }, { q: "Essay", answer: "model" }] };

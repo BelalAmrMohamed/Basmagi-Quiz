@@ -34,6 +34,12 @@ export interface MountOptions {
   onChange?: (cells: HostCell[]) => void;
   onNotice?: (message: string) => void;
   onInfo?: () => void;
+  /** Host export dialog; when set it replaces the built-in one. */
+  onExport?: () => void;
+  /** Adds "ask the assistant" to each cell menu; `n` is the 1-based cell number. */
+  onAskCell?: (n: number) => void;
+  /** The published cells changed under unapplied local edits. Without it a notice is shown. */
+  onStaleLocal?: () => void;
   /** Optional host Markdown renderer for text cells (source -> HTML string). When given, text cells are rendered
    *  with it (inside a `.md-host` wrapper, so the host page's own Markdown styles apply) instead of the built-in
    *  marked + KaTeX renderer. If it throws, the built-in renderer is used. The HTML must already be safe. */

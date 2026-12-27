@@ -857,7 +857,7 @@ body.sidebar-expanded {
 }
 
 /* Soft storage-size warning shown in the "محتواي" card's dropdown once
-   the raw user_quizzes value grows large (see getUserContentStorageWarning
+   the raw basmagi_library value grows large (see getUserContentStorageWarning
    in course-count.js) — styled like a small non-interactive notice, not a
    button, since it's informational only. */
 .root-quizzes-storage-warning {

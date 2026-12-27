@@ -3,6 +3,7 @@
 // COURSE ITEM COUNT — recursive exam-count for category cards
 // ============================================================================
 
+import { LIBRARY_KEY } from "../../shared/library-key.js";
 import { getCategoryTree } from "./app-state.js";
 import { getFromStorage } from "../../shared/storage-helpers.js";
 import { isRowReachable } from "./user-content-folders.js";
@@ -47,10 +48,10 @@ export function getCourseItemCount(category) {
 }
 
 /**
- * Drops "orphaned" rows from a flat user_quizzes array — rows that aren't
+ * Drops "orphaned" rows from a flat basmagi_library array — rows that aren't
  * genuinely reachable from a root (parentId === null) node.
  *
- * @param {Array} userContent - raw entries from the "user_quizzes" key
+ * @param {Array} userContent - raw entries from the "basmagi_library" key
  * @returns {Array} only the rows genuinely reachable from a root node
  */
 function pruneOrphanedRows(userContent) {
@@ -62,7 +63,7 @@ function pruneOrphanedRows(userContent) {
 }
 
 /**
- * Breaks down the flat "user_quizzes" localStorage array into counts of
+ * Breaks down the flat "basmagi_library" localStorage array into counts of
  * quizzes, lessons, notebooks, folders, and courses (by meta.type — entries
  * without a meta.type are plain quizzes). Used for the "محتواي" root card, whose subtext
  * previously just used the array's raw .length and labeled everything as
@@ -72,7 +73,7 @@ function pruneOrphanedRows(userContent) {
  * so a partially-cascaded delete can't inflate these numbers past what's
  * actually visible in the "محتواي" view.
  *
- * @param {Array} userContent - raw entries from the "user_quizzes" key
+ * @param {Array} userContent - raw entries from the "basmagi_library" key
  * @returns {{quizCount: number, lessonCount: number, notebookCount: number, videoCount: number, playlistCount: number, folderCount: number, courseCount: number, total: number}}
  */
 export function getUserContentBreakdown(userContent) {
@@ -167,7 +168,7 @@ export function formatArabicQuestionCount(count) {
 }
 
 /**
- * Soft localStorage size ceiling for the "user_quizzes" key, in bytes.
+ * Soft localStorage size ceiling for the "basmagi_library" key, in bytes.
  * localStorage generally caps around 5–10MB total (across every key on the
  * origin, not just this one), so this is deliberately conservative — a
  * warning well before writes actually start failing, not a hard technical
@@ -176,7 +177,7 @@ export function formatArabicQuestionCount(count) {
 const USER_CONTENT_STORAGE_WARNING_BYTES = 2 * 1024 * 1024; // 2MB
 
 /**
- * Checks the raw serialized size of the "user_quizzes" localStorage value
+ * Checks the raw serialized size of the "basmagi_library" localStorage value
  * and returns a warning message once it's large enough to be a real risk —
  * either of hitting the browser's storage quota (writes silently start
  * failing past that point) or of just being unusually bloated (accumulated
@@ -193,7 +194,7 @@ const USER_CONTENT_STORAGE_WARNING_BYTES = 2 * 1024 * 1024; // 2MB
  * @returns {{warn: boolean, bytes: number, message?: string}}
  */
 export function getUserContentStorageWarning(rawValue) {
-  const raw = rawValue ?? getFromStorage("user_quizzes", "[]");
+  const raw = rawValue ?? getFromStorage(LIBRARY_KEY, "[]");
   const bytes = new Blob([raw]).size;
   if (bytes < USER_CONTENT_STORAGE_WARNING_BYTES) {
     return { warn: false, bytes };
@@ -207,19 +208,19 @@ export function getUserContentStorageWarning(rawValue) {
 }
 
 /**
- * Exports the raw "user_quizzes" localStorage value as a downloadable JSON
+ * Exports the raw "basmagi_library" localStorage value as a downloadable JSON
  * file, named with today's date so repeated exports don't overwrite each
  * other in the user's downloads folder.
  *
  * Added per Part D of the restriction/rules plan: investigating this key
  * previously required opening devtools and manually running
- * `copy(localStorage.getItem('user_quizzes'))` — this gives every user (not
+ * `copy(localStorage.getItem('basmagi_library'))` — this gives every user (not
  * just ones comfortable with devtools) a one-click way to get the same data
  * out, both as a debugging aid and as a manual backup before a destructive
  * action like "حذف الكل" (deleteAllUserContent in user-content-folders.js).
  */
 export function exportUserContentAsJson() {
-  const raw = getFromStorage("user_quizzes", "[]");
+  const raw = getFromStorage(LIBRARY_KEY, "[]");
   // Re-serialize with indentation for human readability rather than
   // exporting the raw single-line storage string as-is — this file is meant
   // to be opened and inspected, not just round-tripped back in.
@@ -258,7 +259,7 @@ export function refreshUserContentCard() {
   const face = card.querySelector(".face");
   const subtextEl = card.querySelector(".face s");
   if (!face || !subtextEl) return;
-  const userContent = JSON.parse(getFromStorage("user_quizzes", "[]"));
+  const userContent = JSON.parse(getFromStorage(LIBRARY_KEY, "[]"));
   const breakdown = getUserContentBreakdown(userContent);
   const counts = userContentToFolderCounts(breakdown);
   const total = totalItems(counts);

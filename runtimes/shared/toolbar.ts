@@ -3,7 +3,7 @@
 // The top bar: + Code, + Text, Run all, Stop, status, Workspace toggle, Info, "More" menu.
 // =============================================================================
 import type { Ctx } from './ctx';
-import { h, moreDotsIcon } from './dom';
+import { h, infoIcon, moreDotsIcon } from './dom';
 import { hasSidePanels } from './side-panel';
 import { importFile } from './export-dialog';
 
@@ -70,7 +70,7 @@ export function renderToolbar(ctx: Ctx, importInput: HTMLInputElement, localNote
       onclick: (e: MouseEvent) => { const open = ctx.q('layout')!.classList.toggle('side-open'); (e.currentTarget as HTMLElement).setAttribute('aria-pressed', String(open)); },
     }, t('Workspace'))] : []),
     ...((engine as any).toolbarExtra ? [(engine as any).toolbarExtra(ctx)] : []),
-    ...(ctx.opts.onInfo ? [h('button', { type: 'button', title: t('Notebook information'), 'aria-label': t('Notebook information'), onclick: () => ctx.opts.onInfo?.() }, t('ⓘ Info'))] : []),
+    ...(ctx.opts.onInfo ? [h('button', { type: 'button', class: 'info-btn', title: t('Notebook information'), 'aria-label': t('Notebook information'), onclick: () => ctx.opts.onInfo?.() }, infoIcon(), t('Info'))] : []),
     ...(localNote ? [localNote] : []),
     menu, importInput);
 }

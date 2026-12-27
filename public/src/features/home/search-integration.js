@@ -3,6 +3,7 @@
 // SEARCH INTEGRATION — SearchManager wiring and the three search-result
 // renderers (courses, quizzes-in-a-course, and user quizzes).
 
+import { LIBRARY_KEY } from "../../shared/library-key.js";
 import { SearchManager } from "./search-manager.js";
 import { getFromStorage } from "../../shared/storage-helpers.js";
 import { container, title } from "./dom-refs.js";
@@ -130,7 +131,7 @@ function handleUserContentSearchResults(results) {
       });
       container.appendChild(emptyState);
     } else {
-      const allUserContent = JSON.parse(getFromStorage("user_quizzes", "[]"));
+      const allUserContent = JSON.parse(getFromStorage(LIBRARY_KEY, "[]"));
       results.forEach((quiz) => {
         const originalIndex = allUserContent.findIndex((q) => q.id === quiz.id);
         const quizCard = createUserContentCard(
