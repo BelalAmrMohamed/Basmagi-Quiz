@@ -1,0 +1,226 @@
+diff --git a/public/src/components/ai-agent/core/tool-registry.js b/public/src/components/ai-agent/core/tool-registry.js
+index f2cc92e..146156f 100644
+--- a/public/src/components/ai-agent/core/tool-registry.js
++++ b/public/src/components/ai-agent/core/tool-registry.js
+@@ -10,7 +10,7 @@ import { qz, buildUserQuizEntry } from "../../../features/home/quiz-schema.js";
+ import { hasSameLevelCollision, currentFolderId, findFolderByName } from "../../../features/home/user-content-folders.js";
+ import { renderUserContentView } from "../../../features/home/user-content-view.js";
+ import { renderRootCategories } from "../../../features/home/root-view.js";
+-import { buildLocalNotebookEntry } from "../../../features/home/local-notebook.js";
++import { buildLocalNotebookEntry, buildNotebookContent } from "../../../features/home/local-notebook.js";
+ import { validateNotebookRecord } from "../../../features/home/notebook-input.js";
+ import { verifyNotebook } from "./notebook-verify.js";
+ import { loadRuntime } from "../../../shared/runtime-loader.js";
+@@ -248,7 +248,7 @@ export async function handleEditItemToolCall(toolCall, ctx) {
+           err.agentMessage = `Notebook validation error after patch:\n- ${v.errors.join("\n- ")}`;
+           throw err;
+         }
+-        item.notebook.content = { cells: patchRes.data.cells };
++        item.notebook.content = buildNotebookContent(patchRes.data.cells, { runtime: item.notebook.runtime, previous: item.notebook.content });
+         item.stats = { cellCount: patchRes.data.cells.length };
+       }
+       changesApplied.push(...(patchRes.applied || []));
+@@ -279,7 +279,7 @@ export async function handleEditItemToolCall(toolCall, ctx) {
+       err.agentMessage = `Cells validation error: ${v.errors.join("; ")}`;
+       throw err;
+     }
+-    item.notebook.content = { cells: input.cells };
++    item.notebook.content = buildNotebookContent(input.cells, { runtime: item.notebook.runtime, previous: item.notebook.content });
+     item.stats = { cellCount: input.cells.length };
+     changesApplied.push(`replaced ${input.cells.length} cells`);
+   }
+diff --git a/public/src/features/home/local-notebook.js b/public/src/features/home/local-notebook.js
+index f3cf142..d16316b 100644
+--- a/public/src/features/home/local-notebook.js
++++ b/public/src/features/home/local-notebook.js
+@@ -5,6 +5,38 @@
+ // drops onto the «محتواي» area. Unit-tested.
+ // =============================================================================
+ 
++import { checkNotebook, normalizeNotebookContent } from "../../shared/content-rules.js";
++
++/**
++ * The stored `notebook.content` shape every reader expects (schemaVersion, language, cell ids).
++ * A row without schemaVersion shows the "unsupported or corrupted content" page.
++ * @param {any[]} cells
++ * @param {{ runtime?: string, language?: string, previous?: object }} [opts] previous = the content being replaced
++ */
++export function buildNotebookContent(cells, { runtime, language, previous } = {}) {
++  return {
++    ...normalizeNotebookContent(cells, language || previous?.language, runtime || "matlab"),
++    ...(previous?.assets?.length ? { assets: previous.assets } : {}),
++  };
++}
++
++/**
++ * Writes the edited cells into one «محتواي» notebook ("Apply edits"). Mutates `items`.
++ * Throws when the notebook is gone or the cells would not open again.
++ */
++export function applyCellsToLocalNotebook(items, id, cells, now = new Date()) {
++  const item = Array.isArray(items) ? items.find((i) => (i.id || i.meta?.id) === id && i.meta?.type === "notebook") : null;
++  if (!item) throw new Error("not-found");
++  const runtime = item.notebook?.runtime || "matlab";
++  const content = buildNotebookContent(cells, { runtime, previous: item.notebook?.content });
++  const { errors } = checkNotebook({ content, runtime }, { contentOnly: true });
++  if (errors.length) throw new Error(errors[0].message);
++  item.notebook = { ...item.notebook, runtime, content };
++  item.stats = { ...item.stats, cellCount: content.cells.length };
++  item.meta = { ...item.meta, updatedAt: now.toISOString() };
++  return item;
++}
++
+ /** Extension → what the importer does with a dropped file. */
+ export function classifyDroppedFile(fileName) {
+   const name = String(fileName || "").toLowerCase();
+@@ -62,7 +94,7 @@ export function buildLocalNotebookEntry({ rec, title, parentId = null, id = `use
+       passwordProtected: false,
+     },
+     stats: { cellCount: rec.content.cells.length },
+-    notebook: { runtime: rec.runtime, content: rec.content },
++    notebook: { runtime: rec.runtime, content: buildNotebookContent(rec.content.cells, { runtime: rec.runtime, language: rec.language, previous: rec.content }) },
+     passwordHash: null,
+     questions: [],
+   };
+diff --git a/public/src/features/notebook/notebook-page.js b/public/src/features/notebook/notebook-page.js
+index 1537b83..5215828 100644
+--- a/public/src/features/notebook/notebook-page.js
++++ b/public/src/features/notebook/notebook-page.js
+@@ -23,6 +23,7 @@ import "./image-tool-window.js";
+ import "./notebook-output-controls.js";
+ import "./notebook-menu-controls.js";
+ import { mountNotebookAgent } from "./notebook-agent.js";
++import { applyCellsToLocalNotebook, buildNotebookContent } from "../home/local-notebook.js";
+ 
+ const LOAD_TIMEOUT_MS = 15000;
+ 
+@@ -84,7 +85,10 @@ function readLocalNotebookRow(ref) {
+     title: r.meta?.title,
+     description: r.meta?.description,
+     runtime: r.notebook?.runtime,
+-    content: r.notebook?.content,
++    // Older AI Agent saves stored only { cells }: rebuild the full shape so they open.
++    content: r.notebook?.content && !r.notebook.content.schemaVersion
++      ? buildNotebookContent(r.notebook.content.cells, { runtime: r.notebook.runtime, language: r.notebook.language || r.meta?.language, previous: r.notebook.content })
++      : r.notebook?.content,
+     language: r.notebook?.language || r.meta?.language || "",
+   };
+ }
+@@ -189,6 +193,7 @@ async function init() {
+     addAdminApplyBar({ notebook, lang, wsKey, getHandle: () => handle, getCells: () => (handle?.getCells?.() || notebook.cells).map(cellToPlain) });
+     if (row.course_id) void mountCourseNotebooksDropdown({ courseId: row.course_id, currentId: notebook.id, lang });
+   }
++  if (isLocal) addLocalApplyBar({ notebook, id: ref, lang, getHandle: () => handle, getCells: () => (handle?.getCells?.() || notebook.cells).map(cellToPlain) });
+   restoreFiles(wsKey, notebook.assets).then((bridge) => {
+     wsBridge = bridge;
+     return bridge && import("./notebook-files-strip.js").then(({ mountFilesStrip }) => mountFilesStrip({
+@@ -261,6 +266,61 @@ function addCopyBar(nb, lang, getCells, wsKey) {
+   inject();
+ }
+ 
++/**
++ * «محتواي» notebooks: "Apply edits" in the notebook menu saves the current cells
++ * into the item itself and clears the "Local edits" state.
++ */
++function addLocalApplyBar({ notebook, id, lang, getHandle, getCells }) {
++  const ar = lang === "ar";
++  const root = $("notebookRoot");
++  const isEdited = () => !!getHandle()?.isLocallyEdited?.();
++  const sync = () => {
++    // There is no "published version" of a private notebook: it is simply saved.
++    const state = root.querySelector("#saveState");
++    if (state?.dataset.state === "published") state.textContent = ar ? "محفوظ في محتواي" : "Saved in My Content";
++    const btn = root.querySelector("[data-nb-apply-local]");
++    if (!btn) return;
++    btn.disabled = !isEdited();
++    btn.title = btn.disabled ? (ar ? "لا توجد تعديلات لتطبيقها" : "No changes to apply") : "";
++  };
++
++  const apply = async () => {
++    const ok = await _confirm(ar ? "حفظ التعديلات الحالية في هذا الدفتر؟ ستحل محل النسخة المحفوظة." : "Save the current edits into this notebook? They replace the saved version.");
++    if (!ok) return;
++    try {
++      const items = JSON.parse(localStorage.getItem("user_quizzes") || "[]");
++      const item = applyCellsToLocalNotebook(items, id, getCells());
++      localStorage.setItem("user_quizzes", JSON.stringify(items));
++      notebook.cells = item.notebook.content.cells;
++      getHandle()?.markPublished?.();
++      showNotification(ar ? "تم الحفظ" : "Saved", ar ? "تم تطبيق التعديلات على الدفتر." : "Your edits were applied to the notebook.", "success");
++    } catch (e) {
++      const message = e.message === "not-found" ? (ar ? "الدفتر لم يعد موجوداً في محتواي." : "This notebook is no longer in My Content.") : e.message;
++      showNotification(ar ? "تعذر الحفظ" : "Could not save", message, "error");
++    }
++  };
++
++  const inject = () => {
++    const menu = root.querySelector(".toolbar-menu-items");
++    if (!menu || menu.querySelector("[data-nb-apply-local]")) return;
++    const btn = document.createElement("button");
++    btn.type = "button";
++    btn.setAttribute("role", "menuitem");
++    btn.dataset.nbApplyLocal = "";
++    btn.textContent = ar ? "تطبيق التعديلات" : "Apply edits";
++    btn.addEventListener("click", () => {
++      btn.closest("details")?.removeAttribute("open");
++      void apply();
++    });
++    menu.append(btn);
++    sync();
++  };
++  new MutationObserver(inject).observe(root, { childList: true, subtree: true });
++  root.addEventListener("mlweb:savestate", sync);
++  inject();
++  sync();
++}
++
+ /**
+  * Admin-only "Apply to Public" button in the notebook toolbar (#bar).
+  * Lets admins push live edits from /notebook/:ref directly to notebook_public via /api/admin.
+diff --git a/public/src/features/notebook/notebook.css b/public/src/features/notebook/notebook.css
+index 1ee7f8c..b1a19df 100644
+--- a/public/src/features/notebook/notebook.css
++++ b/public/src/features/notebook/notebook.css
+@@ -148,13 +148,15 @@ body.sidebar-expanded {
+   font-variant-numeric: tabular-nums;
+ }
+ 
+-.mlweb .toolbar-menu-items button[data-nb-apply-public] {
++.mlweb .toolbar-menu-items button[data-nb-apply-public],
++.mlweb .toolbar-menu-items button[data-nb-apply-local] {
+   font-weight: 600;
+   color: var(--accent, #3b82f6);
+ }
+ 
+ /* Nothing to apply yet: looks inactive until the notebook is edited. */
+-.mlweb .toolbar-menu-items button[data-nb-apply-public]:disabled {
++.mlweb .toolbar-menu-items button[data-nb-apply-public]:disabled,
++.mlweb .toolbar-menu-items button[data-nb-apply-local]:disabled {
+   opacity: .45;
+   cursor: not-allowed;
+ }
+diff --git b/tests/local-notebook-apply.test.js b/tests/local-notebook-apply.test.js
+new file mode 100644
+index 0000000..209fe6a
+--- /dev/null
++++ b/tests/local-notebook-apply.test.js
+@@ -0,0 +1,21 @@
++import test from "node:test";
++import assert from "node:assert/strict";
++import { buildLocalNotebookEntry, applyCellsToLocalNotebook } from "../public/src/features/home/local-notebook.js";
++import { prepareNotebook } from "../public/src/features/notebook/notebook-data.js";
++
++const rec = { runtime: "matlab", language: "en", content: { cells: [{ type: "code", source: "x = 1" }] } };
++const open = (e) => prepareNotebook({ id: e.id, title: e.meta.title, runtime: e.notebook.runtime, content: e.notebook.content });
++
++test("an entry built from raw agent cells opens", () => {
++  assert.equal(open(buildLocalNotebookEntry({ rec, title: "T" })).ok, true);
++});
++
++test("apply edits saves cells and keeps language and assets", () => {
++  const entry = buildLocalNotebookEntry({ rec, title: "T" });
++  entry.notebook.content.assets = [{ path: "a.png", mime: "image/png", size: 1, sha256: "a".repeat(64), url: "https://x.supabase.co/storage/v1/object/public/notebook-assets/a.png" }];
++  const item = applyCellsToLocalNotebook([entry], entry.id, [{ type: "code", source: "x = 2" }]);
++  assert.equal(item.notebook.content.cells[0].source, "x = 2");
++  assert.equal(item.notebook.content.language, "en");
++  assert.equal(item.notebook.content.assets.length, 1);
++  assert.throws(() => applyCellsToLocalNotebook([], entry.id, []), /not-found/);
++});
