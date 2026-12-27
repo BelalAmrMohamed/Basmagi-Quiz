@@ -13,6 +13,14 @@ Issues in here have to be studies and tested well, then turned into a plan, befo
 
 ## New Features
 
+### 3D Quiz element in the Quiz Page.
+* Use `public\assets\images\quiz-icon.svg` for correct calculations to make the 3D Bulb.
+* Implement Spacial Effects and animations: 
+  * Clicking it.
+  * Spamming it.
+  * Rotation it (in touch or with mouse cursor).
+* Integrate that bulb in the `/quiz` page and in the about page somewhere.
+
 ### AI Agent
 * Add Default Plugins to the AI Agent that the user can choose from (These are some suggestions):
   * MATLAB Runtime Plugin: So the AI Agent can run MATLAB code on images and present them to the user from the chat itself, that is currently already possible in the notebook page, but the AI Agent can't present the image to user within the chat, but that is not important for the Notebook Page.
@@ -22,7 +30,6 @@ Issues in here have to be studies and tested well, then turned into a plan, befo
 `basmagi-quiz.vercel.app/docs` and the others.
 
 * **Testimonials**: Add a short testimonial or review in the `/about` page.
-* **Make all the docs measurable (Suggestion)**: We already have an analytics beacon, so add one event for "copied MCP URL" and one for "opened My Content from a draft link". That tells us whether people finish setup. A "Was this helpful?" thumbs row per section would also show which steps confuse people.
 * **Measure what works**: We already have cookieless analytics. Tagging the entry points (sidebar, sign-in, upload wizard, toast, empty state) with a ?from= value would show which one actually brings people to the guides. Then you can drop the ones nobody uses instead of guessing.
 
 ### Connect Canva
