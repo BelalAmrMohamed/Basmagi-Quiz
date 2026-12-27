@@ -111,3 +111,25 @@ export const DOCS_SECTIONS = {
     ["#s6", "التعديل على الشروط"],
   ],
 };
+
+const CHEVRON = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`;
+
+/** The docs top bar as HTML. scripts/build-docs.mjs writes it into every doc page; docs-topbar.js wires it up. */
+export function docsBarHtml(here) {
+  const items = DOCS_LINKS.map(({ href, label }, i) => {
+    const sections = DOCS_SECTIONS[href] || [];
+    const flyout = sections.length
+      ? `<button type="button" class="docs-bar__more" aria-expanded="false" aria-controls="docsBarSub${i}" aria-label="أقسام ${label}">${CHEVRON}</button><div class="docs-bar__flyout" id="docsBarSub${i}">${sections.map(([hash, text]) => `<a href="${href}${hash}">${text}</a>`).join("")}</div>`
+      : "";
+    const current = href === here ? ' aria-current="page"' : "";
+    return `        <li class="docs-bar__item"><a class="docs-bar__link" href="${href}"${current}>${label}</a>${flyout}</li>`;
+  });
+  return [
+    `    <nav class="docs-bar" dir="rtl" aria-label="مستندات المنصة">`,
+    `        <button type="button" class="docs-bar__toggle" aria-expanded="false"><span>الأدلة</span>${CHEVRON}</button>`,
+    `        <ul class="docs-bar__list">`,
+    ...items.map((item) => `    ${item}`),
+    `        </ul>`,
+    `    </nav>`,
+  ].join("\n");
+}

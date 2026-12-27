@@ -89,7 +89,7 @@ function initPagers() {
   });
 }
 
-// ── Chat chapter: three scenes (tabs). Only the content changes; the 4 steps, the pager and --p stay the same ──
+// ── Chat chapter: three scenes (tabs). Only the content changes; the scroll position, the step and --p stay ──
 // On phones the feed scrolls up as the answer arrives: measure how far the active scene has to travel (not a scroll effect).
 function measureFeeds() {
   document.querySelectorAll(".ab-win-feed").forEach((feed) => {
@@ -104,12 +104,11 @@ function measureFeeds() {
 function initChatTabs() {
   // two tablists drive the same scenes: the bar above the window (phones, narrow windows) and the sidebar chats (desktop)
   const lists = [...document.querySelectorAll("[data-chat-tabs]")];
-  const pin = document.querySelector(".ab-chat-pin");
-  if (!lists.length || !pin) return;
+  if (!lists.length) return;
   const all = lists.flatMap((l) => [...l.querySelectorAll("[role='tab']")]);
   const scenes = [...document.querySelectorAll(".ab-scene")];
   const keys = scenes.map((s) => s.dataset.scene);
-  const select = (key, { focusIn = null, reset = true } = {}) => {
+  const select = (key, { focusIn = null } = {}) => {
     all.forEach((t) => {
       const on = t.dataset.scene === key;
       t.setAttribute("aria-selected", String(on));
@@ -118,8 +117,6 @@ function initChatTabs() {
     });
     scenes.forEach((s) => { s.hidden = s.dataset.scene !== key; });
     focusIn?.querySelector(`[role='tab'][data-scene='${key}']`)?.focus();
-    // a new scene starts from its first step: back to the top of the pinned chapter
-    if (reset) window.scrollTo({ top: pin.getBoundingClientRect().top + window.scrollY, behavior: "instant" });
     measureFeeds();
     schedule();
   };

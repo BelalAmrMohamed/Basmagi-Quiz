@@ -117,7 +117,7 @@ Run `npm run map` to regenerate this file.
 │   ├── offline.md
 │   └── runtimes.md
 │
-├── docs-src/ [123.54 KB, 1787 LOC]
+├── docs-src/ [123.59 KB, 1793 LOC]
 │   ├── pages/ [104.54 KB, 1411 LOC]
 │   │   ├── docs.html
 │   │   ├── how-to-connect-mcp.html
@@ -127,14 +127,14 @@ Run `npm run map` to regenerate this file.
 │   │   ├── privacy-policy.html
 │   │   └── terms-of-service.html
 │   │
-│   └── shells/ [19 KB, 376 LOC]
+│   └── shells/ [19.04 KB, 382 LOC]
 │       ├── _head.html
 │       ├── _legal-footer.html
 │       ├── howto.html
 │       ├── hub.html
 │       └── legal.html
 │
-├── public/ [224.46 MB, 208564 LOC]
+├── public/ [224.52 MB, 208676 LOC]
 │   ├── assets/ [216.34 MB, 4593 LOC]
 │   │   ├── document-pages/ [918.4 KB, 741 LOC]
 │   │   │   ├── chatGPT/ [370.92 KB, 313 LOC]
@@ -425,7 +425,7 @@ Run `npm run map` to regenerate this file.
 │   │       ├── memfs.gz
 │   │       └── sysroot.tar.gz
 │   │
-│   ├── src/ [6.83 MB, 183944 LOC]
+│   ├── src/ [6.83 MB, 183942 LOC]
 │   │   ├── components/ [1.74 MB, 46277 LOC]
 │   │   │   ├── ai-agent/ [1.23 MB, 31040 LOC]
 │   │   │   │   ├── components/ [91.87 KB, 2219 LOC]
@@ -516,8 +516,8 @@ Run `npm run map` to regenerate this file.
 │   │   │       ├── tooltip.css
 │   │   │       └── tooltip.js
 │   │   │
-│   │   ├── features/ [4.08 MB, 112068 LOC]
-│   │   │   ├── about/ [83.1 KB, 1152 LOC]
+│   │   ├── features/ [4.08 MB, 112066 LOC]
+│   │   │   ├── about/ [82.81 KB, 1149 LOC]
 │   │   │   │   ├── about-build.css
 │   │   │   │   ├── about-chat.css
 │   │   │   │   ├── about-journey.js
@@ -555,7 +555,7 @@ Run `npm run map` to regenerate this file.
 │   │   │   │   ├── media-helpers.js
 │   │   │   │   └── question-navigator.js
 │   │   │   │
-│   │   │   ├── documents/ [148.09 KB, 3616 LOC]
+│   │   │   ├── documents/ [148.2 KB, 3617 LOC]
 │   │   │   │   ├── about-stats.js
 │   │   │   │   ├── doc-hub.css
 │   │   │   │   ├── doc-steps.css
@@ -1081,7 +1081,7 @@ Run `npm run map` to regenerate this file.
 │   ├── package.json
 │   └── tsconfig.json
 │
-├── scripts/ [596.36 KB, 10317 LOC]
+├── scripts/ [597.21 KB, 10332 LOC]
 │   ├── lib/ [83.7 KB, 1774 LOC]
 │   │   ├── complete-question.js
 │   │   ├── content-rules.js
@@ -1303,7 +1303,7 @@ Run `npm run map` to regenerate this file.
 │   │
 │   └── config.toml
 │
-└── tests/ [867.67 KB, 16642 LOC]
+└── tests/ [867.73 KB, 16642 LOC]
     ├── helpers/ [29.15 KB, 605 LOC]
     │   ├── dom-stub.js
     │   ├── fake-admin-server.js
@@ -1487,14 +1487,14 @@ Run `npm run map` to regenerate this file.
 
 | Directory | Lines of Code |
 |-----------|---------------|
-| `public` | 208564 |
+| `public` | 208676 |
 | `runtimes` | 25303 |
 | `api` | 23865 |
 | `supabase` | 20182 |
 | `tests` | 16642 |
-| `scripts` | 10317 |
-| `(root)` | 2828 |
-| `docs-src` | 1787 |
+| `scripts` | 10332 |
+| `(root)` | 2830 |
+| `docs-src` | 1793 |
 | `docs` | 987 |
 
 ### Top 10 Largest Code Files
@@ -1516,16 +1516,16 @@ Run `npm run map` to regenerate this file.
 
 | Extension | Files | Lines of Code | Size |
 |-----------|-------|---------------|------------|
-| .js | 686 | 171184 | 10.18 MB |
+| .js | 686 | 171182 | 10.18 MB |
 | .ts | 101 | 31532 | 7.94 MB |
 | .css | 72 | 63507 | 1.82 MB |
 | .sql | 72 | 4532 | 213.04 KB |
-| .mjs | 55 | 7372 | 462.25 KB |
-| .html | 39 | 21852 | 1.38 MB |
+| .mjs | 55 | 7387 | 463.09 KB |
+| .html | 39 | 21972 | 1.44 MB |
 | .json | 30 | 1264 | 1.67 MB |
 | .webp | 21 | 3275 | 822.16 KB |
 | .py | 18 | 1567 | 99.03 KB |
-| .md | 11 | 3465 | 180.51 KB |
+| .md | 11 | 3467 | 180.6 KB |
 | .sh | 5 | 176 | 12.96 KB |
 | .txt | 4 | 137 | 9.4 KB |
 | .xml | 2 | 23 | 1.65 KB |
@@ -1534,7 +1534,7 @@ Run `npm run map` to regenerate this file.
 | .m | 1 | 75 | 3.37 KB |
 | .toml | 1 | 438 | 16.09 KB |
 | .yml | 1 | 41 | 1.02 KB |
-| **Total** | **1121** | **310475** | **24.77 MB** |
+| **Total** | **1121** | **310610** | **24.82 MB** |
 
 ### Binary / Media Files (Physical Size)
 
@@ -1555,4 +1555,4 @@ Run `npm run map` to regenerate this file.
 | **Total** | **213** | **211.69 MB** |
 
 **Grand Total Files:** 1334  
-**Total Repository Size:** 236.45 MB
+**Total Repository Size:** 236.51 MB

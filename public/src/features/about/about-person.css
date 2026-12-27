@@ -53,7 +53,7 @@
 .ab-yt-latest img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 10px; }
 
 /* Channel card (about-youtube.js). */
-.ab-yt-card { display: block; overflow: hidden; border-radius: var(--ab-r); border: 1px solid var(--ab-line); background: var(--ab-card); text-decoration: none; color: inherit; max-width: 44rem; }
+.ab-yt-card { display: block; overflow: hidden; border-radius: var(--ab-r); border: 1px solid var(--ab-line); background: var(--ab-card); text-decoration: none; color: inherit; }
 .ab-yt-card:hover { border-color: var(--ab-accent); }
 .ab-yt-banner { display: block; aspect-ratio: 6 / 1; background: center / cover no-repeat var(--ab-line); }
 .ab-yt-banner[hidden] { display: none; }

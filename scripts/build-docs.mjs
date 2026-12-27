@@ -225,6 +225,19 @@ function nextGuideHtml(slug, nav) {
             </nav>`;
 }
 
+/** about.html is written by hand (its own layout): only the docs bar between its two markers is generated. */
+function buildAboutBar(nav, write) {
+  const out = path.join(PUBLIC, "about.html");
+  const current = fs.readFileSync(out, "utf8");
+  const eol = current.includes("\r\n") ? "\r\n" : "\n";
+  const marked = /(<!-- docs-bar:start[^>]*-->)[\s\S]*?([ \t]*<!-- docs-bar:end -->)/;
+  if (!marked.test(current)) throw new Error("about.html: the docs-bar markers are missing");
+  const bar = nav.docsBarHtml("/about").replace(/\n/g, eol);
+  const html = current.replace(marked, (_, start, end) => `${start}${eol}${bar}${eol}${end}`);
+  if (write && current !== html) fs.writeFileSync(out, html);
+  return { slug: "about", out, html, stale: current !== html };
+}
+
 export async function buildAll({ write = true } = {}) {
   const nav = await loadNav();
   const footer = fs.readFileSync(path.join(SRC, "shells/_legal-footer.html"), "utf8").replace(/\s+$/, "");
@@ -281,6 +294,7 @@ export async function buildAll({ write = true } = {}) {
       next: nextGuideHtml(slug, nav),
       footer,
       extraScripts,
+      docsBar: nav.docsBarHtml(`/${slug}`),
     }).replace(/\n{3,}/g, "\n\n").replace(/\r?\n/g, eol);
 
     const out = path.join(PUBLIC, `${slug}.html`);
@@ -288,6 +302,7 @@ export async function buildAll({ write = true } = {}) {
     results.push({ slug, out, html, stale: current !== html });
     if (write && current !== html) fs.writeFileSync(out, html);
   }
+  results.push(buildAboutBar(nav, write));
   return results;
 }
 
