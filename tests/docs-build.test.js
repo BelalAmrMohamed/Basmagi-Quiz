@@ -13,7 +13,7 @@ const PAGES_DIR = path.join(ROOT, "docs-src/pages");
 
 test("generated pages are in sync with docs-src (run `npm run docs:build`)", async () => {
   const results = await buildAll({ write: false });
-  assert.equal(results.length, 7);
+  assert.equal(results.length, 8); // the 7 generated pages + the docs bar inside about.html
   const stale = results.filter((r) => r.stale).map((r) => r.slug);
   assert.deepEqual(stale, []);
 });
