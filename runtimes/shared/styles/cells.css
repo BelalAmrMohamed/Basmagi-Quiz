@@ -37,7 +37,7 @@
 
 .mlweb .cell .tools {
   position: absolute;
-  z-index: 3;
+  z-index: 6;
   top: 8px;
   inset-inline-end: 10px;
   display: flex;

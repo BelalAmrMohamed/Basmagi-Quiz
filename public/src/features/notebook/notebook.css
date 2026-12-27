@@ -451,7 +451,14 @@ body.sidebar-expanded {
 }
 
 .nb-details-dialog {
-  width: min(440px, 92vw);
+  position: fixed;
+  inset: 0;
+  width: min(440px, calc(100vw - 28px));
+  max-height: calc(100dvh - 32px);
+  height: fit-content;
+  margin: auto;
+  overflow-y: auto;
+  box-sizing: border-box;
   padding: 18px;
   border: 1px solid rgba(128, 128, 128, .35);
   border-radius: 14px;
