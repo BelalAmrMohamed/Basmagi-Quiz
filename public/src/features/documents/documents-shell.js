@@ -2,6 +2,7 @@
 // Pages that bring their own motion (body[data-own-motion]) skip the shared background field.
 if (!document.body.hasAttribute("data-own-motion")) await import("../../shared/flow-field.js");
 import { mountDocsTopbar } from "./docs-topbar.js";
+import { mountDocsHelpful } from "./docs-helpful.js";
 
 const sidebarMarkup = `
 <div class="side-menu-backdrop" id="sideMenuBackdrop" aria-hidden="true" role="presentation"></div>
@@ -595,6 +596,7 @@ const sidebar = document.getElementById("sidebar");
 
 // Doc links live in the top bar (docs-topbar.js), not in the sidebar.
 mountDocsTopbar();
+mountDocsHelpful();
 
 const mobileProfile = document.querySelector('.bottom-nav-item-profile .bottom-nav-icon');
 if (mobileProfile) mobileProfile.innerHTML = `<svg class="bottom-nav-default-icon" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 14 4-4" /><path d="M3.34 19a10 10 0 1 1 17.32 0" /></svg><img class="bottom-nav-avatar" id="navBottomAvatar" src="" alt="" style="display:none;">`;

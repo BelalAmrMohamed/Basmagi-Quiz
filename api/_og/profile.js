@@ -4,7 +4,7 @@
 // =============================================================================
 import { ImageResponse } from "@vercel/og";
 import { toVisual } from "../_arabicShape.js";
-import { BRAND_BLUE, FONT_FAMILY_STACK, SITE_ORIGIN, SUPABASE_ANON_KEY, SUPABASE_URL, TEAL, clampText, detectArabic, loadFont, svgIcon, wrapText } from "./common.js";
+import { BRAND_BLUE, FONT_FAMILY_STACK, LEGACY_LAYOUT, SITE_ORIGIN, SUPABASE_ANON_KEY, SUPABASE_URL, TEAL, clampText, detectArabic, loadFont, svgIcon, wrapText } from "./common.js";
 
 // =============================================================================
 // Profile OG image  —  /api/og?profile=<handle>[&v=<hash>]
@@ -445,6 +445,7 @@ async function profileRenderPng(element, fontData) {
     const res = new ImageResponse(element, {
       width: 1200,
       height: 630,
+      legacyCompatibility: LEGACY_LAYOUT,
       fonts: fontData
         ? fontData.map((f) => ({ name: f.name, data: f.data, weight: 700, style: "normal" }))
         : [],

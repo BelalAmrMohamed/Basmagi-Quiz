@@ -561,6 +561,7 @@ html[data-animations="enabled"][data-theme="dark"] {
 
    Exempt (keeps animating): the /about page content (.ab-main, .ab-rail: its scroll
    animations are the page itself and must keep working in High Performance Mode),
+   the two 3D models in the home header (.header-bulb, .header-brain),
    and the code editor's blinking text cursor
    (.cm-cursorLayer). It is not decoration: a caret that stops blinking
    is hard to find, like the loading skeletons and spinners below.
@@ -591,7 +592,8 @@ html[data-motion="reduced"] *:not(.ai-agent-dictation-wave, .ai-agent-dictation-
   .bottom-nav-icon svg, .bottom-nav-icon svg *,
   .create-quiz-modal__prompt-hint-arrow, .create-quiz-modal__prompt-hint-arrow *,
   .cm-cursorLayer, .cm-cursorLayer *,
-  .ab-main, .ab-main *, .ab-rail, .ab-rail *),
+  .ab-main, .ab-main *, .ab-rail, .ab-rail *,
+  .header-bulb, .header-bulb *, .header-brain, .header-brain *),
 html[data-motion="reduced"] *:not(.ai-agent-dictation-wave, .ai-agent-dictation-wave *,
   .is-loading-anim, .is-loading-anim *,
   .ai-agent-msg-loading, .ai-agent-msg-loading *,
@@ -618,7 +620,8 @@ html[data-motion="reduced"] *:not(.ai-agent-dictation-wave, .ai-agent-dictation-
   .bottom-nav-icon svg, .bottom-nav-icon svg *,
   .create-quiz-modal__prompt-hint-arrow, .create-quiz-modal__prompt-hint-arrow *,
   .cm-cursorLayer, .cm-cursorLayer *,
-  .ab-main, .ab-main *, .ab-rail, .ab-rail *)::before,
+  .ab-main, .ab-main *, .ab-rail, .ab-rail *,
+  .header-bulb, .header-bulb *, .header-brain, .header-brain *)::before,
 html[data-motion="reduced"] *:not(.ai-agent-dictation-wave, .ai-agent-dictation-wave *,
   .is-loading-anim, .is-loading-anim *,
   .ai-agent-msg-loading, .ai-agent-msg-loading *,
@@ -645,7 +648,8 @@ html[data-motion="reduced"] *:not(.ai-agent-dictation-wave, .ai-agent-dictation-
   .bottom-nav-icon svg, .bottom-nav-icon svg *,
   .create-quiz-modal__prompt-hint-arrow, .create-quiz-modal__prompt-hint-arrow *,
   .cm-cursorLayer, .cm-cursorLayer *,
-  .ab-main, .ab-main *, .ab-rail, .ab-rail *)::after {
+  .ab-main, .ab-main *, .ab-rail, .ab-rail *,
+  .header-bulb, .header-bulb *, .header-brain, .header-brain *)::after {
   animation-duration: 0.001ms !important;
   animation-iteration-count: 1 !important;
   transition-duration: 0.001ms !important;

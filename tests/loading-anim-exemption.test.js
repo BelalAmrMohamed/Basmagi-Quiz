@@ -26,6 +26,8 @@ const BASELINE = new Set([
   ".create-quiz-modal__prompt-hint-arrow", ".create-quiz-modal__prompt-hint-arrow *", ".cm-cursorLayer", ".cm-cursorLayer *",
   // The about page keeps its own motion on purpose (see about.css).
   ".ab-main", ".ab-main *", ".ab-rail", ".ab-rail *",
+  // The home header's 3D models keep moving on purpose.
+  ".header-bulb", ".header-bulb *", ".header-brain", ".header-brain *",
 ]);
 
 test("every reduced-motion stripping rule excludes the shared .is-loading-anim marker", () => {
