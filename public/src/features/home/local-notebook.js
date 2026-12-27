@@ -31,10 +31,44 @@ export function applyCellsToLocalNotebook(items, id, cells, now = new Date()) {
   const content = buildNotebookContent(cells, { runtime, previous: item.notebook?.content });
   const { errors } = checkNotebook({ content, runtime }, { contentOnly: true });
   if (errors.length) throw new Error(errors[0].message);
+  item.undo = item.notebook; // one level of "Undo last apply"
   item.notebook = { ...item.notebook, runtime, content };
   item.stats = { ...item.stats, cellCount: content.cells.length };
   item.meta = { ...item.meta, updatedAt: now.toISOString() };
   return item;
+}
+
+/** Swaps the notebook back to what it was before the last apply. Mutates `items`. */
+export function undoLocalApply(items, id, now = new Date()) {
+  const item = Array.isArray(items) ? items.find((i) => (i.id || i.meta?.id) === id && i.meta?.type === "notebook") : null;
+  if (!item?.undo) throw new Error("not-found");
+  item.notebook = item.undo;
+  delete item.undo;
+  item.stats = { ...item.stats, cellCount: item.notebook.content.cells.length };
+  item.meta = { ...item.meta, updatedAt: now.toISOString() };
+  return item;
+}
+
+/** What "Apply" is about to change: 1-based numbers of new or edited cells, and how many saved cells go away. */
+export function diffCells(before, after) {
+  const key = (c) => JSON.stringify([c.type, c.source, c.stdin || "", c.challenge || null]);
+  const left = new Map();
+  for (const c of before || []) left.set(key(c), (left.get(key(c)) || 0) + 1);
+  const changed = [];
+  (after || []).forEach((c, i) => {
+    const n = left.get(key(c));
+    if (n) left.set(key(c), n - 1); else changed.push(i + 1);
+  });
+  const unmatched = [...left.values()].reduce((sum, n) => sum + n, 0);
+  return { changed, removed: Math.max(0, unmatched - changed.length) };
+}
+
+export function describeCellChanges(before, after, ar) {
+  const { changed, removed } = diffCells(before, after);
+  const parts = [];
+  if (changed.length) parts.push((ar ? "خلايا معدلة أو جديدة: " : "Changed or new cells: ") + changed.join(", "));
+  if (removed) parts.push((ar ? "خلايا محذوفة: " : "Removed cells: ") + removed);
+  return parts.join(" — ") || (ar ? "تغير ترتيب الخلايا أو إعداداتها." : "Cell order or settings changed.");
 }
 
 /** Extension → what the importer does with a dropped file. */

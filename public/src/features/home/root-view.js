@@ -4,6 +4,7 @@
 // (or all courses, if none subscribed).
 // ============================================================================
 
+import { LIBRARY_KEY } from "../../shared/library-key.js";
 import { userProfile } from "../../shared/userProfile.js";
 import { getSubscribedCourses } from "../../shared/filterUtils.js";
 import { getFromStorage } from "../../shared/storage-helpers.js";
@@ -347,7 +348,7 @@ export async function renderRootCategories() {
 
     // 1. Add the locally stored user-content card.
     try {
-      const userContent = JSON.parse(getFromStorage("user_quizzes", "[]"));
+      const userContent = JSON.parse(getFromStorage(LIBRARY_KEY, "[]"));
       const breakdown = getUserContentBreakdown(userContent);
       const quizzesCard = createCourseCell({
         name: "محتواي",
@@ -400,7 +401,7 @@ export async function renderRootCategories() {
           // this card, since its contents are strictly local and already
           // fully described right here.
           const freshBreakdown = getUserContentBreakdown(
-            JSON.parse(getFromStorage("user_quizzes", "[]")),
+            JSON.parse(getFromStorage(LIBRARY_KEY, "[]")),
           );
           const breakdownRows = [
             { label: "الامتحانات", val: String(freshBreakdown.quizCount) },
@@ -422,7 +423,7 @@ export async function renderRootCategories() {
           menu.appendChild(breakdownWrap);
 
           // Storage-size soft warning (Part D of the restriction/rules
-          // plan) — only shown once the raw "user_quizzes" value is large
+          // plan) — only shown once the raw "basmagi_library" value is large
           // enough to be a real risk; silent otherwise so this doesn't
           // clutter the menu for the overwhelming majority of users.
           const storageWarning = getUserContentStorageWarning();
@@ -434,7 +435,7 @@ export async function renderRootCategories() {
           }
 
           // Export-as-JSON (Part D): a low-key, no-devtools-required way to
-          // get the raw "user_quizzes" data out, both for debugging (what
+          // get the raw "basmagi_library" data out, both for debugging (what
           // this session previously needed a manual console `copy(...)` for)
           // and as a manual backup before a destructive action like the
           // Hidden entirely once "محتواي" is already empty (freshBreakdown

@@ -1,3 +1,4 @@
+import { LIBRARY_KEY } from "../../shared/library-key.js";
 import { handleReadOnlyLibraryToolCall } from "../../components/ai-agent/ai-agent-readonly-tools.js";
 // public/src/features/create-quiz/create-quiz.js
 
@@ -77,13 +78,13 @@ const _menuKeyboardCleanup = new WeakMap();
 function _cleanupMenuKeyboard(dropdown) {
   _menuKeyboardCleanup.get(dropdown)?.();
 }
-// ID of the current draft entry in user_quizzes (meta.type = "draft").
+// ID of the current draft entry in basmagi_library (meta.type = "draft").
 // null when editing an already-published quiz via ?edit=<id>.
 let currentDraftId = null;
 
 // Set when the page was opened via ?id=<dbId>&mode=edit (editing a shared/
 // admin, Supabase-backed quiz) — distinct from editingQuizId, which always
-// means a *local* user_quizzes row (?edit=<id>). The two flows are mutually
+// means a *local* basmagi_library row (?edit=<id>). The two flows are mutually
 // exclusive: sharedEditDbId being non-null means saveLocally()'s usual
 // local-storage branch is bypassed entirely in favor of posting to
 // POST /api/admin?action=update-quiz. See saveSharedQuizEdit() below and
@@ -805,7 +806,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 /**
  * Build the Google-Docs-style "recent items" grid: a "Blank quiz" tile plus
  * one tile per saved item (the current draft, if any, and every quiz in
- * user_quizzes), newest first. Replaces the old three-fixed-cards layout.
+ * basmagi_library), newest first. Replaces the old three-fixed-cards layout.
  */
 function showEntryScreen() {
   const entryScreen = document.getElementById("entryScreen");
@@ -1228,18 +1229,18 @@ function finishFormInit() {
 // SHARED LOCALSTORAGE HELPERS
 // ============================================================================
 
-/** Safe read of user_quizzes from localStorage. Always returns an array. */
+/** Safe read of basmagi_library from localStorage. Always returns an array. */
 function _readUserContent() {
   try {
-    return JSON.parse(localStorage.getItem("user_quizzes") || "[]");
+    return JSON.parse(localStorage.getItem(LIBRARY_KEY) || "[]");
   } catch (e) {
     return [];
   }
 }
 
-/** Safe write of user_quizzes to localStorage. */
+/** Safe write of basmagi_library to localStorage. */
 function _writeUserContent(quizzes) {
-  localStorage.setItem("user_quizzes", JSON.stringify(quizzes));
+  localStorage.setItem(LIBRARY_KEY, JSON.stringify(quizzes));
 }
 
 /** Generate a simple unique ID (timestamp + random suffix). */
@@ -1289,7 +1290,7 @@ window.chooseUserQuizToEdit = function (quizId) {
 // user-content-folders.js's renameItem()/deleteFolder() — those re-render
 // the home page's own views (renderRootCategories/renderUserContentView),
 // which don't exist on this page. This follows the same storage contract
-// (user_quizzes in localStorage, item.meta.title) but re-renders the entry
+// (basmagi_library in localStorage, item.meta.title) but re-renders the entry
 // grid instead.
 // ============================================================================
 
@@ -1326,14 +1327,14 @@ window.closeAllQuestionMenus = function () {
     .forEach((menu) => menu.classList.remove("open"));
 };
 
-/* Rename a saved quiz directly in user_quizzes, then refresh the grid. */
+/* Rename a saved quiz directly in basmagi_library, then refresh the grid. */
 window.renameEntryItem = async function (event, quizId) {
   event.stopPropagation();
   closeAllEntryItemMenus();
 
   let userContent = [];
   try {
-    userContent = JSON.parse(localStorage.getItem("user_quizzes") || "[]");
+    userContent = JSON.parse(localStorage.getItem(LIBRARY_KEY) || "[]");
   } catch (e) {
     userContent = [];
   }
@@ -1368,11 +1369,11 @@ window.renameEntryItem = async function (event, quizId) {
   } else {
     quiz.title = trimmedTitle;
   }
-  localStorage.setItem("user_quizzes", JSON.stringify(userContent));
+  localStorage.setItem(LIBRARY_KEY, JSON.stringify(userContent));
   renderEntryItemsGrid();
 };
 
-/** Delete a saved quiz directly from user_quizzes, then refresh the grid. */
+/** Delete a saved quiz directly from basmagi_library, then refresh the grid. */
 window.clearAllDrafts = async function () {
   const count = readEditorDrafts().filter((q) => q.meta?.type === "draft").length;
   if (!count) return;
@@ -1391,13 +1392,13 @@ window.deleteEntryItem = async function (event, quizId) {
 
   let userContent = [];
   try {
-    userContent = JSON.parse(localStorage.getItem("user_quizzes") || "[]");
+    userContent = JSON.parse(localStorage.getItem(LIBRARY_KEY) || "[]");
   } catch (e) {
     userContent = [];
   }
 
   const newQuizzes = userContent.filter((q) => q.id !== quizId);
-  localStorage.setItem("user_quizzes", JSON.stringify(newQuizzes));
+  localStorage.setItem(LIBRARY_KEY, JSON.stringify(newQuizzes));
   renderEntryItemsGrid();
 };
 
@@ -4291,7 +4292,7 @@ function autosave() {
         return;
       }
 
-      // If we have a currentDraftId, upsert into user_quizzes as a draft entry.
+      // If we have a currentDraftId, upsert into basmagi_library as a draft entry.
       // If editing a published quiz (?edit=<id>), fall back to the old single-key
       // quiz_draft behaviour so the editor's state is preserved across refreshes.
       if (currentDraftId) {
@@ -4346,7 +4347,7 @@ function updateAutosaveIndicator(status) {
 /**
  * Convert a question from the saved (exported) format back to the editor's
  * internal format.  Essay questions are stored as { q, answer } in
- * user_quizzes but the editor always uses { q, options: [answer] }.
+ * basmagi_library but the editor always uses { q, options: [answer] }.
  */
 function normalizeQuestionForEditor(q) {
   if (q.questionKind === "complete") {
@@ -4524,7 +4525,7 @@ function loadDraftFromLocalStorage() {
 function loadQuizFromLocalStorage(quizId) {
   try {
     const userContent = JSON.parse(
-      localStorage.getItem("user_quizzes") || "[]",
+      localStorage.getItem(LIBRARY_KEY) || "[]",
     );
     const quiz = userContent.find((q) => q.id === quizId);
 
@@ -4871,7 +4872,7 @@ function buildQuizPayload(quizToSave, quizId, existingCreatedAt) {
 function saveToUserContent(quizToSave) {
   try {
     const existingQuizzes = JSON.parse(
-      localStorage.getItem("user_quizzes") || "[]",
+      localStorage.getItem(LIBRARY_KEY) || "[]",
     );
     const title = quizToSave.title?.trim() || "Untitled";
 
@@ -4884,7 +4885,7 @@ function saveToUserContent(quizToSave) {
     const quizId = `user_quiz_${Date.now()}`;
     const newQuiz = { id: quizId, ...buildQuizPayload(quizToSave, quizId) };
     existingQuizzes.push(newQuiz);
-    localStorage.setItem("user_quizzes", JSON.stringify(existingQuizzes));
+    localStorage.setItem(LIBRARY_KEY, JSON.stringify(existingQuizzes));
     return quizId;
   } catch (error) {
     console.error("Error saving quiz:", error);
@@ -4899,7 +4900,7 @@ function saveToUserContent(quizToSave) {
 function updateInUserContent(quizId, quizToSave) {
   try {
     const existingQuizzes = JSON.parse(
-      localStorage.getItem("user_quizzes") || "[]",
+      localStorage.getItem(LIBRARY_KEY) || "[]",
     );
     const quizIndex = existingQuizzes.findIndex((q) => q.id === quizId);
     if (quizIndex === -1) return null;
@@ -4925,7 +4926,7 @@ function updateInUserContent(quizId, quizToSave) {
       existing.meta?.createdAt || existing.createdAt,
     );
     existingQuizzes[quizIndex] = { ...existing, ...payload, id: quizId };
-    localStorage.setItem("user_quizzes", JSON.stringify(existingQuizzes));
+    localStorage.setItem(LIBRARY_KEY, JSON.stringify(existingQuizzes));
     return quizId;
   } catch (error) {
     console.error("Error updating quiz:", error);
@@ -5062,7 +5063,7 @@ window.saveLocally = function () {
   }
 
   // Editing a shared/admin quiz (?id=<dbId>&mode=edit) — bypass the
-  // user_quizzes localStorage branch entirely and post to the server
+  // basmagi_library localStorage branch entirely and post to the server
   // instead. Same "ملف > حفظ محليًا" menu item and Ctrl+S shortcut trigger
   // this (its label is swapped to "حفظ التعديلات" by
   // updateSaveMenuOptionForSharedEdit() when this mode is active), so
@@ -5131,7 +5132,7 @@ window.saveLocally = function () {
  * existing hash is never sent to the client), so a blank field here must
  * NOT be read as "remove the password" the way it is on the local-save
  * path (buildQuizPayload deletes meta.password when blank, which is fine
- * for user_quizzes since there's no server-side password concept there).
+ * for basmagi_library since there's no server-side password concept there).
  * clearPasswordCheckbox — added next to the password field specifically
  * for this mode, see create-quiz.html — is how "remove it" gets said
  * explicitly instead. Leaving the field blank with the checkbox unchecked
@@ -5160,7 +5161,7 @@ async function saveSharedQuizEdit() {
     // header comment in api/admin.js).
     const payload = buildQuizPayload(quizData, sharedEditDbId);
     // buildQuizPayload() always stamps meta.updatedAt for the local
-    // user_quizzes save path (entry screen's "recent items" sort/relative-
+    // basmagi_library save path (entry screen's "recent items" sort/relative-
     // date label reads it — see that function's comment). The server has no
     // such concept and api/_validateQuiz.js's meta-key whitelist doesn't
     // include it, so posting it as-is 400s with
@@ -5537,7 +5538,7 @@ window.processImport = async function () {
         // Auto-save to library only when importing multiple files
         if (multipleFiles && parsed.meta) {
           const existingQuizzes = JSON.parse(
-            localStorage.getItem("user_quizzes") || "[]",
+            localStorage.getItem(LIBRARY_KEY) || "[]",
           );
           const quizId = `user_quiz_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
           existingQuizzes.push({
@@ -5548,7 +5549,7 @@ window.processImport = async function () {
             createdAt: new Date().toISOString(),
             author: "Imported",
           });
-          localStorage.setItem("user_quizzes", JSON.stringify(existingQuizzes));
+          localStorage.setItem(LIBRARY_KEY, JSON.stringify(existingQuizzes));
           savedQuizzesCount++;
         }
 

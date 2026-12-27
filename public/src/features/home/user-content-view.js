@@ -1,3 +1,4 @@
+import { LIBRARY_KEY } from "../../shared/library-key.js";
 import {
   handleCreateNotebookToolCall,
   handleEditItemToolCall,
@@ -207,7 +208,7 @@ function handleCreateQuizToolCall(toolCall) {
   );
   renderRootCategories();
   renderUserContentView();
-  const items = JSON.parse(getFromStorage("user_quizzes", "[]"));
+  const items = JSON.parse(getFromStorage(LIBRARY_KEY, "[]"));
   const saved = items.find((item) => (item.id || item.meta?.id) === result.id) || result;
   const lint = lintQuizQuestions(questions);
   const counts = { mcq: 0, complete: 0, essay: 0 };
@@ -244,7 +245,7 @@ function handleCreateLessonToolCall(toolCall) {
   }
   const { title, description, sections, questionCount } = lesson;
 
-  const quizzes = JSON.parse(getFromStorage("user_quizzes", "[]"));
+  const quizzes = JSON.parse(getFromStorage(LIBRARY_KEY, "[]"));
   if (hasSameLevelCollision(quizzes, { type: "lesson", title, parentId: null })) {
     fail("يوجد درس بنفس الاسم في «محتواي». اختر عنواناً مختلفاً.");
   }
@@ -269,14 +270,14 @@ function handleCreateLessonToolCall(toolCall) {
     questions: [],
   };
   const updated = [...quizzes, entry];
-  if (!setInStorage("user_quizzes", JSON.stringify(updated))) {
+  if (!setInStorage(LIBRARY_KEY, JSON.stringify(updated))) {
     fail("تعذّر حفظ الدرس محلياً. تحقق من مساحة التخزين وحاول مرة أخرى.");
   }
 
   showNotification("تم إنشاء الدرس", 'تم إنشاء الدرس وإضافته إلى "محتواي".', "success");
   renderRootCategories();
   renderUserContentView();
-  const items = JSON.parse(getFromStorage("user_quizzes", "[]"));
+  const items = JSON.parse(getFromStorage(LIBRARY_KEY, "[]"));
   const saved = items.find((item) => (item.id || item.meta?.id) === id) || entry;
   const outline = {
     count: sections.length,
@@ -288,7 +289,7 @@ function handleCreateLessonToolCall(toolCall) {
 
 /**
  * Handles the AI Helper's `edit_quiz` tool call. Finds the quiz by its
- * exact current title (matched against user_quizzes, the same source the
+ * exact current title (matched against basmagi_library, the same source the
  * model was given via contextSummary), applies only the fields present in
  * the tool input, and persists the merged entry through buildUserQuizEntry
  * — the same normalization path saveNewUserQuiz uses — so edited quizzes
@@ -306,7 +307,7 @@ function handleEditQuizToolCall(toolCall, ctx) {
     throw err;
   }
 
-  const quizzes = JSON.parse(getFromStorage("user_quizzes", "[]"));
+  const quizzes = JSON.parse(getFromStorage(LIBRARY_KEY, "[]"));
   const index = quizzes.findIndex((q) => qz(q, "title") === currentTitle);
 
   if (index === -1) {
@@ -350,11 +351,11 @@ function handleEditQuizToolCall(toolCall, ctx) {
 
   const entry = buildUserQuizEntry(existingId, parsed, newTitle);
   quizzes[index] = entry;
-  setInStorage("user_quizzes", JSON.stringify(quizzes));
+  setInStorage(LIBRARY_KEY, JSON.stringify(quizzes));
 
   const afterFp = fingerprint(entry);
   const findCurrent = () => {
-    const list = JSON.parse(getFromStorage("user_quizzes", "[]"));
+    const list = JSON.parse(getFromStorage(LIBRARY_KEY, "[]"));
     const i = list.findIndex((q) => (qz(q, "id") || q.id) === existingId);
     return { list, i };
   };
@@ -369,7 +370,7 @@ function handleEditQuizToolCall(toolCall, ctx) {
       if (i === -1) return { ok: false, reason: "لم يعد الامتحان موجوداً." };
       if (fingerprint(list[i]) !== afterFp) return { ok: false, reason: "تم تعديل الامتحان بعد هذه العملية." };
       list[i] = before;
-      setInStorage("user_quizzes", JSON.stringify(list));
+      setInStorage(LIBRARY_KEY, JSON.stringify(list));
       renderRootCategories();
       renderUserContentView();
       showNotification("تم التراجع", `تمت استعادة الامتحان "${qz(before, "title")}"`, "success");
@@ -407,7 +408,7 @@ function handleDeleteQuizToolCall(toolCall, ctx) {
     throw err;
   }
 
-  const quizzes = JSON.parse(getFromStorage("user_quizzes", "[]"));
+  const quizzes = JSON.parse(getFromStorage(LIBRARY_KEY, "[]"));
   const match = quizzes.find((q) => qz(q, "title") === title);
 
   if (!match) {
@@ -419,7 +420,7 @@ function handleDeleteQuizToolCall(toolCall, ctx) {
   // Move to the trash (restorable) instead of a hard delete.
   const remaining = quizzes.filter((q) => q !== match);
   const batchId = moveToTrash([match], title);
-  setInStorage("user_quizzes", JSON.stringify(remaining));
+  setInStorage(LIBRARY_KEY, JSON.stringify(remaining));
 
   ctx?.registerUndo?.({
     label: `استعادة «${title}»`,
@@ -447,7 +448,7 @@ function handleRemoveYoutubeToolCall(toolCall, ctx) {
     err.userMessage = "حدّد اسم الفيديو أو القائمة المراد حذفها.";
     throw err;
   }
-  const rows = JSON.parse(getFromStorage("user_quizzes", "[]"));
+  const rows = JSON.parse(getFromStorage(LIBRARY_KEY, "[]"));
   const match = findSavedYoutubeItem(rows, query);
   if (!match) {
     const err = new Error(`remove_youtube: nothing matches "${query}"`);
@@ -458,7 +459,7 @@ function handleRemoveYoutubeToolCall(toolCall, ctx) {
   const title = match.meta?.title || query;
   const isPlaylist = match.meta?.type === "youtube_playlist";
   const batchId = moveToTrash([match], title);
-  setInStorage("user_quizzes", JSON.stringify(rows.filter((r) => r !== match)));
+  setInStorage(LIBRARY_KEY, JSON.stringify(rows.filter((r) => r !== match)));
   ctx?.registerUndo?.({
     label: `استعادة «${title}»`,
     isStale: () => !hasTrashBatch(batchId),
@@ -518,7 +519,7 @@ function handleCreateFolderToolCall(toolCall) {
   }
 
   renderUserContentView();
-  const items = JSON.parse(getFromStorage("user_quizzes", "[]"));
+  const items = JSON.parse(getFromStorage(LIBRARY_KEY, "[]"));
   const saved = items.find((item) => (item.id || item.meta?.id) === result.id);
   return createdItemResult("folder", saved || { id: result.id, meta: { title: name.trim(), parentId: parentResolution.id } }, items, "مجلد جديد · جاهز لتنظيم محتواك");
 }
@@ -541,7 +542,7 @@ function handleCreateCourseToolCall(toolCall) {
   }
 
   renderUserContentView();
-  const items = JSON.parse(getFromStorage("user_quizzes", "[]"));
+  const items = JSON.parse(getFromStorage(LIBRARY_KEY, "[]"));
   const saved = items.find((item) => (item.id || item.meta?.id) === result.id);
   return createdItemResult("course", saved || { id: result.id, meta: { title: name.trim(), parentId: null } }, items, "مادة جديدة · مساحة مرتبة لمحتواك");
 }
@@ -556,8 +557,8 @@ function handleMoveItemToolCall(toolCall) {
 
   // The item being moved can be a quiz, a folder, or a course — quizzes
   // aren't findable via findFolderByName (folders/courses only), so quiz
-  // titles are matched directly against user_quizzes here.
-  const userContent = JSON.parse(getFromStorage("user_quizzes", "[]"));
+  // titles are matched directly against basmagi_library here.
+  const userContent = JSON.parse(getFromStorage(LIBRARY_KEY, "[]"));
   const normalize = (s) => (s || "").trim().toLowerCase();
   const item = userContent.find((q) => normalize(q.meta?.title) === normalize(itemName));
   if (!item) {
@@ -714,7 +715,7 @@ async function handleQuizToolCall(toolCall, ctx) {
 // opens from a card offers the SAME tools as the «محتواي» agent, so its calls come back here.
 export { handleQuizToolCall as handleHomeToolCall };
 export function getHomeFolderTreePrompt() {
-  return buildFolderTreeContextPrompt(JSON.parse(getFromStorage("user_quizzes", "[]")));
+  return buildFolderTreeContextPrompt(JSON.parse(getFromStorage(LIBRARY_KEY, "[]")));
 }
 
 /**
@@ -734,7 +735,7 @@ function homeAgentOptions() {
     suggestedPrompts: HOME_PAGE_SUGGESTED_PROMPTS,
     enableFileUpload: true,
     contextSummary: () =>
-      JSON.parse(getFromStorage("user_quizzes", "[]")).map((quiz) => ({
+      JSON.parse(getFromStorage(LIBRARY_KEY, "[]")).map((quiz) => ({
         title: qz(quiz, "title"),
         itemType: quiz.meta?.type || "quiz",
         questionCount: qz(quiz, "count"),
@@ -859,7 +860,7 @@ export function renderUserContentView() {
     if (title) {
       let userContent = [];
       try {
-        userContent = JSON.parse(getFromStorage("user_quizzes", "[]"));
+        userContent = JSON.parse(getFromStorage(LIBRARY_KEY, "[]"));
       } catch (e) {
         userContent = [];
       }
@@ -921,7 +922,7 @@ export function renderUserContentView() {
     container.innerHTML = "";
     container.className = "grid-container user-content-drop-zone";
 
-    const userContent = JSON.parse(getFromStorage("user_quizzes", "[]"));
+    const userContent = JSON.parse(getFromStorage(LIBRARY_KEY, "[]"));
 
     // Update search context for user quizzes
     const searchManager = getSearchManager();
@@ -1242,7 +1243,7 @@ function downloadQuizAsJson(quiz) {
 }
 
 /**
- * Classifies a bulk selection (raw user_quizzes rows) by item type and
+ * Classifies a bulk selection (raw basmagi_library rows) by item type and
  * decides which upload wizard (if any) the selection should open, per the
  * routing rules in admin-upload-update.md:
  *   - courses only (one or more)              -> "course" wizard
@@ -1256,7 +1257,7 @@ function downloadQuizAsJson(quiz) {
  *                                                 destination course)
  *   - quizzes only, no courses/folders          -> "quiz" wizard (existing
  *                                                 single/batch flow)
- * @param {Array} rows - raw user_quizzes rows matching the selection
+ * @param {Array} rows - raw basmagi_library rows matching the selection
  * @returns {{
  *   mode: "course"|"folder"|"quiz"|"mixed"|"empty",
  *   courses: Array, folders: Array, quizzes: Array, lessons: Array
@@ -1300,7 +1301,7 @@ function classifyBulkSelection(rows) {
  * wiring sites (renderBulkActionBar's inline build + ensureBulkUploadButton's
  * lazy-attach path) so the routing logic can't drift out of sync between
  * the two.
- * @param {Array} selected - raw user_quizzes rows matching the selection
+ * @param {Array} selected - raw basmagi_library rows matching the selection
  */
 function routeBulkUpload(selected) {
   const { mode, courses, folders, quizzes, lessons, notebooks, youtube } = classifyBulkSelection(selected);
@@ -1316,7 +1317,7 @@ function routeBulkUpload(selected) {
     return;
   }
 
-  const userContent = JSON.parse(getFromStorage("user_quizzes", "[]"));
+  const userContent = JSON.parse(getFromStorage(LIBRARY_KEY, "[]"));
   const selectedFolderIds = new Set(folders.map((item) => item.id || item.meta?.id));
   const notStandalone = (lesson) => {
     let parentId = lesson.meta?.parentId || null;
@@ -1387,7 +1388,7 @@ function ensureBulkUploadButton(bar, selectedUserContent) {
 
   btn.onclick = () => {
     if (selectedUserContent.size === 0) return;
-    const userContent = JSON.parse(getFromStorage("user_quizzes", "[]"));
+    const userContent = JSON.parse(getFromStorage(LIBRARY_KEY, "[]"));
     const selected = userContent.filter((q) =>
       selectedUserContent.has(q.id || q.meta?.id),
     );
@@ -1488,7 +1489,7 @@ function renderBulkActionBar() {
       bar.style.display = "none";
     };
     bar.querySelector(".bulk-select-all-btn").onclick = () => {
-      const userContent = JSON.parse(getFromStorage("user_quizzes", "[]"));
+      const userContent = JSON.parse(getFromStorage(LIBRARY_KEY, "[]"));
       const allIds = userContent.map((q) => qz(q, "id") || q.id);
       const allCurrentlySelected =
         allIds.length > 0 && allIds.every((id) => selectedUserContent.has(id));
@@ -1509,7 +1510,7 @@ function renderBulkActionBar() {
     bar.querySelector(".bulk-delete-btn").onclick = async () => {
       if (selectedUserContent.size === 0) return;
       if (await _confirm("سيُنقل العناصر المحددة إلى سلة المهملات. هل تريد المتابعة؟")) {
-        let userContent = JSON.parse(getFromStorage("user_quizzes", "[]"));
+        let userContent = JSON.parse(getFromStorage(LIBRARY_KEY, "[]"));
         const idsToDelete = expandSelectionWithDescendants(
           selectedUserContent,
           userContent,
@@ -1527,7 +1528,7 @@ function renderBulkActionBar() {
             ? `${itemsToTrash.length} عناصر محددة`
             : itemsToTrash[0]?.meta?.title || qz(itemsToTrash[0], "title") || "عنصر بلا اسم";
         moveToTrash(itemsToTrash, label);
-        setInStorage("user_quizzes", JSON.stringify(userContent));
+        setInStorage(LIBRARY_KEY, JSON.stringify(userContent));
         selectedUserContent.clear();
         renderUserContentView();
         refreshUserContentCard();
@@ -1552,7 +1553,7 @@ function renderBulkActionBar() {
 
     bar.querySelector(".bulk-extract-btn").onclick = async () => {
       if (selectedUserContent.size === 0) return;
-      const userContent = JSON.parse(getFromStorage("user_quizzes", "[]"));
+      const userContent = JSON.parse(getFromStorage(LIBRARY_KEY, "[]"));
       const selected = userContent.filter((q) => {
         const qId = qz(q, "id") || q.id;
         return selectedUserContent.has(qId) && q.meta?.type !== "lesson";
@@ -1577,7 +1578,7 @@ function renderBulkActionBar() {
     if (isAdminAuthenticated()) {
       bar.querySelector(".bulk-upload-btn").onclick = () => {
         if (selectedUserContent.size === 0) return;
-        const userContent = JSON.parse(getFromStorage("user_quizzes", "[]"));
+        const userContent = JSON.parse(getFromStorage(LIBRARY_KEY, "[]"));
         const selected = userContent.filter((q) =>
           selectedUserContent.has(q.id || q.meta?.id),
         );

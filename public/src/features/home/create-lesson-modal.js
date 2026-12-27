@@ -1,3 +1,4 @@
+import { LIBRARY_KEY } from "../../shared/library-key.js";
 import { getFromStorage, setInStorage } from "../../shared/storage-helpers.js";
 import { showNotification } from "../../components/notifications/notifications.js";
 import { hasSameLevelCollision, currentFolderId } from "./user-content-folders.js";
@@ -131,7 +132,7 @@ export function openInlineCreateLessonModal() {
 
     let userItems;
     try {
-      const stored = JSON.parse(getFromStorage("user_quizzes", "[]"));
+      const stored = JSON.parse(getFromStorage(LIBRARY_KEY, "[]"));
       if (!Array.isArray(stored)) throw new Error("بيانات محتواي ليست قائمة صالحة.");
       userItems = stored;
     } catch (error) {
@@ -173,7 +174,7 @@ export function openInlineCreateLessonModal() {
       questions: [],
     });
 
-    if (!setInStorage("user_quizzes", JSON.stringify(userItems))) {
+    if (!setInStorage(LIBRARY_KEY, JSON.stringify(userItems))) {
       showNotification("تعذّر حفظ الدرس", "تعذّر حفظ الدرس محلياً. قد تكون مساحة التخزين ممتلئة.", "error");
       return;
     }

@@ -1,4 +1,5 @@
 // public/src/features/home/user-content-folders.js
+import { LIBRARY_KEY } from "../../shared/library-key.js";
 import { inferQuestionType } from "../../shared/rate-answers.js";
 import { getFolderContentsCount } from "./folder-counts.js";
 import { getFromStorage, setInStorage } from "../../shared/storage-helpers.js";
@@ -20,8 +21,8 @@ export let currentFolderId = null;
 let folderPathStack = [];
 
 /**
- * Safe read of the `user_quizzes` tree. Every caller in this file used to
- * call `JSON.parse(getFromStorage("user_quizzes", "[]"))` directly and
+ * Safe read of the `basmagi_library` tree. Every caller in this file used to
+ * call `JSON.parse(getFromStorage("basmagi_library", "[]"))` directly and
  * unguarded — if the stored value was ever malformed (a partially-written
  * value from an earlier failed save, or external tampering), JSON.parse
  * throws synchronously and *uncaught*, silently aborting whichever
@@ -34,10 +35,10 @@ let folderPathStack = [];
  */
 function readUserContent() {
   try {
-    const parsed = JSON.parse(getFromStorage("user_quizzes", "[]"));
+    const parsed = JSON.parse(getFromStorage(LIBRARY_KEY, "[]"));
     return Array.isArray(parsed) ? parsed : [];
   } catch (err) {
-    console.error("[user-content-folders] Corrupt user_quizzes data:", err);
+    console.error("[user-content-folders] Corrupt basmagi_library data:", err);
     showNotification(
       "خطأ في البيانات",
       "تعذّرت قراءة بيانات محتواي المحفوظة محلياً. قد تكون تالفة.",
@@ -48,7 +49,7 @@ function readUserContent() {
 }
 
 /**
- * Safe write of the `user_quizzes` tree, surfacing a failed save instead of
+ * Safe write of the `basmagi_library` tree, surfacing a failed save instead of
  * silently discarding it. setInStorage() already returns a boolean and logs
  * to console on failure, but every caller in this file used to ignore that
  * return value entirely — a full/blocked localStorage write (quota, private
@@ -61,7 +62,7 @@ function readUserContent() {
  * @returns {boolean} true if the write succeeded
  */
 function saveUserContent(userContent) {
-  const ok = setInStorage("user_quizzes", JSON.stringify(userContent));
+  const ok = setInStorage(LIBRARY_KEY, JSON.stringify(userContent));
   if (!ok) {
     showNotification(
       "تعذّر الحفظ",
@@ -98,7 +99,7 @@ export function getChildren(userContent, parentId) {
  *    (a leftover from an old bug, or one being cleaned up) doesn't block a
  *    legitimate new copy/create/rename/move.
  *
- * @param {object} row - a user_quizzes entry
+ * @param {object} row - a basmagi_library entry
  * @param {Array} userContent
  * @param {Map<string, object>} [byId] - optional id→row lookup to reuse
  *   across many calls in the same pass instead of re-scanning the array
@@ -627,7 +628,7 @@ export function moveItemsToFolder(itemIds, targetFolderId) {
  * Builds the MoveSource adapter (see move-to-dialog.js's interface doc)
  * for the "محتواي" localStorage tree. Kept in this file rather than
  * move-to-dialog.js since it's the only thing here that actually reads
- * `user_quizzes` — the dialog itself stays storage-agnostic.
+ * `basmagi_library` — the dialog itself stays storage-agnostic.
  * @param {string[]} itemIds
  * @returns {object|null} a MoveSource, or null if the move should be
  *   refused outright (see the lone-course guard below) before any dialog
@@ -1178,7 +1179,7 @@ export function uploadItemToPlatform(type, itemId) {
  * Uses each File's `webkitRelativePath` (e.g. "Physics/Unit1/quiz1.json"),
  * which browsers populate automatically for `webkitdirectory` pickers, to
  * reconstruct the directory tree client-side — no server involvement, since
- * user_quizzes is a local/localStorage collection like the rest of this
+ * basmagi_library is a local/localStorage collection like the rest of this
  * feature.
  */
 export function uploadFolderForAdmins() {
@@ -1210,7 +1211,7 @@ export function uploadFolderForAdmins() {
  * Parses a batch of File objects (already filtered to .json) that came from
  * a directory picker, rebuilds the folder tree from their
  * `webkitRelativePath`s, and — after the admin confirms a summary — writes
- * one new folder/course/quiz set into user_quizzes under `currentFolderId`,
+ * one new folder/course/quiz set into basmagi_library under `currentFolderId`,
  * in a single storage write.
  * @param {File[]} jsonFiles
  * @param {number} skippedCount - non-.json files that were silently ignored
@@ -1377,7 +1378,7 @@ async function importFolderTree(jsonFiles, skippedCount = 0) {
 }
 
 // ─── Upload-to-platform tree builders ──────────────────────────────────────
-// These turn a slice of the local `user_quizzes` tree into the flat `items`
+// These turn a slice of the local `basmagi_library` tree into the flat `items`
 // array api/upload-quiz.js's "folder" mode expects (see that file's header
 // comment for the exact shape). Both builders share the same node shape:
 //   { type: "course"|"folder"|"quiz"|"lesson", name, folderSegments, rootName, quiz?|lesson? }
@@ -1392,7 +1393,7 @@ function walkChildren(userContent, parentId) {
 
 // Mirrors api/_validateQuiz.js's ALLOWED_META_KEYS whitelist: the server
 // rejects (not silently strips) any unrecognized meta key, so local-only
-// bookkeeping fields on a user_quizzes row — parentId, type, icon,
+// bookkeeping fields on a basmagi_library row — parentId, type, icon,
 // createdAt's raw form, etc. — must never reach the request body as-is.
 // Kept in sync manually with the server list; adding a new persisted meta
 // field server-side means adding it here too.
@@ -1541,7 +1542,7 @@ function appendSubtree(userContent, node, ancestorNames, rootName, items) {
  * Builds the flat `items` payload for uploading one or more entire courses
  * (with all of their nested folders and quizzes) to the platform in one
  * batch — the "مسار رفع المواد" workflow.
- * @param {Array} userContent - full local user_quizzes collection
+ * @param {Array} userContent - full local basmagi_library collection
  * @param {Array} courseItems - the selected course rows (meta.type === "course")
  * @returns {{ items: Array, rootName: string }}
  */

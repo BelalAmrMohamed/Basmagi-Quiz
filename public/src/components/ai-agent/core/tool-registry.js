@@ -5,6 +5,7 @@
 // - Pure and client-side handlers for authoring & management tools
 // =============================================================================
 
+import { LIBRARY_KEY } from "../../../shared/library-key.js";
 import { getFromStorage, setInStorage } from "../../../shared/storage-helpers.js";
 import { qz, buildUserQuizEntry } from "../../../features/home/quiz-schema.js";
 import { hasSameLevelCollision, currentFolderId, findFolderByName } from "../../../features/home/user-content-folders.js";
@@ -73,7 +74,7 @@ export async function handleCreateNotebookToolCall(toolCall, ctx) {
 
   let userItems;
   try {
-    userItems = JSON.parse(getFromStorage("user_quizzes", "[]")) || [];
+    userItems = JSON.parse(getFromStorage(LIBRARY_KEY, "[]")) || [];
   } catch {
     userItems = [];
   }
@@ -95,7 +96,7 @@ export async function handleCreateNotebookToolCall(toolCall, ctx) {
   const entry = buildLocalNotebookEntry({ rec, title, parentId: targetParentId });
   userItems.push(entry);
 
-  if (!setInStorage("user_quizzes", JSON.stringify(userItems))) {
+  if (!setInStorage(LIBRARY_KEY, JSON.stringify(userItems))) {
     const err = new Error("تعذّر حفظ الدفتر في التخزين المحلي.");
     err.agentMessage = "Browser local storage write failed (storage quota may be full).";
     throw err;
@@ -106,18 +107,18 @@ export async function handleCreateNotebookToolCall(toolCall, ctx) {
     label: `حذف الدفتر الجديد «${title}»`,
     isStale: () => {
       let list;
-      try { list = JSON.parse(getFromStorage("user_quizzes", "[]")) || []; } catch { list = []; }
+      try { list = JSON.parse(getFromStorage(LIBRARY_KEY, "[]")) || []; } catch { list = []; }
       const i = list.findIndex((it) => it.id === entry.id);
       return i === -1 || fingerprint(list[i]) !== createdFp;
     },
     run: () => {
       let list;
-      try { list = JSON.parse(getFromStorage("user_quizzes", "[]")) || []; } catch { list = []; }
+      try { list = JSON.parse(getFromStorage(LIBRARY_KEY, "[]")) || []; } catch { list = []; }
       const i = list.findIndex((it) => it.id === entry.id);
       if (i === -1) return { ok: false, reason: "لم يعد الدفتر موجوداً." };
       if (fingerprint(list[i]) !== createdFp) return { ok: false, reason: "تم تعديل الدفتر بعد إنشائه." };
       list.splice(i, 1);
-      setInStorage("user_quizzes", JSON.stringify(list));
+      setInStorage(LIBRARY_KEY, JSON.stringify(list));
       try {
         renderRootCategories();
         renderUserContentView();
@@ -166,7 +167,7 @@ export async function handleEditItemToolCall(toolCall, ctx) {
 
   let userItems;
   try {
-    userItems = JSON.parse(getFromStorage("user_quizzes", "[]")) || [];
+    userItems = JSON.parse(getFromStorage(LIBRARY_KEY, "[]")) || [];
   } catch {
     userItems = [];
   }
@@ -286,14 +287,14 @@ export async function handleEditItemToolCall(toolCall, ctx) {
 
   if (item.meta) item.meta.updatedAt = new Date().toISOString();
   userItems[index] = item;
-  setInStorage("user_quizzes", JSON.stringify(userItems));
+  setInStorage(LIBRARY_KEY, JSON.stringify(userItems));
 
   const itemId = item.id || item.meta?.id || qz(item, "id");
   const afterFp = fingerprint(item);
   const findCurrent = () => {
     let list;
     try {
-      list = JSON.parse(getFromStorage("user_quizzes", "[]")) || [];
+      list = JSON.parse(getFromStorage(LIBRARY_KEY, "[]")) || [];
     } catch {
       list = [];
     }
@@ -312,7 +313,7 @@ export async function handleEditItemToolCall(toolCall, ctx) {
         if (i === -1) return { ok: false, reason: "لم يعد العنصر موجوداً." };
         if (fingerprint(list[i]) !== afterFp) return { ok: false, reason: "تم تعديل العنصر بعد هذه العملية." };
         list[i] = before;
-        setInStorage("user_quizzes", JSON.stringify(list));
+        setInStorage(LIBRARY_KEY, JSON.stringify(list));
         try {
           renderRootCategories();
           renderUserContentView();

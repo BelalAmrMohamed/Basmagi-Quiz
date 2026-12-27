@@ -27,7 +27,7 @@ import { lintQuizQuestions } from "./core/quiz-lint.js";
  * Handles `search_library` — see api/ai-agent/_tools.js's own comment on
  * why this (and parse_item_info/get_user_activity below) are resolved
  * entirely client-side rather than on the server: half the data
- * (user_quizzes) only exists in this browser's localStorage, and the
+ * (basmagi_library) only exists in this browser's localStorage, and the
  * other half (platform courses/quizzes) is already fully
  * client-resolvable via the manifest with no server round-trip needed.
  *

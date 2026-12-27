@@ -1,6 +1,7 @@
 // Workspace («محتواي») item helpers: play/delete handlers, ⋮ menus and the
 // per-card action bundles consumed by item-card.js.
 
+import { LIBRARY_KEY } from "../../shared/library-key.js";
 import { youtubeLinkActions } from "./youtube-link-actions.js";
 import { qz } from "./quiz-schema.js";
 import { refreshUserContentCard } from "./course-count.js";
@@ -204,7 +205,7 @@ export function playUserNotebook(nb) {
  *
  * Every action reuses a type-generic helper rather than a lesson-specific
  * copy: renameItem / openMoveToDialog / deleteFolder all operate on any
- * user_quizzes row by id (deleteFolder is named for folders but its
+ * basmagi_library row by id (deleteFolder is named for folders but its
  * confirm/trash/cascade/refresh path is fully item-generic — see its doc
  * comment). Admin uploads use the same placement wizard as folder contents,
  * while download formats stay on the lesson card's download button.
@@ -331,13 +332,13 @@ export async function deleteUserQuiz(quizId) {
       return;
     }
 
-    const userContent = JSON.parse(getFromStorage("user_quizzes", "[]"));
+    const userContent = JSON.parse(getFromStorage(LIBRARY_KEY, "[]"));
     const target = userContent.find((q) => q.id === quizId);
     if (!target) return;
 
     const filteredQuizzes = userContent.filter((q) => q.id !== quizId);
     moveToTrash([target], qz(target, "title") || target.meta?.title || "امتحان بلا اسم");
-    setInStorage("user_quizzes", JSON.stringify(filteredQuizzes));
+    setInStorage(LIBRARY_KEY, JSON.stringify(filteredQuizzes));
 
     // Re-render the folder view
     renderRootCategories();
@@ -462,11 +463,11 @@ export function showUserContentActionsOverlay(quiz, triggerBtn) {
 }
 
 export function saveLocalItemMetadata(itemId, description, source) {
-  const items = JSON.parse(getFromStorage("user_quizzes", "[]"));
+  const items = JSON.parse(getFromStorage(LIBRARY_KEY, "[]"));
   const item = items.find((row) => (row.id || row.meta?.id) === itemId);
   if (!item) throw new Error("لم يتم العثور على العنصر في «محتواي».");
   item.meta = { ...(item.meta || {}), description, source, updatedAt: new Date().toISOString() };
-  if (!setInStorage("user_quizzes", JSON.stringify(items))) {
+  if (!setInStorage(LIBRARY_KEY, JSON.stringify(items))) {
     throw new Error("تعذّر حفظ التغييرات في التخزين المحلي.");
   }
   renderRootCategories();
@@ -514,7 +515,7 @@ export function showUserFolderActionsOverlay(row, triggerBtn) {
       { label: "تغيير العنوان", icon: RENAME_ICON_SVG, onClick: () => renameItem(id, title) },
     ]);
 
-    const contents = JSON.parse(getFromStorage("user_quizzes", "[]")).filter((r) => r.meta?.parentId === id);
+    const contents = JSON.parse(getFromStorage(LIBRARY_KEY, "[]")).filter((r) => r.meta?.parentId === id);
     menu.appendChild(createExamInfoSubmenu(
       [{ label: "العناصر", val: String(contents.length) }],
       async () => (await import("./folder-info-modal.js")).showLocalFolderInfoModal(id),

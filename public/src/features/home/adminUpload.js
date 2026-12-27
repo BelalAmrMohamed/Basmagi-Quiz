@@ -1760,8 +1760,8 @@ async function openAdminUploadModal(quizzes) { await _openWizard(Array.isArray(q
  * more EXISTING local courses (with everything nested inside them: folders
  * and quizzes) to the platform's top level in one wizard flow.
  * Flow: Track -> Review (+ multi-course disclaimer) -> Upload.
- * @param {Array} courseRows - selected user_quizzes rows with meta.type === "course"
- * @param {Array} userContent - full local user_quizzes collection, needed to
+ * @param {Array} courseRows - selected basmagi_library rows with meta.type === "course"
+ * @param {Array} userContent - full local basmagi_library collection, needed to
  *   walk each course's descendants
  */
 export async function openCourseUploadModal(courseRows, userContent) {
@@ -1825,9 +1825,9 @@ export async function openCourseUploadModal(courseRows, userContent) {
  * the platform.
  * Flow: Track -> Target course/subfolder -> Review -> Upload.
  * @param {{folders: Array, quizzes: Array, lessons?: Array, userContent: Array}} selection
- *   - folders: selected user_quizzes rows with meta.type === "folder"
+ *   - folders: selected basmagi_library rows with meta.type === "folder"
  *   - quizzes/lessons: selected plain items to upload alongside the folders
- *   - userContent: full local user_quizzes collection
+ *   - userContent: full local basmagi_library collection
  */
 export async function openFolderUploadModal({ folders, quizzes, lessons, notebooks, youtube, userContent }) {
   if (_overlay) return;
@@ -1890,12 +1890,12 @@ export async function openFolderUploadModal({ folders, quizzes, lessons, noteboo
 
 /**
  * Entry point for a local directory-picker import that targets the remote
- * DB directly (rather than user_quizzes) — currently unused by any wired-up
- * caller (the "استيراد مجلد من جهازك" action imports into user_quizzes
+ * DB directly (rather than basmagi_library) — currently unused by any wired-up
+ * caller (the "استيراد مجلد من جهازك" action imports into basmagi_library
  * instead; see uploadFolderForAdmins/importFolderTree in
  * user-content-folders.js), but kept available for a future "upload this
  * picked directory straight to the platform" action without going through
- * user_quizzes first.
+ * basmagi_library first.
  *
  * @param {{rootName: string, items: Array}} folderTree - same shape
  *   api/upload-quiz.js's folder mode expects for `items`.

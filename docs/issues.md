@@ -9,9 +9,9 @@ Issues in here have to be studies and tested well, then turned into a plan, befo
 
 ## Patches
 
-### AI Agent Editing Notebooks
-* Notebooks created/edited by the AI Agent may show this page: ![Screenshot](image.png).
-* Notebook in user content `/my-content` should get a "Apply edits" to apply the `Local edits` and reset the `Local edits` label.  
+### Notebook Page
+* The `.tools` for the top cell are not clickable, it's a weird bug. 
+* The `.nb-details-dialog` isn't centered: ![Screenshot](image.png).
 
 ---
 

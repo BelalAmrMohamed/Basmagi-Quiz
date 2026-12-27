@@ -33,6 +33,7 @@
 // without an import cycle.
 // =============================================================================
 
+import { LIBRARY_KEY } from "./library-key.js";
 export const REGISTRY_KEY = "bq_admin_accounts_v1";
 export const STATE_PREFIX = "bq_acct_state:";
 const PROFILE_PREFIX = "bq_acct_profile:"; // cached display name + picture per account
@@ -50,7 +51,7 @@ export const PER_USER_KEYS = [
   "user_avatar_image",
   "bq-nc-toasted", // notification-center.js: welcome toast already shown
   "user_quiz_drafts", // editor-drafts.js
-  "user_quizzes", // editor-drafts.js: local workspace
+  LIBRARY_KEY, // editor-drafts.js: local workspace
   "quiz_draft",
   "last_quiz_result",
   "quiz_mistakes_v1", // quiz-mistakes.js

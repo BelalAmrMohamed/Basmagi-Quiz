@@ -6,6 +6,7 @@
 // edits are autosaved locally by the runtime, scoped by notebook id + schema
 // version. Notebooks are unscored (no attempts / points / profile sync).
 // =============================================================================
+import { LIBRARY_KEY } from "../../shared/library-key.js";
 import { ensureSharedSupabaseClient } from "../../shared/supabaseClientRegistry.js";
 import { parseNotebookRoute, isUuid, prepareNotebook } from "./notebook-data.js";
 import { resolveNotebookLang, notebookText } from "../../shared/notebook-lang.js";
@@ -23,7 +24,9 @@ import "./image-tool-window.js";
 import "./notebook-output-controls.js";
 import "./notebook-menu-controls.js";
 import { mountNotebookAgent } from "./notebook-agent.js";
-import { applyCellsToLocalNotebook, buildNotebookContent } from "../home/local-notebook.js";
+import { buildNotebookContent, describeCellChanges } from "../home/local-notebook.js";
+import { addLocalApplyBar, addSaveStateShortcuts, addDetailsMenuItem, saveLocalDetails } from "./notebook-view-actions.js";
+import { showNotebookDownloadModal } from "../home/notebook-actions.js";
 
 const LOAD_TIMEOUT_MS = 15000;
 
@@ -76,7 +79,7 @@ const cellToPlain = (c) => ({ type: c.type, source: c.source, ...(typeof c.stdin
 /** Workspace (browser-only) notebook from «محتواي»: /notebook/<user_notebook_…>?type=user */
 function readLocalNotebookRow(ref) {
   let items;
-  try { items = JSON.parse(localStorage.getItem("user_quizzes") || "[]"); } catch { return null; }
+  try { items = JSON.parse(localStorage.getItem(LIBRARY_KEY) || "[]"); } catch { return null; }
   const r = Array.isArray(items) ? items.find((i) => (i.id || i.meta?.id) === ref && i.meta?.type === "notebook") : null;
   if (!r) return null;
   return {
@@ -141,14 +144,22 @@ async function init() {
     return showError(notebookText(lang, notebook.runtime === "cpp" && navigator.onLine === false ? "cppOffline" : "runtimeFailed"), { retry: init });
   }
 
-  let handle;
+  let handle, agent = null;
+  const currentCells = () => (handle?.getCells?.() || notebook.cells).map(cellToPlain);
   try {
     handle = runtime.mount({
       root: $("notebookRoot"),
       baseUrl: RUNTIME_CONFIG[notebook.runtime].base,
       notebook,
       lang,
-      onInfo: () => showNotebookInfoModal(row),
+      onInfo: () => showNotebookInfoModal(currentRow()),
+      onExport: () => showNotebookDownloadModal(currentRow(), null, { exportWithOutputs: handle.hasOutputs?.() ? (format) => handle.exportWithOutputs(format) : null }),
+      ...(document.documentElement.classList.contains("embed-mode") ? {} : { onAskCell: (n) => void agent?.askAboutCell(n) }),
+      onStaleLocal: async () => {
+        const ar = lang === "ar";
+        const ok = await _confirm(ar ? "تغيرت النسخة المحفوظة من هذا الدفتر (مثلاً بواسطة الباشــمبصمج) ولديك تعديلات لم تُطبَّق. هل تريد تحميل النسخة الجديدة؟ (ستفقد تعديلاتك)" : "The saved notebook changed (for example by the AI Agent) and you have unapplied edits. Load the new version? Your edits are discarded.");
+        if (ok) handle?.resetToPublished?.();
+      },
       renderMarkdown: (src) => renderSharedMarkdown(src),
       onPrompt: (message, value) => _prompt(message, value, { dismissOnBackdrop: false }),
       onNotice: (message) => window.dispatchEvent(new CustomEvent("notebook:notice", { detail: message })),
@@ -181,7 +192,15 @@ async function init() {
   $("contentArea").setAttribute("aria-busy", "false");
   const wsKey = isLocal ? ref : `pub_${notebook.id}`;
   let wsBridge = null;
-  mountNotebookAgent({ getHandle: () => handle, getBridge: () => wsBridge, notebook, lang });
+  // The notebook as it is on screen now, shaped like its stored row (info and download modals).
+  function currentRow() {
+    const content = { schemaVersion: 1, language: lang, cells: currentCells(), assets: notebook.assets };
+    const meta = { title: notebook.title, description: notebook.description, source: row.source || "" };
+    return isLocal
+      ? { ...row, meta: { ...row.meta, ...meta }, notebook: { runtime: notebook.runtime, content } }
+      : { ...row, ...meta, content };
+  }
+  agent = mountNotebookAgent({ getHandle: () => handle, getBridge: () => wsBridge, notebook, lang });
   window.__mlwebExport = {
     zip: () => exportNotebookZip({
       title: notebook.title, description: notebook.description, source: row.source || row.meta?.source || "", runtime: notebook.runtime, language: lang,
@@ -193,7 +212,28 @@ async function init() {
     addAdminApplyBar({ notebook, lang, wsKey, getHandle: () => handle, getCells: () => (handle?.getCells?.() || notebook.cells).map(cellToPlain) });
     if (row.course_id) void mountCourseNotebooksDropdown({ courseId: row.course_id, currentId: notebook.id, lang });
   }
-  if (isLocal) addLocalApplyBar({ notebook, id: ref, lang, getHandle: () => handle, getCells: () => (handle?.getCells?.() || notebook.cells).map(cellToPlain) });
+  const root = $("notebookRoot");
+  const applyDetails = (next) => {
+    Object.assign(notebook, { title: next.title, description: next.description });
+    Object.assign(row, next);
+    if (row.meta) Object.assign(row.meta, next);
+    const heading = root.querySelector("#nbTitle");
+    if (heading) heading.textContent = next.title;
+    document.title = `${next.title} | دفتر تفاعلي | منصة امتحانات بصمجي`;
+    showNotification(lang === "ar" ? "تم الحفظ" : "Saved", lang === "ar" ? "تم تحديث معلومات الدفتر." : "Notebook details updated.", "success");
+  };
+  if (isLocal) addLocalApplyBar({ root, notebook, id: ref, lang, getHandle: () => handle, getCells: currentCells });
+  addDetailsMenuItem({
+    root, lang,
+    canShow: () => isLocal || isAdminAuthenticated(),
+    getValues: () => ({ title: notebook.title, description: notebook.description, source: row.source }),
+    save: async (next) => {
+      if (isLocal) saveLocalDetails(ref, next, lang === "ar");
+      else await updatePublicDetails(notebook.id, next);
+      applyDetails(next);
+    },
+  });
+  addSaveStateShortcuts({ root, lang });
   restoreFiles(wsKey, notebook.assets).then((bridge) => {
     wsBridge = bridge;
     return bridge && import("./notebook-files-strip.js").then(({ mountFilesStrip }) => mountFilesStrip({
@@ -201,6 +241,18 @@ async function init() {
       getMeta: () => ({ title: notebook.title, description: notebook.description, source: row.source || "", runtime: notebook.runtime, language: lang, cells: (handle?.getCells?.() || notebook.cells).map(cellToPlain), assets: notebook.assets }),
     }));
   }).catch((e) => console.warn("[notebook-page] files strip failed:", e));
+}
+
+/** Admin: new title / description / source; the published cells are re-read so they are not overwritten. */
+async function updatePublicDetails(id, details) {
+  const fresh = await fetchNotebookRow(id);
+  if (!fresh) throw new Error("الدفتر غير موجود.");
+  const res = await fetch("/api/admin", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${getToken()}` },
+    body: JSON.stringify({ action: "update-notebook", id, runtime: fresh.runtime, content: fresh.content, ...details }),
+  });
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "فشل حفظ التعديلات.");
 }
 
 /** /notebook/new and /notebook/edit/<id>: the editor (and, for admins, publishing) loads on demand. */
@@ -267,61 +319,6 @@ function addCopyBar(nb, lang, getCells, wsKey) {
 }
 
 /**
- * «محتواي» notebooks: "Apply edits" in the notebook menu saves the current cells
- * into the item itself and clears the "Local edits" state.
- */
-function addLocalApplyBar({ notebook, id, lang, getHandle, getCells }) {
-  const ar = lang === "ar";
-  const root = $("notebookRoot");
-  const isEdited = () => !!getHandle()?.isLocallyEdited?.();
-  const sync = () => {
-    // There is no "published version" of a private notebook: it is simply saved.
-    const state = root.querySelector("#saveState");
-    if (state?.dataset.state === "published") state.textContent = ar ? "محفوظ في محتواي" : "Saved in My Content";
-    const btn = root.querySelector("[data-nb-apply-local]");
-    if (!btn) return;
-    btn.disabled = !isEdited();
-    btn.title = btn.disabled ? (ar ? "لا توجد تعديلات لتطبيقها" : "No changes to apply") : "";
-  };
-
-  const apply = async () => {
-    const ok = await _confirm(ar ? "حفظ التعديلات الحالية في هذا الدفتر؟ ستحل محل النسخة المحفوظة." : "Save the current edits into this notebook? They replace the saved version.");
-    if (!ok) return;
-    try {
-      const items = JSON.parse(localStorage.getItem("user_quizzes") || "[]");
-      const item = applyCellsToLocalNotebook(items, id, getCells());
-      localStorage.setItem("user_quizzes", JSON.stringify(items));
-      notebook.cells = item.notebook.content.cells;
-      getHandle()?.markPublished?.();
-      showNotification(ar ? "تم الحفظ" : "Saved", ar ? "تم تطبيق التعديلات على الدفتر." : "Your edits were applied to the notebook.", "success");
-    } catch (e) {
-      const message = e.message === "not-found" ? (ar ? "الدفتر لم يعد موجوداً في محتواي." : "This notebook is no longer in My Content.") : e.message;
-      showNotification(ar ? "تعذر الحفظ" : "Could not save", message, "error");
-    }
-  };
-
-  const inject = () => {
-    const menu = root.querySelector(".toolbar-menu-items");
-    if (!menu || menu.querySelector("[data-nb-apply-local]")) return;
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.setAttribute("role", "menuitem");
-    btn.dataset.nbApplyLocal = "";
-    btn.textContent = ar ? "تطبيق التعديلات" : "Apply edits";
-    btn.addEventListener("click", () => {
-      btn.closest("details")?.removeAttribute("open");
-      void apply();
-    });
-    menu.append(btn);
-    sync();
-  };
-  new MutationObserver(inject).observe(root, { childList: true, subtree: true });
-  root.addEventListener("mlweb:savestate", sync);
-  inject();
-  sync();
-}
-
-/**
  * Admin-only "Apply to Public" button in the notebook toolbar (#bar).
  * Lets admins push live edits from /notebook/:ref directly to notebook_public via /api/admin.
  */
@@ -355,8 +352,8 @@ function addAdminApplyBar({ notebook, lang, wsKey, getHandle, getCells }) {
     const cells = getCells();
     const ok = await _confirm(
       ar
-        ? `هل تريد تطبيق التعديلات الحالية (${cells.length} خلية) على الدفتر العام المنشور "${notebook.title}"؟`
-        : `Apply current changes (${cells.length} cells) to the live public notebook "${notebook.title}"?`,
+        ? `هل تريد تطبيق التعديلات على الدفتر العام المنشور "${notebook.title}"؟ ${describeCellChanges(notebook.cells, cells, true)}`
+        : `Apply your changes to the live public notebook "${notebook.title}"? ${describeCellChanges(notebook.cells, cells, false)}`,
     );
     if (!ok) return;
     busy = true;

@@ -5,6 +5,7 @@
 // shimmer as the course info modal.
 // ============================================================================
 
+import { LIBRARY_KEY } from "../../shared/library-key.js";
 import { getFromStorage } from "../../shared/storage-helpers.js";
 import { getCourseContentsStats } from "./course-actions.js";
 import {
@@ -65,7 +66,7 @@ export function showFolderInfoModal(folder) {
 export function showLocalFolderInfoModal(itemId) {
   let rows = [];
   try {
-    rows = JSON.parse(getFromStorage("user_quizzes", "[]"));
+    rows = JSON.parse(getFromStorage(LIBRARY_KEY, "[]"));
   } catch (_) {
     rows = [];
   }

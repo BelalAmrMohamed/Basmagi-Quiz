@@ -34,6 +34,10 @@ export interface ShellHandle {
   isLocallyEdited(): boolean;
   /** Make the current cells the new published baseline (host just applied them to the public notebook) and reset #saveState. */
   markPublished(): void;
+  /** True when some code cell has output on screen. */
+  hasOutputs(): boolean;
+  /** Download the notebook with the outputs currently on screen. */
+  exportWithOutputs(format: 'ipynb' | 'script' | 'html'): void;
   clearCodeCells(): void;
   /** Read-only snapshot for assistants: each cell with its latest printed output and challenge status. */
   describe(): CellDescription[];
@@ -182,7 +186,7 @@ export function mountShell(engine: Engine, opts: MountOptions, extraAr: Record<s
     focusEditor: (id) => { focusEditorId = id; render(); },
     focusCard: (id) => { focusCardId = id; render(); },
     leaveEditor, jumpToLine, runCell, runFromEditor, runAll, stop, resetWorkspace, resetToPublished, isLocallyEdited: () => isLocallyEdited(), clearCodeCells, resetChallenge, replaceCells,
-    openHelp: () => dialogs.help(), openExport: () => exportDialog.open(), openImage: (o) => imageTool?.open(o),
+    openHelp: () => dialogs.help(), openExport: () => (opts.onExport ? opts.onExport() : exportDialog.open()), openImage: (o) => imageTool?.open(o),
     get figureWindows() { return figureWindows; },
     imagesInWindows: () => imagesInWindows,
     setImagesInWindows(on) { imagesInWindows = on; writeImagesInWindows(on); scheduleRender(); },
@@ -289,7 +293,7 @@ export function mountShell(engine: Engine, opts: MountOptions, extraAr: Record<s
       const stale = j && !Array.isArray(j) && j.pub && j.pub !== publishedHash;
       // The author republished and the reader never edited: show the new version.
       if (stale && hashCells(cells) === j.pub) return null;
-      if (stale) setTimeout(() => notify(t('This notebook was updated by the author. Your local edits were kept; use "Reset to published version" to see the new one.')), 0);
+      if (stale) setTimeout(() => (opts.onStaleLocal ? opts.onStaleLocal() : notify(t('This notebook was updated by the author. Your local edits were kept; use "Reset to published version" to see the new one.'))), 0);
       const pub = published();
       return cells.map((x: any) => {
         const c = mkCell(x.type, x.src);
@@ -825,6 +829,8 @@ export function mountShell(engine: Engine, opts: MountOptions, extraAr: Record<s
     resetToPublished,
     isLocallyEdited,
     markPublished,
+    hasOutputs: () => exportDialog.hasOutputs(),
+    exportWithOutputs: (format) => exportDialog.run(format, true),
     clearCodeCells,
     describe: () => state.cells.map(describeCell),
     async figureImages(n) {

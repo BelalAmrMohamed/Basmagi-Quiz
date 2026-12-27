@@ -19,6 +19,7 @@
 // runtime global loaded via a non-module <script> tag — no import for it.
 // ============================================================================
 
+import { LIBRARY_KEY } from "../../shared/library-key.js";
 import { isAIAgentPath } from "../../components/ai-agent/ai-agent-route.js";
 import { getManifest } from "../../shared/quizManifest.js";
 import {
@@ -235,7 +236,7 @@ export function restoreViewFromURL() {
       });
 
     if (extraSegments.length > 0) {
-      const userContent = JSON.parse(getFromStorage("user_quizzes", "[]"));
+      const userContent = JSON.parse(getFromStorage(LIBRARY_KEY, "[]"));
       const stack = [];
       let parentId = null;
       let resolved = true;
@@ -298,8 +299,8 @@ export function restoreViewFromURL() {
       });
 
     if (segments.length > 0) {
-      // Sequentially match each slug against the stored user_quizzes
-      const userContent = JSON.parse(getFromStorage("user_quizzes", "[]"));
+      // Sequentially match each slug against the stored basmagi_library
+      const userContent = JSON.parse(getFromStorage(LIBRARY_KEY, "[]"));
       const stack = [];
       let parentId = null;
       let resolved = true;

@@ -162,6 +162,12 @@
   border-color: var(--jp-sel);
 }
 
+.mlweb .info-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .mlweb #saveState {
   display: inline-block;
   margin-inline-start: 6px;

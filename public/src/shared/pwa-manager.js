@@ -12,6 +12,7 @@
  *   - Intercept beforeinstallprompt (side-menu.js owns that).
  */
 
+import { LIBRARY_KEY } from "./library-key.js";
 import { initOfflineBanner } from "../components/offline-banner/offline-banner.js";
 
 let swRegistration = null;
@@ -34,7 +35,7 @@ export function isInstalledApp() {
 
 /** «محتواي» holds at least one local quiz / lesson / notebook. A length check: the JSON can be large, never parse it here. */
 function hasLocalContent() {
-  const raw = safeGet("user_quizzes");
+  const raw = safeGet(LIBRARY_KEY);
   return !!raw && raw.length > 2;
 }
 

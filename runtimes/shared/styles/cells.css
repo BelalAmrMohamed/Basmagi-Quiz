@@ -37,7 +37,7 @@
 
 .mlweb .cell .tools {
   position: absolute;
-  z-index: 3;
+  z-index: 6;
   top: 8px;
   inset-inline-end: 10px;
   display: flex;
@@ -172,10 +172,22 @@
     transform 0.12s ease;
 }
 
-.mlweb :is(.cell:hover .cell-insert, .cell:focus-within .cell-insert) {
+.mlweb :is(.cell:hover > .cell-insert, .cell:focus-within > .cell-insert, .cell-insert-zone:hover .cell-insert, .cell-insert-zone:focus-within .cell-insert) {
   opacity: 1;
   pointer-events: auto;
   transform: translate(-50%, -50%);
+}
+
+.mlweb .cell-insert-zone {
+  position: absolute;
+  z-index: 4;
+  inset-inline: 0;
+  bottom: calc(100% + 1px);
+  height: var(--cell-gap);
+}
+
+.mlweb .cell-insert-zone .cell-insert {
+  top: 50%;
 }
 
 .mlweb .cell-insert button {

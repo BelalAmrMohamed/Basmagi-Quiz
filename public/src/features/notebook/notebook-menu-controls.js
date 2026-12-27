@@ -2,6 +2,7 @@ const MENU_SELECTOR = ".mlweb details.cell-menu, .mlweb details.toolbar-menu";
 const MENU_CONTENT_SELECTOR = ".cell-menu-items, .toolbar-menu-items";
 const MENU_GAP = 6;
 const VIEWPORT_GAP = 8;
+const MIN_MENU_HEIGHT = 80;
 
 let activeMenu = null;
 
@@ -32,7 +33,7 @@ function safeBand(details, viewportHeight, edge) {
       if (r.height && r.top <= edge + 1 && r.bottom > 0) top = Math.max(top, r.bottom + edge);
     }
   }
-  return { top, bottom: Math.max(top + 80, bottom) };
+  return { top, bottom: Math.max(top + MIN_MENU_HEIGHT, bottom) };
 }
 
 function positionMenu(details) {
@@ -87,7 +88,7 @@ function positionMenu(details) {
     { top: anchor.bottom + MENU_GAP, available: below, preference: 0 },
     { top: anchor.top - MENU_GAP, available: above, preference: 1 },
   ].flatMap(({ top, available, preference }) => xs.map((left) => {
-    const height = Math.min(naturalHeight, Math.max(0, Math.min(band.bottom - band.top, available)));
+    const height = Math.min(naturalHeight, Math.max(MIN_MENU_HEIGHT, Math.min(band.bottom - band.top, available)));
     const rawTop = preference === 0 ? top : top - height;
     const y = Math.max(band.top, Math.min(band.bottom - height, rawTop));
     const overlap = triggers.reduce((area, rect) => {

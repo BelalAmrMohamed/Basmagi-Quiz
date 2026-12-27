@@ -1,11 +1,11 @@
 // ============================================================================
 // public/src/features/home/user-content-trash.js
 // LOCAL ("محتواي") TRASH — client-side soft-delete for the localStorage-only
-// user_quizzes tree. See docs/plans/Admin actions and deletion flow for
+// basmagi_library tree. See docs/plans/Admin actions and deletion flow for
 // quizzes.md §4 for the full design rationale; this is that section's Step 8.
 //
 // There is no server table backing "محتواي" at all (it's pure
-// localStorage), so this trash is a second bucket — a new "user_quizzes_trash"
+// localStorage), so this trash is a second bucket — a new "basmagi_library_trash"
 // key — rather than a server-side soft-delete flag. That also means there is
 // no cron/job runner to enforce retention: expiry is enforced lazily, via
 // sweepExpiredUserContentTrash(), called once whenever the trash is opened
@@ -23,11 +23,12 @@
 // if the underlying item's title can't be looked up any other way.
 // ============================================================================
 
+import { LIBRARY_KEY, LIBRARY_TRASH_KEY, LIBRARY_TRASH_RETENTION_KEY } from "../../shared/library-key.js";
 import { getFromStorage, setInStorage } from "../../shared/storage-helpers.js";
 import { hasSameLevelCollision } from "./user-content-folders.js";
 
-const TRASH_KEY = "user_quizzes_trash";
-const RETENTION_SETTING_KEY = "user_quizzes_trash_retention_days";
+const TRASH_KEY = LIBRARY_TRASH_KEY;
+const RETENTION_SETTING_KEY = LIBRARY_TRASH_RETENTION_KEY;
 const DEFAULT_RETENTION_DAYS = 30;
 
 /** Local retention setting (days), editable from the trash panel — a plain
@@ -65,7 +66,7 @@ function writeTrash(entries) {
 
 /**
  * Moves a set of full row snapshots into the trash as one batch. Caller is
- * responsible for having already removed them from `user_quizzes` (mirrors
+ * responsible for having already removed them from `basmagi_library` (mirrors
  * how deleteFolder()/deleteUserQuiz() already read-modify-write that key
  * themselves) — this only appends to the trash bucket.
  * @param {object[]} items - full row snapshots (meta/stats/questions intact,
@@ -125,10 +126,10 @@ export function hasTrashBatch(batchId) {
 }
 
 /**
- * Restores one trashed batch back into `user_quizzes`.
+ * Restores one trashed batch back into `basmagi_library`.
  *
  * Parent resolution: every item in the batch keeps its original
- * `meta.parentId`. If that parent still exists in `user_quizzes` (i.e. it
+ * `meta.parentId`. If that parent still exists in `basmagi_library` (i.e. it
  * wasn't itself part of this trashed batch and wasn't separately deleted),
  * items restore right back where they were. If the *root* item of the batch
  * (the one whose parent is outside the batch — for a single quiz that's
@@ -151,14 +152,14 @@ export function restoreTrashBatch(batchId) {
     const entry = findEntry(trash, batchId);
     if (!entry) return { ok: false, reason: "لم يتم العثور على العنصر في سلة المهملات." };
 
-    const userContent = JSON.parse(getFromStorage("user_quizzes", "[]"));
+    const userContent = JSON.parse(getFromStorage(LIBRARY_KEY, "[]"));
     const liveIds = new Set(userContent.map((q) => q.id || q.meta?.id).filter(Boolean));
     const batchIds = new Set(entry.items.map((it) => it.id || it.meta?.id).filter(Boolean));
 
     entry.items.forEach((item) => {
         if (!item.meta) return;
         const originalParentId = item.meta.parentId || null;
-        // Only re-root items whose parent is neither still live in user_quizzes
+        // Only re-root items whose parent is neither still live in basmagi_library
         // NOR another item being restored in this same batch (that relationship
         // is restored intact regardless of whether the parent also currently
         // exists elsewhere).
@@ -188,7 +189,7 @@ export function restoreTrashBatch(batchId) {
         userContent.push(item);
     });
 
-    setInStorage("user_quizzes", JSON.stringify(userContent));
+    setInStorage(LIBRARY_KEY, JSON.stringify(userContent));
 
     const remaining = trash.filter((e) => e.batchId !== batchId);
     writeTrash(remaining);

@@ -7,7 +7,7 @@
 //
 // Two distinct data sources this resolves against:
 //   - User-created quizzes/folders/courses: live entirely in the browser's
-//     localStorage (`user_quizzes`, one flat array, see
+//     localStorage (`basmagi_library`, one flat array, see
 //     user-content-folders.js). Fully resolvable client-side — this module
 //     builds a real summary (question count/types for a quiz, child counts
 //     for a folder/course) from data already on hand.
@@ -39,7 +39,7 @@ import {
 import { handleAttachmentToolCall } from "./ai-agent-attachment-tools.js";
 
 /**
- * Resolves a user-created quiz/folder/course id (from `user_quizzes`) into
+ * Resolves a user-created quiz/folder/course id (from `basmagi_library`) into
  * the {kind, id, title, summary, source} shape panel.addPendingAttachment
  * expects. Returns null if the id can't be found (e.g. stale reference —
  * deleted since the card was rendered), so callers can no-op rather than

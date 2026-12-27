@@ -57,6 +57,7 @@ export function renderCell(ctx: Ctx, c: UiCell, i: number): HTMLElement {
   const options = h('details', { class: 'cell-menu' },
     h('summary', { title: t('Cell options'), 'aria-label': t('Cell options') }, moreDotsIcon(14)),
     h('div', { class: 'cell-menu-items' },
+      ...(ctx.opts.onAskCell ? [menuItem(t('Ask El-Bashmebasmag'), () => ctx.opts.onAskCell?.(i + 1))] : []),
       menuItem(t('Insert code cell above'), insertAt('code', 0), 'A'),
       menuItem(t('Insert text cell above'), insertAt('md', 0)),
       menuItem(t('Insert code cell below'), insertAt('code', 1), 'B'),
@@ -162,6 +163,13 @@ export function renderCell(ctx: Ctx, c: UiCell, i: number): HTMLElement {
     h('span', { class: 'run-time' }),
     h('div', { class: 'run-tip', hidden: true })) : null;
   el.append(outs, ...(footer ? [footer] : []), insert);
+  // Above the first cell there is no previous cell to own an insert row, so it gets its own hover strip.
+  if (i === 0) {
+    el.append(h('div', { class: 'cell-insert-zone' },
+      h('div', { class: 'cell-insert', role: 'group', 'aria-label': t('Insert a cell above') },
+        h('button', { title: t('Insert code cell above'), onclick: insertAt('code', 0) }, t('+ Code')),
+        h('button', { title: t('Insert text cell above'), onclick: insertAt('md', 0) }, t('+ Text')))));
+  }
   return el;
 }
 

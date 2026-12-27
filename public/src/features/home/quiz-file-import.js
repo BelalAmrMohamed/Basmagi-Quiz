@@ -4,6 +4,7 @@
 // inline create-quiz modal drop-zone.
 // ============================================================================
 
+import { LIBRARY_KEY } from "../../shared/library-key.js";
 import { getFromStorage, setInStorage } from "../../shared/storage-helpers.js";
 import { parseQuizJson } from "../../shared/quiz-json.js";
 import { buildUserQuizEntry } from "./quiz-schema.js";
@@ -104,7 +105,7 @@ export function quizzesFromParsedJson(data, titleFallback = "Quiz") {
 }
 
 /**
- * Import one or more .json quiz files into localStorage user_quizzes.
+ * Import one or more .json quiz files into localStorage basmagi_library.
  *
  * @param {File[]} files
  * @param {{ refresh?: boolean }} [options]
@@ -133,7 +134,7 @@ export async function importJsonQuizFiles(files, { refresh = true } = {}) {
 
   if (!validFiles.length) return 0;
 
-  const existingQuizzes = JSON.parse(getFromStorage("user_quizzes", "[]"));
+  const existingQuizzes = JSON.parse(getFromStorage(LIBRARY_KEY, "[]"));
   let importedCount = 0;
   // Names skipped for colliding with an existing root-level quiz (or with
   // another file already imported earlier in this same batch — checked
@@ -211,7 +212,7 @@ export async function importJsonQuizFiles(files, { refresh = true } = {}) {
             ? `${importedCount} امتحانات`
             : `${importedCount} امتحان`;
 
-    setInStorage("user_quizzes", JSON.stringify(existingQuizzes));
+    setInStorage(LIBRARY_KEY, JSON.stringify(existingQuizzes));
     showNotification(
       "تم الإنشاء",
       `تم إنشاء ${quizCountText} في "محتواي"`,

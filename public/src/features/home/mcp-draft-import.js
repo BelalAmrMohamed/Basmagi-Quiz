@@ -3,7 +3,7 @@
 // MCP draft links open «محتواي» directly: /my-content?draft=<code>
 //
 // The link used to open a creator page pre-filled. Now the item is saved into
-// «محتواي» (localStorage "user_quizzes", root level) the moment the link is
+// «محتواي» (localStorage "basmagi_library", root level) the moment the link is
 // opened — no editor, no confirmation, no admin review (notebooks included).
 // Anyone can open a link, exactly as before; only the destination changed.
 //
@@ -16,6 +16,7 @@
 //      workspace, delete the server draft, clean the URL;
 //   4. remember the new id so the grid can highlight it (takePendingHighlight).
 // =============================================================================
+import { LIBRARY_KEY } from "../../shared/library-key.js";
 import { getFromStorage, setInStorage } from "../../shared/storage-helpers.js";
 import { parseQuizJson } from "../../shared/quiz-json.js";
 import { cleanSource } from "../../shared/content-rules.js";
@@ -101,7 +102,7 @@ function rememberImported(code, id) {
 
 const readItems = () => {
   try {
-    const a = JSON.parse(getFromStorage("user_quizzes", "[]"));
+    const a = JSON.parse(getFromStorage(LIBRARY_KEY, "[]"));
     return Array.isArray(a) ? a : [];
   } catch {
     return [];
@@ -250,7 +251,7 @@ export async function importMcpDraftFromUrl() {
     const { entry, title } = build(draft.payload, items);
     const id = entry.id || entry.meta?.id;
 
-    if (!setInStorage("user_quizzes", JSON.stringify([...items, entry]))) {
+    if (!setInStorage(LIBRARY_KEY, JSON.stringify([...items, entry]))) {
       throw withGuide(new Error("تعذّر الحفظ محلياً. قد تكون مساحة التخزين ممتلئة."), "itemMissing");
     }
     rememberImported(code, id);

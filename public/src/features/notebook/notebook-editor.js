@@ -4,6 +4,8 @@
 // this file owns the details form, validation and saving. Everyone saves to the
 // local "My Content" «محتواي». Only an admin arriving with ?draft= (MCP) or
 // /notebook/edit/<platform id> publishes through /api/admin.
+import { showNotebookDownloadModal } from "../home/notebook-actions.js";
+import { LIBRARY_KEY } from "../../shared/library-key.js";
 import { getToken, isAdminAuthenticated } from "../../shared/adminAuth.js";
 import { ensureSharedSupabaseClient } from "../../shared/supabaseClientRegistry.js";
 import { fetchImportDraft, getDraftAssets, consumeImportDraft } from "../../shared/import-draft.js";
@@ -32,6 +34,7 @@ let state = M.emptyNotebook();
 let editId = null;
 let localMode = true; // false only for admin platform publishing
 let handle = null; // runtime mount handle
+let agent = null; // the floating assistant button (askAboutCell)
 let bridge = null; // workspace (IndexedDB) bridge — files are NOT sent anywhere until an admin publishes
 let mountedLang = "";
 let mountedRuntime = "";
@@ -73,7 +76,7 @@ const STR = {
 };
 const t = (k, ...a) => { const v = STR[state.language]?.[k] ?? STR.en[k]; return typeof v === "function" ? v(...a) : v; };
 
-const readLocal = () => { try { const a = JSON.parse(localStorage.getItem("user_quizzes") || "[]"); return Array.isArray(a) ? a : []; } catch { return []; } };
+const readLocal = () => { try { const a = JSON.parse(localStorage.getItem(LIBRARY_KEY) || "[]"); return Array.isArray(a) ? a : []; } catch { return []; } };
 
 function saveLocal(payload) {
   const items = readLocal();
@@ -93,7 +96,7 @@ function saveLocal(payload) {
       stats: body.stats, notebook: body.notebook, passwordHash: null, questions: []
     });
   }
-  try { localStorage.setItem("user_quizzes", JSON.stringify(items)); } catch { return "تعذّر الحفظ محلياً. قد تكون مساحة التخزين ممتلئة."; }
+  try { localStorage.setItem(LIBRARY_KEY, JSON.stringify(items)); } catch { return "تعذّر الحفظ محلياً. قد تكون مساحة التخزين ممتلئة."; }
   return null;
 }
 
@@ -198,6 +201,8 @@ async function mountEditor() {
       mode: "edit",
       lang: state.language,
       renderMarkdown: (src) => renderSharedMarkdown(src),
+      onExport: () => openExportModal(),
+      ...(document.documentElement.classList.contains("embed-mode") ? {} : { onAskCell: (n) => void agent?.askAboutCell(n) }),
       notebook: { id: editId || "draft", title: state.title, schemaVersion: 1, runtime: state.runtime, cells: state.cells.map((c, i) => ({ id: c.id || `cell-${i + 1}`, ...cellToPlain(c) })) },
       onChange: (cells) => { state = { ...state, cells: cells.map(cellToPlain) }; markDirty(); },
       onNotice: (m) => showNotification("", m, "info"),
@@ -206,6 +211,17 @@ async function mountEditor() {
   } finally {
     if (mountVersion === editorMountVersion) setEditorLoading(false);
   }
+}
+
+/** Same download modal as the home page, for what is in the editor right now. */
+function openExportModal() {
+  readMeta();
+  const row = {
+    id: editId || "draft",
+    meta: { title: state.title.trim() || "notebook", description: state.description, source: state.source },
+    notebook: { runtime: state.runtime, content: { schemaVersion: 1, language: state.language, cells: currentCells(), assets: state.assets } },
+  };
+  showNotebookDownloadModal(row, null, { exportWithOutputs: handle?.hasOutputs?.() ? (format) => handle.exportWithOutputs(format) : null });
 }
 
 /** Workspace files an MCP draft carries (temporary Storage, signed URLs): copied into the browser workspace. */
@@ -348,7 +364,7 @@ export async function startEditor(edit = null) {
   applyChrome();
   try { await mountEditor(); } catch { showIssues(t("loadFail"), [t("runtimeFail")]); }
   void loadDraftAssets();
-  mountNotebookAgent({ getHandle: () => handle, getBridge: () => bridge, getNotebook: () => ({ title: state.title.trim() || "Untitled notebook", runtime: state.runtime, language: state.language, assets: state.assets }) });
+  agent = mountNotebookAgent({ getHandle: () => handle, getBridge: () => bridge, getNotebook: () => ({ title: state.title.trim() || "Untitled notebook", runtime: state.runtime, language: state.language, assets: state.assets }) });
   import("./notebook-files-strip.js").then(({ mountFilesStrip }) => mountFilesStrip({
     before: $("cnbEditor"), lang: "en", bridge,
     getMeta: () => { readMeta(); return { title: state.title.trim() || "notebook", description: state.description, source: state.source, runtime: state.runtime, language: state.language, cells: currentCells(), assets: state.assets }; },

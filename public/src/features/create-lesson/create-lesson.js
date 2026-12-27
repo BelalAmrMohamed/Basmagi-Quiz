@@ -1,3 +1,4 @@
+import { LIBRARY_KEY } from "../../shared/library-key.js";
 import { handleReadOnlyLibraryToolCall } from "../../components/ai-agent/ai-agent-readonly-tools.js";
 // =============================================================================
 // public/src/features/create-lesson/create-lesson.js
@@ -7,10 +8,10 @@ import { handleReadOnlyLibraryToolCall } from "../../components/ai-agent/ai-agen
 //
 // This page is deliberately a sibling of create-quiz.js and behaves like it:
 //   * Lessons are created for EVERYONE (no admin gate) and are saved into the
-//     user's own workspace "محتواي" — the `user_quizzes` localStorage list —
+//     user's own workspace "محتواي" — the `basmagi_library` localStorage list —
 //     exactly like a quiz. There is no course/folder picker: placement inside
 //     «محتواي» is done afterwards with the workspace's own move/organize UI.
-//   * Auto-save keeps a draft row in `user_quizzes` (meta.type = "draft" while
+//   * Auto-save keeps a draft row in `basmagi_library` (meta.type = "draft" while
 //     work-in-progress, promoted to meta.type = "lesson" on حفظ), the same
 //     lifecycle create-quiz uses.
 //   * A single fixed global Markdown + LaTeX bar (#globalMdBar) formats
@@ -83,7 +84,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
  */
 let lessonData = emptyLessonData();
 
-/** id of the current draft row in user_quizzes (meta.type === "draft"), or null. */
+/** id of the current draft row in basmagi_library (meta.type === "draft"), or null. */
 let currentDraftId = null;
 /** id of an already-saved local lesson row being edited (?edit=<id>), or null. */
 let editingLessonId = null;
@@ -142,7 +143,7 @@ function _cleanupMenuKeyboard(dropdown) {
 // =============================================================================
 // LOCAL STORAGE MODEL — the "محتواي" workspace
 // =============================================================================
-// Rows live in the same `user_quizzes` array quizzes/folders/courses use, so
+// Rows live in the same `basmagi_library` array quizzes/folders/courses use, so
 // the workspace's collision, move, rename and trash machinery treats a lesson
 // like any other item:
 //
@@ -153,7 +154,7 @@ function _cleanupMenuKeyboard(dropdown) {
 // screen — which lists every meta.type === "draft" row as a quiz draft —
 // never mistakes an unfinished lesson for an unfinished quiz.
 
-const USER_ITEMS_KEY = "user_quizzes";
+const USER_ITEMS_KEY = LIBRARY_KEY;
 const LESSON_TYPE = "lesson";
 const LESSON_DRAFT_TYPE = "draft-lesson";
 
@@ -384,7 +385,7 @@ window.performRedo = function () {
 };
 
 // =============================================================================
-// AUTOSAVE — debounced write of the working lesson into user_quizzes
+// AUTOSAVE — debounced write of the working lesson into basmagi_library
 // =============================================================================
 // Same lifecycle as create-quiz.js:
 //   * a brand-new lesson autosaves as a "draft-lesson" row (currentDraftId);
@@ -951,7 +952,7 @@ async function loadQuizExamList() {
 }
 
 // =============================================================================
-// ENTRY SCREEN — recent drafts + saved lessons (from user_quizzes, like create-quiz)
+// ENTRY SCREEN — recent drafts + saved lessons (from basmagi_library, like create-quiz)
 // =============================================================================
 
 function showEntryScreen() {
@@ -3675,7 +3676,7 @@ function validateLesson() {
 // SAVE — promote the draft to a real lesson in "محتواي"
 // =============================================================================
 // Same flow as create-quiz.js's saveLocally():
-//   * validate, then write the row into user_quizzes;
+//   * validate, then write the row into basmagi_library;
 //   * a new lesson is checked against same-level name collisions (root level —
 //     it is filed in the workspace root; the user moves it afterwards with the
 //     workspace's normal organize/move UI) and the draft row is removed;

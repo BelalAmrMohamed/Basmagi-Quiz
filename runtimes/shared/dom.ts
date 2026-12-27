@@ -62,3 +62,15 @@ export function download(name: string, blob: Blob) {
 
 export const esc = (s: string) => s.replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]!));
 export const fmtBytes = (n: number) => (n < 1024 ? n + ' B' : (n / 1024).toFixed(1) + ' KB');
+
+export function infoIcon(size = 15): SVGSVGElement {
+  const ns = 'http://www.w3.org/2000/svg';
+  const s = document.createElementNS(ns, 'svg');
+  for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', width: String(size), height: String(size), fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'aria-hidden': 'true', class: 'info-icon' })) s.setAttribute(k, v);
+  const circle = document.createElementNS(ns, 'circle');
+  for (const [k, v] of Object.entries({ cx: '12', cy: '12', r: '10' })) circle.setAttribute(k, v);
+  const path = document.createElementNS(ns, 'path');
+  path.setAttribute('d', 'M12 16v-5M12 8h.01');
+  s.append(circle, path);
+  return s;
+}

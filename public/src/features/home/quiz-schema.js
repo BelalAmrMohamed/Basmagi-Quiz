@@ -4,6 +4,7 @@
 // schemas, normalizing legacy question shapes, and building new entries.
 // ============================================================================
 
+import { LIBRARY_KEY } from "../../shared/library-key.js";
 import { inferQuestionType } from "../../shared/rate-answers.js";
 import { getFromStorage, setInStorage } from "../../shared/storage-helpers.js";
 import { hasSameLevelCollision } from "./user-content-folders.js";
@@ -113,7 +114,7 @@ export function formatQuestionTypesForDownload(questionTypes) {
 }
 
 /**
- * Save a newly-created quiz into "user_quizzes" localStorage — the single
+ * Save a newly-created quiz into "basmagi_library" localStorage — the single
  * source of truth for "create a new user quiz and persist it" used by both
  * the manual paste-JSON modal (create-quiz-modal.js) and the AI Helper's
  * create_quiz tool call (user-content-view.js). Callers are responsible for
@@ -128,7 +129,7 @@ export function formatQuestionTypesForDownload(questionTypes) {
  *   duplicate blocks the save.
  */
 export function saveNewUserQuiz(parsed, titleFallback, parentId = null) {
-  const quizzes = JSON.parse(getFromStorage("user_quizzes", "[]"));
+  const quizzes = JSON.parse(getFromStorage(LIBRARY_KEY, "[]"));
   const title = (parsed.meta?.title || titleFallback || "Untitled").trim();
 
   if (hasSameLevelCollision(quizzes, { type: "quiz", title, parentId: parentId || null })) {
@@ -138,6 +139,6 @@ export function saveNewUserQuiz(parsed, titleFallback, parentId = null) {
   const quizId = crypto.randomUUID();
   const entry = buildUserQuizEntry(quizId, parsed, titleFallback, parentId);
   quizzes.push(entry);
-  setInStorage("user_quizzes", JSON.stringify(quizzes));
+  setInStorage(LIBRARY_KEY, JSON.stringify(quizzes));
   return entry;
 }

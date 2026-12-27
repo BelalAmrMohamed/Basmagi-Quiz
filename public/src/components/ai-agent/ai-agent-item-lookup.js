@@ -1,7 +1,7 @@
 // =============================================================================
 // public/src/components/ai-agent/ai-agent-item-lookup.js
 // Pure data-lookup helpers for user-created quizzes/folders/courses
-// (`user_quizzes` in localStorage) — split out of
+// (`basmagi_library` in localStorage) — split out of
 // ai-agent-attach-launcher.js so it has ZERO dependency on ai-agent.js
 // (openAIAgentModal/getChatPanelForPageKey). ai-agent-chat.js's own header
 // comment explicitly says it stays a self-contained "takes everything via
@@ -18,6 +18,7 @@
 // resolveUserItemById here) rather than duplicating the lookup logic.
 // =============================================================================
 
+import { LIBRARY_KEY } from "../../shared/library-key.js";
 import { getFromStorage } from "../../shared/storage-helpers.js";
 import { qz } from "../../features/home/quiz-schema.js";
 import { getFolderContentsCount } from "../../features/home/folder-counts.js";
@@ -32,14 +33,14 @@ const isYoutubeType = (type) => type === "youtube_video" || type === "youtube_pl
 export const USER_ROOT_ID = "user-content-root";
 
 /**
- * Reads the flat user_quizzes array from localStorage. Failure-safe (bad
+ * Reads the flat basmagi_library array from localStorage. Failure-safe (bad
  * JSON, storage unavailable) — callers degrade to an empty list rather
  * than throwing.
  * @returns {object[]}
  */
 export function readUserContent() {
   try {
-    return JSON.parse(getFromStorage("user_quizzes", "[]")) || [];
+    return JSON.parse(getFromStorage(LIBRARY_KEY, "[]")) || [];
   } catch {
     return [];
   }
@@ -49,7 +50,7 @@ export function readUserContent() {
  * Builds a compact plain-text summary for a single quiz — question count
  * per type, so the assistant has something concrete to reason about
  * without the full question/answer payload inlined into the conversation.
- * @param {object} quiz - a user_quizzes entry (meta/stats/questions shape)
+ * @param {object} quiz - a basmagi_library entry (meta/stats/questions shape)
  * @returns {string}
  */
 export function summarizeQuiz(quiz) {
@@ -65,7 +66,7 @@ export function summarizeQuiz(quiz) {
 /**
  * Compact plain-text summary for a lesson: section/question counts, and the
  * section titles so the assistant can orient itself without the full body.
- * @param {object} lesson - a user_quizzes entry with meta.type === "lesson"
+ * @param {object} lesson - a basmagi_library entry with meta.type === "lesson"
  * @returns {string}
  */
 export function summarizeLesson(lesson) {

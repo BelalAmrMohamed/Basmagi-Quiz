@@ -6,6 +6,7 @@
 // touches the page. The folder to save into is always passed in as parentId.
 // =============================================================================
 
+import { LIBRARY_KEY } from "../../shared/library-key.js";
 import { YOUTUBE_LIMITS } from "../../shared/youtube-rules.js";
 import { getFromStorage, setInStorage } from "../../shared/storage-helpers.js";
 import { buildLocalYoutubeVideoEntry, findSameLevelVideoDuplicate } from "./local-youtube-video.js";
@@ -41,7 +42,7 @@ export async function ytApi(params) {
 
 export function readUserItems() {
   try {
-    return JSON.parse(getFromStorage("user_quizzes", "[]")) || [];
+    return JSON.parse(getFromStorage(LIBRARY_KEY, "[]")) || [];
   } catch {
     return [];
   }
@@ -117,7 +118,7 @@ export function saveVideoRefs(refs, parentId = null) {
     saved++;
   }
 
-  if (saved > 0 && !setInStorage("user_quizzes", JSON.stringify(items))) {
+  if (saved > 0 && !setInStorage(LIBRARY_KEY, JSON.stringify(items))) {
     throw new Error("تعذّر الحفظ محلياً. قد تكون مساحة التخزين ممتلئة — احذف عناصر غير مستخدمة ثم أعد المحاولة.");
   }
   recordHistory(created.map((e) => buildHistoryEvent({
@@ -131,7 +132,7 @@ export function saveVideoRefs(refs, parentId = null) {
 }
 
 function writeUserItems(items) {
-  return setInStorage("user_quizzes", JSON.stringify(items));
+  return setInStorage(LIBRARY_KEY, JSON.stringify(items));
 }
 
 function rowFromApi(it) {

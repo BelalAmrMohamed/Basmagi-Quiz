@@ -2548,6 +2548,13 @@ export function createChatPanel(options = {}) {
    * remove it or send it with a prompt" requirement.
    * @param {{kind: "quiz"|"lesson"|"course"|"folder", id?: string, title: string, source?: string}} attachment
    */
+  /** Attaches a File from outside the composer (e.g. a notebook cell) without sending. */
+  panel.addPendingFile = function addPendingFile(file) {
+    const at = pendingAttachments.findIndex((a) => a.kind === "file" && a.name === file.name);
+    if (at !== -1) pendingAttachments.splice(at, 1); // asked about the same cell again: take the newer copy
+    return handlePickedFile(file);
+  };
+
   panel.addPendingAttachment = function addPendingAttachment(attachment) {
     if (!attachment || !attachment.kind || attachment.kind === "file") return;
     // Avoid duplicate tiles if the same item is attached twice in a row

@@ -99,16 +99,16 @@ test("card: an errored or aborted call has no undo button", () => {
 test("trash round trip: delete -> hasTrashBatch -> restore puts the quiz back exactly once", () => {
   storage.clear();
   const quiz = { id: "q1", meta: { id: "q1", title: "امتحان 1", parentId: null }, questions: [{ q: "?" }] };
-  localStorage.setItem("user_quizzes", JSON.stringify([quiz]));
+  localStorage.setItem("basmagi_library", JSON.stringify([quiz]));
 
   // what handleDeleteQuizToolCall does
   const batchId = moveToTrash([quiz], quiz.meta.title);
-  localStorage.setItem("user_quizzes", JSON.stringify([]));
+  localStorage.setItem("basmagi_library", JSON.stringify([]));
   assert.ok(hasTrashBatch(batchId));
 
   const res = restoreTrashBatch(batchId);
   assert.equal(res.ok, true);
-  const restored = JSON.parse(localStorage.getItem("user_quizzes"));
+  const restored = JSON.parse(localStorage.getItem("basmagi_library"));
   assert.equal(restored.length, 1);
   assert.equal(restored[0].meta.title, "امتحان 1");
   assert.equal(restored[0].questions.length, 1);

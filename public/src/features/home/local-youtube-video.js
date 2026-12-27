@@ -1,7 +1,7 @@
 // =============================================================================
 // public/src/features/home/local-youtube-video.js
 // PURE helpers (no DOM / network) for personal YouTube video entries in
-// «محتواي». Entries live in the shared `user_quizzes` collection with
+// «محتواي». Entries live in the shared `basmagi_library` collection with
 // meta.type "youtube_video", like local-notebook.js does for notebooks.
 // =============================================================================
 

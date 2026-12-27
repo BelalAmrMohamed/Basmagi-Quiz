@@ -1,8 +1,9 @@
 // "دفتر جديد" modal for محتواي — creates a LOCAL notebook (browser only,
-// stored in user_quizzes with meta.type "notebook"). Accepts pasted notebook
+// stored in basmagi_library with meta.type "notebook"). Accepts pasted notebook
 // JSON (see NOTEBOOK_CREATION_PROMPT), a pasted raw .ipynb JSON, or an
 // uploaded .ipynb / .m file. Uses the same shared validation as the admin
 // editor, the API and the MCP server.
+import { LIBRARY_KEY } from "../../shared/library-key.js";
 import { buildLocalNotebookEntry } from "./local-notebook.js";
 import { getFromStorage, setInStorage } from "../../shared/storage-helpers.js";
 import { showNotification } from "../../components/notifications/notifications.js";
@@ -187,7 +188,7 @@ export function openInlineCreateNotebookModal() {
 
     let userItems;
     try {
-      const stored = JSON.parse(getFromStorage("user_quizzes", "[]"));
+      const stored = JSON.parse(getFromStorage(LIBRARY_KEY, "[]"));
       if (!Array.isArray(stored)) throw new Error("not a list");
       userItems = stored;
     } catch (error) {
@@ -207,7 +208,7 @@ export function openInlineCreateNotebookModal() {
 
     userItems.push(buildLocalNotebookEntry({ rec, title, parentId: targetParentId }));
 
-    if (!setInStorage("user_quizzes", JSON.stringify(userItems))) {
+    if (!setInStorage(LIBRARY_KEY, JSON.stringify(userItems))) {
       showFeedback("error", "تعذّر حفظ الدفتر", ["تعذّر الحفظ محلياً. قد تكون مساحة التخزين ممتلئة — احذف عناصر غير مستخدمة ثم أعد المحاولة."]);
       return;
     }
