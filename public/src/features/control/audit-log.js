@@ -20,6 +20,7 @@ export const AUDIT_LABELS = {
   result_video_add: "إضافة فيديو نتيجة",
   result_video_update: "تعديل فيديو نتيجة",
   result_video_delete: "حذف فيديو نتيجة",
+  site_settings_change: "تغيير إعدادات الموقع",
 };
 
 const SCOPES = { Primary: "الابتدائية", Middle: "الإعدادية", High: "الثانوية", University: "الجامعية", Featured: "مسارات مميزة" };

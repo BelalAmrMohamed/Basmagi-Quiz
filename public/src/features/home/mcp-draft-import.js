@@ -264,6 +264,7 @@ export async function importMcpDraftFromUrl() {
     stripDraftParam();
 
     pendingHighlight = { id, title, kind: draft.kind };
+    window.basmagiEvent?.("draft_open"); // counted once per imported link
     showNotification(
       `تمت إضافة ${KIND_LABEL[draft.kind] || "العنصر"} إلى «محتواي»`,
       `«${title}» جاهز الآن — مميّز بشارة «جديد» في القائمة.`,

@@ -4290,11 +4290,6 @@ kbd {
   .header-brain__model::after {
     animation-delay: -1.8s;
   }
-
-  html[data-motion="reduced"] :is(.header-bulb, .header-brain__model) > *,
-  html[data-motion="reduced"] :is(.header-bulb, .header-brain__model)::after {
-    animation: none;
-  }
 }
 
 @keyframes headerLevitate {

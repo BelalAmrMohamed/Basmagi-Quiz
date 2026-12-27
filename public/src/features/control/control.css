@@ -1884,3 +1884,9 @@ html[data-motion="reduced"] .storage-scope-bar > span {
     .rv-row { flex-direction: column; }
     .rv-thumb { width: 100%; height: auto; aspect-ratio: 16 / 9; }
 }
+
+/* ── Site panel: countdown + guide events ── */
+.site-date { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg-card2); color: var(--text); font: inherit; }
+.site-events { overflow-x: auto; }
+.site-events table { width: 100%; border-collapse: collapse; }
+.site-events th, .site-events td { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: start; }

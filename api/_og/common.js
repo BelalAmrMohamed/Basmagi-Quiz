@@ -80,6 +80,13 @@ export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f
 const CACHE_COMPLETE = "public, immutable, no-transform, max-age=31536000, s-maxage=31536000";
 const CACHE_INCOMPLETE = "public, s-maxage=300, stale-while-revalidate=3600";
 
+// The cards were laid out with Satori's old defaults. @vercel/og 1.x changed them (padding no longer
+// counts inside width, among others), which clips text, so every ImageResponse asks for the old ones.
+export const LEGACY_LAYOUT = {
+  display: "flex", boxSizing: "border-box", position: "relative", borderStyle: "solid",
+  flexShrink: 0, minSize: 0, alignContent: "flex-start", svgSize: "viewBox", svgAspectRatio: "stretch",
+};
+
 /**
  * Renders `element` to a 1200×630 PNG.
  *
@@ -96,6 +103,7 @@ export async function renderPng(element, fontData, { complete = true, fallback =
     const img = new ImageResponse(element, {
       width: 1200,
       height: 630,
+      legacyCompatibility: LEGACY_LAYOUT,
       fonts: fontData
         ? fontData.map((e) => ({ name: e.name, data: e.data, weight: 700, style: "normal" }))
         : [],

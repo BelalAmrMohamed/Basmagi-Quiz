@@ -967,6 +967,32 @@
         </div>
     </section>
 
+    <!-- SITE: exam countdown + guide events (developer-only, site-panel.js) -->
+    <section id="siteSection" class="main-grid" hidden>
+        <div class="panel" style="grid-column: 1 / -1;">
+            <div class="panel-header"><div class="panel-title">عداد الفاينال</div></div>
+            <div class="panel-body">
+                <p class="admin-hint">يظهر في رأس الصفحة الرئيسية، ويختفي تلقائيًا بعد 3 أسابيع من التاريخ. المصباح يبقى دائمًا.</p>
+                <form id="countdownForm" class="rv-form" novalidate>
+                    <div class="rv-form-row">
+                        <label>تاريخ الفاينال <input type="date" id="countdownDate" class="site-date" required></label>
+                        <label><input type="checkbox" id="countdownShow"> إظهار العداد</label>
+                        <button type="submit" class="btn-primary" id="countdownSave">حفظ</button>
+                        <span id="countdownMsg" class="rv-msg" role="status"></span>
+                    </div>
+                    <p class="admin-hint">المعاينة: <strong id="countdownPreview"></strong></p>
+                </form>
+            </div>
+        </div>
+        <div class="panel" style="grid-column: 1 / -1;">
+            <div class="panel-header trash-panel-header">
+                <div class="panel-title">تفاعل الأدلة (آخر 30 يومًا)</div>
+                <button type="button" class="btn-nav" id="eventsRefresh">تحديث</button>
+            </div>
+            <div class="panel-body"><div id="eventsList" class="site-events"></div></div>
+        </div>
+    </section>
+
     <!-- RESULT-PAGE VIDEOS (developer-only) -->
     <section id="resultVideosSection" class="main-grid" hidden>
         <div class="panel" style="grid-column: 1 / -1;">

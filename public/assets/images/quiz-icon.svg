@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    
+    <radialGradient id="bulbGrad" cx="42%" cy="35%" r="65%">
+      <stop offset="0%" stop-color="#a243d6" />
+      <stop offset="55%" stop-color="#7c22b8" />
+      <stop offset="100%" stop-color="#4e1099" />
+    </radialGradient>
+
+    
+    <linearGradient id="metalGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#7f8596" />
+      <stop offset="22%" stop-color="#b8becc" />
+      <stop offset="48%" stop-color="#8b92a3" />
+      <stop offset="78%" stop-color="#d0d5e0" />
+      <stop offset="100%" stop-color="#6e7485" />
+    </linearGradient>
+
+    
+    <linearGradient id="tipGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#4f3563" />
+      <stop offset="50%" stop-color="#2c1642" />
+      <stop offset="100%" stop-color="#170624" />
+    </linearGradient>
+  </defs>
+
+  
+  <g fill="#611e96">
+    
+    <rect x="251" y="59" width="10" height="27" rx="5" />
+    <rect x="176" y="75" width="10" height="27" rx="5" transform="rotate(-29 181 88.5)" />
+    <rect x="326" y="75" width="10" height="27" rx="5" transform="rotate(29 331 88.5)" />
+
+    
+    <rect x="103" y="114" width="44" height="20" rx="5" transform="rotate(42 125 124)" />
+    <rect x="75" y="191" width="44" height="20" rx="5" />
+    <rect x="103" y="268" width="44" height="20" rx="5" transform="rotate(-42 125 278)" />
+
+    
+    <rect x="365" y="114" width="44" height="20" rx="5" transform="rotate(-42 387 124)" />
+    <rect x="393" y="191" width="44" height="20" rx="5" />
+    <rect x="365" y="268" width="44" height="20" rx="5" transform="rotate(42 387 278)" />
+  </g>
+
+  
+  <path d="M 225 402 C 232 424, 280 424, 287 402 Z" fill="url(#tipGrad)" />
+
+  
+  <path d="M 209 346 L 303 346 L 303 386 C 303 403, 283 407, 256 407 C 229 407, 209 403, 209 386 Z" fill="url(#metalGrad)" />
+
+  
+  <g stroke="#5e6475" stroke-width="5" stroke-linecap="round" opacity="0.65">
+    <line x1="211" y1="358" x2="301" y2="355" />
+    <line x1="211" y1="373" x2="301" y2="370" />
+    <line x1="212" y1="388" x2="300" y2="385" />
+  </g>
+
+  
+  <path d="M 256 101
+           C 192 101, 147 146, 147 205
+           C 147 244, 168 273, 187 298
+           C 199 314, 204 328, 206 343
+           C 207 348, 211 350, 216 350
+           L 296 350
+           C 301 350, 305 348, 306 343
+           C 308 328, 313 314, 325 298
+           C 344 273, 365 244, 365 205
+           C 365 146, 320 101, 256 101 Z" fill="url(#bulbGrad)" />
+
+  
+  <g fill="#f0d9ff" opacity="0.65">
+    <ellipse cx="198" cy="138" rx="18" ry="11" transform="rotate(-38 198 138)" />
+    <ellipse cx="174" cy="162" rx="11" ry="7.5" transform="rotate(-48 174 162)" />
+  </g>
+
+  
+  <path d="M 213 189
+           C 213 158, 232 141, 257 141
+           C 281 141, 299 156, 299 178
+           C 299 194, 290 205, 279 213
+           C 271 219, 267 224, 267 234
+           L 267 238
+           L 242 238
+           L 242 231
+           C 242 216, 249 208, 259 200
+           C 268 193, 272 188, 272 180
+           C 272 171, 265 164, 256 164
+           C 245 164, 239 172, 239 189
+           Z" fill="#130524" />
+  <rect x="241" y="250" width="27" height="27" rx="3" fill="#130524" />
+</svg>

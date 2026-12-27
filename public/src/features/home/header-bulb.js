@@ -1,8 +1,10 @@
 // public/src/features/home/header-bulb.js
-// Exam-season bulb in the home header: countdown, tap bursts and study tips.
+// The bulb in the home header (shown all year): exam countdown, tap bursts and study tips.
 import { mountBulb } from "./bulb3d.js";
+import { COUNTDOWN_KEY, DEFAULT_COUNTDOWN, cleanCountdown, countdownText, daysUntil } from "../../shared/exam-countdown.js";
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from "../../shared/public-config.js";
 
-const FINALS = new Date(2026, 11, 30); // 30/12/2026
+const CACHE_KEY = "bq_exam_countdown";
 const TIP_MS = 8000;
 const TIPS = [
   "ذاكر ٢٥ دقيقة وخد ٥ راحة.",
@@ -19,13 +21,33 @@ const host = document.getElementById("headerBulb");
 const subtitle = document.querySelector(".header-subtitle");
 const countdown = document.getElementById("finalsCountdown");
 
-const daysLeft = Math.round((FINALS - new Date().setHours(0, 0, 0, 0)) / 864e5);
-const inSeason = daysLeft > -21; // hide the line three weeks after finals start
-if (countdown && inSeason) {
-  const count = daysLeft === 1 ? "يوم واحد" : daysLeft === 2 ? "يومين" : `${daysLeft} ${daysLeft <= 10 ? "أيام" : "يوم"}`;
-  countdown.textContent = daysLeft > 0 ? `فاضل ${count} على الفاينال` : daysLeft === 0 ? "الفاينال النهارده، بالتوفيق!" : "الفاينال بدأ، بالتوفيق!";
-  countdown.hidden = false;
+// The last value seen paints immediately; the database answer replaces it.
+let settings = DEFAULT_COUNTDOWN;
+try { settings = cleanCountdown(JSON.parse(localStorage.getItem(CACHE_KEY))) || settings; } catch { /* no cache */ }
+let syncBulb = () => {};
+
+function paintCountdown() {
+  if (!countdown) return;
+  const text = countdownText(settings);
+  countdown.textContent = text;
+  countdown.hidden = !text;
 }
+
+async function loadCountdown() {
+  try {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/site_settings?key=eq.${COUNTDOWN_KEY}&select=value`, { headers: { apikey: SUPABASE_ANON_KEY } });
+    if (!res.ok) return;
+    const fresh = cleanCountdown((await res.json())[0]?.value);
+    if (!fresh) return;
+    settings = fresh;
+    try { localStorage.setItem(CACHE_KEY, JSON.stringify(fresh)); } catch { /* storage blocked */ }
+    paintCountdown();
+    syncBulb();
+  } catch { /* offline: keep what is shown */ }
+}
+
+paintCountdown();
+if (countdown) loadCountdown();
 
 const original = subtitle?.textContent;
 let timer, last = -1;
@@ -60,11 +82,13 @@ async function start() {
   });
   const sync = () => bulb.set({
     light: root.dataset.theme === "light",
-    speed: root.dataset.motion === "reduced" ? 0 : 1,
-    boost: inSeason ? Math.max(0, 1 - Math.max(daysLeft, 0) / 30) : 0,
+    speed: 1, // also in High Performance Mode, on purpose
+    // the bulb glows harder as the finals get close
+    boost: countdownText(settings) ? Math.max(0, 1 - Math.max(daysUntil(settings.date), 0) / 30) : 0,
   });
+  syncBulb = sync;
   sync();
-  new MutationObserver(sync).observe(root, { attributes: true, attributeFilter: ["data-theme", "data-motion"] });
+  new MutationObserver(sync).observe(root, { attributes: true, attributeFilter: ["data-theme"] });
 }
 
 if (host) {

@@ -1099,3 +1099,17 @@ html[data-motion="reduced"] .doc-back-hub__arrow {
 .doc-next__link:focus-visible {
   text-decoration: underline;
 }
+
+/* "Was this helpful?" (docs-helpful.js) */
+.doc-helpful { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; margin: 2rem 0; padding-block: 1rem; border-block: 1px solid var(--color-border); color: var(--color-text-secondary); }
+.doc-helpful__pill { display: inline-flex; overflow: hidden; border: 1px solid var(--color-border); border-radius: 999px; }
+.doc-helpful button { display: grid; place-items: center; width: 3.5rem; height: 2.75rem; padding: 0; border: 0; background: transparent; color: inherit; cursor: pointer; }
+.doc-helpful button + button { border-inline-start: 1px solid var(--color-border); }
+.doc-helpful button:hover:enabled { background: color-mix(in srgb, var(--color-primary) 12%, transparent); color: var(--color-primary); }
+.doc-helpful button:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
+.doc-helpful button:disabled { cursor: default; }
+.doc-helpful svg { width: 1.3rem; height: 1.3rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.doc-helpful [data-vote="no"] svg { rotate: 180deg; }
+.doc-helpful button[aria-pressed="true"] { color: var(--color-primary); }
+.doc-helpful button[aria-pressed="true"] svg { fill: currentColor; fill-opacity: .9; }
+@media print { .doc-helpful { display: none; } }

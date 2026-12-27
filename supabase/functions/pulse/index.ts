@@ -17,6 +17,9 @@ const BOT_UA =
   /bot|crawl|spider|slurp|headless|lighthouse|pagespeed|uptime|monitor|python-|curl\/|wget|axios|node-fetch|go-http|phantomjs/i;
 const TRACK_LIMIT_PER_MIN = 30;
 const PING_LIMIT_PER_MIN = 10;
+const EVENT_LIMIT_PER_MIN = 20;
+// Keep in step with analytics_track_event() (migration 20261227120000).
+const EVENT_RE = /^(mcp_copy|draft_open|helpful_(yes|no):how-to-(create-content|upload-content|connect-mcp|use-ai-agent):[a-z0-9]{1,12})$/;
 const hits = new Map<string, number[]>();
 
 function cors(origin: string | null) {
@@ -70,7 +73,8 @@ Deno.serve(async (req) => {
     const text = await req.text(); // sendBeacon sends text/plain; parse manually
     action = JSON.parse(text || "{}").action;
   } catch (_) { /* fallthrough */ }
-  if (action !== "track" && action !== "ping" && action !== "mcp_copy") return new Response(null, { status: 400, headers: base });
+  const isEvent = typeof action === "string" && EVENT_RE.test(action);
+  if (action !== "track" && action !== "ping" && !isEvent) return new Response(null, { status: 400, headers: base });
 
   const ua = req.headers.get("user-agent") || "";
   if (!allowedOrigin(origin) || ua.trim().length < 10 || BOT_UA.test(ua)) {
@@ -78,7 +82,8 @@ Deno.serve(async (req) => {
   }
   const ip = (req.headers.get("x-forwarded-for") || "").split(",")[0].trim() ||
     req.headers.get("cf-connecting-ip") || "";
-  if (limited(`${ip}:${action}`, action === "track" ? TRACK_LIMIT_PER_MIN : PING_LIMIT_PER_MIN)) {
+  const max = isEvent ? EVENT_LIMIT_PER_MIN : action === "track" ? TRACK_LIMIT_PER_MIN : PING_LIMIT_PER_MIN;
+  if (limited(`${ip}:${isEvent ? "event" : action}`, max)) {
     return new Response(null, { status: 204, headers: base });
   }
 
@@ -89,8 +94,9 @@ Deno.serve(async (req) => {
     const secret = Deno.env.get("ANALYTICS_SALT") || "basmagi-analytics";
     const visitor = await visitorHash(ip, ua, secret);
     const fn = action === "track" ? "analytics_track_view" : action === "ping" ? "analytics_heartbeat" : "analytics_track_event";
-    const args = action === "mcp_copy" ? { p_name: action } : { p_visitor: visitor };
-    const { error } = await admin.rpc(fn, args);    if (error) console.error(`[pulse] ${fn} failed:`, error.message);
+    const args = isEvent ? { p_name: action } : { p_visitor: visitor };
+    const { error } = await admin.rpc(fn, args);
+    if (error) console.error(`[pulse] ${fn} failed:`, error.message);
   } catch (err) {
     console.error("[pulse] threw:", err);
   }

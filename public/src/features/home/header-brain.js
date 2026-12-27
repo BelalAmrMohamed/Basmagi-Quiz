@@ -55,10 +55,10 @@ async function start() {
   model.querySelector("img")?.remove();
   const sync = () => brain.set({
     light: root.dataset.theme === "light",
-    speed: root.dataset.motion === "reduced" ? 0 : 1, // still at rest, clicks still animate
+    speed: 1, // also in High Performance Mode, on purpose
   });
   sync();
-  new MutationObserver(sync).observe(root, { attributes: true, attributeFilter: ["data-theme", "data-motion"] });
+  new MutationObserver(sync).observe(root, { attributes: true, attributeFilter: ["data-theme"] });
 }
 
 if (model && openButton) {

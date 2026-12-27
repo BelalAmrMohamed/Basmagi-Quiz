@@ -87,7 +87,7 @@
       t += dt * s.speed; flash = Math.max(0, flash - dt * 1.2);
       if (++frames && now - since > 500) { fps = Math.round(frames * 1000 / (now - since)); frames = 0; since = now; }
       const power = s.glow * (1 + s.boost) + flash * 1.5, ease = 1 - Math.exp(-dt * 6);
-      const idle = s.speed > 0; // false in High Performance Mode: still at rest, clicks still animate
+      const idle = s.speed > 0; // speed 0: still at rest, clicks still animate
       const sway = s.float ? Math.sin(t * .8) * .5 + tx * .25 : s.follow ? tx * .38 : Math.sin(t * .7) * .22;
       turnY += ((idle ? sway : 0) - turnY) * ease;
       if (idle && s.float && (nextSpin -= dt) <= 0) { spinGoal += Math.PI * 2; nextSpin = 8; }
