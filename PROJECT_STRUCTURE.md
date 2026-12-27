@@ -14,6 +14,7 @@ Run `npm run map` to regenerate this file.
 ├── _config.yml
 ├── CHANGELOG.md
 ├── LICENSE
+├── notebook-apply-edits.patch
 ├── package-lock.json
 ├── package.json
 ├── PROJECT_STRUCTURE.md
@@ -135,7 +136,7 @@ Run `npm run map` to regenerate this file.
 │       ├── hub.html
 │       └── legal.html
 │
-├── public/ [224.42 MB, 207694 LOC]
+├── public/ [224.42 MB, 207788 LOC]
 │   ├── assets/ [216.34 MB, 4593 LOC]
 │   │   ├── document-pages/ [918.4 KB, 741 LOC]
 │   │   │   ├── chatGPT/ [370.92 KB, 313 LOC]
@@ -426,13 +427,13 @@ Run `npm run map` to regenerate this file.
 │   │       ├── memfs.gz
 │   │       └── sysroot.tar.gz
 │   │
-│   ├── src/ [6.79 MB, 183109 LOC]
+│   ├── src/ [6.8 MB, 183203 LOC]
 │   │   ├── components/ [1.74 MB, 46268 LOC]
 │   │   │   ├── ai-agent/ [1.23 MB, 31031 LOC]
 │   │   │   │   ├── components/ [91.87 KB, 2219 LOC]
 │   │   │   │   │   └── ... (max depth reached)
 │   │   │   │   │
-│   │   │   │   ├── core/ [314.09 KB, 6996 LOC]
+│   │   │   │   ├── core/ [314.27 KB, 6996 LOC]
 │   │   │   │   │   └── ... (max depth reached)
 │   │   │   │   │
 │   │   │   │   ├── ai-agent-actions.js
@@ -517,7 +518,7 @@ Run `npm run map` to regenerate this file.
 │   │   │       ├── tooltip.css
 │   │   │       └── tooltip.js
 │   │   │
-│   │   ├── features/ [4.04 MB, 111283 LOC]
+│   │   ├── features/ [4.05 MB, 111377 LOC]
 │   │   │   ├── about/ [75.73 KB, 1016 LOC]
 │   │   │   │   ├── about-build.css
 │   │   │   │   ├── about-chat.css
@@ -574,7 +575,7 @@ Run `npm run map` to regenerate this file.
 │   │   │   │   ├── export-to-quiz.js
 │   │   │   │   └── export-to-word.js
 │   │   │   │
-│   │   │   ├── home/ [1.35 MB, 34614 LOC]
+│   │   │   ├── home/ [1.35 MB, 34646 LOC]
 │   │   │   │   ├── admin-bulk-model.js
 │   │   │   │   ├── admin-bulk-move.js
 │   │   │   │   ├── admin-icons.js
@@ -719,7 +720,7 @@ Run `npm run map` to regenerate this file.
 │   │   │   │   ├── lesson-view.js
 │   │   │   │   └── lesson.css
 │   │   │   │
-│   │   │   ├── notebook/ [234.5 KB, 5721 LOC]
+│   │   │   ├── notebook/ [237.83 KB, 5783 LOC]
 │   │   │   │   ├── image-tool-window.css
 │   │   │   │   ├── image-tool-window.js
 │   │   │   │   ├── notebook-agent-tools.js
@@ -1300,7 +1301,7 @@ Run `npm run map` to regenerate this file.
 │   │
 │   └── config.toml
 │
-└── tests/ [864.72 KB, 16578 LOC]
+└── tests/ [866.03 KB, 16600 LOC]
     ├── helpers/ [29.15 KB, 605 LOC]
     │   ├── dom-stub.js
     │   ├── fake-admin-server.js
@@ -1399,6 +1400,7 @@ Run `npm run map` to regenerate this file.
     ├── lesson-video-ui.test.js
     ├── lesson-video.test.js
     ├── loading-anim-exemption.test.js
+    ├── local-notebook-apply.test.js
     ├── local-youtube-history.test.js
     ├── local-youtube-playlist.test.js
     ├── markdown-emphasis.test.js
@@ -1482,13 +1484,13 @@ Run `npm run map` to regenerate this file.
 
 | Directory | Lines of Code |
 |-----------|---------------|
-| `public` | 207694 |
+| `public` | 207788 |
 | `runtimes` | 25248 |
 | `api` | 23865 |
 | `supabase` | 20182 |
-| `tests` | 16578 |
+| `tests` | 16600 |
 | `scripts` | 10306 |
-| `(root)` | 2824 |
+| `(root)` | 3052 |
 | `docs-src` | 1786 |
 | `docs` | 991 |
 
@@ -1511,25 +1513,26 @@ Run `npm run map` to regenerate this file.
 
 | Extension | Files | Lines of Code | Size |
 |-----------|-------|---------------|------------|
-| .js | 681 | 170549 | 10.15 MB |
+| .js | 682 | 170663 | 10.15 MB |
 | .ts | 101 | 31495 | 7.93 MB |
 | .sql | 72 | 4532 | 213.04 KB |
-| .css | 71 | 63225 | 1.81 MB |
+| .css | 71 | 63227 | 1.81 MB |
 | .mjs | 55 | 7371 | 462.2 KB |
 | .html | 39 | 21816 | 1.38 MB |
 | .json | 30 | 1254 | 1.67 MB |
 | .webp | 21 | 3275 | 822.16 KB |
 | .py | 18 | 1567 | 99.03 KB |
-| .md | 11 | 3465 | 180.58 KB |
+| .md | 11 | 3466 | 180.6 KB |
 | .sh | 5 | 176 | 12.96 KB |
 | .txt | 4 | 137 | 9.4 KB |
 | .xml | 2 | 23 | 1.65 KB |
 | (no extension) | 1 | 22 | 1.06 KB |
+| .patch | 1 | 227 | 11.9 KB |
 | .skill | 1 | 13 | 2.63 KB |
 | .m | 1 | 75 | 3.37 KB |
 | .toml | 1 | 438 | 16.09 KB |
 | .yml | 1 | 41 | 1.02 KB |
-| **Total** | **1115** | **309474** | **24.72 MB** |
+| **Total** | **1117** | **309818** | **24.73 MB** |
 
 ### Binary / Media Files (Physical Size)
 
@@ -1549,5 +1552,5 @@ Run `npm run map` to regenerate this file.
 | .gif | 1 | 13.63 KB |
 | **Total** | **214** | **211.74 MB** |
 
-**Grand Total Files:** 1329  
-**Total Repository Size:** 236.45 MB
+**Grand Total Files:** 1331  
+**Total Repository Size:** 236.47 MB

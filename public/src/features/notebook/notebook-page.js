@@ -23,6 +23,7 @@ import "./image-tool-window.js";
 import "./notebook-output-controls.js";
 import "./notebook-menu-controls.js";
 import { mountNotebookAgent } from "./notebook-agent.js";
+import { applyCellsToLocalNotebook, buildNotebookContent } from "../home/local-notebook.js";
 
 const LOAD_TIMEOUT_MS = 15000;
 
@@ -84,7 +85,10 @@ function readLocalNotebookRow(ref) {
     title: r.meta?.title,
     description: r.meta?.description,
     runtime: r.notebook?.runtime,
-    content: r.notebook?.content,
+    // Older AI Agent saves stored only { cells }: rebuild the full shape so they open.
+    content: r.notebook?.content && !r.notebook.content.schemaVersion
+      ? buildNotebookContent(r.notebook.content.cells, { runtime: r.notebook.runtime, language: r.notebook.language || r.meta?.language, previous: r.notebook.content })
+      : r.notebook?.content,
     language: r.notebook?.language || r.meta?.language || "",
   };
 }
@@ -189,6 +193,7 @@ async function init() {
     addAdminApplyBar({ notebook, lang, wsKey, getHandle: () => handle, getCells: () => (handle?.getCells?.() || notebook.cells).map(cellToPlain) });
     if (row.course_id) void mountCourseNotebooksDropdown({ courseId: row.course_id, currentId: notebook.id, lang });
   }
+  if (isLocal) addLocalApplyBar({ notebook, id: ref, lang, getHandle: () => handle, getCells: () => (handle?.getCells?.() || notebook.cells).map(cellToPlain) });
   restoreFiles(wsKey, notebook.assets).then((bridge) => {
     wsBridge = bridge;
     return bridge && import("./notebook-files-strip.js").then(({ mountFilesStrip }) => mountFilesStrip({
@@ -259,6 +264,61 @@ function addCopyBar(nb, lang, getCells, wsKey) {
   };
   new MutationObserver(() => { if (!queued) { queued = true; requestAnimationFrame(inject); } }).observe(root, { childList: true, subtree: true });
   inject();
+}
+
+/**
+ * «محتواي» notebooks: "Apply edits" in the notebook menu saves the current cells
+ * into the item itself and clears the "Local edits" state.
+ */
+function addLocalApplyBar({ notebook, id, lang, getHandle, getCells }) {
+  const ar = lang === "ar";
+  const root = $("notebookRoot");
+  const isEdited = () => !!getHandle()?.isLocallyEdited?.();
+  const sync = () => {
+    // There is no "published version" of a private notebook: it is simply saved.
+    const state = root.querySelector("#saveState");
+    if (state?.dataset.state === "published") state.textContent = ar ? "محفوظ في محتواي" : "Saved in My Content";
+    const btn = root.querySelector("[data-nb-apply-local]");
+    if (!btn) return;
+    btn.disabled = !isEdited();
+    btn.title = btn.disabled ? (ar ? "لا توجد تعديلات لتطبيقها" : "No changes to apply") : "";
+  };
+
+  const apply = async () => {
+    const ok = await _confirm(ar ? "حفظ التعديلات الحالية في هذا الدفتر؟ ستحل محل النسخة المحفوظة." : "Save the current edits into this notebook? They replace the saved version.");
+    if (!ok) return;
+    try {
+      const items = JSON.parse(localStorage.getItem("user_quizzes") || "[]");
+      const item = applyCellsToLocalNotebook(items, id, getCells());
+      localStorage.setItem("user_quizzes", JSON.stringify(items));
+      notebook.cells = item.notebook.content.cells;
+      getHandle()?.markPublished?.();
+      showNotification(ar ? "تم الحفظ" : "Saved", ar ? "تم تطبيق التعديلات على الدفتر." : "Your edits were applied to the notebook.", "success");
+    } catch (e) {
+      const message = e.message === "not-found" ? (ar ? "الدفتر لم يعد موجوداً في محتواي." : "This notebook is no longer in My Content.") : e.message;
+      showNotification(ar ? "تعذر الحفظ" : "Could not save", message, "error");
+    }
+  };
+
+  const inject = () => {
+    const menu = root.querySelector(".toolbar-menu-items");
+    if (!menu || menu.querySelector("[data-nb-apply-local]")) return;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.setAttribute("role", "menuitem");
+    btn.dataset.nbApplyLocal = "";
+    btn.textContent = ar ? "تطبيق التعديلات" : "Apply edits";
+    btn.addEventListener("click", () => {
+      btn.closest("details")?.removeAttribute("open");
+      void apply();
+    });
+    menu.append(btn);
+    sync();
+  };
+  new MutationObserver(inject).observe(root, { childList: true, subtree: true });
+  root.addEventListener("mlweb:savestate", sync);
+  inject();
+  sync();
 }
 
 /**

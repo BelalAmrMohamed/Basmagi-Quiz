@@ -148,13 +148,15 @@ body.sidebar-expanded {
   font-variant-numeric: tabular-nums;
 }
 
-.mlweb .toolbar-menu-items button[data-nb-apply-public] {
+.mlweb .toolbar-menu-items button[data-nb-apply-public],
+.mlweb .toolbar-menu-items button[data-nb-apply-local] {
   font-weight: 600;
   color: var(--accent, #3b82f6);
 }
 
 /* Nothing to apply yet: looks inactive until the notebook is edited. */
-.mlweb .toolbar-menu-items button[data-nb-apply-public]:disabled {
+.mlweb .toolbar-menu-items button[data-nb-apply-public]:disabled,
+.mlweb .toolbar-menu-items button[data-nb-apply-local]:disabled {
   opacity: .45;
   cursor: not-allowed;
 }

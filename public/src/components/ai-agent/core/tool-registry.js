@@ -10,7 +10,7 @@ import { qz, buildUserQuizEntry } from "../../../features/home/quiz-schema.js";
 import { hasSameLevelCollision, currentFolderId, findFolderByName } from "../../../features/home/user-content-folders.js";
 import { renderUserContentView } from "../../../features/home/user-content-view.js";
 import { renderRootCategories } from "../../../features/home/root-view.js";
-import { buildLocalNotebookEntry } from "../../../features/home/local-notebook.js";
+import { buildLocalNotebookEntry, buildNotebookContent } from "../../../features/home/local-notebook.js";
 import { validateNotebookRecord } from "../../../features/home/notebook-input.js";
 import { verifyNotebook } from "./notebook-verify.js";
 import { loadRuntime } from "../../../shared/runtime-loader.js";
@@ -248,7 +248,7 @@ export async function handleEditItemToolCall(toolCall, ctx) {
           err.agentMessage = `Notebook validation error after patch:\n- ${v.errors.join("\n- ")}`;
           throw err;
         }
-        item.notebook.content = { cells: patchRes.data.cells };
+        item.notebook.content = buildNotebookContent(patchRes.data.cells, { runtime: item.notebook.runtime, previous: item.notebook.content });
         item.stats = { cellCount: patchRes.data.cells.length };
       }
       changesApplied.push(...(patchRes.applied || []));
@@ -279,7 +279,7 @@ export async function handleEditItemToolCall(toolCall, ctx) {
       err.agentMessage = `Cells validation error: ${v.errors.join("; ")}`;
       throw err;
     }
-    item.notebook.content = { cells: input.cells };
+    item.notebook.content = buildNotebookContent(input.cells, { runtime: item.notebook.runtime, previous: item.notebook.content });
     item.stats = { cellCount: input.cells.length };
     changesApplied.push(`replaced ${input.cells.length} cells`);
   }
