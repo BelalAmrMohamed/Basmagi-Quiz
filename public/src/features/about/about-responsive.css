@@ -8,4 +8,4 @@
 }
 
 /* ── High-Performance mode: finished state, no pinning, no motion ─────────── */
-@media print { .ab-rail, .ab-scroll-cue { display: none; } .ab-flow, .ab-tour, .ab-build { height: auto; } .ab-flow-stage, .ab-tour-stage, .ab-build-stage { position: static; height: auto; } }
+@media print { .ab-rail, .ab-scroll-cue { display: none; } .ab-mind { height: auto; } .ab-mind-stage { position: static; height: auto; --a: 1; --b: 0; } .ab-flow, .ab-tour, .ab-build { height: auto; } .ab-flow-stage, .ab-tour-stage, .ab-build-stage { position: static; height: auto; } }

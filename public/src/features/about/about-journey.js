@@ -204,6 +204,23 @@ function setSteps(el, p) {
   });
 }
 
+// Where the reader is, in chapters: 2.5 = halfway from the third dot to the fourth. The dots are evenly
+// spaced while the chapters are not, so each gap of the line is filled by its own chapter's scroll distance.
+function railPosition(vh, max) {
+  const y = window.scrollY;
+  const starts = chapters.map((c, i) => (i ? c.getBoundingClientRect().top + y - vh * 0.4 : 0));
+  // the last chapters may be too short to reach 40% of the screen: pull them back so each stays reachable
+  let limit = max;
+  for (let i = starts.length - 1; i > 0; i--) {
+    starts[i] = Math.min(starts[i], limit);
+    limit = starts[i] - 40;
+  }
+  let i = 0;
+  while (i < starts.length - 1 && y >= starts[i + 1] - 1) i++;
+  if (i === starts.length - 1) return i;
+  return i + clamp((y - starts[i]) / Math.max(starts[i + 1] - starts[i], 1));
+}
+
 function update() {
   queued = false;
   const vh = window.innerHeight;
@@ -221,11 +238,12 @@ function update() {
   }
   if (rail) {
     const max = Math.max(root.scrollHeight - vh, 1);
-    rail.style.setProperty("--rail", clamp(window.scrollY / max).toFixed(4));
     if (topbar) topbar.style.setProperty("--ab-rail", clamp(window.scrollY / max).toFixed(4));
-    let current = -1;
-    chapters.forEach((c, i) => { if (c.getBoundingClientRect().top <= vh * 0.4) current = i; });
-    railLinks.forEach((a, i) => a.classList.toggle("is-on", i <= current));
+    // one number drives both the line and the dots, so a dot lights exactly when the line reaches it
+    const at = railPosition(vh, max);
+    const gaps = Math.max(chapters.length - 1, 1);
+    rail.style.setProperty("--rail", (at / gaps).toFixed(4));
+    railLinks.forEach((a, i) => a.classList.toggle("is-on", i <= at + 0.001));
   }
 }
 const schedule = () => { if (!queued) { queued = true; requestAnimationFrame(update); } };

@@ -1,0 +1,32 @@
+/* ── «سؤال وعقل»: the bulb and the brain meet as the page is scrolled ─────────
+   --p (0..1) comes from about-journey.js (data-fx="pin").
+     --a  the brain arrives and the bulb makes room
+     --b  the two draw together and share one orbit */
+.ab-mind { height: 320vh; padding: 0; }
+.ab-mind-stage { position: sticky; top: 0; height: 100svh; display: grid; align-content: center; justify-items: center; gap: clamp(.75rem, 3vh, 2rem); overflow: clip; padding-bottom: var(--ab-nav); text-align: center;
+  --a: clamp(0, (var(--p) - .14) * 3.6, 1);
+  --b: clamp(0, (var(--p) - .62) * 4, 1);
+  --size: min(38vw, 34vh, 300px);
+  --spread: min(29vw, 290px); }
+.ab-mind-head { display: grid; justify-items: center; gap: .5rem; }
+.ab-mind-arena { position: relative; width: 100%; height: calc(var(--size) * 1.25); direction: ltr; }
+.ab-mind-model { position: absolute; top: 50%; left: 50%; width: var(--size); height: var(--size); translate: -50% -50%; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; user-select: none; }
+.ab-mind-model img { display: block; width: 100%; height: 100%; }
+.ab-mind-model:focus-visible { outline: 2px solid var(--ab-accent); border-radius: 50%; }
+.ab-mind-bulb { transform: translateX(calc(var(--a) * var(--spread) * (var(--b) * .4 - 1))) scale(calc(1.2 - var(--a) * .2)); }
+.ab-mind-brain { transform: translateX(calc(var(--spread) * (1 - var(--b) * .4) + (1 - var(--a)) * 60vw)) scale(calc(.6 + var(--a) * .4)); opacity: var(--a); }
+.ab-mind-model > * { animation: ab-mind-float 4.2s ease-in-out infinite; }
+.ab-mind-brain > * { animation-delay: -2.1s; }
+.ab-mind-beam { position: absolute; top: 50%; left: 50%; width: calc(var(--spread) * 2); height: calc(var(--size) * .7); translate: -50% -50%; scale: calc(1 - var(--b) * .4) 1; fill: none; overflow: visible; clip-path: inset(-20% calc((1 - var(--a)) * 100%) -20% 0); }
+.ab-mind-beam path { stroke: var(--ab-accent); stroke-width: 2.5; stroke-linecap: round; vector-effect: non-scaling-stroke; opacity: calc(var(--a) * .45); }
+.ab-mind-beam path:nth-child(even) { stroke: var(--ab-accent-2); }
+/* thoughts travelling between the two */
+.ab-mind-beam .ab-mind-spark { stroke-width: 7; stroke-dasharray: 0 38; opacity: var(--a); animation: ab-mind-flow 1.4s linear infinite; }
+.ab-mind-orbit { position: absolute; top: 50%; left: 50%; width: min(96vw, calc(var(--size) * 2.6)); height: calc(var(--size) * 1.15); translate: -50% -50%; border: 1.5px dashed var(--ab-accent); border-radius: 50%; opacity: calc(var(--b) * .55); scale: calc(.7 + var(--b) * .3); rotate: calc(var(--p) * 40deg - 34deg); }
+.ab-mind-caps { display: grid; min-height: 5.5rem; }
+.ab-mind-caps p { grid-area: 1 / 1; color: var(--ab-soft); font-size: clamp(1rem, 2.4vw, 1.3rem); max-width: 34rem; justify-self: center; opacity: 0; translate: 0 12px; transition: opacity .25s, translate .25s; }
+.ab-mind-caps p.is-on { opacity: 1; translate: 0 0; }
+.ab-mind-caps b { color: var(--ab-ink); font-family: var(--ab-display); }
+.ab-mind-hint { color: var(--ab-mute); font-size: .85rem; }
+@keyframes ab-mind-flow { to { stroke-dashoffset: -38; } }
+@keyframes ab-mind-float { 0%, 100% { translate: 0 6px; } 50% { translate: 0 -10px; } }

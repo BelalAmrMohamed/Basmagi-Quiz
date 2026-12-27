@@ -117,7 +117,7 @@ Run `npm run map` to regenerate this file.
 │   ├── offline.md
 │   └── runtimes.md
 │
-├── docs-src/ [123.46 KB, 1786 LOC]
+├── docs-src/ [123.54 KB, 1787 LOC]
 │   ├── pages/ [104.54 KB, 1411 LOC]
 │   │   ├── docs.html
 │   │   ├── how-to-connect-mcp.html
@@ -127,14 +127,14 @@ Run `npm run map` to regenerate this file.
 │   │   ├── privacy-policy.html
 │   │   └── terms-of-service.html
 │   │
-│   └── shells/ [18.92 KB, 375 LOC]
+│   └── shells/ [19 KB, 376 LOC]
 │       ├── _head.html
 │       ├── _legal-footer.html
 │       ├── howto.html
 │       ├── hub.html
 │       └── legal.html
 │
-├── public/ [224.45 MB, 208263 LOC]
+├── public/ [224.46 MB, 208564 LOC]
 │   ├── assets/ [216.34 MB, 4593 LOC]
 │   │   ├── document-pages/ [918.4 KB, 741 LOC]
 │   │   │   ├── chatGPT/ [370.92 KB, 313 LOC]
@@ -425,7 +425,7 @@ Run `npm run map` to regenerate this file.
 │   │       ├── memfs.gz
 │   │       └── sysroot.tar.gz
 │   │
-│   ├── src/ [6.82 MB, 183678 LOC]
+│   ├── src/ [6.83 MB, 183944 LOC]
 │   │   ├── components/ [1.74 MB, 46277 LOC]
 │   │   │   ├── ai-agent/ [1.23 MB, 31040 LOC]
 │   │   │   │   ├── components/ [91.87 KB, 2219 LOC]
@@ -516,11 +516,13 @@ Run `npm run map` to regenerate this file.
 │   │   │       ├── tooltip.css
 │   │   │       └── tooltip.js
 │   │   │
-│   │   ├── features/ [4.07 MB, 111802 LOC]
-│   │   │   ├── about/ [75.73 KB, 1016 LOC]
+│   │   ├── features/ [4.08 MB, 112068 LOC]
+│   │   │   ├── about/ [83.1 KB, 1152 LOC]
 │   │   │   │   ├── about-build.css
 │   │   │   │   ├── about-chat.css
 │   │   │   │   ├── about-journey.js
+│   │   │   │   ├── about-mind.css
+│   │   │   │   ├── about-mind.js
 │   │   │   │   ├── about-numbers.css
 │   │   │   │   ├── about-person.css
 │   │   │   │   ├── about-responsive.css
@@ -553,7 +555,7 @@ Run `npm run map` to regenerate this file.
 │   │   │   │   ├── media-helpers.js
 │   │   │   │   └── question-navigator.js
 │   │   │   │
-│   │   │   ├── documents/ [148.06 KB, 3621 LOC]
+│   │   │   ├── documents/ [148.09 KB, 3616 LOC]
 │   │   │   │   ├── about-stats.js
 │   │   │   │   ├── doc-hub.css
 │   │   │   │   ├── doc-steps.css
@@ -573,7 +575,7 @@ Run `npm run map` to regenerate this file.
 │   │   │   │   ├── export-to-quiz.js
 │   │   │   │   └── export-to-word.js
 │   │   │   │
-│   │   │   ├── home/ [1.35 MB, 34716 LOC]
+│   │   │   ├── home/ [1.36 MB, 34851 LOC]
 │   │   │   │   ├── admin-bulk-model.js
 │   │   │   │   ├── admin-bulk-move.js
 │   │   │   │   ├── admin-icons.js
@@ -1079,7 +1081,7 @@ Run `npm run map` to regenerate this file.
 │   ├── package.json
 │   └── tsconfig.json
 │
-├── scripts/ [595.85 KB, 10306 LOC]
+├── scripts/ [596.36 KB, 10317 LOC]
 │   ├── lib/ [83.7 KB, 1774 LOC]
 │   │   ├── complete-question.js
 │   │   ├── content-rules.js
@@ -1485,14 +1487,14 @@ Run `npm run map` to regenerate this file.
 
 | Directory | Lines of Code |
 |-----------|---------------|
-| `public` | 208263 |
+| `public` | 208564 |
 | `runtimes` | 25303 |
 | `api` | 23865 |
 | `supabase` | 20182 |
 | `tests` | 16642 |
-| `scripts` | 10306 |
-| `(root)` | 2829 |
-| `docs-src` | 1786 |
+| `scripts` | 10317 |
+| `(root)` | 2828 |
+| `docs-src` | 1787 |
 | `docs` | 987 |
 
 ### Top 10 Largest Code Files
@@ -1505,7 +1507,7 @@ Run `npm run map` to regenerate this file.
 | `public/src/features/lesson/lesson.css` | 5054 |
 | `public/src/features/create-quiz/create-quiz.css` | 5053 |
 | `public/src/features/export-quiz/export-to-quiz.js` | 4647 |
-| `public/src/features/home/index.css` | 4192 |
+| `public/src/features/home/index.css` | 4309 |
 | `public/src/features/quiz/quiz.js` | 3924 |
 | `public/src/features/create-lesson/create-lesson.js` | 3862 |
 | `public/src/features/profile/profile.css` | 3631 |
@@ -1514,16 +1516,16 @@ Run `npm run map` to regenerate this file.
 
 | Extension | Files | Lines of Code | Size |
 |-----------|-------|---------------|------------|
-| .js | 685 | 171069 | 10.18 MB |
+| .js | 686 | 171184 | 10.18 MB |
 | .ts | 101 | 31532 | 7.94 MB |
+| .css | 72 | 63507 | 1.82 MB |
 | .sql | 72 | 4532 | 213.04 KB |
-| .css | 71 | 63356 | 1.81 MB |
-| .mjs | 55 | 7371 | 462.2 KB |
-| .html | 39 | 21816 | 1.38 MB |
-| .json | 30 | 1254 | 1.67 MB |
+| .mjs | 55 | 7372 | 462.25 KB |
+| .html | 39 | 21852 | 1.38 MB |
+| .json | 30 | 1264 | 1.67 MB |
 | .webp | 21 | 3275 | 822.16 KB |
 | .py | 18 | 1567 | 99.03 KB |
-| .md | 11 | 3466 | 180.53 KB |
+| .md | 11 | 3465 | 180.51 KB |
 | .sh | 5 | 176 | 12.96 KB |
 | .txt | 4 | 137 | 9.4 KB |
 | .xml | 2 | 23 | 1.65 KB |
@@ -1532,7 +1534,7 @@ Run `npm run map` to regenerate this file.
 | .m | 1 | 75 | 3.37 KB |
 | .toml | 1 | 438 | 16.09 KB |
 | .yml | 1 | 41 | 1.02 KB |
-| **Total** | **1119** | **310163** | **24.75 MB** |
+| **Total** | **1121** | **310475** | **24.77 MB** |
 
 ### Binary / Media Files (Physical Size)
 
@@ -1552,5 +1554,5 @@ Run `npm run map` to regenerate this file.
 | .gif | 1 | 13.63 KB |
 | **Total** | **213** | **211.69 MB** |
 
-**Grand Total Files:** 1332  
-**Total Repository Size:** 236.44 MB
+**Grand Total Files:** 1334  
+**Total Repository Size:** 236.45 MB
