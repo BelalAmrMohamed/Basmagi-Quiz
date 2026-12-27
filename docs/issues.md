@@ -9,10 +9,6 @@ Issues in here have to be studies and tested well, then turned into a plan, befo
 
 ## Patches
 
-### Notebook Page
-* The `.tools` for the top cell are not clickable, it's a weird bug. 
-* The `.nb-details-dialog` isn't centered: ![Screenshot](image.png).
-
 ---
 
 ## New Features
