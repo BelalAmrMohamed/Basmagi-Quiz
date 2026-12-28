@@ -1,0 +1,266 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400">
+  <defs>
+    <!-- Soft blur filters for natural glass sheen and inner glow -->
+    <filter id="softGlow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="5" />
+    </filter>
+    <filter id="medBlur" x="-15%" y="-15%" width="130%" height="130%">
+      <feGaussianBlur stdDeviation="2.5" />
+    </filter>
+    <filter id="subtleBlur" x="-10%" y="-10%" width="120%" height="120%">
+      <feGaussianBlur stdDeviation="1.2" />
+    </filter>
+
+    <!-- Main warm golden bulb body -->
+    <radialGradient id="bulbBaseGrad" cx="48%" cy="40%" r="58%" fx="44%" fy="34%">
+      <stop offset="0%" stop-color="#FFFCD1" />
+      <stop offset="32%" stop-color="#FFEA75" />
+      <stop offset="65%" stop-color="#FBC338" />
+      <stop offset="88%" stop-color="#E59212" />
+      <stop offset="100%" stop-color="#CA7305" />
+    </radialGradient>
+
+    <!-- Wide bright center glow behind question mark -->
+    <radialGradient id="innerGlow" cx="50%" cy="44%" r="48%">
+      <stop offset="0%" stop-color="#FFFDF0" stop-opacity="0.88" />
+      <stop offset="48%" stop-color="#FFF099" stop-opacity="0.48" />
+      <stop offset="82%" stop-color="#FFD147" stop-opacity="0.12" />
+      <stop offset="100%" stop-color="#FFBA1F" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- Smooth upper glass dome highlight -->
+    <radialGradient id="topDomeGlow" cx="48%" cy="28%" r="52%">
+      <stop offset="0%" stop-color="#FFFCE0" stop-opacity="0.78" />
+      <stop offset="55%" stop-color="#FFE87A" stop-opacity="0.32" />
+      <stop offset="100%" stop-color="#FFCC33" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- Warm translucent amber shading along the neck (never muddy brown) -->
+    <linearGradient id="neckDepth" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#F5A623" stop-opacity="0" />
+      <stop offset="48%" stop-color="#E8880B" stop-opacity="0.38" />
+      <stop offset="82%" stop-color="#C96802" stop-opacity="0.62" />
+      <stop offset="100%" stop-color="#BA5B00" stop-opacity="0.75" />
+    </linearGradient>
+
+    <!-- Subtle amber bounce glow right inside the bottom rim -->
+    <radialGradient id="bottomRimGlow" cx="50%" cy="92%" r="36%">
+      <stop offset="0%" stop-color="#FFBF47" stop-opacity="0.65" />
+      <stop offset="55%" stop-color="#F29418" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#D97706" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- Soft glass rim shading left & right -->
+    <linearGradient id="rimShade" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#C76C04" stop-opacity="0.52" />
+      <stop offset="10%" stop-color="#F09A19" stop-opacity="0.16" />
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0" />
+      <stop offset="90%" stop-color="#F09A19" stop-opacity="0.16" />
+      <stop offset="100%" stop-color="#B86002" stop-opacity="0.58" />
+    </linearGradient>
+
+    <!-- Left shoulder translucent crescent gloss -->
+    <linearGradient id="sideGloss" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.58" />
+      <stop offset="70%" stop-color="#FFF5C2" stop-opacity="0.18" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </linearGradient>
+
+    <!-- Soft glowing rays (no harsh outline) -->
+    <linearGradient id="rayH" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#F6D568" />
+      <stop offset="22%" stop-color="#FFF5B3" />
+      <stop offset="50%" stop-color="#FFFBE8" />
+      <stop offset="78%" stop-color="#FFF5B3" />
+      <stop offset="100%" stop-color="#F0C752" />
+    </linearGradient>
+
+    <linearGradient id="rayV" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#F6D568" />
+      <stop offset="24%" stop-color="#FFF5B3" />
+      <stop offset="50%" stop-color="#FFFBE8" />
+      <stop offset="76%" stop-color="#FFF5B3" />
+      <stop offset="100%" stop-color="#F0C752" />
+    </linearGradient>
+
+    <!-- Warm golden-brown question mark -->
+    <linearGradient id="qGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#C68808" />
+      <stop offset="52%" stop-color="#A86D00" />
+      <stop offset="100%" stop-color="#875200" />
+    </linearGradient>
+
+    <!-- Brighter silvery-chrome screw base -->
+    <linearGradient id="metalBody" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#9A968D" />
+      <stop offset="13%" stop-color="#DFDDD6" />
+      <stop offset="26%" stop-color="#FFFFFF" />
+      <stop offset="39%" stop-color="#D2CFC6" />
+      <stop offset="53%" stop-color="#948D7C" />
+      <stop offset="68%" stop-color="#766F5E" />
+      <stop offset="84%" stop-color="#DFDDD4" />
+      <stop offset="94%" stop-color="#F4F3EE" />
+      <stop offset="100%" stop-color="#9A9589" />
+    </linearGradient>
+
+    <!-- Slightly softer thread grooves -->
+    <linearGradient id="metalGroove" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#6B6454" />
+      <stop offset="18%" stop-color="#B0A997" />
+      <stop offset="32%" stop-color="#98907F" />
+      <stop offset="52%" stop-color="#5E5645" />
+      <stop offset="74%" stop-color="#89816F" />
+      <stop offset="90%" stop-color="#A69F8F" />
+      <stop offset="100%" stop-color="#635C4D" />
+    </linearGradient>
+
+    <!-- Soft metallic contact tip -->
+    <radialGradient id="tipGrad" cx="44%" cy="30%" r="68%">
+      <stop offset="0%" stop-color="#948C79" />
+      <stop offset="50%" stop-color="#615948" />
+      <stop offset="100%" stop-color="#353025" />
+    </radialGradient>
+
+    <!-- Unified bulb silhouette with smooth, slightly flatter bottom lip -->
+    <clipPath id="bulbClip">
+      <path d="M 200 79
+               C 141 79, 103 118, 103 168
+               C 103 206, 129 229, 144 256
+               C 151 268, 154 281, 156 296
+               C 157 303, 174 307, 200 307
+               C 226 307, 243 303, 244 296
+               C 246 281, 249 268, 256 256
+               C 271 229, 297 206, 297 168
+               C 297 118, 259 79, 200 79 Z" />
+    </clipPath>
+  </defs>
+
+  <!-- 9 soft glowing light rays (no dark outline stroke) -->
+  <g id="rays">
+    <rect x="196" y="40" width="8" height="23" rx="4" fill="url(#rayV)" />
+    <rect x="196" y="40" width="8" height="23" rx="4" fill="url(#rayV)" transform="rotate(-30 200 168)" />
+    <rect x="196" y="40" width="8" height="23" rx="4" fill="url(#rayV)" transform="rotate(30 200 168)" />
+
+    <rect x="38" y="160" width="42" height="17" rx="5" fill="url(#rayH)" />
+    <rect x="38" y="160" width="42" height="17" rx="5" fill="url(#rayH)" transform="rotate(42 200 168)" />
+    <rect x="38" y="160" width="42" height="17" rx="5" fill="url(#rayH)" transform="rotate(-42 200 168)" />
+
+    <rect x="320" y="160" width="42" height="17" rx="5" fill="url(#rayH)" />
+    <rect x="320" y="160" width="42" height="17" rx="5" fill="url(#rayH)" transform="rotate(-42 200 168)" />
+    <rect x="320" y="160" width="42" height="17" rx="5" fill="url(#rayH)" transform="rotate(42 200 168)" />
+  </g>
+
+  <!-- Screw base rendered BEHIND the bulb's bottom lip so the junction has ZERO gaps -->
+  <g id="screwBase">
+    <!-- Bottom contact tip -->
+    <path d="M 173 352 C 175 367, 187 374, 200 374 C 213 374, 225 367, 227 352 Z" fill="url(#tipGrad)" />
+    <ellipse cx="200" cy="355" rx="22" ry="4" fill="#463F32" opacity="0.48" />
+
+    <!-- Sculpted threaded metal body extending cleanly up behind the bulb bottom (y=294) -->
+    <path d="M 157 294
+             L 243 294
+             L 243 310
+             C 246 312, 246 315, 242 317
+             L 242 323
+             C 246 325, 246 328, 242 330
+             L 241 336
+             C 245 338, 244 341, 240 343
+             C 238 349, 235 352, 227 355
+             C 219 358, 210 360, 200 360
+             C 190 360, 181 358, 173 355
+             C 165 352, 162 349, 160 343
+             C 156 341, 155 338, 159 336
+             L 158 330
+             C 154 328, 154 325, 158 323
+             L 158 317
+             C 154 315, 154 312, 157 310 Z" fill="url(#metalBody)" />
+
+    <!-- Top collar shadow right beneath where the glass meets the metal -->
+    <path d="M 157 299 Q 200 310 243 299 L 243 309 Q 200 319 157 309 Z" fill="#6F6857" opacity="0.58" />
+
+    <!-- Three sculpted thread grooves -->
+    <path d="M 156 311 Q 200 318 244 309 L 243 316 Q 200 325 157 318 Z" fill="url(#metalGroove)" />
+    <path d="M 156 324 Q 200 331 244 322 L 243 329 Q 200 338 157 331 Z" fill="url(#metalGroove)" />
+    <path d="M 158 337 Q 200 344 242 335 L 240 342 Q 200 351 160 344 Z" fill="url(#metalGroove)" />
+
+    <!-- Subtle top specular highlights along each thread ridge -->
+    <path d="M 157 310.5 Q 200 317.5 243 308.5" fill="none" stroke="#FFFFFF" stroke-width="1.0" opacity="0.7" />
+    <path d="M 157 323.5 Q 200 330.5 243 321.5" fill="none" stroke="#FFFFFF" stroke-width="1.0" opacity="0.7" />
+    <path d="M 159 336.5 Q 200 343.5 241 334.5" fill="none" stroke="#FFFFFF" stroke-width="0.9" opacity="0.62" />
+
+    <!-- Crisp top neck highlight strip -->
+    <path d="M 157 305 Q 200 312 243 304" fill="none" stroke="#FFFFFF" stroke-width="0.8" opacity="0.5" />
+  </g>
+
+  <!-- Glass bulb body (layers clipped cleanly inside the silhouette) -->
+  <g clip-path="url(#bulbClip)">
+    <!-- Base golden gradient -->
+    <rect x="95" y="75" width="210" height="240" fill="url(#bulbBaseGrad)" />
+
+    <!-- Wide warm luminous center glow -->
+    <ellipse cx="198" cy="166" rx="84" ry="78" fill="url(#innerGlow)" />
+
+    <!-- Soft upper glass dome bloom -->
+    <ellipse cx="196" cy="132" rx="82" ry="56" fill="url(#topDomeGlow)" filter="url(#softGlow)" />
+
+    <!-- Glass edge thickness shading -->
+    <rect x="95" y="75" width="210" height="240" fill="url(#rimShade)" />
+
+    <!-- Smooth blurred inner-wall depth band wrapping shoulders down to the neck -->
+    <path d="M 114 196
+             C 129 224, 146 244, 154 276
+             C 158 292, 174 297, 200 297
+             C 226 297, 242 292, 246 276
+             C 254 244, 271 224, 286 196
+             C 271 232, 255 256, 251 286
+             C 248 300, 224 304, 200 304
+             C 176 304, 152 300, 149 286
+             C 145 256, 129 232, 114 196 Z"
+          fill="#CE7104" opacity="0.34" filter="url(#medBlur)" />
+
+    <!-- Warm translucent neck gradient (no muddy burnt-brown bottom) -->
+    <rect x="95" y="238" width="210" height="75" fill="url(#neckDepth)" />
+
+    <!-- Warm amber bounce glow hovering inside the neck rim -->
+    <ellipse cx="200" cy="292" rx="46" ry="18" fill="url(#bottomRimGlow)" filter="url(#medBlur)" />
+
+    <!-- Soft translucent left shoulder crescent highlight -->
+    <path d="M 114 186 C 106 144, 124 106, 160 90 C 138 112, 127 146, 130 182 Z"
+          fill="url(#sideGloss)" opacity="0.48" filter="url(#subtleBlur)" />
+
+    <!-- Soft curved inner rim reflections along left & right waist -->
+    <path d="M 122 194 C 136 226, 152 248, 159 284"
+          fill="none" stroke="#FFE98A" stroke-width="3.2" stroke-linecap="round" opacity="0.28" filter="url(#subtleBlur)" />
+    <path d="M 278 194 C 264 226, 248 248, 241 284"
+          fill="none" stroke="#FFD666" stroke-width="3.0" stroke-linecap="round" opacity="0.24" filter="url(#subtleBlur)" />
+
+    <!-- Subtle warm glass rim light at bottom lip -->
+    <path d="M 162 302 Q 200 307 238 302" fill="none" stroke="#FFD980" stroke-width="1.4" opacity="0.45" />
+  </g>
+
+  <!-- Glossy white specular highlights on upper-left glass -->
+  <ellipse cx="145" cy="113" rx="18" ry="9" fill="#FFFFFF" opacity="0.68" transform="rotate(-36 145 113)" filter="url(#subtleBlur)" />
+  <ellipse cx="127" cy="134" rx="7.5" ry="11" fill="#FFFFFF" opacity="0.54" transform="rotate(24 127 134)" filter="url(#subtleBlur)" />
+
+  <!-- Refined fuller question mark with rounded left terminal & dot -->
+  <g fill="url(#qGrad)">
+    <path d="M 162 158
+             C 162 130, 179 116, 202 116
+             C 226 116, 239 131, 239 151
+             C 239 167, 231 177, 219 187
+             C 213 192, 212 197, 212 204
+             C 212 206.5, 210 208, 207.5 208
+             L 191.5 208
+             C 189 208, 187 206.5, 187 204
+             L 187 202
+             C 187 187, 193 179, 202 170
+             C 209 164, 213 159, 213 151
+             C 213 142, 208 137, 200 137
+             C 192 137, 186.5 143, 186.5 154
+             L 186.5 158
+             C 186.5 160.5, 184.5 162.5, 182 162.5
+             L 166.5 162.5
+             C 164 162.5, 162 160.5, 162 158 Z" />
+    <rect x="187" y="217" width="25" height="25" rx="4" />
+  </g>
+</svg>

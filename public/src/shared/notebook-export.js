@@ -77,7 +77,7 @@ export function notebookAttachmentPayload(row) {
       source: nb.source,
       runtime: nb.runtime,
       language: nb.language,
-      note: `Executable educational notebook (${runtimeName(nb.runtime)}). Cells are in order; 'code' cells are ${nb.runtime === "cpp" ? "C++" : "MATLAB"} code, 'markdown' cells are explanations.`,
+      note: `Executable educational notebook (${runtimeName(nb.runtime)}). Cells are in order; 'code' cells are ${nb.runtime === "cpp" ? "C++" : nb.runtime === "python" ? "Python" : "MATLAB"} code, 'markdown' cells are explanations.`,
       cells: nb.cells.map((c, i) => ({ n: i + 1, type: c.type, source: c.source, ...(typeof c.stdin === "string" ? { stdin: c.stdin } : {}), ...(c.challenge ? { challenge: c.challenge } : {}) })),
     },
   };
@@ -102,8 +102,8 @@ export function notebookToIpynb(input) {
     nbformat_minor: 5,
     metadata: {
       title: nb.title,
-      kernelspec: nb.runtime === "cpp" ? { name: "xcpp17", display_name: "C++17", language: "C++" } : { name: "matlab", display_name: "MATLAB (educational subset)", language: "matlab" },
-      language_info: nb.runtime === "cpp" ? { name: "C++", file_extension: ".cpp", mimetype: "text/x-c++src" } : { name: "matlab", file_extension: ".m", mimetype: "text/x-matlab" },
+      kernelspec: nb.runtime === "python" ? { name: "python3", display_name: "Python 3", language: "python" } : nb.runtime === "cpp" ? { name: "xcpp17", display_name: "C++17", language: "C++" } : { name: "matlab", display_name: "MATLAB (educational subset)", language: "matlab" },
+      language_info: nb.runtime === "python" ? { name: "python", file_extension: ".py", mimetype: "text/x-python" } : nb.runtime === "cpp" ? { name: "C++", file_extension: ".cpp", mimetype: "text/x-c++src" } : { name: "matlab", file_extension: ".m", mimetype: "text/x-matlab" },
       basmagi: { title: nb.title, runtime: nb.runtime, language: nb.language, description: nb.description, source: nb.source },
     },
     cells: nb.cells.map((c, i) => {
@@ -116,7 +116,7 @@ export function notebookToIpynb(input) {
 }
 
 /** Display name of a runtime ("C++" / "MATLAB (educational subset)"). */
-export const runtimeName = (runtime) => (runtime === "cpp" ? "C++" : "MATLAB (educational subset)");
+export const runtimeName = (runtime) => (runtime === "cpp" ? "C++" : runtime === "python" ? "Python" : "MATLAB (educational subset)");
 
 /**
  * Everything the notebook is, as one JSON document: title, description, source link, language, runtime and every cell
@@ -145,6 +145,20 @@ export function notebookToJson(input) {
 }
 
 /** A C++ source file: cells are separated by `//%%` lines; Markdown cells become comments. The runtime's own .cpp import reads this back. */
+export function notebookToPyScript(input) {
+  const nb = input?.cells && input?.title !== undefined && !input.meta ? input : rowToNotebook(input);
+  const comment = (text) => text.replace(/\s+$/, "").split("\n").map((l) => (l.trim() ? `# ${l}` : "#"));
+  const out = ["# Exported from Basmagi Quiz (Python notebook).", ...comment(nb.title)];
+  if (nb.description) out.push(...comment(nb.description));
+  if (nb.source) out.push(`# Source: ${nb.source}`);
+  out.push("");
+  for (const c of nb.cells) {
+    if (c.type === "code") out.push("# %%", c.source.replace(/\s+$/, ""), "");
+    else if (c.source.trim()) out.push("# %%", ...comment(c.source), "");
+  }
+  return out.join("\n");
+}
+
 export function notebookToCppScript(input) {
   const nb = input?.cells && input?.title !== undefined && !input.meta ? input : rowToNotebook(input);
   const out = [`// ${nb.title}`];

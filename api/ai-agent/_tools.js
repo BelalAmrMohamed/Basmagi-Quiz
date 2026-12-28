@@ -596,7 +596,7 @@ export const CREATE_NOTEBOOK_TOOL = {
     "Create a new interactive executable notebook (MATLAB or C++) and save it directly in the user's library («محتواي»). " +
     "The code is run once after saving; fix any reported verification error with edit_item before concluding. " +
     "Execute immediately when the user asks to create a notebook; do not ask for confirmation or propose a draft first. " +
-    "runtime MUST be 'matlab' or 'cpp'. language is 'ar' or 'en' (defaults to 'ar'). " +
+    "runtime MUST be 'matlab', 'cpp' or 'python'. language is 'ar' or 'en' (defaults to 'ar'). " +
     "Alternate short Markdown cells (explanations) with runnable code cells. Each cell must be clear and self-contained. " +
     "Math in Markdown must always be LaTeX ($...$ inline, $$...$$ display). " +
     "Optional 'challenge' object on code cells turns them into graded coding challenges evaluated on program stdout. " +
@@ -606,7 +606,7 @@ export const CREATE_NOTEBOOK_TOOL = {
     properties: {
       title: { type: "string", description: "Notebook title (1-200 chars)." },
       description: { type: "string", description: "Short summary of the notebook." },
-      runtime: { type: "string", enum: ["matlab", "cpp"], description: "Execution environment ('matlab' for web MATLAB, 'cpp' for C++)." },
+      runtime: { type: "string", enum: ["matlab", "cpp", "python"], description: "Execution environment ('matlab' for web MATLAB, 'cpp' for C++, 'python' for Python)." },
       language: { type: "string", enum: ["ar", "en"], description: "Language for markdown explanations. Defaults to 'ar'." },
       source: { type: "string", description: "Direct URL to source material, or empty string." },
       folder: { type: "string", description: "Exact title of an existing folder or course to place the notebook inside." },
@@ -916,6 +916,36 @@ export const EDIT_SKILL_TOOL = {
       resources: { type: "object", description: "Map of relative path -> text to add or overwrite." },
     },
     required: ["name"],
+  },
+};
+
+export const SUGGEST_PLUGIN_TOOL = {
+  name: "suggest_plugin",
+  description:
+    "Recommend one built-in code plugin when running code would clearly help the request: python (data, plots, image processing), " +
+    "matlab (MATLAB code on images) or cpp. Shows a card; only the user can turn the plugin on or download it. Suggest each at most once per conversation.",
+  input_schema: {
+    type: "object",
+    properties: {
+      plugin: { type: "string", enum: ["python", "matlab", "cpp"] },
+      reason: { type: "string", description: "One short sentence, in the user's language, on why it helps." },
+    },
+    required: ["plugin"],
+  },
+};
+
+export const RUN_PYTHON_TOOL = {
+  name: "run_python",
+  description:
+    "Run Python in the user's browser and show the output, plots and files in the chat. Use it whenever a real computation, " +
+    "data analysis, plot or image operation is needed instead of guessing the result. NumPy, Matplotlib and Pillow are available; " +
+    "SciPy, scikit-image, OpenCV, pandas and scikit-learn only if the user downloaded them. No internet, no pip, no input(). " +
+    "Files attached or created in this chat are in the working folder, open them by name. Variables persist between calls. " +
+    "Use plt.show(), img.show() or cv2.imshow() to show images, and write files to hand them to the user.",
+  input_schema: {
+    type: "object",
+    properties: { code: { type: "string", description: "Complete Python code to run." } },
+    required: ["code"],
   },
 };
 

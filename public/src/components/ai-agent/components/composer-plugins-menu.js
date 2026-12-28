@@ -21,6 +21,8 @@ import {
   setMcpToolAccessMode,
 } from "../core/mcp-store.js";
 import { pick } from "../core/ui-strings.js";
+import { CODE_PLUGINS, isPluginEnabled, setPluginEnabled } from "../core/code-plugins.js";
+import { enableIfReady } from "./code-plugin-view.js";
 import { createConnectorBadge } from "../core/connector-icon.js";
 import { getToolMeta } from "../core/tool-meta.js";
 
@@ -292,6 +294,20 @@ export function createPluginsFlyout(anchorBtn, {
       panel.appendChild(list);
     }
 
+    panel.appendChild(divider());
+    for (const plugin of CODE_PLUGINS) {
+      const line = el("div", "ai-plug-conn-row");
+      const main = el("button", "ai-plug-conn-row__main");
+      main.type = "button";
+      main.append(el("span", "", plugin.icon), el("span", "ai-plug-row__label", plugin.name));
+      main.addEventListener("click", () => onManage?.({ pluginId: plugin.id }));
+      const sw = toggleSwitch(isPluginEnabled(plugin.id), `تفعيل ${plugin.name}`, async (on) => {
+        if (!on) setPluginEnabled(plugin.id, false);
+        else if (!(await enableIfReady(plugin.id))) onManage?.({ pluginId: plugin.id, offer: true });
+      });
+      line.append(main, sw);
+      panel.appendChild(line);
+    }
     panel.appendChild(divider());
 
     const toolAccessBtn = el("button", "ai-plug-row ai-plug-row--sub");

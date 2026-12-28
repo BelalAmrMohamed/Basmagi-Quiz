@@ -112,7 +112,7 @@ export interface Engine {
   /** Shown once per session in the running cell when a run takes more than 5 s (already translated). */
   slowRunTip?: string;
   /** Script export extension: `.m` or `.cpp`. */
-  exportExt: '.m' | '.cpp';
+  exportExt: '.m' | '.cpp' | '.py';
   /** Jupyter kernelspec name written to exported .ipynb files. */
   kernel: string;
   run(req: RunRequest, sink: RunSink): Promise<void>;

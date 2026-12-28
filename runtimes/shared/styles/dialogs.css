@@ -2,7 +2,7 @@
    Class names and the .mlweb root are a contract with the host pages; do not rename. */
 
 /* Shared dialog shell: position, size, surface and backdrop for every modal. */
-.mlweb :is(#helpDialog, #confirmDialog, #imageTool, #exportDialog, #cppWasmDialog) {
+.mlweb :is(#helpDialog, #confirmDialog, #imageTool, #exportDialog, #cppWasmDialog, #pyDialog) {
   position: fixed;
   inset: 0;
   margin: auto;
@@ -10,7 +10,7 @@
   overflow: hidden;
 }
 
-.mlweb :is(#confirmDialog, #imageTool, #exportDialog, #cppWasmDialog) {
+.mlweb :is(#confirmDialog, #imageTool, #exportDialog, #cppWasmDialog, #pyDialog) {
   width: min(760px, calc(100vw - 28px));
   max-height: min(88vh, 900px);
   padding: 0;
@@ -25,7 +25,7 @@
 .mlweb #confirmDialog::backdrop,
 .mlweb #imageTool::backdrop,
 .mlweb #exportDialog::backdrop,
-.mlweb #cppWasmDialog::backdrop {
+.mlweb :is(#cppWasmDialog,#pyDialog)::backdrop {
   background: #0b101bb3;
   backdrop-filter: blur(3px);
 }
@@ -278,7 +278,7 @@
 }
 
 /* Instant C++ compiler modal (Wasm-Clang download and management) */
-.mlweb #cppWasmDialog {
+.mlweb :is(#cppWasmDialog,#pyDialog) {
   width: min(560px, calc(100vw - 28px));
 }
 
@@ -527,7 +527,7 @@
   }
 }
 
-.mlweb button#cppWasmBtn {
+.mlweb button:is(#cppWasmBtn,#pyBtn) {
   font-size: 0.8rem;
   font-weight: 500;
   display: inline-flex;
@@ -542,18 +542,18 @@
   transition: background 0.15s ease;
 }
 
-.mlweb button#cppWasmBtn:hover {
+.mlweb button:is(#cppWasmBtn,#pyBtn):hover {
   background: color-mix(in srgb, var(--accent) 20%, transparent);
 }
 
-.mlweb button#cppWasmBtn.wasm-installed {
+.mlweb button:is(#cppWasmBtn,#pyBtn).wasm-installed {
   background: color-mix(in srgb, var(--run) 10%, transparent);
   color: var(--run);
   border-color: color-mix(in srgb, var(--run) 30%, transparent);
 }
 
 /* Toolbar button while the local compiler warms up (the first run would otherwise stall for a few seconds). */
-.mlweb button#cppWasmBtn.wasm-warming {
+.mlweb button:is(#cppWasmBtn,#pyBtn).wasm-warming {
   animation: wasm-warm-pulse 1.2s ease-in-out infinite alternate;
 }
 
@@ -563,18 +563,18 @@
 }
 
 /* Instant C++ modal: scrollable body, pinned header/actions, phone sizing. */
-.mlweb #cppWasmDialog[open] {
+.mlweb :is(#cppWasmDialog,#pyDialog)[open] {
   display: flex;
   flex-direction: column;
   max-height: calc(100dvh - 28px);
 }
 
-.mlweb #cppWasmDialog .wasm-dialog-head,
-.mlweb #cppWasmDialog .wasm-dialog-actions {
+.mlweb :is(#cppWasmDialog,#pyDialog) .wasm-dialog-head,
+.mlweb :is(#cppWasmDialog,#pyDialog) .wasm-dialog-actions {
   flex: 0 0 auto;
 }
 
-.mlweb #cppWasmDialog .wasm-dialog-body {
+.mlweb :is(#cppWasmDialog,#pyDialog) .wasm-dialog-body {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
@@ -582,20 +582,23 @@
 }
 
 @media (max-width: 520px) {
-  .mlweb #cppWasmDialog {
+  .mlweb :is(#cppWasmDialog,#pyDialog) {
     width: calc(100vw - 16px);
     max-height: calc(100dvh - 16px);
   }
 
-  .mlweb #cppWasmDialog .wasm-dialog-head,
-  .mlweb #cppWasmDialog .wasm-dialog-body,
-  .mlweb #cppWasmDialog .wasm-dialog-actions {
+  .mlweb :is(#cppWasmDialog,#pyDialog) .wasm-dialog-head,
+  .mlweb :is(#cppWasmDialog,#pyDialog) .wasm-dialog-body,
+  .mlweb :is(#cppWasmDialog,#pyDialog) .wasm-dialog-actions {
     padding-inline: 14px;
   }
 
-  .mlweb #cppWasmDialog .wasm-dialog-head { gap: 10px; flex-wrap: wrap; }
-  .mlweb #cppWasmDialog .wasm-head-text { flex: 1 1 140px; min-width: 0; }
-  .mlweb #cppWasmDialog .wasm-stats { grid-template-columns: minmax(0, 1fr); }
-  .mlweb #cppWasmDialog .wasm-dialog-actions { padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
-  .mlweb #cppWasmDialog .wasm-dialog-actions > button { flex: 1 1 100%; }
+  .mlweb :is(#cppWasmDialog,#pyDialog) .wasm-dialog-head { gap: 10px; flex-wrap: wrap; }
+  .mlweb :is(#cppWasmDialog,#pyDialog) .wasm-head-text { flex: 1 1 140px; min-width: 0; }
+  .mlweb :is(#cppWasmDialog,#pyDialog) .wasm-stats { grid-template-columns: minmax(0, 1fr); }
+  .mlweb :is(#cppWasmDialog,#pyDialog) .wasm-dialog-actions { padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
+  .mlweb :is(#cppWasmDialog,#pyDialog) .wasm-dialog-actions > button { flex: 1 1 100%; }
 }
+
+.mlweb #pyDialog .py-pack { justify-content: space-between; align-items: center; flex-wrap: wrap; }
+.mlweb #pyDialog .py-pack span { display: block; }

@@ -12,6 +12,8 @@
 
 import { createConnectorBadge } from "./core/connector-icon.js";
 import { parseSkillFile } from "./core/skill-parser.js";
+import { CODE_PLUGINS } from "./core/code-plugins.js";
+import { codePluginRow, renderCodePluginDetail } from "./components/code-plugin-view.js";
 import {
   listAllSkills,
   saveCustomSkill,
@@ -64,6 +66,7 @@ export function createPluginsPanel({ onBack, onChanged, target } = {}) {
   let view = "list"; // "list" | "add-mcp" | "skill-detail" | "mcp-detail"
   let selectedSkill = null;
   let selectedServerId = null;
+  let codePlugin = { id: "", offer: false };
   let mcpTab = "overview"; // "overview" | "permissions"
   let notice = null;
 
@@ -711,6 +714,12 @@ export function createPluginsPanel({ onBack, onChanged, target } = {}) {
   }
 
   // ── Main List View ────────────────────────────────────────────────────────
+  function renderCodePlugin() {
+    toolbar.hidden = true;
+    titleEl.textContent = CODE_PLUGINS.find((x) => x.id === codePlugin.id).name;
+    renderCodePluginDetail(content, codePlugin.id, codePlugin, { notify: showNotice, onChanged });
+  }
+
   function renderList() {
     toolbar.hidden = false;
     titleEl.textContent = "الإضافات والمهارات";
@@ -726,7 +735,11 @@ export function createPluginsPanel({ onBack, onChanged, target } = {}) {
       ? skills.filter((s) => !query || `${s.displayName} ${s.name} ${s.description}`.toLowerCase().includes(query))
       : [];
 
-    if (!filteredServers.length && !filteredSkills.length) {
+    const filteredPlugins = showConnectors
+      ? CODE_PLUGINS.filter((x) => !query || `${x.name} ${x.description}`.toLowerCase().includes(query))
+      : [];
+
+    if (!filteredPlugins.length && !filteredServers.length && !filteredSkills.length) {
       const empty = document.createElement("div");
       empty.className = "ai-agent-plugins__empty";
       empty.textContent = query ? "لا توجد نتائج مطابقة لبحثك." : "لا توجد إضافات بعد. أضف خادم MCP أو ارفع ملف مهارة (.skill).";
@@ -743,7 +756,13 @@ export function createPluginsPanel({ onBack, onChanged, target } = {}) {
       h.textContent = text;
       list.appendChild(h);
     };
-    if (filteredServers.length) heading(`الموصلات (${filteredServers.length})`);
+    if (filteredPlugins.length || filteredServers.length) heading(`الموصلات (${filteredPlugins.length + filteredServers.length})`);
+    for (const plugin of filteredPlugins) {
+      list.appendChild(codePluginRow(plugin, {
+        onChanged,
+        onOpen: (offer) => { codePlugin = { id: plugin.id, offer }; view = "code-plugin"; render(); },
+      }));
+    }
 
     for (const server of filteredServers) {
       const row = document.createElement("article");
@@ -849,6 +868,7 @@ export function createPluginsPanel({ onBack, onChanged, target } = {}) {
 
   function render() {
     if (view === "add-mcp") renderAddMcp();
+    else if (view === "code-plugin") renderCodePlugin();
     else if (view === "skill-detail" && selectedSkill) renderSkillDetail(selectedSkill);
     else if (view === "mcp-detail") {
       const server = servers.find((s) => s.id === selectedServerId);
@@ -869,6 +889,9 @@ export function createPluginsPanel({ onBack, onChanged, target } = {}) {
       selectedServerId = next.serverId;
       mcpTab = "overview";
       view = "mcp-detail";
+    } else if (CODE_PLUGINS.some((x) => x.id === next?.pluginId)) {
+      codePlugin = { id: next.pluginId, offer: Boolean(next.offer) };
+      view = "code-plugin";
     } else if (next?.action === "add-mcp") {
       view = "add-mcp";
     } else {

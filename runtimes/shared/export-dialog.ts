@@ -52,7 +52,7 @@ function exportIpynb(ctx: Ctx, withOutputs: boolean) {
 
 function exportScript(ctx: Ctx, withOutputs: boolean) {
   const { engine } = ctx;
-  const cm = engine.exportExt === '.m' ? '%' : '//';
+  const cm = engine.exportExt === '.m' ? '%' : engine.exportExt === '.py' ? '#' : '//';
   const outputBlock = (c: UiCell) => {
     const text = outText(c).replace(/\s+$/, '');
     const figs = c.outs.filter((o) => o.k === 'img' || o.k === 'plot').length;
@@ -60,7 +60,7 @@ function exportScript(ctx: Ctx, withOutputs: boolean) {
     if (figs) rows.push(`${cm}   [${figs} figure${figs === 1 ? '' : 's'} not included]`);
     return rows.length ? `\n${cm} Output:\n` + rows.join('\n') : '';
   };
-  const sep = engine.exportExt === '.m' ? '%%' : '//%%';
+  const sep = engine.exportExt === '.m' ? '%%' : engine.exportExt === '.py' ? '# %%' : '//%%';
   const body = ctx.state.cells.map((c) => (c.type === 'md' ? c.src.split('\n').map((l) => `${cm} ${l}`).join('\n') : c.src + (withOutputs ? outputBlock(c) : ''))).join(`\n\n${sep}\n`);
   const header = `${cm} Exported from ${engine.exportExt === '.m' ? 'MLWeb' : 'Basmagi'} - Belal Amr Mohamed\n\n`;
   download(fileBase(ctx) + engine.exportExt, new Blob([(header + body).replace(/\n/g, '\r\n')], { type: 'text/plain' }));
@@ -168,7 +168,7 @@ export async function importFile(ctx: Ctx, f: File): Promise<UiCell[]> {
     });
     return cells;
   }
-  const marker = ctx.engine.exportExt === '.m' ? /^%%.*$/m : /^\/\/\s*%%.*$/m;
+  const marker = ctx.engine.exportExt === '.m' ? /^%%.*$/m : ctx.engine.exportExt === '.py' ? /^#\s*%%.*$/m : /^\/\/\s*%%.*$/m;
   const parts = text.replace(/\r\n?/g, '\n').split(marker).map((s) => s.replace(/^\n+|\n+$/g, '')).filter((s) => s.trim());
   return (parts.length ? parts : ['']).map((p) => ctx.mkCell('code', p));
 }

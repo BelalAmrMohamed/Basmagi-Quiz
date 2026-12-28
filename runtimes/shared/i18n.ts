@@ -7,6 +7,8 @@ export type Lang = 'en' | 'ar';
 export type T = (en: string, vars?: Record<string, string | number>) => string;
 
 export const AR: Record<string, string> = {
+  "No files yet. Upload a file to get started.": "لا توجد ملفات بعد. ارفع ملفاً للبدء.",
+  "Upload files": "رفع ملفات",
   "Challenge": "تحدي",
   "Your code is the solution. Run it to capture the expected output.": "كودك هو الحل. شغّله لتسجيل الناتج المتوقع تلقائيًا.",
   "Run the cell to capture the expected output.": "شغّل الخلية لتسجيل الناتج المتوقع.",

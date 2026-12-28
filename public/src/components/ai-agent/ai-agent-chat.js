@@ -51,6 +51,9 @@ import { createToolGroupAccordion } from "./components/tool-group.js";
 import { pickPdfPage } from "./core/pdf-pages.js";
 import { collapseOlderAskSummaries } from "./components/ask-summary.js";
 import { promptAskUserCard } from "./components/ask-user-card.js";
+import { createPluginSuggestionCard } from "./components/code-plugin-view.js";
+import { describeSuggestion, isPluginEnabled } from "./core/code-plugins.js";
+import { runPythonTool } from "./core/python-tool.js";
 import { openAttachmentPreview } from "./ai-agent-attachment-preview.js";
 import { runTurn, formatUsageLine, ATTACHMENT_TOOLS } from "./core/turn-runner.js";
 import { handleBuiltinFileToolCall } from "./core/file-tools.js";
@@ -1896,7 +1899,8 @@ export function createChatPanel(options = {}) {
     const toolOptions = () => ({
       // DeepSeek is text-only, so it is not offered view_image.
       toolNames: (isMemoryEnabled() ? toolNames : toolNames?.filter((n) => n !== "save_memory" && n !== "delete_memory"))
-        ?.filter((n) => n !== "view_image" || provider !== "deepseek"),
+        ?.filter((n) => n !== "view_image" || provider !== "deepseek")
+        .filter((n) => n !== "run_python" || isPluginEnabled("python")),
       customTools: mcpSchemas,
       history,
       deferLibrary: /^(notebook|result|lesson-)/.test(pageKey || ""),
@@ -2026,6 +2030,18 @@ export function createChatPanel(options = {}) {
             : await pickImage(input, await collectItemImages(input, ctx));
           ctx.setImage(view);
           return text;
+        }
+        if (toolCall?.name === "run_python") {
+          if (!isPluginEnabled("python")) return "The Python plugin is off. Use suggest_plugin.";
+          return runPythonTool(toolCall, {
+            conversation: conversationId, history, attachments: ctx?.attachments || [],
+            signal: currentAbortController?.signal, container: messagesEl, vision: provider !== "deepseek",
+          });
+        }
+        if (toolCall?.name === "suggest_plugin") {
+          const card = createPluginSuggestionCard(toolCall.input);
+          if (card) messagesEl.appendChild(card);
+          return describeSuggestion(toolCall.input);
         }
         if (toolCall?.name === "ask_user") {
           return promptAskUserCard(toolCall.input || {}, {

@@ -61,7 +61,9 @@ export const LIMITS = {
 
 /** Runtimes a notebook may declare. Unknown values are REJECTED (never defaulted).
  */
-export const NOTEBOOK_RUNTIMES = ["matlab", "cpp"];
+export const NOTEBOOK_RUNTIMES = ["matlab", "cpp", "python"];
+/** Runtimes whose code cells can carry standard input. */
+const STDIN_RUNTIMES = ["cpp", "python"];
 export const NOTEBOOK_SCHEMA_VERSION = 1;
 export const NOTEBOOK_LANGUAGES = ["en", "ar"];
 export const NOTEBOOK_CELL_TYPES = ["markdown", "code"];
@@ -516,7 +518,7 @@ const NOTEBOOK_CELL_ID_RE = /^[A-Za-z0-9_-]+$/;
 export function normalizeChallenge(raw, runtime = "matlab") {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
   const out = { expectedOutput: typeof raw.expectedOutput === "string" ? raw.expectedOutput : "" };
-  if (runtime === "cpp" && typeof raw.testStdin === "string" && raw.testStdin !== "") out.testStdin = raw.testStdin;
+  if (STDIN_RUNTIMES.includes(runtime) && typeof raw.testStdin === "string" && raw.testStdin !== "") out.testStdin = raw.testStdin;
   if (typeof raw.hint === "string" && raw.hint.trim()) out.hint = raw.hint.trim();
   if (typeof raw.matchMode === "string" && raw.matchMode !== "trimmed") out.matchMode = raw.matchMode;
   if (typeof raw.tolerance === "number" && raw.matchMode === "numeric") out.tolerance = raw.tolerance;
@@ -543,7 +545,7 @@ export function normalizeNotebookContent(rawCells, language, runtime = "matlab")
       id: str(c?.id) || nextId(),
       type: typeof c?.type === "string" ? c.type : "",
       source: typeof c?.source === "string" ? c.source : c?.source == null ? "" : String(c.source),
-      ...(runtime === "cpp" && c?.type === "code" && typeof c?.stdin === "string" ? { stdin: c.stdin } : {}),
+      ...(STDIN_RUNTIMES.includes(runtime) && c?.type === "code" && typeof c?.stdin === "string" ? { stdin: c.stdin } : {}),
       ...(c?.type === "code" && c?.challenge !== undefined && c?.challenge !== null ? { challenge: normalizeChallenge(c.challenge, runtime) ?? c.challenge } : {}),
     })),
   };
@@ -588,7 +590,7 @@ export function checkChallenge(ch, type, runtime, path, n, c) {
   if (ch.tolerance !== undefined && (ch.matchMode !== "numeric" || typeof ch.tolerance !== "number" || !Number.isFinite(ch.tolerance) || ch.tolerance < 0)) {
     c.err("CHALLENGE_TOLERANCE_INVALID", `${at}.tolerance`, `الخلية ${n}: tolerance رقم ≥ 0 ويُسمح به مع matchMode="numeric" فقط.`);
   }
-  if (ch.testStdin !== undefined && (str(runtime) !== "cpp" || typeof ch.testStdin !== "string" || ch.testStdin.length > LIMITS.notebookCellStdin)) {
+  if (ch.testStdin !== undefined && (!STDIN_RUNTIMES.includes(str(runtime)) || typeof ch.testStdin !== "string" || ch.testStdin.length > LIMITS.notebookCellStdin)) {
     c.err("CHALLENGE_STDIN_INVALID", `${at}.testStdin`, `الخلية ${n}: testStdin مسموح لدفاتر C++ فقط وبحد أقصى ${LIMITS.notebookCellStdin} حرف.`);
   }
   if (ch.hint !== undefined && (typeof ch.hint !== "string" || ch.hint.length > LIMITS.challengeHint)) {
@@ -707,7 +709,7 @@ export function checkNotebook(input, opts = {}) {
       }
       if (!cell.source.trim()) c.warn("CELL_EMPTY", path, `الخلية ${n}: فارغة.`);
     }
-    if (cell.stdin !== undefined && (str(input?.runtime) !== "cpp" || type !== "code" || typeof cell.stdin !== "string" || cell.stdin.length > LIMITS.notebookCellStdin)) {
+    if (cell.stdin !== undefined && (!STDIN_RUNTIMES.includes(str(input?.runtime)) || type !== "code" || typeof cell.stdin !== "string" || cell.stdin.length > LIMITS.notebookCellStdin)) {
       c.err("CELL_STDIN_INVALID", `${path}.stdin`, `الخلية ${n}: stdin مسموح لخلايا C++ فقط وبحد أقصى ${LIMITS.notebookCellStdin} حرف.`);
     }
     if (cell.challenge !== undefined) checkChallenge(cell.challenge, type, input?.runtime, path, n, c);

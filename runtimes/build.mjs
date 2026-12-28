@@ -27,6 +27,12 @@ const TARGETS = {
     globalName: 'BasmagiCppRuntime',
     extra: [{ entry: 'cpp/src/worker.ts', outfile: 'worker.js' }],
   },
+  python: {
+    entry: 'python/src/index.ts',
+    outDir: 'notebook-runtime-python',
+    globalName: 'BasmagiPythonNotebook',
+    extra: [{ entry: 'python/src/worker.ts', outfile: 'worker.js' }],
+  },
   matlab: {
     entry: 'matlab/src/index.ts',
     outDir: 'notebook-runtime',
@@ -52,7 +58,7 @@ const TARGETS = {
 };
 
 // Everything that can change a bundle's content. Add new source roots here.
-const SOURCE_ROOTS = ['shared', 'cpp/src', 'matlab/src', 'matlab/interp/src', 'tiptap-vendor'];
+const SOURCE_ROOTS = ['shared', 'cpp/src', 'python/src', 'matlab/src', 'matlab/interp/src', 'tiptap-vendor'];
 const SOURCE_FILES = ['package.json', 'package-lock.json', 'build.mjs', 'tsconfig.json'];
 
 /** KaTeX ships woff2 + woff + ttf per font; every browser we support has woff2, so keep only that. */

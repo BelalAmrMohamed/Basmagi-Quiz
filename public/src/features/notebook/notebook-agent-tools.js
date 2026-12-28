@@ -19,7 +19,7 @@ const fail = (message, agentMessage = message) => Object.assign(new Error(agentM
 
 /** Text sent with every turn: what the notebook currently contains. */
 export function buildNotebookContext({ title, runtime, language, cells }) {
-  const head = `Current notebook: "${title}" · runtime: ${runtime === "cpp" ? "C++17 (online compiler)" : "MATLAB-style (browser subset)"} · language: ${language}\nCells are numbered from 1; use these numbers in tool calls. ${cells.length} cells:`;
+  const head = `Current notebook: "${title}" · runtime: ${runtime === "python" ? "Python (runs in the browser)" : runtime === "cpp" ? "C++17 (online compiler)" : "MATLAB-style (browser subset)"} · language: ${language}\nCells are numbered from 1; use these numbers in tool calls. ${cells.length} cells:`;
   let used = head.length;
   const blocks = [];
   for (const c of cells) {

@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 const BRIDGE = "public/src/shared/theme-controller.js";
 const LEGACY = [
   "public/assets/notebook-runtime-cpp/runtime.css",
+  "public/assets/notebook-runtime-python/runtime.css",
   "public/assets/notebook-runtime/runtime.css",
   // Generated from docs-src/shells/_head.html, whose inline script still reads the OS preference. Migrating that
   // one shell removes this entry together with how-to-*, privacy-policy and terms-of-service.

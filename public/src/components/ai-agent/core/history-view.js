@@ -1,3 +1,5 @@
+import { createCodeRunCard } from "../components/code-run-card.js";
+import { createPluginSuggestionCard } from "../components/code-plugin-view.js";
 // =============================================================================
 // core/history-view.js
 // Draws a whole conversation (stored or branched) into the message area, from the pure plan in history-render.js.
@@ -45,6 +47,8 @@ export function createHistoryView({
         else messagesEl.appendChild((planCard = createPlanCard(entry.toolInput, document)));
       } else if (entry.kind === "tool" && m.subagent) {
         messagesEl.appendChild(createSubagentCard(m.subagent, { document }));
+      } else if (entry.kind === "tool" && m.codeRun) {
+        messagesEl.appendChild(createCodeRunCard(m.codeRun));
       } else if (entry.kind === "tool" && m.imageView) {
         messagesEl.appendChild(createImageReadCard(m.imageView, { document }));
       } else if (entry.kind === "tool" && m.askRecord) {
@@ -70,6 +74,8 @@ export function createHistoryView({
         const resultCard = renderResultCard(m.content);
         const creatorCard = resultCard ? null : renderCreatorCard(m.content);
         if (resultCard || creatorCard) pendingCards.push(resultCard || creatorCard);
+        const suggestion = m.toolName === "suggest_plugin" && !m.isError && createPluginSuggestionCard(entry.toolInput);
+        if (suggestion) messagesEl.appendChild(suggestion);
       } else if (entry.kind === "tool-call") {
         // Empty assistant message that only triggers tools: drawn by its tool cards. When it starts the turn's
         // thinking, the turn's single block is drawn here.

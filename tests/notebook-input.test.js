@@ -30,11 +30,11 @@ test(".m and .ipynb files convert; unsupported extension throws", () => {
   const m = parseNotebookInput({ fileName: "demo.m", text: "%% Title\nx = 1;\n" });
   assert.equal(m.runtime, "matlab");
   assert.ok(m.content.cells.length >= 1);
-  assert.throws(() => parseNotebookInput({ fileName: "a.py", text: "print(1)" }));
+  assert.throws(() => parseNotebookInput({ fileName: "a.rb", text: "print(1)" }));
 });
 
 test("validation rejects bad runtime, bad cell type and empty title; empty/invalid input throws", () => {
-  assert.ok(validateNotebookRecord(parseNotebookInput({ text: JSON.stringify({ ...good, runtime: "python" }) })).errors.length);
+  assert.ok(validateNotebookRecord(parseNotebookInput({ text: JSON.stringify({ ...good, runtime: "ruby" }) })).errors.length);
   assert.ok(validateNotebookRecord(parseNotebookInput({ text: JSON.stringify({ ...good, cells: [{ type: "raw", source: "x" }] }) })).errors.length);
   assert.ok(validateNotebookRecord(parseNotebookInput({ text: JSON.stringify({ ...good, title: "" }) })).errors.length);
   assert.throws(() => parseNotebookInput({ text: "  " }));
