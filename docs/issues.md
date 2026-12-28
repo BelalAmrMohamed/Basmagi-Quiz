@@ -18,15 +18,14 @@ Issues in here have to be studies and tested well, then turned into a plan, befo
 * Update the 3D element to look like the new icon.
 
 ### The AI Agent
-* **Fix HTML, CSS, & JS File Preview**: When the Agent creates a `.html` file, and the users clicks, the preview that opens on the side renders the it, but it's not interactive (i.e., buttons don't work).
-* **Improve Memory and Memory Control for users**: Memory should be Claude.ai-style memory: ![example screenshot](image.png).
-* Implement a 3D loading animation for the AI Agent using the already designed 3D element `public/src/features/home/header-brain.js`, but use different movement compilation for it in the loading (rotate, levitate, flip, effects, etc).
-* Use the already-existing markdown engine to highlight code files in the `ai-preview-pane`, you can improve-extend the markdown engine itself if needed. The markdown engine offers code highlighting with line numbering for a lot of coding languages, so we don't need to reimplement a different highlight engine. Also, use it for the `.ai-agent-code-run`.
-* Improve the design of `.ai-agent-code-run`, make it like Claude Code.
-* The "Thinking Level" should only have the options that the selected models support.
 * **Improve Recommended Actions on Errors**: If the error has "يمكنك أيضًا تجربة نموذج آخر", then the "إعادة المحاولة" shouldn't appear, since it's going to fail again, like this error "وصل مفتاحك إلى حدّه اليومي (Google Gemini). حاول بعد حوالي 3 ساعات. يمكنك أيضًا تجربة نموذج آخر.", the recommended button should be to change the model to a different model.
 * **Improve Auto Retry (Related to the issue above)**: When the same error happens, auto retry runs again 3 times. That shouldn't happen, since retrying on a "وصل مفتاحك إلى حدّه اليومي" error will not succeed. Auto Retry is important, specially for Gemini, and even Google uses it for Gemini in its production (e.g., Google Antigravity), so it needs to be solid.
 * Update the "auto retry" label for the AI Agent from "النموذج غير متاح مؤقتًا، جاري إعادة المحاولة…" to "النموذج غير متاح مؤقتًا، إعادة المحاولة خلال {remaining seconds before the next retry}..."
+* **Fix HTML, CSS, & JS File Preview**: When the Agent creates a `.html` file, and the users clicks, the preview that opens on the side renders the it, but it's not interactive (i.e., buttons don't work).
+* **Improve Memory and Memory Control for users**: Memory should be Claude.ai-style memory: ![example screenshot](image.png).
+* Use the already-existing markdown engine to highlight code files in the `ai-preview-pane`, you can improve-extend the markdown engine itself if needed. The markdown engine offers code highlighting with line numbering for a lot of coding languages, so we don't need to reimplement a different highlight engine. Also, use it for the `.ai-agent-code-run`.
+* Implement a 3D loading animation for the AI Agent using the already designed 3D element `public/src/features/home/header-brain.js`, but use different movement compilation for it in the loading (rotate, levitate, flip, effects, etc).
+* Improve the design of `.ai-agent-code-run`, make it like Claude Code.
 * **Improve Thinking & Tool Usage UI**: This is a good example from Gemini ![screenshot](image-1.png), where model thinking + tool usage are both minimized under one seemless retractable & extendable "Thinking".
 * **Improve the More Menu `.ai-agent-more-btn`**:
   * Label the built-in skills.

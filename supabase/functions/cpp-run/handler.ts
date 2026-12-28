@@ -1,7 +1,7 @@
 // Request handler for cpp-run. Kept free of Deno globals (everything environment-specific is
 // injected through `Deps`) so Node tests can drive it with fake providers and quota.
 import { assemble, splitSections, validRunRequest, truncateOutput, truncateSections } from './assemble.js';
-import { assembleRust, remapRust } from './rust.js';
+import { assembleRust, remapRust, validFiles } from './rust.js';
 import { LIMITS, ProvidersFailed } from './providers.ts';
 
 const DEFAULT_ORIGINS = (process.env.ALLOWED_ORIGIN || ['https://basmagi-quiz.vercel.app', "https://basmagi.vercel.app", 'http://localhost:8080', 'http://localhost:8081']);
@@ -60,7 +60,9 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
     const target = body.target;
     const language = body.language ?? 'cpp';
     if (language !== 'cpp' && language !== 'rust') return json({ error: 'Unsupported language.', kind: 'bad_request' }, 400, cors);
-    const rust = language === 'rust' ? assembleRust(cells, target) : null;
+    const files = body.files ?? [];
+    if (language === 'rust' && !validFiles(files)) return json({ error: 'Files are too large (200 KB in total, 50 files) or have an invalid name.', kind: 'too_large' }, 413, cors);
+    const rust = language === 'rust' ? assembleRust(cells, target, files) : null;
     const program = rust ? rust.code : assemble(cells, target);
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), deps.totalMs ?? LIMITS.totalMs);

@@ -7,6 +7,13 @@ import type { Engine, RunRequest, RunSink } from '../../shared/engine';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from '../../../public/src/shared/public-config.js';
 
 function createRustEngine(ar: boolean): Engine {
+  const files = new Map<string, any>();
+  const put = (name: string, text: string) => {
+    const data = new TextEncoder().encode(text);
+    files.set(name, { filename: '/vfs/' + name, fileSize: data.length, data, text, isText: true });
+  };
+  put('test.txt', 'Hello from the Current Folder!\n');
+
   async function go(req: RunRequest, sink: RunSink, all: boolean) {
     const active = req.cells.map((cell, idx) => ({ cell, idx })).filter((a) => a.cell.type === 'code' && a.cell.src.trim());
     const target = all ? 'all' as const : active.findIndex((a) => a.idx === req.target);
@@ -28,7 +35,7 @@ function createRustEngine(ar: boolean): Engine {
       const response = await fetch(`${SUPABASE_URL}/functions/v1/cpp-run`, {
         method: 'POST',
         headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}`, 'content-type': 'application/json' },
-        body: JSON.stringify({ language: 'rust', target, cells: active.map((a) => ({ src: a.cell.src, stdin: stdins.get(a.idx) ?? a.cell.stdin ?? '' })) }),
+        body: JSON.stringify({ language: 'rust', target, files: [...files].map(([name, f]) => ({ name, content: f.text })), cells: active.map((a) => ({ src: a.cell.src, stdin: stdins.get(a.idx) ?? a.cell.stdin ?? '' })) }),
         signal: ctrl.signal,
       });
       const res = await response.json().catch(() => ({}));
@@ -59,7 +66,19 @@ function createRustEngine(ar: boolean): Engine {
       intro: 'Code runs on an online compiler. Standard library only. Items (fn, struct, impl, use) are shared; other statements of earlier cells replay on each run.',
       items: [['Online only', 'Needs internet, is rate-limited, and may fail when the service is busy.', 'يحتاج إلى الإنترنت، وله حد لعدد مرات التشغيل، وقد يفشل عند ازدحام الخدمة.']],
     },
-    caps: { workspace: false, files: false, images: false, stdin: true, history: false },
+    files,
+    async addFile(f: File) {
+      let text: string;
+      try { text = new TextDecoder('utf-8', { fatal: true }).decode(await f.arrayBuffer()); }
+      catch { throw new Error(ar ? 'ملفات النصوص فقط مدعومة في Rust.' : 'Only text files are supported in Rust.'); }
+      put(f.name, text);
+    },
+    removeFile(name) { files.delete(name); },
+    renameFile(from, to) {
+      const file = files.get(from);
+      if (file) { files.delete(from); files.set(to, file); }
+    },
+    caps: { workspace: false, files: true, images: false, stdin: true, history: false },
     exportExt: '.rs', kernel: 'rust',
     run: (req, sink) => go(req, sink, false),
     runAll: (req, sink) => go(req, sink, true),
