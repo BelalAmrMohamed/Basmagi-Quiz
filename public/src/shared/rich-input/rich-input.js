@@ -976,6 +976,13 @@ export function createRichInput(options = {}) {
     focus,
     destroy,
     setModels,
+    /** Opens the model menu; false when there is no usable model button. */
+    openModelMenu() {
+      const button = modelSlot.querySelector(".rmci-model-btn");
+      if (!button || button.disabled) return false;
+      if (!button.classList.contains("is-open")) button.click();
+      return true;
+    },
     enterIsStructural,
     setToolbar,
     get editor() { return editor; },

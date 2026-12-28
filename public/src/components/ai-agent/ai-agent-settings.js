@@ -14,10 +14,14 @@
 
 import { createTelegramBotCard } from "../telegram-bot-card/telegram-bot-card.js";
 import { getFromStorage, setInStorage } from "../../shared/storage-helpers.js";
-import { isAdminAuthenticated } from "../../shared/adminAuth.js";
+import { isAdminAuthenticated, getToken as getAdminToken } from "../../shared/adminAuth.js";
+import { getUserToken } from "../../shared/userLevel.js";
 import { normalizeReplyLanguage, REPLY_LANGUAGE_AUTO, REPLY_LANGUAGE_MAX_LENGTH, REPLY_LANGUAGE_PRESETS, replyLanguageChoice } from "./core/reply-language.js";
 import { pick } from "./core/ui-strings.js";
 import { createMemorySettings } from "./components/memory-settings.js";
+import { askHelper } from "./core/helper-llm.js";
+import { newTurnId } from "./core/agent-loop.js";
+import { apiUrl } from "../../shared/api-base.js";
 import { createToolStatsSettings } from "./components/tool-stats-settings.js";
 import { getModels, getModelMeta, getEffortLevels, DEFAULT_MODELS, OWN_KEY_DEFAULT_MODELS } from "../../shared/ai-models.js";
 
@@ -528,7 +532,15 @@ export function createSettingsPanel(options = {}) {
     pick({ ar: "الذاكرة", en: "Memory" }),
     pick({ ar: "ما يتذكره المساعد عن مذاكرتك. يبقى على هذا الجهاز فقط، ويُرسل مع رسائلك إلى النموذج.", en: "What the assistant remembers about your studying. Stored on this device only, and sent with your messages to the model." }),
   );
-  memoryGroup.appendChild(createMemorySettings());
+  // The "tell the assistant what to change" box: one tool-less model call, like the chat's own helper calls.
+  memoryGroup.appendChild(createMemorySettings({
+    ask: async (systemPrompt, text) => {
+      const provider = getSelectedProvider();
+      const { key, hasKey } = getOwnKey();
+      const authToken = hasKey ? null : isAdminAuthenticated() ? getAdminToken() : await getUserToken();
+      return askHelper({ apiUrl, provider, useOwnKey: hasKey, ownKey: key, authToken, turnId: newTurnId(), systemPrompt, text });
+    },
+  }));
   content.appendChild(memoryGroup);
 
   content.appendChild(createToolStatsSettings());

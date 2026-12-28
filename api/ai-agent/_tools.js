@@ -1086,23 +1086,23 @@ export const UPDATE_PLAN_TOOL = {
 export const SAVE_MEMORY_TOOL = {
   name: "save_memory",
   description:
-    "Remember a durable study fact the user stated (goal, preferred style or difficulty, exam date, weak topic) for future chats. Save only what the user said themselves; never passwords, keys, health or other sensitive data. To change an entry pass its id (shown in the learner profile) as replaceId.",
+    "Remember a durable study fact the user stated (goal, preferred style or difficulty, exam date, weak topic, course) for future chats. Memory is organised by topic: reuse an existing topic title from the learner profile when the fact belongs there. Save only what the user said themselves; never passwords, keys, health or other sensitive data.",
   input_schema: {
     type: "object",
     properties: {
-      kind: { type: "string", enum: ["goal", "preference", "exam", "weak_topic", "note"] },
-      text: { type: "string", description: "One short sentence (max 200 characters)." },
-      date: { type: "string", description: "YYYY-MM-DD, for exams or deadlines." },
-      replaceId: { type: "string" },
+      topic: { type: "string", description: "Short topic title, e.g. a subject or 'Preferences'." },
+      fact: { type: "string", description: "One short sentence (max 300 characters). Include dates as YYYY-MM-DD." },
+      summary: { type: "string", description: "Updated one-sentence summary of the whole topic." },
+      replaces: { type: "string", description: "Exact existing line this fact replaces." },
     },
-    required: ["kind", "text"],
+    required: ["topic", "fact"],
   },
 };
 
 export const DELETE_MEMORY_TOOL = {
   name: "delete_memory",
-  description: "Forget a remembered fact when the user asks or it is no longer true. Pass the id shown in the learner profile.",
-  input_schema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] },
+  description: "Forget something when the user asks or it is no longer true. Pass the topic id shown in the learner profile; add `fact` (the exact line) to remove only that line.",
+  input_schema: { type: "object", properties: { id: { type: "string" }, fact: { type: "string" } }, required: ["id"] },
 };
 
 export const RUN_SUBAGENT_TOOL = {

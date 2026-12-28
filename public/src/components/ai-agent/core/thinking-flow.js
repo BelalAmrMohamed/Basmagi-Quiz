@@ -34,6 +34,13 @@ export function createThinkingFlow({
     get ticking() { return flow.timer != null; },
     /** A new user turn (or an opened / started / branched conversation): the next thinking starts a new block. */
     newTurn() { stopTick(); flow.block = null; flow.steps = 0; flow.state = 0; flow.start = 0; },
+    /** The turn's block, created empty when a tool runs before any thinking. */
+    ensureBlock(dir) {
+      flow.block ??= appendThinkingBlock(undefined, { dir, live: false });
+      return flow.block;
+    },
+    /** Visible answer text ends the block: what follows it goes into a new one, so the order stays right. */
+    breakBlock() { stopTick(); flow.block = null; flow.steps = 0; flow.start = 0; },
     /** A new agent step of the same turn: its thinking goes into the SAME block. */
     newStep() { stopTick(); flow.state = 0; },
     begin(text, dir) {

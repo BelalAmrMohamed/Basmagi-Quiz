@@ -1,7 +1,7 @@
 import { getSelectedProvider, getSelectedModel, getModelsForProvider, setSelectedModel, getOwnKey, getEffortLevelsForModel, getSelectedEffort, setSelectedEffort } from "../ai-agent-settings.js";
 import { fetchPlatformUsage, formatReset } from "../ai-agent-usage.js";
 
-export function createChatSettings({ rich, options, appendError }) {
+export function createChatSettings({ rich, options, appendError, onModelChange }) {
   function refreshModelBarOptions() {
     const provider = getSelectedProvider();
     const models = getModelsForProvider(provider);
@@ -23,7 +23,7 @@ export function createChatSettings({ rich, options, appendError }) {
       effortLevels,
       selectedEffort,
       usage: { load: () => fetchPlatformUsage(), source: hasKey ? "own" : "platform", provider, formatReset },
-      onChange: (id) => { setSelectedModel(getSelectedProvider(), id); refreshModelBarOptions(); },
+      onChange: (id) => { setSelectedModel(getSelectedProvider(), id); refreshModelBarOptions(); onModelChange?.(); },
       onLockedClick: (lockedItem) => {
         appendError(`نموذج "${lockedItem.label}" متاح فقط عند استخدام مفتاح API الخاص بك. انتقل إلى الإعدادات لإضافة مفتاحك.`);
         if (typeof options.onOpenSettings === "function") options.onOpenSettings();

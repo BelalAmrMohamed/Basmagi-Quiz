@@ -15,7 +15,7 @@ export const GEMINI_RETRY_BASE_MS = 2000;
 export const GEMINI_RETRY_MAX_DELAY_MS = 15_000;
 
 /** Upstream HTTP statuses considered temporarily unavailable / rate-limited. */
-export const GEMINI_RETRY_STATUSES = new Set([429, 500, 502, 503, 529]);
+export const GEMINI_RETRY_STATUSES = new Set([429, 500, 502, 503, 504, 529]);
 
 /** Mapped error codes from _providerErrors.js that retrying cannot fix. */
 export const NON_RETRYABLE_ERROR_CODES = new Set([
@@ -94,9 +94,9 @@ export function isRetryableGeminiStatus(status, rawText = "") {
 
 /**
  * Computes the backoff wait before retry `attempt` (0-indexed: 0 => 2s, 1 => 4s, 2 => 8s).
- * Applies ±20% jitter, respects short server `retryAfterMs`, and clamps to `maxDelayMs`.
+ * Applies ±20% jitter and clamps to `maxDelayMs`. A server `retryAfterMs` is honoured up to `hintMaxMs`.
  * @param {number} attempt
- * @param {{ retryAfterMs?: number|null, maxDelayMs?: number, baseMs?: number, random?: () => number }} [opts]
+ * @param {{ retryAfterMs?: number|null, maxDelayMs?: number, hintMaxMs?: number, baseMs?: number, random?: () => number }} [opts]
  * @returns {number}
  */
 export function computeGeminiRetryDelay(
@@ -105,6 +105,7 @@ export function computeGeminiRetryDelay(
     retryAfterMs = null,
     maxDelayMs = GEMINI_RETRY_MAX_DELAY_MS,
     baseMs = GEMINI_RETRY_BASE_MS,
+    hintMaxMs = maxDelayMs,
     random = Math.random,
   } = {},
 ) {
@@ -112,10 +113,9 @@ export function computeGeminiRetryDelay(
   const jitterFactor = 0.8 + random() * 0.4;
   let delay = Math.round(Math.min(maxDelayMs, exp * jitterFactor));
   if (Number.isFinite(retryAfterMs) && retryAfterMs > 0) {
-    const hinted = Math.min(maxDelayMs, Math.round(retryAfterMs));
-    delay = Math.max(delay, hinted);
+    delay = Math.max(delay, Math.min(hintMaxMs, Math.round(retryAfterMs)));
   }
-  return Math.min(maxDelayMs, delay);
+  return delay;
 }
 
 /**

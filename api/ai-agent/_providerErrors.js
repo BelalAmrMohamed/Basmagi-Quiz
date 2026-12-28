@@ -49,7 +49,8 @@ export function buildDebugInfo(err, { provider, model } = {}) {
 }
 
 /**
- * @returns {{ message: string, code: string, status: number, debug: string, retryable: boolean, retryAfterMs?: number } | null}
+ * @returns {{ message: string, code: string, status: number, debug: string, retryable: boolean, reason: string, suggestModel?: true, retryAfterMs?: number } | null}
+ * `reason` and `suggestModel` drive the client (auto retry, error buttons), so it never has to read the Arabic text.
  */
 export function describeProviderError(err, { provider, model, ownKey = false } = {}) {
   const status = err?.upstreamStatus;
@@ -62,8 +63,10 @@ export function describeProviderError(err, { provider, model, ownKey = false } =
   const who = PROVIDER_NAMES[provider] || "مزوّد الذكاء الاصطناعي";
   const retryAfterMs = parseRetryAfterMs(body, raw);
   const wait = waitText(retryAfterMs != null ? retryAfterMs / 1000 : null);
-  const done = (code, message, { retryable = false, includeRetryAfter = false } = {}) => ({
+  const done = (code, message, { reason = code, suggestModel = false, retryable = false, includeRetryAfter = false } = {}) => ({
     code,
+    reason,
+    ...(suggestModel ? { suggestModel: true } : {}),
     message,
     status,
     debug: buildDebugInfo(err, { provider, model }),
@@ -83,35 +86,37 @@ export function describeProviderError(err, { provider, model, ownKey = false } =
       : "الخدمة المجانية غير متاحة مؤقتًا. حاول لاحقًا أو استخدم مفتاحك الخاص.");
   }
   if (status === 403) {
-    return done("permission_denied", `مفتاحك لا يملك صلاحية استخدام "${label}"، أو الخدمة غير متاحة في بلدك. جرّب نموذجًا آخر أو راجع إعدادات المفتاح في ${who}.`);
+    return done("permission_denied", `مفتاحك لا يملك صلاحية استخدام "${label}"، أو الخدمة غير متاحة في بلدك. جرّب نموذجًا آخر أو راجع إعدادات المفتاح في ${who}.`, { suggestModel: true });
   }
   if (status === 404) {
-    return done("model_unavailable", `النموذج "${label}" غير متاح حاليًا لهذا المفتاح. اختر نموذجًا آخر من القائمة.`);
+    return done("model_unavailable", `النموذج "${label}" غير متاح حاليًا لهذا المفتاح. اختر نموذجًا آخر من القائمة.`, { suggestModel: true });
   }
   if (status === 429) {
     // Google answers a paid-only model on a free key with quota "limit: 0".
     if (provider === "google" && ownKey && isPaidPlanLimitZeroText(text)) {
-      return done("model_needs_paid_plan", `النموذج "${label}" غير متاح في الخطة المجانية لمفتاحك. فعّل الفوترة في Google AI Studio لاستخدامه، أو اختر ${freeModelNames()} فهي تعمل مجانًا.`);
+      return done("model_needs_paid_plan", `النموذج "${label}" غير متاح في الخطة المجانية لمفتاحك. فعّل الفوترة في Google AI Studio لاستخدامه، أو اختر ${freeModelNames()} فهي تعمل مجانًا.`, { reason: "paid_plan", suggestModel: true });
     }
-    const daily = isDailyQuotaText(text);
+    // A wait of an hour or more is a daily (or longer) quota, whatever the wording says.
+    const daily = isDailyQuotaText(text) || retryAfterMs >= 3_600_000;
+    const reason = daily ? "daily_quota" : "rate_limit";
     if (!ownKey) {
       return done(
         "platform_busy",
         "الخدمة المجانية المشتركة وصلت للحد المسموح مؤقتًا بسبب كثرة الاستخدام. حاول بعد قليل، أو أضف مفتاح API الخاص بك من الإعدادات للاستخدام دون انتظار.",
-        { retryable: !daily, includeRetryAfter: !daily },
+        { reason, retryable: !daily, includeRetryAfter: !daily },
       );
     }
     return done(
       "rate_limited",
       `${daily ? "وصل مفتاحك إلى حدّه اليومي" : "أرسلت طلبات كثيرة بسرعة على مفتاحك"} (${who}).${wait || " انتظر قليلًا ثم حاول مرة أخرى."} يمكنك أيضًا تجربة نموذج آخر.`,
-      { retryable: !daily, includeRetryAfter: !daily },
+      { reason, suggestModel: true, retryable: !daily, includeRetryAfter: !daily },
     );
   }
-  if (status === 503 || status === 529 || status === 500) {
+  if ([500, 502, 503, 504, 529].includes(status)) {
     return done(
       "provider_overloaded",
       `خوادم ${who} مشغولة حاليًا. حاول مرة أخرى بعد لحظات أو جرّب نموذجًا آخر.`,
-      { retryable: true, includeRetryAfter: true },
+      { reason: "overloaded", suggestModel: true, retryable: true, includeRetryAfter: true },
     );
   }
   return null; // unknown: caller keeps the original message

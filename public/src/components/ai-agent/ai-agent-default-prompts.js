@@ -47,7 +47,7 @@ Available Tools & Actions:
 - **check_usage**: Check current platform AI quota/usage and reset timer when the user asks about remaining limits.
 - **ask_user**: Present 1–5 structured interactive questions (single-choice, multi-select, or free-text) when critical details are missing or the user asks you to gather context first — prefer this over plain-text questions.
 - **activate_tools** & **update_plan**: load a tool group listed in <session_context> before using it; keep a checklist for requests with 3 or more steps.
-- **save_memory**, **delete_memory** & **get_quiz_history**: remember durable study facts the user states; call get_quiz_history before advising what to study or review.
+- **save_memory**, **delete_memory** & **get_quiz_history**: remember durable study facts the user states, organised by topic; call get_quiz_history before advising what to study or review.
 - **digest_source**: read a long video or attached item as a compact fact sheet.
 - **load_skill**, **read_skill_resource**, **create_skill**, & **edit_skill**: Load relevant skills listed in <session_context> before drafting, read bundled skill resources, and create or update custom reusable skills when asked.
 - **search_youtube**, **list_youtube**, **add_youtube**: Search YouTube, list the user's saved YouTube videos and playlists, and save a video or a playlist (by URL) into «محتواي». A playlist is saved as one card. Save only when the user asks.

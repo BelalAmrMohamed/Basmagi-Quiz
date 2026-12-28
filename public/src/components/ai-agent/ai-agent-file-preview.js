@@ -10,7 +10,8 @@ import { apiUrl } from "../../shared/api-base.js";
 import { formatBytes } from "./ai-agent-attachment-preview.js";
 import { openPreviewTab, ICON_COPY, ICON_CHECK, ICON_DOWNLOAD } from "./ai-agent-preview-pane.js";
 import { ATTACHMENT_FILE_ICON_SVG } from "./core/chat-attachments.js";
-import { renderMarkdown, detectDirection } from "../../shared/markdown.js";
+import { renderMarkdown, renderCodeBlock, detectDirection } from "../../shared/markdown.js";
+import { createHtmlPreview } from "./core/html-preview.js";
 
 export { ICON_COPY, ICON_CHECK, ICON_DOWNLOAD };
 
@@ -126,7 +127,9 @@ export function buildTextOrPdfPreviewSpec(file) {
   const hasSourceMarkdown = isPdf && Boolean(file.sourceMarkdown);
 
   let pdfBlobUrl = "";
+  const htmlPreviews = [];
   const cleanup = () => {
+    htmlPreviews.splice(0).forEach((preview) => preview.dispose());
     if (pdfBlobUrl) {
       URL.revokeObjectURL(pdfBlobUrl);
       pdfBlobUrl = "";
@@ -138,6 +141,13 @@ export function buildTextOrPdfPreviewSpec(file) {
     pre.dir = rawDir;
     pre.appendChild(el("code", null, rawText));
     container.appendChild(pre);
+  };
+
+  const renderCode = (container, text, lang) => {
+    const wrap = el("div", "ai-file-preview-highlight");
+    wrap.dir = "ltr";
+    wrap.innerHTML = renderCodeBlock(text, lang);
+    container.appendChild(wrap);
   };
 
   const modes = [];
@@ -179,7 +189,7 @@ export function buildTextOrPdfPreviewSpec(file) {
       modes.push({
         id: "raw",
         label: "Markdown",
-        render: (container) => renderRaw(container, String(file.sourceMarkdown || ""), "auto"),
+        render: (container) => renderCode(container, file.sourceMarkdown, "md"),
       });
     }
   } else if (isMarkdown) {
@@ -198,7 +208,7 @@ export function buildTextOrPdfPreviewSpec(file) {
       {
         id: "raw",
         label: "المصدر",
-        render: (container) => renderRaw(container, String(file.content || ""), "auto"),
+        render: (container) => renderCode(container, file.content, "md"),
       },
     );
   } else if (isHtml) {
@@ -207,25 +217,23 @@ export function buildTextOrPdfPreviewSpec(file) {
         id: "rendered",
         label: "معاينة",
         render: (container) => {
-          const frame = document.createElement("iframe");
-          frame.className = "ai-file-preview-iframe";
-          frame.setAttribute("sandbox", "");
-          frame.srcdoc = String(file.content || "");
-          frame.title = file.filename || "HTML Preview";
-          container.appendChild(frame);
+          const preview = createHtmlPreview(file.content || "", { title: file.filename || "HTML Preview" });
+          htmlPreviews.push(preview);
+          container.appendChild(preview.frame);
         },
       },
       {
         id: "raw",
         label: "المصدر",
-        render: (container) => renderRaw(container, String(file.content || ""), "ltr"),
+        render: (container) => renderCode(container, file.content, ext),
       },
     );
   } else {
     modes.push({
       id: "raw",
       label: "المحتوى",
-      render: (container) => renderRaw(container, String(file.content || ""), ext === "txt" ? "auto" : "ltr"),
+      // Plain text keeps its own direction (often Arabic); everything else gets the highlighted block.
+      render: (container) => (ext === "txt" ? renderRaw(container, String(file.content || ""), "auto") : renderCode(container, file.content, ext)),
     });
   }
 

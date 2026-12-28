@@ -166,6 +166,7 @@ const storedChat = () => [
 function viewFor(chat) {
   return createHistoryView({
     document, messagesEl: chat.messagesEl, appendMessage: chat.renderer.appendMessage, buildThinkingBlock: chat.renderer.buildThinkingBlock,
+    updateThinkingBlock: chat.renderer.updateThinkingBlock, addToolToBlock: chat.renderer.addToolToBlock,
     createToolCallCard, renderResultCard: () => null, renderCreatorCard: () => null, appendResultCardsGroup() {}, detectDirection,
   });
 }
@@ -175,11 +176,12 @@ test("a reopened chat draws one thinking block per turn, in the right place, wit
   const all = blocks(chat.messagesEl);
   assert.equal(all.length, 2);
   assert.equal(all[0].dir, "rtl");
-  assert.equal(labelOf(all[0]), "فكّر لمدة ٦ ث");
+  assert.equal(labelOf(all[0]), "فكّر لمدة ٦ ث · أداة واحدة");
   assert.deepEqual(all[0].querySelectorAll(".ai-agent-thinking-step").map((s) => s.dataset.stepLabel), [undefined, "الخطوة 2"]);
   assert.equal(all[1].dir, "ltr");
   assert.equal(labelOf(all[1]), "Thought for 1s");
-  assert.equal(chat.messagesEl.querySelectorAll(".ai-agent-tool-group").length, 1);
+  assert.equal(all[0].querySelectorAll(".ai-agent-tool-card").length, 1);
+  assert.equal(all[0].open, false);
   const userBubbles = chat.messagesEl.querySelectorAll(".ai-agent-msg--user");
   assert.equal(userBubbles.length, 2);
 });

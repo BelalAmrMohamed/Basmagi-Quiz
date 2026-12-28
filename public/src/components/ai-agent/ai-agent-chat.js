@@ -47,7 +47,6 @@ import { renderCreatorCard, creatorCardModelSummary } from "./ai-agent-creator-t
 import { prunePdfPayloads, toolResultForModel, renderResultCard, resultCardModelSummary } from "./ai-agent-result-cards.js";
 import { normalizeSuggestions, refreshEmptyState } from "./ai-agent-suggested-prompts.js";
 import { createToolCallCard } from "./components/tool-call-card.js";
-import { createToolGroupAccordion } from "./components/tool-group.js";
 import { pickPdfPage } from "./core/pdf-pages.js";
 import { collapseOlderAskSummaries } from "./components/ask-summary.js";
 import { promptAskUserCard } from "./components/ask-user-card.js";
@@ -398,7 +397,7 @@ export function createChatPanel(options = {}) {
   // old <select>): reads/writes the same storage as Settings, and is only
   // unlocked when the request will actually use the choice (own API key),
   // otherwise it stays visible-but-disabled with an explanatory tooltip.
-  const { refreshModelBarOptions } = createChatSettings({ rich, options, appendError });
+  const { refreshModelBarOptions } = createChatSettings({ rich, options, appendError, onModelChange: () => retryWithNewModel() });
   panel.modelBarEl = null;
 
   const messagesEl = document.createElement("div");
@@ -1465,14 +1464,14 @@ export function createChatPanel(options = {}) {
     textarea.setSelectionRange(textarea.value.length, textarea.value.length);
   }
 
-  const { appendMessage, buildThinkingBlock, appendThinkingBlock, updateThinkingBlock, syncAttachmentCard, syncAttachmentCards } = createMessageRenderer({
+  const { appendMessage, buildThinkingBlock, appendThinkingBlock, updateThinkingBlock, addToolToBlock, syncAttachmentCard, syncAttachmentCards } = createMessageRenderer({
     document, messagesEl, renderMarkdown, decorateMessageTokens, getPageActions, getQuickAccessMentionDefinitions,
     pageKey, options, openAttachmentPreviewModal, iconForAttachment, addCopyButton, addSpeakButton, addEditButton,
     onBranchConversation, resetErrorDedup,
   });
 
   const historyView = createHistoryView({
-    document, messagesEl, appendMessage, buildThinkingBlock, createToolCallCard, renderResultCard, renderCreatorCard,
+    document, messagesEl, appendMessage, buildThinkingBlock, updateThinkingBlock, addToolToBlock, createToolCallCard, renderResultCard, renderCreatorCard,
     appendResultCardsGroup: (cards) => appendResultCardsGroup(cards, { scroll: false }), detectDirection,
   });
 
@@ -1487,6 +1486,38 @@ export function createChatPanel(options = {}) {
   let lastErrorEl = null;
   let lastErrorMessage = null;
   let lastErrorCount = 0;
+
+  // For errors that suggest another model: the primary button opens the composer's model picker.
+  function attachChangeModel(errorEl, onChangeModel) {
+    if (!onChangeModel || errorEl.querySelector(".ai-agent-msg-error-model")) return;
+    errorEl.querySelector(".ai-agent-msg-error-retry")?.remove();
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "ai-agent-msg-error-copy ai-agent-msg-error-model";
+    button.textContent = "تغيير النموذج";
+    button.addEventListener("click", (event) => {
+      event.stopPropagation();
+      onChangeModel(errorEl);
+    });
+    errorEl.appendChild(button);
+  }
+
+  // Set by «تغيير النموذج»: picking another model re-runs the failed turn from that error bubble.
+  let pendingModelRetry = null;
+  function openModelPicker(errorEl) {
+    pendingModelRetry = { errorEl, model: getSelectedModel() };
+    if (rich.openModelMenu()) return;
+    options.onOpenSettings?.();
+  }
+  function retryWithNewModel() {
+    const pending = pendingModelRetry;
+    if (!pending || isGenerating || getSelectedModel() === pending.model) return;
+    pendingModelRetry = null;
+    if (!pending.errorEl.isConnected) return; // another chat is on screen
+    pending.errorEl.remove();
+    resetErrorDedup();
+    retryLastTurn();
+  }
 
   function attachRetry(errorEl, onRetry) {
     if (!onRetry || errorEl.querySelector(".ai-agent-msg-error-retry")) return;
@@ -1503,11 +1534,12 @@ export function createChatPanel(options = {}) {
     errorEl.appendChild(retryBtn);
   }
 
-  function appendError(message, debug, onRetry) {
+  function appendError(message, debug, onRetry, onChangeModel) {
     if (lastErrorEl && lastErrorMessage === message && lastErrorEl.isConnected) {
       lastErrorCount += 1;
       renderErrorCount();
       attachRetry(lastErrorEl, onRetry);
+      attachChangeModel(lastErrorEl, onChangeModel);
       messagesEl.scrollTop = messagesEl.scrollHeight;
       return;
     }
@@ -1535,6 +1567,7 @@ export function createChatPanel(options = {}) {
       el.appendChild(copyBtn);
     }
     attachRetry(el, onRetry);
+    attachChangeModel(el, onChangeModel);
     messagesEl.appendChild(el);
     messagesEl.scrollTop = messagesEl.scrollHeight;
 
@@ -1795,6 +1828,8 @@ export function createChatPanel(options = {}) {
           startTimer();
         }
 
+        // A countdown redraws every second: it must not pull the reader back down.
+        const ticking = kind === "retrying" && activeEl.classList.contains("ai-agent-typing--retrying");
         labelEl.textContent = label;
         if (step) {
           stepEl.textContent = step;
@@ -1807,7 +1842,7 @@ export function createChatPanel(options = {}) {
         iconEl.innerHTML = kind === "tool" ? TYPING_TOOL_ICON_SVG : TYPING_THINKING_ICON_SVG;
         activeEl.classList.toggle("ai-agent-typing--tool", kind === "tool");
         activeEl.classList.toggle("ai-agent-typing--retrying", kind === "retrying");
-        messagesEl.scrollTop = messagesEl.scrollHeight;
+        if (!ticking) messagesEl.scrollTop = messagesEl.scrollHeight;
       },
 
       moveToBottom() {
@@ -1880,13 +1915,12 @@ export function createChatPanel(options = {}) {
 
   async function resendLastUserTurn({ isRetry = false } = {}) {
     messagesEl.querySelectorAll(".ai-agent-msg-error-retry").forEach((btn) => btn.remove());
+    pendingModelRetry = null;
     const myTurnSeq = ++activeTurnSeq;
     const isStaleTurn = () => myTurnSeq !== activeTurnSeq;
     currentAbortController = new AbortController();
     setGenerating(true);
     if (!isRetry) sessionExecutedTools.clear();
-    // Tracks the current tool-call group wrapper for this turn (reset each agent step).
-    let currentToolGroup = null;
     let streamingMessage = null;
     // Thinking of the current agent step (thinkingFlow.state): 0 = none yet, 1 = live (streaming), 2 = finished. Every
     // step writes into the turn's single block, as its own section; durations add up on the block.
@@ -2135,11 +2169,10 @@ export function createChatPanel(options = {}) {
             }
             streamingMessage = null;
           } else msgEl = appendMessage("assistant", text);
-          // A visible assistant message separates any subsequent tool calls into a new group.
-          currentToolGroup = null;
           // The thinking block was already rendered by onThinking (it fires first);
           // only align it with the answer's direction.
           thinkingFlow.align(detectDirection(text));
+          thinkingFlow.breakBlock(); // later thinking and tools go below this message
           typingController.moveToBottom();
         },
         onAssistantStream: ({ text, thinking }) => {
@@ -2170,7 +2203,6 @@ export function createChatPanel(options = {}) {
         },
         resetToolGroup: () => {
           if (isStaleTurn()) return;
-          // Keep consecutive tool calls in the same accordion group; only start a new thinking step.
           thinkingFlow.newStep();
         },
         addToolCard: (tc) => {
@@ -2181,7 +2213,6 @@ export function createChatPanel(options = {}) {
               if (messagesEl.querySelector(".ai-agent-msg--empty")) messagesEl.innerHTML = "";
               planCard = createPlanCard(tc.input || {});
               messagesEl.appendChild(planCard);
-              currentToolGroup = null;
               typingController.moveToBottom();
             }
             return planCard;
@@ -2194,7 +2225,6 @@ export function createChatPanel(options = {}) {
             }, { renderMarkdown });
             liveCards.set(tc.id, live);
             messagesEl.appendChild(live);
-            currentToolGroup = null;
             typingController.moveToBottom();
             return live;
           }
@@ -2207,19 +2237,7 @@ export function createChatPanel(options = {}) {
           if (messagesEl.querySelector(".ai-agent-msg--empty")) {
             messagesEl.innerHTML = "";
           }
-          // Reuse the last non-typing element if it's already a tool-group accordion so consecutive
-          // tool calls across steps merge cleanly (matching history-view.js).
-          let lastContent = messagesEl.lastElementChild;
-          while (lastContent && lastContent.classList?.contains("ai-agent-typing")) {
-            lastContent = lastContent.previousElementSibling;
-          }
-          if (lastContent && lastContent.classList?.contains("ai-agent-tool-group") && typeof lastContent.addCard === "function") {
-            currentToolGroup = lastContent;
-          } else {
-            currentToolGroup = createToolGroupAccordion(document);
-            messagesEl.appendChild(currentToolGroup);
-          }
-          currentToolGroup.addCard(card);
+          addToolToBlock(thinkingFlow.ensureBlock(turnDir), card, tc.name);
           typingController.moveToBottom();
           return card;
         },
@@ -2257,9 +2275,9 @@ export function createChatPanel(options = {}) {
           if (isStaleTurn()) return;
           appendResultCardsGroup(cards);
         },
-        showError: (msg, debug, transient) => {
+        showError: (msg, debug, transient, suggestModel) => {
           if (isStaleTurn()) return;
-          appendError(msg, debug, transient ? retryLastTurn : null);
+          appendError(msg, debug, transient ? retryLastTurn : null, suggestModel ? openModelPicker : null);
         },
         finish: () => {
           if (isStaleTurn()) return;

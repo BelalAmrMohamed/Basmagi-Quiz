@@ -89,7 +89,7 @@ test("Gemini stops after 3 retries and surfaces transient error for manual retry
   }
 });
 
-test("does not auto-retry non-Google providers", async () => {
+test("auto-retries temporary errors for non-Google providers too", async () => {
   const original = globalThis.fetch;
   let calls = 0;
   globalThis.fetch = async () => {
@@ -104,9 +104,9 @@ test("does not auto-retry non-Google providers", async () => {
       apiUrl: (p) => p,
       signal: new AbortController().signal,
       executeToolCall: async () => "",
-      retrySleep: async () => { throw new Error("should not retry claude"); },
+      retrySleep: async () => {},
     });
-    assert.equal(calls, 1);
+    assert.equal(calls, 4);
     assert.equal(result.success, false);
   } finally {
     globalThis.fetch = original;

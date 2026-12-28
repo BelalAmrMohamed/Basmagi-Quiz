@@ -19,7 +19,7 @@ Run `npm run map` to regenerate this file.
 ├── PROJECT_STRUCTURE.md
 ├── README.md
 ├── vercel.json
-├── api/ [1.04 MB, 24005 LOC]
+├── api/ [1.04 MB, 24027 LOC]
 │   ├── _admin/ [140.04 KB, 3323 LOC]
 │   │   ├── control.js
 │   │   ├── items.js
@@ -40,7 +40,7 @@ Run `npm run map` to regenerate this file.
 │   │   ├── quiz.js
 │   │   └── version.js
 │   │
-│   ├── ai-agent/ [283.8 KB, 6462 LOC]
+│   ├── ai-agent/ [285.42 KB, 6484 LOC]
 │   │   ├── _botGenerators.js
 │   │   ├── _botLoop.js
 │   │   ├── _botTools.js
@@ -107,7 +107,7 @@ Run `npm run map` to regenerate this file.
 │   ├── upload-quiz.js
 │   └── user-profile.js
 │
-├── docs/ [396.64 KB, 1028 LOC]
+├── docs/ [397.27 KB, 1039 LOC]
 │   ├── plans/ [1.49 KB, 17 LOC]
 │   │   ├── ai-agent-on-quiz-page-prompt.md
 │   │   └── Cpp-runtime-PLAN_remaining.md
@@ -137,8 +137,8 @@ Run `npm run map` to regenerate this file.
 │       ├── hub.html
 │       └── legal.html
 │
-├── public/ [228.87 MB, 211373 LOC]
-│   ├── assets/ [220.62 MB, 5777 LOC]
+├── public/ [228.89 MB, 211588 LOC]
+│   ├── assets/ [220.62 MB, 5830 LOC]
 │   │   ├── document-pages/ [918.4 KB, 741 LOC]
 │   │   │   ├── chatGPT/ [370.92 KB, 313 LOC]
 │   │   │   │   ├── step-1.jpeg
@@ -348,6 +348,9 @@ Run `npm run map` to regenerate this file.
 │   │   │   ├── runtime.css
 │   │   │   └── runtime.js
 │   │   │
+│   │   ├── preview/ [2.12 KB, 53 LOC]
+│   │   │   └── frame.html
+│   │   │
 │   │   ├── profile-featured/ [2.77 MB, 0 LOC]
 │   │   │   ├── pictures/ [545.56 KB, 0 LOC]
 │   │   │   │   ├── 1.jpg
@@ -490,13 +493,13 @@ Run `npm run map` to regenerate this file.
 │   │       ├── memfs.gz
 │   │       └── sysroot.tar.gz
 │   │
-│   ├── src/ [6.9 MB, 185427 LOC]
-│   │   ├── components/ [1.79 MB, 47109 LOC]
-│   │   │   ├── ai-agent/ [1.28 MB, 31872 LOC]
-│   │   │   │   ├── components/ [103.22 KB, 2448 LOC]
+│   ├── src/ [6.91 MB, 185589 LOC]
+│   │   ├── components/ [1.8 MB, 47249 LOC]
+│   │   │   ├── ai-agent/ [1.29 MB, 32012 LOC]
+│   │   │   │   ├── components/ [100 KB, 2353 LOC]
 │   │   │   │   │   └── ... (max depth reached)
 │   │   │   │   │
-│   │   │   │   ├── core/ [344.18 KB, 7541 LOC]
+│   │   │   │   ├── core/ [356.23 KB, 7778 LOC]
 │   │   │   │   │   └── ... (max depth reached)
 │   │   │   │   │
 │   │   │   │   ├── ai-agent-actions.js
@@ -850,8 +853,8 @@ Run `npm run map` to regenerate this file.
 │   │   │   ├── pwa-init.js
 │   │   │   └── quiz-inline.js
 │   │   │
-│   │   ├── shared/ [983.01 KB, 23901 LOC]
-│   │   │   ├── rich-input/ [118.07 KB, 2650 LOC]
+│   │   ├── shared/ [984.25 KB, 23923 LOC]
+│   │   │   ├── rich-input/ [118.38 KB, 2657 LOC]
 │   │   │   │   ├── code-block-view.js
 │   │   │   │   ├── dictation.js
 │   │   │   │   ├── essay-field.js
@@ -1262,8 +1265,8 @@ Run `npm run map` to regenerate this file.
 │   ├── video-engine.test.mjs
 │   └── video-make-install.mjs
 │
-├── supabase/ [7.24 MB, 20312 LOC]
-│   ├── functions/ [7.02 MB, 15305 LOC]
+├── supabase/ [7.17 MB, 20136 LOC]
+│   ├── functions/ [6.94 MB, 15129 LOC]
 │   │   ├── _shared/ [5.17 KB, 137 LOC]
 │   │   │   ├── env-shim.ts
 │   │   │   └── node-adapter.ts
@@ -1271,7 +1274,7 @@ Run `npm run map` to regenerate this file.
 │   │   ├── ai-bot/ [2 MB, 7146 LOC]
 │   │   │   └── index.ts
 │   │   │
-│   │   ├── ai-chat/ [3.49 MB, 462 LOC]
+│   │   ├── ai-chat/ [3.42 MB, 286 LOC]
 │   │   │   └── index.ts
 │   │   │
 │   │   ├── ai-usage/ [262.6 KB, 50 LOC]
@@ -1391,7 +1394,7 @@ Run `npm run map` to regenerate this file.
 │   │
 │   └── config.toml
 │
-└── tests/ [876.83 KB, 16829 LOC]
+└── tests/ [885.13 KB, 16982 LOC]
     ├── helpers/ [29.15 KB, 605 LOC]
     │   ├── dom-stub.js
     │   ├── fake-admin-server.js
@@ -1433,6 +1436,7 @@ Run `npm run map` to regenerate this file.
     ├── ai-agent-file-tools.test.js
     ├── ai-agent-handler-coverage.test.js
     ├── ai-agent-history-render.test.js
+    ├── ai-agent-html-preview.test.js
     ├── ai-agent-improvements.test.js
     ├── ai-agent-loop-stream.test.js
     ├── ai-agent-models-errors.test.js
@@ -1447,6 +1451,7 @@ Run `npm run map` to regenerate this file.
     ├── ai-agent-quota.test.js
     ├── ai-agent-reply-language.test.js
     ├── ai-agent-result-cards.test.js
+    ├── ai-agent-retry-policy.test.js
     ├── ai-agent-retry.test.js
     ├── ai-agent-route.test.js
     ├── ai-agent-schema-parity.test.js
@@ -1583,21 +1588,21 @@ Run `npm run map` to regenerate this file.
 
 | Directory | Lines of Code |
 |-----------|---------------|
-| `public` | 211373 |
+| `public` | 211588 |
 | `runtimes` | 25739 |
-| `api` | 24005 |
-| `supabase` | 20312 |
-| `tests` | 16829 |
+| `api` | 24027 |
+| `supabase` | 20136 |
+| `tests` | 16982 |
 | `scripts` | 10347 |
-| `(root)` | 2939 |
+| `(root)` | 2952 |
 | `docs-src` | 1793 |
-| `docs` | 1028 |
+| `docs` | 1039 |
 
 ### Top 10 Largest Code Files
 
 | File | Lines of Code |
 |------|---------------|
-| `public/src/components/ai-agent/ai-agent.css` | 8281 |
+| `public/src/components/ai-agent/ai-agent.css` | 8241 |
 | `supabase/functions/ai-bot/index.ts` | 7146 |
 | `public/src/features/create-quiz/create-quiz.js` | 5976 |
 | `public/src/features/lesson/lesson.css` | 5054 |
@@ -1612,16 +1617,16 @@ Run `npm run map` to regenerate this file.
 
 | Extension | Files | Lines of Code | Size |
 |-----------|-------|---------------|------------|
-| .js | 717 | 174188 | 12.18 MB |
-| .ts | 108 | 31972 | 7.96 MB |
+| .js | 720 | 174565 | 12.2 MB |
+| .ts | 108 | 31796 | 7.89 MB |
 | .sql | 75 | 4569 | 215.07 KB |
-| .css | 74 | 63545 | 1.99 MB |
+| .css | 74 | 63505 | 1.99 MB |
 | .mjs | 55 | 7394 | 463.52 KB |
-| .html | 39 | 22000 | 1.44 MB |
-| .json | 30 | 1282 | 1.67 MB |
+| .html | 40 | 22053 | 1.44 MB |
+| .json | 30 | 1295 | 1.67 MB |
 | .webp | 21 | 3275 | 822.16 KB |
 | .py | 18 | 1567 | 99.03 KB |
-| .md | 11 | 3604 | 189.36 KB |
+| .md | 11 | 3615 | 189.98 KB |
 | .sh | 5 | 176 | 12.96 KB |
 | .txt | 4 | 137 | 9.4 KB |
 | (no extension) | 2 | 66 | 3.25 KB |
@@ -1630,7 +1635,7 @@ Run `npm run map` to regenerate this file.
 | .m | 1 | 75 | 3.37 KB |
 | .toml | 1 | 438 | 16.09 KB |
 | .yml | 1 | 41 | 1.02 KB |
-| **Total** | **1165** | **314365** | **27.03 MB** |
+| **Total** | **1169** | **314603** | **26.99 MB** |
 
 ### Binary / Media Files (Physical Size)
 
@@ -1650,5 +1655,5 @@ Run `npm run map` to regenerate this file.
 | .gif | 1 | 13.63 KB |
 | **Total** | **258** | **214.23 MB** |
 
-**Grand Total Files:** 1423  
-**Total Repository Size:** 241.26 MB
+**Grand Total Files:** 1427  
+**Total Repository Size:** 241.22 MB
