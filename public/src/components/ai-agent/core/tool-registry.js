@@ -458,7 +458,7 @@ ${authoringRulesText()}
 - A lesson is made of sections, and each section holds an array of blocks.
 - Blocks: markdown {type:"markdown", body:"..."}, or embedded interactive questions {type:"question", prompt:"...", questionKind:"mcq"|"essay"|"complete"}.`,
     notebook: `## Interactive coding notebook specification (create_notebook)
-- runtime: "matlab" (in the browser) "cpp" (C++17 compiler) or "python" (in the browser, after the user downloads it).
+- runtime: "matlab" (in the browser) "cpp" (C++17 compiler), "rust" (online compiler, std only) or "python" (in the browser, after the user downloads it).
 - cells:
   - markdown: explanations in Markdown, with LaTeX for math.
   - code: executable code in the chosen language.

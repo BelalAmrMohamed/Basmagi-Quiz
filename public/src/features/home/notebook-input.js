@@ -23,7 +23,7 @@ Use this exact structure:
 \`\`\`
 Rules:
 - "language" is "en" (English, left-to-right UI) or "ar" (Arabic, right-to-left UI): the language of the Markdown explanations.
-- "runtime" MUST be "matlab", "cpp" or "python". Python runs in the browser after an optional download. MATLAB is the educational browser-based subset; C++ is sent to an online compiler and needs internet.
+- "runtime" MUST be "matlab", "cpp", "python" or "rust". Rust is sent to an online compiler (standard library only). Python runs in the browser after an optional download. MATLAB is the educational browser-based subset; C++ is sent to an online compiler and needs internet.
 - Alternate short Markdown cells (explanations) with small, runnable code cells. Each code cell must be self-contained enough to run top-to-bottom, and code/comments/output stay left-to-right.
 - Cell "type" is only "markdown" or "code". "source" is a single string. NEVER put a literal line break inside a JSON string: write every line break as the two characters \\n, and escape double quotes (\\") and backslashes (\\\\).
 - Math: every formula, variable, exponent, fraction, root, Greek letter or math symbol inside Markdown cells must be LaTeX: $...$ inline, $$...$$ display. Never plain text (x^2, sqrt(x), x²). Escape backslashes in JSON (\\\\frac). No raw HTML.

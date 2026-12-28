@@ -141,6 +141,7 @@ export function downloadNotebook(row, kind) {
     if (kind === "ipynb") saveBlob(`${base}.ipynb`, new Blob([JSON.stringify(notebookToIpynb(nb), null, 1)], { type: "application/x-ipynb+json" }));
     else if (kind === "m") saveBlob(`${base}.m`, new Blob([notebookToMScript(nb).replace(/\n/g, "\r\n")], { type: "text/plain;charset=utf-8" }));
     else if (kind === "cpp") saveBlob(`${base}.cpp`, new Blob([notebookToCppScript(nb).replace(/\n/g, "\r\n")], { type: "text/plain;charset=utf-8" }));
+    else if (kind === "rs") saveBlob(`${base}.rs`, new Blob([notebookToCppScript(nb).replace("(C++ notebook)", "(Rust notebook)").replace(/\n/g, "\r\n")], { type: "text/plain;charset=utf-8" }));
     else if (kind === "py") saveBlob(`${base}.py`, new Blob([notebookToPyScript(nb).replace(/\n/g, "\r\n")], { type: "text/plain;charset=utf-8" }));
     else if (kind === "json") saveBlob(`${base}.json`, new Blob([JSON.stringify(notebookToJson(nb), null, 2)], { type: "application/json;charset=utf-8" }));
     else if (kind === "html") saveBlob(`${base}.html`, new Blob([htmlOf(nb)], { type: "text/html;charset=utf-8" }));
@@ -183,6 +184,7 @@ export function showNotebookDownloadModal(row, triggerBtn = null, { exportWithOu
     { kind: "m", label: "MATLAB", extension: ".m", icon: MATLAB_ICON_SVG },
     { kind: "cpp", label: "C++", extension: ".cpp", icon: CPP_ICON },
     { kind: "py", label: "Python", extension: ".py", icon: CPP_ICON },
+    { kind: "rs", label: "Rust", extension: ".rs", icon: CPP_ICON },
     { kind: "json", label: "JSON (كل المحتوى)", extension: ".json", icon: JSON_FILE_ICON_SVG },
     { kind: "html", label: "HTML", extension: ".html", icon: HTML5_ICON_SVG },
     { kind: "zip", label: "Notebook + Files", extension: ".zip", icon: ZIP_ICON_SVG },
@@ -190,7 +192,7 @@ export function showNotebookDownloadModal(row, triggerBtn = null, { exportWithOu
   ];
   // The script format follows the notebook's runtime: .cpp, .py or .m.
   const scriptKind = { cpp: "cpp", python: "py", rust: "rs" }[runtime] || "m";
-  const formats = allFormats.filter((f) => (["m", "cpp", "py"].includes(f.kind) ? f.kind === scriptKind : true));
+  const formats = allFormats.filter((f) => (["m", "cpp", "py", "rs"].includes(f.kind) ? f.kind === scriptKind : true));
 
   const close = () => {
     document.removeEventListener("keydown", onKeyDown);
@@ -205,7 +207,7 @@ export function showNotebookDownloadModal(row, triggerBtn = null, { exportWithOu
   const OUTPUT_FORMATS = { ipynb: "ipynb", m: "script", cpp: "script", py: "script", html: "html" };
 
   for (const option of formats) {
-    const copyable = ["ipynb", "m", "cpp", "py", "json", "html"].includes(option.kind);
+    const copyable = ["ipynb", "m", "cpp", "py", "rs", "json", "html"].includes(option.kind);
     grid.appendChild(buildExportCard({
       format: option.kind,
       label: option.label,
@@ -217,6 +219,7 @@ export function showNotebookDownloadModal(row, triggerBtn = null, { exportWithOu
         if (option.kind === "ipynb") return JSON.stringify(notebookToIpynb(nb), null, 1);
         if (option.kind === "m") return notebookToMScript(nb).replace(/\n/g, "\r\n");
         if (option.kind === "cpp") return notebookToCppScript(nb).replace(/\n/g, "\r\n");
+        if (option.kind === "rs") return notebookToCppScript(nb).replace("(C++ notebook)", "(Rust notebook)").replace(/\n/g, "\r\n");
         if (option.kind === "py") return notebookToPyScript(nb).replace(/\n/g, "\r\n");
         if (option.kind === "json") return JSON.stringify(notebookToJson(nb), null, 2);
         return htmlOf(nb);
