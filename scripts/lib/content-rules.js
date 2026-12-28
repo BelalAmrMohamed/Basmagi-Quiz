@@ -61,9 +61,9 @@ export const LIMITS = {
 
 /** Runtimes a notebook may declare. Unknown values are REJECTED (never defaulted).
  */
-export const NOTEBOOK_RUNTIMES = ["matlab", "cpp", "python"];
+export const NOTEBOOK_RUNTIMES = ["matlab", "cpp", "python", "rust"];
 /** Runtimes whose code cells can carry standard input. */
-const STDIN_RUNTIMES = ["cpp", "python"];
+const STDIN_RUNTIMES = ["cpp", "python", "rust"];
 export const NOTEBOOK_SCHEMA_VERSION = 1;
 export const NOTEBOOK_LANGUAGES = ["en", "ar"];
 export const NOTEBOOK_CELL_TYPES = ["markdown", "code"];

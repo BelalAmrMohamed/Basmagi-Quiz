@@ -1,7 +1,8 @@
 {
-  "sourcesSha256": "238cf586ef6e82f64f9b7c29cd05b2a862f2fefa0961861d625689859152c119",
+  "sourcesSha256": "4ce4dc506084be369b778bb7a32387037a2de404ebcb925ed351f41d9cef9e3a",
   "builtTargets": [
     "cpp",
+    "rust",
     "python",
     "matlab",
     "tiptap-vendor",

@@ -38,4 +38,4 @@ const STRINGS = {
     invalid: "رابط الدفتر غير صالح.", loadFailed: "تعذر تحميل الدفتر.", runtimeFailed: "تعذر تحميل بيئة تشغيل الدفتر. تحقق من اتصالك ثم أعد المحاولة.", cppOffline: "دفاتر C++ تعمل بدون إنترنت فقط بعد تثبيت ⚡ المترجم الفوري (من شريط أدوات أي دفتر C++ وأنت متصل). اتصل بالإنترنت لفتح هذا الدفتر.", mountFailed: "تعذر تشغيل الدفتر في هذا المتصفح.",
   },
 };
-export const notebookText = (lang, key, runtime) => { const strings=STRINGS[lang]||STRINGS.en; return key === "disclaimer" && runtime === "cpp" ? strings.disclaimerCpp : key === "disclaimer" && runtime === "python" ? strings.disclaimerPy : strings[key]; };
+export const notebookText = (lang, key, runtime) => { const strings=STRINGS[lang]||STRINGS.en; return key === "disclaimer" && runtime === "rust" ? (lang === "ar" ? "يُرسل الكود إلى مترجم عبر الإنترنت لتشغيله." : "Code is sent to an online compiler to run.") : key === "disclaimer" && runtime === "cpp" ? strings.disclaimerCpp : key === "disclaimer" && runtime === "python" ? strings.disclaimerPy : strings[key]; };

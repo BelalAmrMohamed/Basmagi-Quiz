@@ -1,6 +1,7 @@
 // Rows, detail view and chat card of the built-in code plugins (see core/code-plugins.js).
 import { CODE_PLUGINS, CPP_ONLINE_NOTE, getCodePlugin, isPluginEnabled, setPluginEnabled, pluginDownload } from "../core/code-plugins.js";
 import { PY_PACKS, installedPacks, downloadPack, deletePack, withRequired } from "../../../shared/python-packs.js";
+import { downloadSqlEngine, deleteSqlEngine, SQL_DOWNLOAD, SQL_UNPACKED } from "../../../shared/sql-engine.js";
 import { downloadWasmAssets, deleteWasmCache, TOTAL_WASM_DOWNLOAD, TOTAL_WASM_SIZE } from "../../../shared/cpp-wasm-cache.js";
 
 const mb = (bytes) => `${Math.round(bytes / 1e6)} م.ب`;
@@ -102,9 +103,9 @@ export function renderCodePluginDetail(host, id, state, { notify, onChanged }) {
     if (!plugin.ready) nodes.push(el("p", "ai-agent-code-plugin__note", "التشغيل داخل المحادثة يصل في تحديث قريب. يمكنك تجهيز الإضافة من الآن."));
     const enabled = isPluginEnabled(id);
     if (state.offer && !status.installed) {
-      nodes.push(el("p", "ai-agent-code-plugin__note", id === "cpp" ? "نزّل المترجم لتشغيل أسرع داخل المتصفح، أو ألغِ لاستخدام المترجم عبر الإنترنت." : "تحتاج هذه الإضافة إلى تنزيل Python قبل تفعيلها."));
+      nodes.push(el("p", "ai-agent-code-plugin__note", id === "cpp" ? "نزّل المترجم لتشغيل أسرع داخل المتصفح، أو ألغِ لاستخدام المترجم عبر الإنترنت." : `تحتاج هذه الإضافة إلى تنزيل ${plugin.name} قبل تفعيلها.`));
       nodes.push(button("إلغاء", () => {
-        downloads.get(id === "cpp" ? "cpp" : "basic")?.abort.abort();
+        downloads.get(id === "python" ? "basic" : id)?.abort.abort();
         if (id === "cpp") return useOnline();
         state.offer = false;
         redraw();
@@ -122,6 +123,9 @@ export function renderCodePluginDetail(host, id, state, { notify, onChanged }) {
     if (id === "cpp") {
       nodes.push(row({ key: "cpp", title: "المترجم المحلي", download: TOTAL_WASM_DOWNLOAD, unpacked: TOTAL_WASM_SIZE, installed: status.installed,
         run: (progress, signal) => downloadWasmAssets((p) => progress(p.percent), signal), remove: deleteWasmCache }));
+    }
+    if (id === "sql") {
+      nodes.push(row({ key: "sql", title: "محرك SQLite", download: SQL_DOWNLOAD, unpacked: SQL_UNPACKED, installed: status.installed, run: downloadSqlEngine, remove: deleteSqlEngine }));
     }
     if (id === "python") {
       for (const [packId, pack] of Object.entries(PY_PACKS)) {

@@ -7,11 +7,14 @@
 import { PY_PACKS, installedPacks } from "../../../shared/python-packs.js";
 import { isWasmCached, TOTAL_WASM_DOWNLOAD, TOTAL_WASM_SIZE } from "../../../shared/cpp-wasm-cache.js";
 
+import { isSqlInstalled, SQL_DOWNLOAD, SQL_UNPACKED } from "../../../shared/sql-engine.js";
+
 export const CODE_PLUGINS = [
   { id: "python", name: "Python", icon: "🐍", ready: true, description: "تشغيل Python داخل المحادثة: تحليل البيانات والرسوم البيانية ومعالجة الصور." },
   { id: "matlab", name: "MATLAB", icon: "📊", ready: true, description: "تشغيل أكواد MATLAB على الصور وعرض النتائج (مجموعة تعليمية من MATLAB)." },
   { id: "cpp", name: "C++", icon: "⚙️", ready: true, description: "ترجمة وتشغيل برامج C++ على ملفاتك أو ملفات المساعد." },
   { id: "rust", name: "Rust", icon: "🦀", ready: true, description: "تشغيل برامج Rust عبر الإنترنت فقط (يحتاج اتصالاً، وله حد لعدد مرات التشغيل)." },
+  { id: "sql", name: "SQL", icon: "🗄️", ready: true, description: "استعلامات SQLite داخل المتصفح على ملفات CSV وSQL وDB المرفقة." },
 ];
 export const getCodePlugin = (id) => CODE_PLUGINS.find((p) => p.id === id);
 
@@ -39,6 +42,7 @@ export function setPluginEnabled(id, on) {
 export async function pluginDownload(id) {
   if (id === "python") return { installed: (await installedPacks()).includes("basic"), download: PY_PACKS.basic.download, unpacked: PY_PACKS.basic.unpacked };
   if (id === "cpp") return { installed: await isWasmCached(), download: TOTAL_WASM_DOWNLOAD, unpacked: TOTAL_WASM_SIZE };
+  if (id === "sql") return { installed: await isSqlInstalled(), download: SQL_DOWNLOAD, unpacked: SQL_UNPACKED };
   return { installed: true, download: 0, unpacked: 0 };
 }
 
