@@ -135,6 +135,10 @@
   ],
   "rewrites": [
     {
+      "source": "/api/ai-agent/usage",
+      "destination": "/api/ai-agent/chat?action=usage"
+    },
+    {
       "source": "/sitemap-dynamic.xml",
       "destination": "/api/seo?type=sitemap"
     },

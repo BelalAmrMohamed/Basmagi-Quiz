@@ -90,6 +90,7 @@
 
 import { applyCors, requireAdminLive, handleAuthError } from "../_middleware.js";
 import { getNextKey, hasPlatformKeys } from "./_keyPool.js";
+import handleUsage from "./_usageHandler.js";
 import { recordPlatformUsage } from "./_usage.js";
 import { chargeAgentTurn } from "./_quota.js";
 import { callProvider, openProviderStream, isSupportedProvider } from "./_providerClients.js";
@@ -505,6 +506,8 @@ function streamingOptions(req, res, requested) {
 export default async function handler(req, res) {
   applyCors(req, res);
   if (req.method === "OPTIONS") return res.status(200).end();
+  // /api/ai-agent/usage is rewritten here (Hobby plan: 12 functions max).
+  if (req.method === "GET" && req.query?.action === "usage") return handleUsage(req, res);
   if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
 
   if (req.body?.action === "createPdf") {

@@ -1,5 +1,5 @@
 // =============================================================================
-// api/ai-agent/usage.js
+// api/ai-agent/_usageHandler.js (not a Vercel function: chat.js serves it)
 // GET /api/ai-agent/usage
 // Public, read-only: how much of the platform's shared API-key pool is left this
 // week, per provider (percentages only — no counts, keys or user data).

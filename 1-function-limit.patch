@@ -1,0 +1,79 @@
+diff --git a/api/ai-agent/usage.js b/api/ai-agent/_usageHandler.js
+similarity index 93%
+rename from api/ai-agent/usage.js
+rename to api/ai-agent/_usageHandler.js
+index 45026f5..472f71b 100644
+--- a/api/ai-agent/usage.js
++++ b/api/ai-agent/_usageHandler.js
+@@ -1,5 +1,5 @@
+ // =============================================================================
+-// api/ai-agent/usage.js
++// api/ai-agent/_usageHandler.js (not a Vercel function: chat.js serves it)
+ // GET /api/ai-agent/usage
+ // Public, read-only: how much of the platform's shared API-key pool is left this
+ // week, per provider (percentages only — no counts, keys or user data).
+diff --git a/api/ai-agent/chat.js b/api/ai-agent/chat.js
+index 2584498..408ca2a 100644
+--- a/api/ai-agent/chat.js
++++ b/api/ai-agent/chat.js
+@@ -90,6 +90,7 @@
+ 
+ import { applyCors, requireAdminLive, handleAuthError } from "../_middleware.js";
+ import { getNextKey, hasPlatformKeys } from "./_keyPool.js";
++import handleUsage from "./_usageHandler.js";
+ import { recordPlatformUsage } from "./_usage.js";
+ import { chargeAgentTurn } from "./_quota.js";
+ import { callProvider, openProviderStream, isSupportedProvider } from "./_providerClients.js";
+@@ -505,6 +506,8 @@ function streamingOptions(req, res, requested) {
+ export default async function handler(req, res) {
+   applyCors(req, res);
+   if (req.method === "OPTIONS") return res.status(200).end();
++  // /api/ai-agent/usage is rewritten here (Hobby plan: 12 functions max).
++  if (req.method === "GET" && req.query?.action === "usage") return handleUsage(req, res);
+   if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
+ 
+   if (req.body?.action === "createPdf") {
+diff --git a/scripts/build-edge-functions.mjs b/scripts/build-edge-functions.mjs
+index c549dd6..dac3403 100644
+--- a/scripts/build-edge-functions.mjs
++++ b/scripts/build-edge-functions.mjs
+@@ -24,7 +24,7 @@ const TARGETS = {
+   "college-quiz": "api/college-quiz.js", // /api/colleges, /api/delete-quiz, /api/reports, lesson comments
+   "upload-quiz": "api/upload-quiz.js",
+   "ai-chat": "api/ai-agent/chat.js",
+-  "ai-usage": "api/ai-agent/usage.js",
++  "ai-usage": "api/ai-agent/_usageHandler.js",
+   "ai-bot": "api/ai-agent/bot.js", // Telegram webhook (re-register with setWebhook after deploy)
+   "youtube": "supabase/functions/youtube/handler.js", // /api/youtube: YouTube Data API proxy (key stays server-side)
+ };
+diff --git a/tests/vercel-function-limit.test.js b/tests/vercel-function-limit.test.js
+new file mode 100644
+index 0000000..966a6e1
+--- /dev/null
++++ b/tests/vercel-function-limit.test.js
+@@ -0,0 +1,10 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { readdirSync, readFileSync } from 'node:fs';
++
++test('api/ stays within the 12 functions of the Vercel Hobby plan', () => {
++  const files = readdirSync('api', { recursive: true }).map((f) => f.replaceAll('\\', '/'))
++    .filter((f) => /\.(js|ts)$/.test(f) && !f.split('/').some((part) => part.startsWith('_')))
++    .filter((f) => !/runtime:\s*["']edge["']/.test(readFileSync(`api/${f}`, 'utf8'))); // Edge functions are not counted
++  assert.ok(files.length <= 12, `${files.length}: ${files.join(', ')}`);
++});
+diff --git a/vercel.json b/vercel.json
+index d2f1ae8..9471b35 100644
+--- a/vercel.json
++++ b/vercel.json
+@@ -134,6 +134,10 @@
+     }
+   ],
+   "rewrites": [
++    {
++      "source": "/api/ai-agent/usage",
++      "destination": "/api/ai-agent/chat?action=usage"
++    },
+     {
+       "source": "/sitemap-dynamic.xml",
+       "destination": "/api/seo?type=sitemap"
