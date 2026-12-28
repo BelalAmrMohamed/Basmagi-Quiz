@@ -1,7 +1,7 @@
 // =============================================================================
 // api/og.js
 //
-// Vercel Edge Function — the ONLY OG-image function. Generates dynamic
+// Vercel Function — the ONLY OG-image function. Generates dynamic
 // 1200×630 thumbnails (Satori via @vercel/og) for link previews. It is a thin
 // dispatcher: every image type lives in its own module under api/_og/ (an
 // underscore-prefixed folder is not deployed as a function, so Vercel Hobby's
@@ -28,9 +28,8 @@ import { renderLessonImage } from "./_og/lesson.js";
 import { renderNotebookImage } from "./_og/notebook.js";
 import { renderProfileImage } from "./_og/profile.js";
 
-export const config = { runtime: "edge" };
-
-export default async function handler(req) {
+// Node.js runtime: @vercel/og is over the 1 MB Edge size limit of the Hobby plan.
+async function handler(req) {
   const { searchParams } = new URL(req.url);
 
   const lessonId = searchParams.get("lesson");
@@ -51,3 +50,5 @@ export default async function handler(req) {
 
   return renderQuizImage(searchParams.get("quizId"));
 }
+
+export default { fetch: handler };

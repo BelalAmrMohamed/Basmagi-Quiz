@@ -62,7 +62,7 @@ globalThis.fetch = async (input, init = {}) => {
   return realFetch(input, init);
 };
 
-const handler = (await import("../api/og.js")).default;
+const handler = (await import("../api/og.js")).default.fetch;
 const { renderPng } = await import("../api/_og/common.js");
 const { ogVersion, stampFromDate, OG_LAYOUT_VERSION } = await import("../api/_og/version.js");
 
