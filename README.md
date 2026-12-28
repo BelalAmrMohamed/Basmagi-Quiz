@@ -4,7 +4,7 @@
 
 # منصة امتحانات بصمجي · Basmagi Quiz
 
-**ذاكر صح، واختبر نفسك.** A free, Arabic-first platform for quizzes, lessons and code notebooks,<br />with an AI assistant that helps you study and create.
+**ذاكر صح، واختبر نفسك.** A free, Arabic-first platform for quizzes, lessons and code notebooks,<br />with an AI Agent that helps you study and create.
 
 [![Live](https://img.shields.io/badge/Live-basmagi--quiz.vercel.app-E0A526?style=for-the-badge&logo=vercel&logoColor=white)](https://basmagi-quiz.vercel.app/)
 [![MCP](https://img.shields.io/badge/MCP-Claude%20%7C%20ChatGPT%20%7C%20Gemini-6C47FF?style=for-the-badge)](https://basmagi-quiz.vercel.app/how-to-connect-mcp)
@@ -14,7 +14,7 @@
 ![PWA](https://img.shields.io/badge/PWA-offline%20ready-5A0FC8)
 [![Stars](https://img.shields.io/github/stars/BelalAmrMohamed/Basmagi-Quiz?style=social)](https://github.com/BelalAmrMohamed/Basmagi-Quiz/stargazers)
 
-[**Try it**](https://basmagi-quiz.vercel.app/) · [**Create a quiz**](https://basmagi-quiz.vercel.app/create-quiz) · [**Open a notebook**](https://basmagi-quiz.vercel.app/notebook/new) · [**Guides**](https://basmagi-quiz.vercel.app/docs)
+[**Try it**](https://basmagi-quiz.vercel.app/) · [**Create a quiz**](https://basmagi-quiz.vercel.app/create-quiz) · [**Start Coding**](https://basmagi-quiz.vercel.app/notebook/new) · [**Create a lesson**](https://basmagi-quiz.vercel.app/create-lesson) · [**Guides**](https://basmagi-quiz.vercel.app/docs)
 
 <a href="https://basmagi-quiz.vercel.app/">
   <img src="public/assets/images/thumbnails/thumbnail.png" alt="Basmagi Quiz: test yourself at every level" width="100%" />
@@ -80,14 +80,14 @@ Solving quizzes and reading public content needs **no account**.
   <img src="public/assets/images/thumbnails/ai-agent-thumbnail.png" alt="The Basmagi AI agent" width="100%" />
 </a>
 
-- **الباشمبصمج**, the built-in assistant, explains questions, prepares exams and remembers what you keep missing.
-- **Bring your own assistant.** Add the MCP server to Claude, ChatGPT or Gemini, and turn a lecture into a quiz, lesson or notebook:
+- **The AI Agent (الباشمبصمج)**: The built-in AI, explains questions, prepares exams, does actions on your behalf, and remembers what you keep missing.
+- **Bring your own assistant**: Add the MCP server to Claude, Gemini, or your favourite AI, and turn a lecture into a quiz, lesson or notebook:
 
 ```text
 https://basmagi-quiz.vercel.app/api/mcp
 ```
 
-Follow the [step-by-step connection guide](https://basmagi-quiz.vercel.app/how-to-connect-mcp). Claude users can also download the [authoring skill](public/assets/downloads/basmagi-authoring.skill).
+Follow the [step-by-step connection guide](https://basmagi-quiz.vercel.app/how-to-connect-mcp). AI Agents users can also download the [authoring skill](public/assets/downloads/basmagi-authoring.skill).
 
 ## 🛠️ Built with
 

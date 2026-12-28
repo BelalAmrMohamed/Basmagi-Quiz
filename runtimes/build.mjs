@@ -38,7 +38,7 @@ const TARGETS = {
     outDir: 'notebook-runtime',
     globalName: 'MLWebRuntime',
     // The interpreter Web Worker, loaded by the engine as <baseUrl>worker.js.
-    extra: [{ entry: 'matlab/src/worker.ts', outfile: 'worker.js' }],
+    extra: [{ entry: 'matlab/src/agent.ts', outfile: 'agent.js', format: 'esm' }, { entry: 'matlab/src/worker.ts', outfile: 'worker.js' }],
   },
   // Third-party editor core for the AI Agent's rich input (ES module, lazy-loaded).
   'tiptap-vendor': {
@@ -100,7 +100,7 @@ async function runTarget(name, t) {
   });
   for (const x of t.extra ?? []) {
     await build({
-      absWorkingDir: here, entryPoints: [x.entry], bundle: true, minify: true, format: 'iife', target: 'es2022',
+      absWorkingDir: here, entryPoints: [x.entry], bundle: true, minify: true, format: x.format || 'iife', target: 'es2022',
       outfile: path.join(outDir, x.outfile),
     });
   }

@@ -10,7 +10,7 @@ const MODEL_TEXT = 6000;
 let runner = null;
 
 const fromBase64 = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
-function toBase64(bytes) {
+export function toBase64(bytes) {
   let out = "";
   for (let i = 0; i < bytes.length; i += 0x8000) out += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(out);
@@ -35,7 +35,7 @@ export function chatFiles(history, extra = []) {
   return [...found].map(([name, bytes]) => ({ name, bytes }));
 }
 
-function imageUrl({ w, h, rgb }, doc = document) {
+export function imageUrl({ w, h, rgb }, doc = document) {
   const canvas = doc.createElement("canvas");
   canvas.width = w;
   canvas.height = h;

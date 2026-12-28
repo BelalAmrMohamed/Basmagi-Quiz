@@ -949,6 +949,27 @@ export const RUN_PYTHON_TOOL = {
   },
 };
 
+export const RUN_MATLAB_TOOL = {
+  name: "run_matlab",
+  description:
+    "Run MATLAB code in the browser (an educational subset focused on image processing) and show printed output, figures and written images in the chat. " +
+    "Images attached to the chat are readable with imread by file name, as are samples such as cameraman.tif and peppers.png. " +
+    "Variables persist between calls. No camera, video or input().",
+  input_schema: { type: "object", properties: { code: { type: "string", description: "MATLAB code to run." } }, required: ["code"] },
+};
+
+export const RUN_CPP_TOOL = {
+  name: "run_cpp",
+  description:
+    "Compile and run one C++17 program and show its output in the chat. Give a complete program with main(). It cannot prompt the user: pass all input in stdin. " +
+    "Text files of the chat can be opened by name when the local compiler is used.",
+  input_schema: {
+    type: "object",
+    properties: { code: { type: "string", description: "Complete C++ program." }, stdin: { type: "string", description: "Everything the program reads from cin." } },
+    required: ["code"],
+  },
+};
+
 export const ASK_USER_TOOL = {
   name: "ask_user",
   description:

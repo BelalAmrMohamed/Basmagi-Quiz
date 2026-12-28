@@ -25,7 +25,12 @@ const image = (src, alt) => {
 export function createCodeRunCard(record) {
   const card = el("div", "ai-agent-code-run");
   card.dir = "rtl";
-  card.append(el("strong", "", `🐍 Python · ${record.ok ? "تم التشغيل" : "حدث خطأ"}`));
+  const title = el("strong", "", `${record.icon || "🐍"} `);
+  const name = el("bdi", "", record.label || "Python"); // keeps “C++” left-to-right in an Arabic line
+  name.dir = "ltr";
+  title.append(name, ` · ${record.ok ? "تم التشغيل" : "حدث خطأ"}`);
+  card.append(title);
+  if (record.note) card.append(el("small", "", record.note));
   const details = el("details");
   const code = el("pre", "", record.code);
   code.dir = "ltr";
