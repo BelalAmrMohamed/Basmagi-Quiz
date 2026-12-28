@@ -25,7 +25,20 @@ export function splitRust(src) {
   return out;
 }
 
-export function assembleRust(cells, target = 'all') {
+// Files are written by the program itself before the cells run: the compile service only takes source code.
+export const validFiles = (files) => Array.isArray(files) && files.length <= 50
+  && files.every((f) => f && typeof f.content === 'string' && /^(?!\.\.?$)(?!prog\b)[^/\\\x00-\x1f]{1,120}$/.test(f.name))
+  && files.reduce((n, f) => n + new TextEncoder().encode(f.content).length, 0) <= 204800;
+
+/** A raw string literal; raw strings cannot hold a bare CR, so line ends become LF. */
+function raw(text) {
+  const s = String(text).replace(/\r\n?/g, '\n');
+  let hashes = '#';
+  while (s.includes('"' + hashes)) hashes += '#';
+  return `r${hashes}"${s}"${hashes}`;
+}
+
+export function assembleRust(cells, target = 'all', files = []) {
   const selected = target === 'all' ? cells : cells.slice(0, Number(target) + 1);
   const attrs = [], items = [], body = [];
   selected.forEach((cell, ix) => {
@@ -48,6 +61,7 @@ export function assembleRust(cells, target = 'all') {
   [...attrs, '#![allow(unused)]'].forEach((t) => add({ t }));
   items.forEach(add);
   add({ t: 'fn main() {' });
+  files.forEach((f) => add({ t: `let _ = std::fs::write(${raw(f.name)}, ${raw(f.content)});` }));
   body.forEach(add);
   add({ t: '}' });
   return { code: lines.join('\n'), map };
