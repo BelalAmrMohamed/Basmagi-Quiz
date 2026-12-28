@@ -19,7 +19,7 @@ Run `npm run map` to regenerate this file.
 ├── PROJECT_STRUCTURE.md
 ├── README.md
 ├── vercel.json
-├── api/ [1.04 MB, 23981 LOC]
+├── api/ [1.04 MB, 23982 LOC]
 │   ├── _admin/ [140.04 KB, 3323 LOC]
 │   │   ├── control.js
 │   │   ├── items.js
@@ -1351,7 +1351,7 @@ Run `npm run map` to regenerate this file.
 │   │
 │   └── config.toml
 │
-└── tests/ [874.38 KB, 16782 LOC]
+└── tests/ [874.39 KB, 16782 LOC]
     ├── helpers/ [29.15 KB, 605 LOC]
     │   ├── dom-stub.js
     │   ├── fake-admin-server.js
@@ -1542,11 +1542,11 @@ Run `npm run map` to regenerate this file.
 |-----------|---------------|
 | `public` | 210575 |
 | `runtimes` | 25641 |
-| `api` | 23981 |
+| `api` | 23982 |
 | `supabase` | 20223 |
 | `tests` | 16782 |
 | `scripts` | 10347 |
-| `(root)` | 2889 |
+| `(root)` | 2892 |
 | `docs-src` | 1793 |
 | `docs` | 1023 |
 
@@ -1569,7 +1569,7 @@ Run `npm run map` to regenerate this file.
 
 | Extension | Files | Lines of Code | Size |
 |-----------|-------|---------------|------------|
-| .js | 707 | 173293 | 11.18 MB |
+| .js | 707 | 173294 | 11.18 MB |
 | .ts | 107 | 31865 | 7.95 MB |
 | .sql | 74 | 4565 | 214.83 KB |
 | .css | 73 | 63543 | 1.9 MB |
@@ -1578,7 +1578,7 @@ Run `npm run map` to regenerate this file.
 | .json | 30 | 1276 | 1.67 MB |
 | .webp | 21 | 3275 | 822.16 KB |
 | .py | 18 | 1567 | 99.03 KB |
-| .md | 11 | 3553 | 186.82 KB |
+| .md | 11 | 3556 | 186.93 KB |
 | .sh | 5 | 176 | 12.96 KB |
 | .txt | 4 | 137 | 9.4 KB |
 | .xml | 2 | 23 | 1.65 KB |
@@ -1587,7 +1587,7 @@ Run `npm run map` to regenerate this file.
 | .m | 1 | 75 | 3.37 KB |
 | .toml | 1 | 438 | 16.09 KB |
 | .yml | 1 | 41 | 1.02 KB |
-| **Total** | **1151** | **313254** | **25.94 MB** |
+| **Total** | **1151** | **313258** | **25.94 MB** |
 
 ### Binary / Media Files (Physical Size)
 
