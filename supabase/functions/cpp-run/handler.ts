@@ -1,6 +1,7 @@
 // Request handler for cpp-run. Kept free of Deno globals (everything environment-specific is
 // injected through `Deps`) so Node tests can drive it with fake providers and quota.
 import { assemble, splitSections, validRunRequest, truncateOutput, truncateSections } from './assemble.js';
+import { assembleRust, remapRust } from './rust.js';
 import { LIMITS, ProvidersFailed } from './providers.ts';
 
 const DEFAULT_ORIGINS = (process.env.ALLOWED_ORIGIN || ['https://basmagi-quiz.vercel.app', "https://basmagi.vercel.app", 'http://localhost:8080', 'http://localhost:8081']);
@@ -8,7 +9,7 @@ const DEFAULT_ORIGINS = (process.env.ALLOWED_ORIGIN || ['https://basmagi-quiz.ve
 export type Deps = {
   env: (key: string) => string | undefined;
   hitQuota: (key: string, limit: number, windowSeconds: number) => Promise<boolean>;
-  runProviders: (code: string, stdin: string, signal: AbortSignal, token: string) => Promise<any>;
+  runProviders: (code: string, stdin: string, signal: AbortSignal, token: string, opts?: { language?: 'rust' }) => Promise<any>;
   totalMs?: number;
 };
 
@@ -57,12 +58,16 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
     }
 
     const target = body.target;
-    const program = assemble(cells, target);
+    const language = body.language ?? 'cpp';
+    if (language !== 'cpp' && language !== 'rust') return json({ error: 'Unsupported language.', kind: 'bad_request' }, 400, cors);
+    const rust = language === 'rust' ? assembleRust(cells, target) : null;
+    const program = rust ? rust.code : assemble(cells, target);
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), deps.totalMs ?? LIMITS.totalMs);
     const started = Date.now();
     try {
-      const result = await deps.runProviders(program, cells.map((c: any) => c.stdin || '').join('\n'), ctl.signal, deps.env('PISTON_TOKEN') || '');
+      const result = await deps.runProviders(program, cells.map((c: any) => c.stdin || '').join('\n'), ctl.signal, deps.env('PISTON_TOKEN') || '', rust ? { language: 'rust' } : undefined);
+      if (rust) for (const key of ['compile', 'stderr']) result[key] = remapRust(result[key], rust.map);
       const sections = result.ok ? splitSections(result.stdout, result.stderr, cells.length, target === 'all' ? 'all' : target) : [];
       const compile = truncateOutput(result.compile), capped = truncateSections(sections);
       return json({

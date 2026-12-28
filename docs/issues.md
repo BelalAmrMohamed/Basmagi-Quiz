@@ -25,6 +25,7 @@ Issues in here have to be studies and tested well, then turned into a plan, befo
 * **Improve Recommended Actions on Errors**: If the error has "يمكنك أيضًا تجربة نموذج آخر", then the "إعادة المحاولة" shouldn't appear, since it's going to fail again, like this error "وصل مفتاحك إلى حدّه اليومي (Google Gemini). حاول بعد حوالي 3 ساعات. يمكنك أيضًا تجربة نموذج آخر.", the recommended button should be to change the model to a different model.
 * **Improve Auto Retry (Related to the issue above)**: When the same error happens, auto retry runs again 3 times. That shouldn't happen, since retrying on a "وصل مفتاحك إلى حدّه اليومي" error will not succeed. Auto Retry is important, specially for Gemini, and even Google uses it for Gemini in its production (e.g., Google Antigravity), so it needs to be solid.
 * Update the "auto retry" label for the AI Agent from "النموذج غير متاح مؤقتًا، جاري إعادة المحاولة…" to "النموذج غير متاح مؤقتًا، إعادة المحاولة خلال {remaining seconds before the next retry}..."
+* **Improve Thinking & Tool Usage UI**: This is a good example from Gemini ![screenshot](image-1.png), where model thinking + tool usage are both minimized under one seemless retractable & extendable "Thinking"
 
 ### Code runtimes and agent plugins, next release
 Done: Python notebook runtime; agent plugins Python, MATLAB and C++. Next: online Rust runtime, HTML/JS preview plugin, SQL (SQLite) plugin. The browser terminal is postponed.

@@ -12,6 +12,8 @@ Run `npm run map` to regenerate this file.
 ```text
 منصة إمتحانات بصمجي/
 ├── _config.yml
+├── 1-function-limit.patch
+├── 2-rust-online-backend.patch
 ├── CHANGELOG.md
 ├── LICENSE
 ├── package-lock.json
@@ -19,7 +21,7 @@ Run `npm run map` to regenerate this file.
 ├── PROJECT_STRUCTURE.md
 ├── README.md
 ├── vercel.json
-├── api/ [1.04 MB, 23982 LOC]
+├── api/ [1.04 MB, 23985 LOC]
 │   ├── _admin/ [140.04 KB, 3323 LOC]
 │   │   ├── control.js
 │   │   ├── items.js
@@ -40,7 +42,7 @@ Run `npm run map` to regenerate this file.
 │   │   ├── quiz.js
 │   │   └── version.js
 │   │
-│   ├── ai-agent/ [282.46 KB, 6439 LOC]
+│   ├── ai-agent/ [282.72 KB, 6442 LOC]
 │   │   ├── _botGenerators.js
 │   │   ├── _botLoop.js
 │   │   ├── _botTools.js
@@ -57,9 +59,9 @@ Run `npm run map` to regenerate this file.
 │   │   ├── _telegramFiles.js
 │   │   ├── _tools.js
 │   │   ├── _usage.js
+│   │   ├── _usageHandler.js
 │   │   ├── bot.js
-│   │   ├── chat.js
-│   │   └── usage.js
+│   │   └── chat.js
 │   │
 │   ├── user-profile/ [1.15 KB, 28 LOC]
 │   │   └── _levelMath.js
@@ -107,12 +109,13 @@ Run `npm run map` to regenerate this file.
 │   ├── upload-quiz.js
 │   └── user-profile.js
 │
-├── docs/ [167.82 KB, 1023 LOC]
+├── docs/ [396.49 KB, 1024 LOC]
 │   ├── plans/ [1.49 KB, 17 LOC]
 │   │   ├── ai-agent-on-quiz-page-prompt.md
 │   │   └── Cpp-runtime-PLAN_remaining.md
 │   │
 │   ├── Database-Schema-Context.md
+│   ├── image-1.png
 │   ├── image.png
 │   ├── issues.md
 │   ├── NOTES.md
@@ -136,8 +139,8 @@ Run `npm run map` to regenerate this file.
 │       ├── hub.html
 │       └── legal.html
 │
-├── public/ [225.86 MB, 210575 LOC]
-│   ├── assets/ [217.62 MB, 5079 LOC]
+├── public/ [227.55 MB, 210575 LOC]
+│   ├── assets/ [219.31 MB, 5079 LOC]
 │   │   ├── document-pages/ [918.4 KB, 741 LOC]
 │   │   │   ├── chatGPT/ [370.92 KB, 313 LOC]
 │   │   │   │   ├── step-1.jpeg
@@ -171,7 +174,7 @@ Run `npm run map` to regenerate this file.
 │   │   │   ├── Tajawal-Bold.ttf
 │   │   │   └── Tajawal-Regular.ttf
 │   │   │
-│   │   ├── images/ [4.75 MB, 2534 LOC]
+│   │   ├── images/ [6.43 MB, 2534 LOC]
 │   │   │   ├── about/ [508.88 KB, 2044 LOC]
 │   │   │   │   ├── founder.webp
 │   │   │   │   ├── lesson-dark.webp
@@ -183,7 +186,8 @@ Run `npm run map` to regenerate this file.
 │   │   │   │   ├── results-dark.webp
 │   │   │   │   └── results-light.webp
 │   │   │   │
-│   │   │   ├── thumbnails/ [3.49 MB, 0 LOC]
+│   │   │   ├── thumbnails/ [5.18 MB, 0 LOC]
+│   │   │   │   ├── ai-agent-thumbnail-2.png
 │   │   │   │   ├── ai-agent-thumbnail.png
 │   │   │   │   ├── control-thumbnail.png
 │   │   │   │   ├── create-thumbnail.png
@@ -1127,7 +1131,7 @@ Run `npm run map` to regenerate this file.
 │   ├── package.json
 │   └── tsconfig.json
 │
-├── scripts/ [598.34 KB, 10347 LOC]
+├── scripts/ [598.35 KB, 10347 LOC]
 │   ├── lib/ [84.79 KB, 1788 LOC]
 │   │   ├── complete-question.js
 │   │   ├── content-rules.js
@@ -1224,8 +1228,8 @@ Run `npm run map` to regenerate this file.
 │   ├── video-engine.test.mjs
 │   └── video-make-install.mjs
 │
-├── supabase/ [7.24 MB, 20223 LOC]
-│   ├── functions/ [7.01 MB, 15220 LOC]
+├── supabase/ [7.24 MB, 20292 LOC]
+│   ├── functions/ [7.02 MB, 15289 LOC]
 │   │   ├── _shared/ [5.17 KB, 137 LOC]
 │   │   │   ├── env-shim.ts
 │   │   │   └── node-adapter.ts
@@ -1242,12 +1246,13 @@ Run `npm run map` to regenerate this file.
 │   │   ├── college-quiz/ [290.04 KB, 50 LOC]
 │   │   │   └── index.ts
 │   │   │
-│   │   ├── cpp-run/ [22.75 KB, 379 LOC]
+│   │   ├── cpp-run/ [26.49 KB, 448 LOC]
 │   │   │   ├── assemble.js
 │   │   │   ├── handler.ts
 │   │   │   ├── index.ts
 │   │   │   ├── providers.ts
-│   │   │   └── ratelimit.ts
+│   │   │   ├── ratelimit.ts
+│   │   │   └── rust.js
 │   │   │
 │   │   ├── mcp/ [559.54 KB, 6093 LOC]
 │   │   │   ├── complete-question.js
@@ -1351,7 +1356,7 @@ Run `npm run map` to regenerate this file.
 │   │
 │   └── config.toml
 │
-└── tests/ [874.39 KB, 16782 LOC]
+└── tests/ [875.86 KB, 16810 LOC]
     ├── helpers/ [29.15 KB, 605 LOC]
     │   ├── dom-stub.js
     │   ├── fake-admin-server.js
@@ -1499,6 +1504,7 @@ Run `npm run map` to regenerate this file.
     ├── rich-input-markdown.test.js
     ├── rich-input-source.test.js
     ├── rich-input.test.js
+    ├── rust-assemble.test.js
     ├── security-hardening.test.js
     ├── sidebar-drift.test.js
     ├── sign-in-module.test.js
@@ -1513,6 +1519,7 @@ Run `npm run map` to regenerate this file.
     ├── tts-voice-picker.test.js
     ├── turn-runner.test.js
     ├── validate-quiz-path.test.js
+    ├── vercel-function-limit.test.js
     ├── video-youtube.test.js
     ├── workspace-assets.test.js
     ├── youtube-admin-tools.test.js
@@ -1542,13 +1549,13 @@ Run `npm run map` to regenerate this file.
 |-----------|---------------|
 | `public` | 210575 |
 | `runtimes` | 25641 |
-| `api` | 23982 |
-| `supabase` | 20223 |
-| `tests` | 16782 |
+| `api` | 23985 |
+| `supabase` | 20292 |
+| `tests` | 16810 |
 | `scripts` | 10347 |
-| `(root)` | 2892 |
+| `(root)` | 3161 |
 | `docs-src` | 1793 |
-| `docs` | 1023 |
+| `docs` | 1024 |
 
 ### Top 10 Largest Code Files
 
@@ -1569,25 +1576,26 @@ Run `npm run map` to regenerate this file.
 
 | Extension | Files | Lines of Code | Size |
 |-----------|-------|---------------|------------|
-| .js | 707 | 173294 | 11.18 MB |
-| .ts | 107 | 31865 | 7.95 MB |
+| .js | 710 | 173384 | 11.19 MB |
+| .ts | 107 | 31875 | 7.95 MB |
 | .sql | 74 | 4565 | 214.83 KB |
 | .css | 73 | 63543 | 1.9 MB |
-| .mjs | 55 | 7393 | 463.39 KB |
+| .mjs | 55 | 7393 | 463.4 KB |
 | .html | 39 | 21999 | 1.44 MB |
-| .json | 30 | 1276 | 1.67 MB |
+| .json | 30 | 1280 | 1.67 MB |
 | .webp | 21 | 3275 | 822.16 KB |
 | .py | 18 | 1567 | 99.03 KB |
-| .md | 11 | 3556 | 186.93 KB |
+| .md | 11 | 3557 | 187.14 KB |
 | .sh | 5 | 176 | 12.96 KB |
 | .txt | 4 | 137 | 9.4 KB |
+| .patch | 2 | 265 | 13.7 KB |
 | .xml | 2 | 23 | 1.65 KB |
 | (no extension) | 1 | 22 | 1.06 KB |
 | .skill | 1 | 13 | 2.63 KB |
 | .m | 1 | 75 | 3.37 KB |
 | .toml | 1 | 438 | 16.09 KB |
 | .yml | 1 | 41 | 1.02 KB |
-| **Total** | **1151** | **313258** | **25.94 MB** |
+| **Total** | **1156** | **313628** | **25.96 MB** |
 
 ### Binary / Media Files (Physical Size)
 
@@ -1595,7 +1603,7 @@ Run `npm run map` to regenerate this file.
 |-----------|-------|------------|
 | .jpg | 64 | 3.93 MB |
 | .woff2 | 60 | 761.11 KB |
-| .png | 49 | 4.99 MB |
+| .png | 51 | 6.9 MB |
 | .mp3 | 17 | 103.72 MB |
 | .mp4 | 16 | 72.89 MB |
 | .jpeg | 8 | 539.83 KB |
@@ -1605,7 +1613,7 @@ Run `npm run map` to regenerate this file.
 | .ttf | 2 | 117.53 KB |
 | .ico | 1 | 4.19 KB |
 | .gif | 1 | 13.63 KB |
-| **Total** | **236** | **212.07 MB** |
+| **Total** | **238** | **213.98 MB** |
 
-**Grand Total Files:** 1387  
-**Total Repository Size:** 238.01 MB
+**Grand Total Files:** 1394  
+**Total Repository Size:** 239.94 MB

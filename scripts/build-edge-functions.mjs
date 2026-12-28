@@ -24,7 +24,7 @@ const TARGETS = {
   "college-quiz": "api/college-quiz.js", // /api/colleges, /api/delete-quiz, /api/reports, lesson comments
   "upload-quiz": "api/upload-quiz.js",
   "ai-chat": "api/ai-agent/chat.js",
-  "ai-usage": "api/ai-agent/usage.js",
+  "ai-usage": "api/ai-agent/_usageHandler.js",
   "ai-bot": "api/ai-agent/bot.js", // Telegram webhook (re-register with setWebhook after deploy)
   "youtube": "supabase/functions/youtube/handler.js", // /api/youtube: YouTube Data API proxy (key stays server-side)
 };

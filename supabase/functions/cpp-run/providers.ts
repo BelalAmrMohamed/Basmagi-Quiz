@@ -141,25 +141,30 @@ function refreshCompilerInBackground(listMs: number): void {
     .finally(() => { compilerCache.pending = false; });
 }
 
-export type RunOptions = { compiler?: string; limits?: Partial<Limits> };
+const RUST_COMPILER = 'rust-1.100.0';
+const RUST_OPTION = '--edition=2021';
+
+export type RunOptions = { compiler?: string; limits?: Partial<Limits>; language?: 'rust' };
 
 export async function runWandbox(code: string, stdin: string, signal: AbortSignal, opts: RunOptions = {}) {
   const lim = { ...LIMITS, ...opts.limits };
   // WANDBOX_COMPILER (Edge Function secret) pins the compiler and disables the background list refresh.
-  const pinned = opts.compiler || (globalThis as any).Deno?.env?.get?.('WANDBOX_COMPILER') || '';
-  if (!pinned) refreshCompilerInBackground(lim.listMs);
-  const compiler = pinned || compilerCache.name;
+  const rust = opts.language === 'rust';
+  const pinned = opts.compiler || (globalThis as any).Deno?.env?.get?.(rust ? 'WANDBOX_RUST_COMPILER' : 'WANDBOX_COMPILER') || '';
+  if (!pinned && !rust) refreshCompilerInBackground(lim.listMs);
+  const compiler = pinned || (rust ? RUST_COMPILER : compilerCache.name);
   return attempt('wandbox', lim.wandboxMs, signal, async (s) => {
     const started = Date.now();
     const r = await fetch('https://wandbox.org/api/compile.json', {
       method: 'POST', headers: { 'content-type': 'application/json' }, signal: s,
-      body: JSON.stringify({ compiler, code, 'compiler-option-raw': COMPILER_OPTION, stdin, save: false }),
+      body: JSON.stringify({ compiler, code, 'compiler-option-raw': rust ? RUST_OPTION : COMPILER_OPTION, stdin, save: false }),
     });
     if (!r.ok) throw httpFailure('wandbox', r.status, Date.now() - started);
     const j = await r.json();
     const diagnostic = [j.compiler_error, j.compiler_message].filter((x) => typeof x === 'string' && x).join('\n');
     return {
-      provider: 'wandbox', ok: !j.compiler_error, compile: diagnostic,
+      provider: 'wandbox', // rustc prints warnings on the same stream as errors.
+      ok: rust ? !/^error/m.test(j.compiler_error || '') : !j.compiler_error, compile: diagnostic,
       stdout: j.program_output || '', stderr: j.program_error || '',
       exit: j.status === '' || j.status == null ? 0 : Number(j.status), signal: j.signal || null,
     };
@@ -200,7 +205,7 @@ export async function runProviders(code: string, stdin: string, signal: AbortSig
   const deadline = Date.now() + lim.totalMs;
   const attempts: Attempt[] = [];
   const chain: Array<{ name: string; run: () => Promise<any> }> = [{ name: 'wandbox', run: () => runWandbox(code, stdin, signal, opts) }];
-  if (token) chain.push({ name: 'piston', run: () => runPiston(code, stdin, signal, token, opts) });
+  if (token && !opts.language) chain.push({ name: 'piston', run: () => runPiston(code, stdin, signal, token, opts) });
 
   for (const p of chain) {
     for (let n = 0; n < 2; n++) {
@@ -215,6 +220,6 @@ export async function runProviders(code: string, stdin: string, signal: AbortSig
       }
     }
   }
-  if (!token) attempts.push({ provider: 'piston', kind: 'not_configured', ms: 0 });
+  if (!token && !opts.language) attempts.push({ provider: 'piston', kind: 'not_configured', ms: 0 });
   throw new ProvidersFailed(attempts);
 }
