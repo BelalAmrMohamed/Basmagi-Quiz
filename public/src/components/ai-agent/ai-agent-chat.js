@@ -54,6 +54,11 @@ import { promptAskUserCard } from "./components/ask-user-card.js";
 import { createPluginSuggestionCard } from "./components/code-plugin-view.js";
 import { describeSuggestion, isPluginEnabled } from "./core/code-plugins.js";
 import { runPythonTool } from "./core/python-tool.js";
+import { runMatlabTool } from "./core/matlab-tool.js";
+import { runCppTool } from "./core/cpp-tool.js";
+
+// tool name -> [plugin that must be on, runner]
+const CODE_TOOLS = { run_python: ["python", runPythonTool], run_matlab: ["matlab", runMatlabTool], run_cpp: ["cpp", runCppTool] };
 import { openAttachmentPreview } from "./ai-agent-attachment-preview.js";
 import { runTurn, formatUsageLine, ATTACHMENT_TOOLS } from "./core/turn-runner.js";
 import { handleBuiltinFileToolCall } from "./core/file-tools.js";
@@ -1900,7 +1905,7 @@ export function createChatPanel(options = {}) {
       // DeepSeek is text-only, so it is not offered view_image.
       toolNames: (isMemoryEnabled() ? toolNames : toolNames?.filter((n) => n !== "save_memory" && n !== "delete_memory"))
         ?.filter((n) => n !== "view_image" || provider !== "deepseek")
-        .filter((n) => n !== "run_python" || isPluginEnabled("python")),
+        .filter((n) => !CODE_TOOLS[n] || isPluginEnabled(CODE_TOOLS[n][0])),
       customTools: mcpSchemas,
       history,
       deferLibrary: /^(notebook|result|lesson-)/.test(pageKey || ""),
@@ -2031,9 +2036,10 @@ export function createChatPanel(options = {}) {
           ctx.setImage(view);
           return text;
         }
-        if (toolCall?.name === "run_python") {
-          if (!isPluginEnabled("python")) return "The Python plugin is off. Use suggest_plugin.";
-          return runPythonTool(toolCall, {
+        if (CODE_TOOLS[toolCall?.name]) {
+          const [plugin, run] = CODE_TOOLS[toolCall.name];
+          if (!isPluginEnabled(plugin)) return `The ${plugin} plugin is off. Use suggest_plugin.`;
+          return run(toolCall, {
             conversation: conversationId, history, attachments: ctx?.attachments || [],
             signal: currentAbortController?.signal, container: messagesEl, vision: provider !== "deepseek",
           });

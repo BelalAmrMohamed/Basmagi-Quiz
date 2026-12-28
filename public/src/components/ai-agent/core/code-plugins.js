@@ -9,8 +9,8 @@ import { isWasmCached, TOTAL_WASM_DOWNLOAD, TOTAL_WASM_SIZE } from "../../../sha
 
 export const CODE_PLUGINS = [
   { id: "python", name: "Python", icon: "🐍", ready: true, description: "تشغيل Python داخل المحادثة: تحليل البيانات والرسوم البيانية ومعالجة الصور." },
-  { id: "matlab", name: "MATLAB", icon: "📊", ready: false, description: "تشغيل أكواد MATLAB على الصور وعرض النتائج (مجموعة تعليمية من MATLAB)." },
-  { id: "cpp", name: "C++", icon: "⚙️", ready: false, description: "ترجمة وتشغيل برامج C++ على ملفاتك أو ملفات المساعد." },
+  { id: "matlab", name: "MATLAB", icon: "📊", ready: true, description: "تشغيل أكواد MATLAB على الصور وعرض النتائج (مجموعة تعليمية من MATLAB)." },
+  { id: "cpp", name: "C++", icon: "⚙️", ready: true, description: "ترجمة وتشغيل برامج C++ على ملفاتك أو ملفات المساعد." },
 ];
 export const getCodePlugin = (id) => CODE_PLUGINS.find((p) => p.id === id);
 
