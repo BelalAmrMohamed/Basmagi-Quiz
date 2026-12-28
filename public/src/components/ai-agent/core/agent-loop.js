@@ -18,12 +18,9 @@ import { TOOL_ERROR_HEADER } from "./model-context.js";
 import { getToolStatusLabel, DESTRUCTIVE_TOOLS } from "./tool-meta.js";
 import { installWireDebugActions, isWireDebugEnabled, wireRecorder } from "./wire-debug.js";
 import { pick } from "./ui-strings.js";
+import { canAutoRetryError, autoRetryDelayMs, retryCountdownLabel, startRetryCountdown } from "./retry-policy.js";
 import {
   GEMINI_MAX_RETRIES,
-  GEMINI_RETRY_STATUSES,
-  NON_RETRYABLE_ERROR_CODES,
-  computeGeminiRetryDelay,
-  isDailyQuotaText,
   parseRetryAfterHeaderMs,
   sleepWithAbort,
 } from "../../../shared/gemini-retry.js";
@@ -79,8 +76,12 @@ export async function readChatResponse(response, { signal, onAssistantStream } =
       const e = new Error(payload.error || "تعذر إكمال الطلب");
       if (payload.debug) e.debug = payload.debug; // technical text for the "copy details" button
       if (payload.transient) e.transient = true;
-      if (payload.retryable) e.retryable = true;
+      if (typeof payload.retryable === "boolean") e.retryable = payload.retryable;
       if (Number.isFinite(payload.retryAfterMs)) e.retryAfterMs = payload.retryAfterMs;
+      if (payload.reason) e.reason = payload.reason;
+      if (payload.code) e.code = payload.code;
+      if (payload.suggestModel) e.suggestModel = true;
+      e.fromServer = true;
       throw e;
     }
     if ((event === "text" || event === "thinking") && typeof onAssistantStream === "function") {
@@ -91,12 +92,16 @@ export async function readChatResponse(response, { signal, onAssistantStream } =
     if (signal?.aborted || error?.name === "AbortError") {
       return { text, ...(thinking ? { thinking } : {}), _streamAborted: true };
     }
+    // The connection broke mid-stream (not an error the server described).
+    if (!error.fromServer) Object.assign(error, { retryable: true, reason: "network" });
     error.partial = { text, thinking };
     throw error;
   }
   if (result) return result;
   if (signal?.aborted) throw signal.reason || new DOMException("Aborted", "AbortError");
-  if (!text && !thinking) throw new Error("انتهى تدفق الإجابة قبل اكتماله");
+  if (!text && !thinking) {
+    throw Object.assign(new Error("انتهى تدفق الإجابة قبل اكتماله"), { retryable: true, reason: "network" });
+  }
   return { text, ...(thinking ? { thinking } : {}) };
 }
 
@@ -113,6 +118,18 @@ export function newTurnId() {
   b[8] = (b[8] & 0x3f) | 0x80;
   const h = [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
+// The loop's result for a failed request; turn-runner picks the error buttons from these fields.
+function failure(info, message) {
+  return {
+    success: false,
+    error: message || "تعذر إكمال الطلب",
+    ...(info.debug || info.detail ? { debug: info.debug || String(info.detail) } : {}),
+    ...(info.transient || info.retryable ? { transient: true } : {}),
+    ...(info.reason ? { reason: info.reason } : {}),
+    ...(info.suggestModel ? { suggestModel: true } : {}),
+  };
 }
 
 function sanitizeToolOutput(val) {
@@ -286,28 +303,17 @@ export async function runAgentLoop(params) {
       return { thinking, ...(ms ? { thinkingMs: ms } : {}) };
     };
 
-    // Gemini auto-retry: retries transient errors (503/529/500/502, network drops, short-term 429)
-    // client-side using the same turnId (so daily quota is charged once per turn).
-    const canAutoRetry = provider === "google";
-    const emitRetryStatus = (attempt) => {
-      if (typeof onStepChange !== "function") return;
-      onStepChange({
-        label: pick({
-          ar: "النموذج غير متاح مؤقتًا، جاري إعادة المحاولة…",
-          en: "Model unavailable, retrying…",
-        }),
-        kind: "retrying",
-        step: `${attempt + 1}/${GEMINI_MAX_RETRIES}`,
+    // Auto retry for temporary errors (overload, 5xx, network, short rate limits), same turnId so the daily
+    // quota is charged once. It only re-sends this step's request: tools from earlier steps are not re-run.
+    /** Waits before the next attempt; false when the user stopped. */
+    const waitForRetry = async (attempt, retryAfterMs) => {
+      const delayMs = autoRetryDelayMs(attempt, { retryAfterMs, random: retryRandom });
+      // The countdown ends with the wait: on the retry, or at once on Stop / chat switch (both abort the signal).
+      const stopCountdown = startRetryCountdown(delayMs, (seconds) => {
+        onStepChange?.({ label: retryCountdownLabel(seconds), kind: "retrying", step: `${attempt + 1}/${GEMINI_MAX_RETRIES}` });
       });
-    };
-    const shouldRetryHttpResponse = (status, body) => {
-      if (body?.retryable === true) return true;
-      if (body?.retryable === false) return false;
-      if (!GEMINI_RETRY_STATUSES.has(status)) return false;
-      if (body?.code && NON_RETRYABLE_ERROR_CODES.has(body.code)) return false;
-      if (body?.dailyLimit != null) return false;
-      if (status === 429 && isDailyQuotaText(body?.error)) return false;
-      return true;
+      try { await retrySleep(delayMs, signal); } catch { return false; } finally { stopCountdown(); }
+      return !signal?.aborted;
     };
 
     let response;
@@ -396,21 +402,28 @@ export async function runAgentLoop(params) {
         if (fetchErr?.name === "AbortError") {
           return { success: false, aborted: true };
         }
-        if (canAutoRetry && attempt < GEMINI_MAX_RETRIES) {
-          emitRetryStatus(attempt);
-          const delayMs = computeGeminiRetryDelay(attempt, { random: retryRandom });
-          try { await retrySleep(delayMs, signal); } catch { return { success: false, aborted: true }; }
+        if (attempt < GEMINI_MAX_RETRIES) {
+          if (!(await waitForRetry(attempt))) return { success: false, aborted: true };
           continue;
         }
-        throw fetchErr;
+        console.error("[agent-loop] request failed:", fetchErr);
+        return failure({ reason: "network", retryable: true }, "تعذر الاتصال بالخادم. حاول مرة أخرى.");
       }
 
       try {
         data = await readChatResponse(response, { signal: stepController.signal, onAssistantStream: trackStreamWithTimeout });
       } catch (streamErr) {
         cleanupAttemptSignal();
-        const hasPartial = Boolean(streamErr.partial?.text || streamErr.partial?.thinking);
-        if (hasPartial) {
+        // Thinking alone can be retried (the next attempt redraws it); answer text cannot, it would repeat.
+        const retry = !signal?.aborted && !timedOut && !streamErr.partial?.text && attempt < GEMINI_MAX_RETRIES
+          && streamErr.retryable === true && canAutoRetryError(streamErr);
+        if (retry) {
+          thinkFrom = 0;
+          thinkTo = 0;
+          if (!(await waitForRetry(attempt, streamErr.retryAfterMs))) return { success: false, aborted: true };
+          continue;
+        }
+        if (streamErr.partial?.text || streamErr.partial?.thinking) {
           history.push({ role: "assistant", content: streamErr.partial.text || "", ...thinkingFields(streamErr.partial.thinking) });
           if (typeof onHistoryPersist === "function") await onHistoryPersist().catch(() => { });
         }
@@ -423,18 +436,7 @@ export async function runAgentLoop(params) {
           };
         }
         if (streamErr?.name === "AbortError") return { success: false, aborted: true };
-        if (canAutoRetry && !hasPartial && streamErr.retryable && attempt < GEMINI_MAX_RETRIES) {
-          emitRetryStatus(attempt);
-          const delayMs = computeGeminiRetryDelay(attempt, { retryAfterMs: streamErr.retryAfterMs, random: retryRandom });
-          try { await retrySleep(delayMs, signal); } catch { return { success: false, aborted: true }; }
-          continue;
-        }
-        return {
-          success: false,
-          error: streamErr.message || "تعذر إكمال الطلب",
-          ...(streamErr.debug ? { debug: streamErr.debug } : {}),
-          ...(streamErr.transient ? { transient: true } : {}),
-        };
+        return failure(streamErr, streamErr.message);
       }
 
       cleanupAttemptSignal();
@@ -468,21 +470,14 @@ export async function runAgentLoop(params) {
       }
 
       if (!response.ok) {
-        if (canAutoRetry && attempt < GEMINI_MAX_RETRIES && shouldRetryHttpResponse(response.status, data)) {
-          const headerRetryMs = parseRetryAfterHeaderMs(response.headers?.get?.("retry-after"));
-          const retryAfterMs = Number.isFinite(data?.retryAfterMs) ? data.retryAfterMs : headerRetryMs;
-          emitRetryStatus(attempt);
-          const delayMs = computeGeminiRetryDelay(attempt, { retryAfterMs, random: retryRandom });
-          try { await retrySleep(delayMs, signal); } catch { return { success: false, aborted: true }; }
+        const headerRetryMs = parseRetryAfterHeaderMs(response.headers?.get?.("retry-after"));
+        const retryAfterMs = Number.isFinite(data?.retryAfterMs) ? data.retryAfterMs : headerRetryMs;
+        if (attempt < GEMINI_MAX_RETRIES && canAutoRetryError(data, { status: response.status, retryAfterMs })) {
+          if (!(await waitForRetry(attempt, retryAfterMs))) return { success: false, aborted: true };
           continue;
         }
         // `debug` (full raw provider error) is shown behind a copy button, not inline.
-        return {
-          success: false,
-          error: data.error || "تعذر إكمال الطلب",
-          ...(data.debug || data.detail ? { debug: data.debug || String(data.detail) } : {}),
-          ...(data.transient ? { transient: true } : {}),
-        };
+        return failure(data, data.error);
       }
 
       break;

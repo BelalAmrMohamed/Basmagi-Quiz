@@ -1,16 +1,13 @@
-// Settings section "Memory": on/off, entry list with inline edit and delete, add, clear all.
+// Settings section "Memory", Claude.ai style: a list of topics, a topic page (summary, details, delete) and a
+// "tell the assistant what to change" box. All saved text is set as textContent.
 import { pick } from "../core/ui-strings.js";
-import { MEMORY_KINDS, MEMORY_MAX_TEXT, isMemoryEnabled, setMemoryEnabled, listMemories, saveMemory, deleteMemory, clearMemories } from "../core/learner-memory.js";
+import { isMemoryEnabled, setMemoryEnabled, listTopics, getTopic, deleteTopic, clearMemories, editMemoryWithInstruction } from "../core/learner-memory.js";
 
-const KIND_LABELS = {
-  goal: { ar: "هدف", en: "Goal" },
-  preference: { ar: "تفضيل", en: "Preference" },
-  exam: { ar: "امتحان", en: "Exam" },
-  weak_topic: { ar: "نقطة ضعف", en: "Weak topic" },
-  note: { ar: "ملاحظة", en: "Note" },
-};
+const formatDate = (ms) => (ms ? new Date(ms).toLocaleDateString(pick({ ar: "ar-EG", en: "en-US" }), { year: "numeric", month: "short", day: "numeric" }) : "");
+const confirmAction = async (message) => (await import("../../notifications/notifications.js"))._confirm(message);
 
-export function createMemorySettings(doc = document) {
+/** @param {{ask?: (systemPrompt: string, text: string) => Promise<string|null>, doc?: Document}} [opts] */
+export function createMemorySettings({ ask, doc = document, confirm = confirmAction } = {}) {
   const el = (tag, className, text) => {
     const node = doc.createElement(tag);
     if (className) node.className = className;
@@ -24,65 +21,92 @@ export function createMemorySettings(doc = document) {
     return b;
   };
 
-  const card = el("div", "ai-set-card");
+  const card = el("div", "ai-set-card ai-mem");
+  const view = el("div", "ai-mem__view");
+  let openId = null;
+
   const toggle = el("label", "ai-set-memory__toggle");
   const box = el("input");
   box.type = "checkbox";
   box.checked = isMemoryEnabled();
   box.addEventListener("change", () => setMemoryEnabled(box.checked));
-  toggle.appendChild(box);
-  toggle.appendChild(el("span", "", pick({ ar: "استخدام الذاكرة", en: "Use memory" })));
+  toggle.append(box, el("span", "", pick({ ar: "استخدام الذاكرة", en: "Use memory" })));
 
-  const list = el("ul", "ai-set-memory__list");
-  const render = () => {
-    list.textContent = "";
-    const entries = listMemories();
-    if (!entries.length) list.appendChild(el("li", "ai-set-memory__empty", pick({ ar: "لا توجد معلومات محفوظة.", en: "Nothing saved yet." })));
-    for (const entry of entries) {
-      const item = el("li", "ai-set-memory__item");
-      item.appendChild(el("span", "ai-set-memory__kind", `${pick(KIND_LABELS[entry.kind] || KIND_LABELS.note)}${entry.date ? ` · ${entry.date}` : ""}`));
-      const input = el("input", "ai-set-input");
-      input.value = entry.text;
-      input.dir = "auto";
-      input.maxLength = MEMORY_MAX_TEXT;
-      input.setAttribute("aria-label", pick({ ar: "نص المعلومة", en: "Memory text" }));
-      input.addEventListener("change", () => { saveMemory({ ...entry, text: input.value, replaceId: entry.id }); render(); });
-      item.appendChild(input);
-      item.appendChild(button("ai-set-btn ai-set-btn--danger", pick({ ar: "حذف", en: "Delete" }), () => { deleteMemory(entry.id); render(); }));
+  const form = el("form", "ai-mem__tell");
+  const input = el("input", "ai-set-input");
+  input.dir = "auto";
+  input.maxLength = 1000;
+  const send = el("button", "ai-set-btn ai-set-btn--primary", pick({ ar: "إرسال", en: "Send" }));
+  send.type = "submit";
+  const status = el("p", "ai-mem__status");
+  status.setAttribute("role", "status");
+  form.append(input, send);
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!ask || !input.value.trim() || send.disabled) return;
+    send.disabled = true;
+    status.textContent = pick({ ar: "جارٍ تعديل الذاكرة…", en: "Updating memory…" });
+    const changed = await editMemoryWithInstruction(input.value, ask, { topicId: openId || undefined });
+    send.disabled = false;
+    status.textContent = changed ? "" : pick({ ar: "لم يتغير شيء. تحقق من اتصالك أو حدّ الاستخدام ثم حاول مرة أخرى.", en: "Nothing changed. Check your connection or usage limit and try again." });
+    if (changed) input.value = "";
+    render();
+  });
+
+  function renderList() {
+    const topics = listTopics();
+    if (!topics.length) view.appendChild(el("p", "ai-set-memory__empty", pick({ ar: "لا توجد معلومات محفوظة.", en: "Nothing saved yet." })));
+    for (const topic of topics) {
+      const row = button("ai-mem__row", null, () => { openId = topic.id; status.textContent = ""; render(); });
+      const title = el("span", "ai-mem__title", topic.title);
+      const summary = el("span", "ai-mem__summary", topic.summary);
+      title.dir = summary.dir = "auto";
+      row.append(title, summary, el("span", "ai-mem__date", formatDate(topic.updatedAt)));
+      view.appendChild(row);
+    }
+    if (topics.length) {
+      view.appendChild(button("ai-set-btn ai-set-btn--danger", pick({ ar: "مسح كل الذاكرة", en: "Delete all memory" }), async () => {
+        if (await confirm(pick({ ar: "مسح كل الذاكرة؟", en: "Delete all memory?" }))) { clearMemories(); render(); }
+      }));
+    }
+  }
+
+  function renderTopic(topic) {
+    const head = el("div", "ai-mem__head");
+    head.appendChild(button("ai-set-btn ai-mem__back", pick({ ar: "→ الذاكرة", en: "← Memory" }), () => { openId = null; status.textContent = ""; render(); }));
+    head.appendChild(button("ai-set-btn ai-set-btn--danger ai-mem__delete", pick({ ar: "حذف", en: "Delete" }), async () => {
+      if (await confirm(pick({ ar: `حذف «${topic.title}» من الذاكرة؟`, en: `Delete "${topic.title}" from memory?` }))) { deleteTopic(topic.id); openId = null; render(); }
+    }));
+    const label = (text) => el("span", "ai-mem__label", text);
+    const title = el("h4", "ai-mem__title", topic.title);
+    const summary = el("p", "", topic.summary);
+    const list = el("ul", "ai-mem__details");
+    title.dir = summary.dir = "auto";
+    for (const detail of topic.details) {
+      const item = el("li", "", detail);
+      item.dir = "auto";
       list.appendChild(item);
     }
-  };
-
-  const form = el("div", "ai-set-memory__add");
-  const kind = el("select", "ai-set-input");
-  kind.setAttribute("aria-label", pick({ ar: "النوع", en: "Kind" }));
-  for (const value of MEMORY_KINDS) {
-    const option = el("option", "", pick(KIND_LABELS[value]));
-    option.value = value;
-    kind.appendChild(option);
+    view.append(
+      head, title,
+      label(pick({ ar: "آخر تحديث", en: "Last updated" })), el("p", "", formatDate(topic.updatedAt)),
+      label(pick({ ar: "الملخص", en: "Summary" })), summary,
+      label(pick({ ar: "التفاصيل", en: "Details" })), list,
+    );
   }
-  const text = el("input", "ai-set-input");
-  text.maxLength = MEMORY_MAX_TEXT;
-  text.dir = "auto";
-  text.placeholder = pick({ ar: "مثال: امتحان الفيزياء", en: "e.g. Physics exam" });
-  const date = el("input", "ai-set-input");
-  date.type = "date";
-  date.setAttribute("aria-label", pick({ ar: "التاريخ (اختياري)", en: "Date (optional)" }));
-  const add = button("ai-set-btn ai-set-btn--primary", pick({ ar: "إضافة", en: "Add" }), () => {
-    if (saveMemory({ kind: kind.value, text: text.value, date: date.value })) {
-      text.value = "";
-      date.value = "";
-      render();
-    }
-  });
-  for (const node of [kind, text, date, add]) form.appendChild(node);
 
-  const clear = button("ai-set-btn ai-set-btn--danger", pick({ ar: "مسح الكل", en: "Clear all" }), async () => {
-    const { _confirm } = await import("../../notifications/notifications.js");
-    if (await _confirm(pick({ ar: "مسح كل الذاكرة؟", en: "Clear all memory?" }))) { clearMemories(); render(); }
-  });
+  function render() {
+    view.textContent = "";
+    const topic = openId && getTopic(openId);
+    if (topic) renderTopic(topic);
+    else { openId = null; renderList(); }
+    input.placeholder = openId
+      ? pick({ ar: "قل للمساعد ما الذي تريد تغييره", en: "Tell the assistant what to change" })
+      : pick({ ar: "قل للمساعد ما الذي يتذكره أو ينساه", en: "Tell the assistant what to remember or forget" });
+    input.setAttribute("aria-label", input.placeholder);
+  }
 
-  for (const node of [toggle, list, form, clear]) card.appendChild(node);
+  card.append(toggle, view, ...(ask ? [form, status] : []));
   render();
   return card;
 }

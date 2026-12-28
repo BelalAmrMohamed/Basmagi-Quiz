@@ -292,7 +292,8 @@ export async function runTurn(deps) {
     });
 
     if (loopResult?.error) {
-      if (loopResult.transient) ui.showError(loopResult.error, loopResult.debug, true);
+      if (loopResult.suggestModel) ui.showError(loopResult.error, loopResult.debug, false, true);
+      else if (loopResult.transient) ui.showError(loopResult.error, loopResult.debug, true);
       else ui.showError(loopResult.error, loopResult.debug);
     }
     return loopResult;

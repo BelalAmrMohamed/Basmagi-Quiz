@@ -274,7 +274,16 @@ async function processAttachments(messages) {
 // status the frontend can use to suggest "try again" rather than reading
 // as a generic broken-integration error.
 function isTransientUpstreamStatus(status) {
-  return status === 429 || status === 500 || status === 503 || status === 529;
+  return [429, 500, 502, 503, 504, 529].includes(status);
+}
+
+/** Structured fields the client reads instead of the Arabic message. */
+function errorHints(friendly, err) {
+  if (friendly) {
+    return { reason: friendly.reason, ...(friendly.suggestModel ? { suggestModel: true } : {}) };
+  }
+  if (isTransientUpstreamStatus(err.upstreamStatus)) return { reason: err.upstreamStatus === 429 ? "rate_limit" : "overloaded" };
+  return isNetworkLevelFailure(err) ? { reason: "network" } : {};
 }
 
 function transientMessageFor(status) {
@@ -597,7 +606,7 @@ export default async function handler(req, res) {
     const limit = hasBinaryAttachment ? OWN_KEY_ATTACHMENT_RATE_LIMIT : OWN_KEY_RATE_LIMIT;
     const rlKey = hasBinaryAttachment ? `chat-own-key-att:${ip}` : `chat-own-key:${ip}`;
     if (await isRateLimitedAsync(rlKey, limit)) {
-      return res.status(429).json({ error: "طلبات كثيرة جدًا، حاول لاحقًا" });
+      return res.status(429).json({ error: "طلبات كثيرة جدًا، حاول لاحقًا", reason: "rate_limit", retryable: true });
     }
 
     const streamState = streamingOptions(req, res, stream === true);
@@ -618,6 +627,7 @@ export default async function handler(req, res) {
         if (err?.name !== "AbortError") {
           streamState.fail(friendly?.message || err.message, {
             code: friendly?.code,
+            ...errorHints(friendly, err),
             debug,
             transient: isTransientUpstreamStatus(friendly?.status ?? err.upstreamStatus) || undefined,
             retryable: retryable || undefined,
@@ -636,6 +646,7 @@ export default async function handler(req, res) {
         return res.status(transient ? friendly.status : 502).json({
           error: friendly.message,
           code: friendly.code,
+          ...errorHints(friendly, err),
           debug,
           transient: transient || undefined,
           retryable: friendly.retryable || undefined,
@@ -649,10 +660,11 @@ export default async function handler(req, res) {
           debug,
           transient: true,
           retryable: true,
+          ...errorHints(null, err),
         });
       }
       if (isNetworkLevelFailure(err)) {
-        return res.status(502).json({ error: networkFailureMessage(), debug, networkLevel: true, retryable: true });
+        return res.status(502).json({ error: networkFailureMessage(), debug, networkLevel: true, retryable: true, reason: "network" });
       }
       return res.status(502).json({ error: "فشل الاتصال بمزوّد الذكاء الاصطناعي", debug });
     }
@@ -666,7 +678,7 @@ export default async function handler(req, res) {
   // Checked before charging the daily quota so a user isn't charged a message
   // for a request that can never be served.
   if (!hasPlatformKeys(provider)) {
-    return res.status(503).json({ error: "لا توجد مفاتيح منصة متاحة لهذا المزوّد حاليًا" });
+    return res.status(503).json({ error: "لا توجد مفاتيح منصة متاحة لهذا المزوّد حاليًا", retryable: false });
   }
 
   let quotaInfo = null;
@@ -697,6 +709,8 @@ export default async function handler(req, res) {
         error: `لقد استخدمت الحد اليومي للمساعد الذكي (${AI_AGENT_DAILY_LIMIT} رسائل). حاول مرة أخرى غدًا، أو استخدم مفتاح API الخاص بك بدلاً من ذلك.`,
         dailyLimit: AI_AGENT_DAILY_LIMIT,
         usageCount,
+        reason: "daily_quota",
+        retryable: false,
       });
     }
     quotaInfo = { used: usageCount, limit: AI_AGENT_DAILY_LIMIT };
@@ -704,7 +718,7 @@ export default async function handler(req, res) {
 
   const picked = getNextKey(provider);
   if (!picked) {
-    return res.status(503).json({ error: "لا توجد مفاتيح منصة متاحة لهذا المزوّد حاليًا" });
+    return res.status(503).json({ error: "لا توجد مفاتيح منصة متاحة لهذا المزوّد حاليًا", retryable: false });
   }
 
   // Model selection is only meaningful when the caller supplies their own
@@ -732,6 +746,7 @@ export default async function handler(req, res) {
       if (err?.name !== "AbortError") {
         streamState.fail(friendly?.message || "فشل الاتصال بمزوّد الذكاء الاصطناعي", {
           code: friendly?.code,
+          ...errorHints(friendly, err),
           debug,
           transient: isTransientUpstreamStatus(friendly?.status ?? err.upstreamStatus) || undefined,
           retryable: retryable || undefined,
@@ -753,6 +768,7 @@ export default async function handler(req, res) {
       return res.status(transient ? friendly.status : 502).json({
         error: friendly.message,
         code: friendly.code,
+        ...errorHints(friendly, err),
         debug,
         transient: transient || undefined,
         retryable: friendly.retryable || undefined,
@@ -765,10 +781,11 @@ export default async function handler(req, res) {
         debug,
         transient: true,
         retryable: true,
+        ...errorHints(null, err),
       });
     }
     if (isNetworkLevelFailure(err)) {
-      return res.status(502).json({ error: networkFailureMessage(), debug, networkLevel: true, retryable: true });
+      return res.status(502).json({ error: networkFailureMessage(), debug, networkLevel: true, retryable: true, reason: "network" });
     }
     return res.status(502).json({ error: "فشل الاتصال بمزوّد الذكاء الاصطناعي", debug });
   }

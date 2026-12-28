@@ -8,15 +8,14 @@ import { createPluginSuggestionCard } from "../components/code-plugin-view.js";
 
 import { buildHistoryRenderPlan } from "./history-render.js";
 import { toolErrorMessage } from "./model-context.js";
-import { createToolGroupAccordion } from "../components/tool-group.js";
 import { createAskSummary, buildAskRecord, collapseOlderAskSummaries } from "../components/ask-summary.js";
 import { createSubagentCard } from "../components/subagent-card.js";
 import { createImageReadCard } from "../components/image-read-card.js";
 import { createPlanCard } from "../components/plan-card.js";
 
 export function createHistoryView({
-  document, messagesEl, appendMessage, buildThinkingBlock, createToolCallCard, renderResultCard, renderCreatorCard,
-  appendResultCardsGroup, detectDirection,
+  document, messagesEl, appendMessage, buildThinkingBlock, updateThinkingBlock, createToolCallCard, renderResultCard, renderCreatorCard,
+  appendResultCardsGroup, detectDirection, addToolToBlock,
 }) {
   // Questions or sub-agents whose turn was stopped (or the page reloaded) have no stored result.
   function drawUnanswered(history, index) {
@@ -37,7 +36,25 @@ export function createHistoryView({
     // (i.e. right before the next user message, or at the end of the conversation).
     const pendingCards = [];
     const flushPendingCards = () => appendResultCardsGroup(pendingCards.splice(0));
-    const thinkingBlockFor = (thinking) => buildThinkingBlock(thinking.parts, { dir: detectDirection(thinking.directionText), durationMs: thinking.durationMs });
+    // The open block: thinking and tool cards collect in it until a visible answer or the next user message.
+    let block = null;
+    const blockFor = (dir, before) => {
+      if (block) return block;
+      block = buildThinkingBlock(undefined, { dir });
+      const wrap = document.createElement("div");
+      wrap.className = "ai-agent-msg-wrap ai-agent-msg-wrap--assistant";
+      wrap.appendChild(block);
+      if (before) before.parentElement.insertBefore(wrap, before);
+      else messagesEl.appendChild(wrap);
+      return block;
+    };
+    const addThinking = (m, before) => {
+      if (!m.thinking) return;
+      const dir = detectDirection(m.content || m.thinking);
+      const target = blockFor(dir, before);
+      const step = [...target.querySelector(".ai-agent-thinking-body").children].filter((c) => !c.dataset?.toolName).length;
+      updateThinkingBlock(target, { text: m.thinking, step, dir, addDurationMs: m.thinkingMs || 0 });
+    };
     let planCard = null; // one per turn
     for (const entry of buildHistoryRenderPlan(history)) {
       const m = history[entry.index];
@@ -62,33 +79,23 @@ export function createHistoryView({
           result: !m.isError ? m.content : "",
           error: m.isError ? toolErrorMessage(m.content) : "",
         });
-        // Group consecutive tool cards into a collapsible accordion (matches live rendering)
-        const prevGroup = messagesEl.lastElementChild;
-        if (prevGroup && prevGroup.classList.contains("ai-agent-tool-group") && typeof prevGroup.addCard === "function") {
-          prevGroup.addCard(card);
-        } else {
-          const group = createToolGroupAccordion(document);
-          group.addCard(card);
-          messagesEl.appendChild(group);
-        }
+        addToolToBlock(blockFor("rtl"), card, m.toolName || "tool");
         const resultCard = renderResultCard(m.content);
         const creatorCard = resultCard ? null : renderCreatorCard(m.content);
         if (resultCard || creatorCard) pendingCards.push(resultCard || creatorCard);
         const suggestion = m.toolName === "suggest_plugin" && !m.isError && createPluginSuggestionCard(entry.toolInput);
         if (suggestion) messagesEl.appendChild(suggestion);
       } else if (entry.kind === "tool-call") {
-        // Empty assistant message that only triggers tools: drawn by its tool cards. When it starts the turn's
-        // thinking, the turn's single block is drawn here.
-        if (entry.thinking) {
-          const wrap = document.createElement("div");
-          wrap.className = "ai-agent-msg-wrap ai-agent-msg-wrap--assistant";
-          wrap.appendChild(thinkingBlockFor(entry.thinking));
-          messagesEl.appendChild(wrap);
-        }
+        // Empty assistant message that only triggers tools: its thinking joins the block its tool cards go into.
+        addThinking(m);
       } else {
         if (entry.flushCardsFirst) flushPendingCards();
+        if (m.role === "user") block = null;
         const msgEl = appendMessage(m.role, m.content, m.attachments, entry.index);
-        if (entry.thinking) msgEl.parentElement.insertBefore(thinkingBlockFor(entry.thinking), msgEl);
+        if (m.role === "assistant") {
+          addThinking(m, msgEl);
+          block = null;
+        }
       }
       drawUnanswered(history, entry.index);
     }

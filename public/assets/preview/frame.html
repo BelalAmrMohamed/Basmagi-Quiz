@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ar">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HTML preview</title>
+</head>
+<body>
+<script>
+// Runs AI-created HTML in a sandboxed iframe (opaque origin). The app sends the document with postMessage;
+// this page has its own CSP (vercel.json), which the written document keeps.
+(function () {
+  // The sandbox blocks storage and dialogs; give pages in-memory storage and a visible alert() instead of errors.
+  ["localStorage", "sessionStorage"].forEach(function (name) {
+    var data = new Map();
+    Object.defineProperty(window, name, {
+      configurable: true,
+      value: {
+        getItem: function (k) { return data.has(String(k)) ? data.get(String(k)) : null; },
+        setItem: function (k, v) { data.set(String(k), String(v)); },
+        removeItem: function (k) { data.delete(String(k)); },
+        clear: function () { data.clear(); },
+        key: function (i) { return Array.from(data.keys())[i] ?? null; },
+        get length() { return data.size; }
+      }
+    });
+  });
+  window.alert = function (message) {
+    var box = document.createElement("div");
+    box.setAttribute("role", "alert");
+    box.setAttribute("style", "position:fixed;inset-inline:12px;bottom:12px;z-index:2147483647;padding:12px 16px;border-radius:10px;background:#111827;color:#fff;font:14px system-ui;white-space:pre-wrap;cursor:pointer");
+    box.dir = "auto";
+    box.textContent = String(message);
+    box.onclick = function () { box.remove(); };
+    (document.body || document.documentElement).appendChild(box);
+    setTimeout(function () { box.remove(); }, 6000);
+  };
+
+  function receive(event) {
+    if (event.source !== window.parent || event.data?.type !== "basmagi:preview-html") return;
+    window.removeEventListener("message", receive);
+    document.open();
+    document.write(String(event.data.html));
+    document.close();
+  }
+  if (window.parent === window) return;
+  window.addEventListener("message", receive);
+  window.parent.postMessage({ type: "basmagi:preview-ready" }, "*");
+})();
+</script>
+</body>
+</html>

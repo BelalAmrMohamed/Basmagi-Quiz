@@ -1,6 +1,7 @@
 import { attachmentFlag, describeAttachment } from "./chat-attachments.js";
 import { pick } from "./ui-strings.js";
-import { stepLabel, thinkingLabel } from "./thinking-labels.js";
+import { stepLabel, thinkingLabel, toolsLabel } from "./thinking-labels.js";
+import { getToolStatusLabel } from "./tool-meta.js";
 
 export function createMessageRenderer(deps) {
   const {
@@ -190,8 +191,6 @@ function updateThinkingBlock(block, patch = {}) {
     // The live step's clock starts when it goes live (not on every streamed update) and stops when it is over.
     if (patch.live && !wasLive) block.dataset.liveSince = String(Date.now());
     if (!patch.live) delete block.dataset.liveSince;
-    // A later step of the same turn starts thinking again: open it back up unless the reader closed it by hand.
-    if (patch.live && !block.dataset.userToggled) block.open = true;
   }
   if (typeof patch.durationMs === "number") block.dataset.durationMs = String(patch.durationMs);
   if (typeof patch.addDurationMs === "number" && patch.addDurationMs > 0) {
@@ -202,36 +201,67 @@ function updateThinkingBlock(block, patch = {}) {
     const stick = body.scrollHeight - body.scrollTop - body.clientHeight < 24;
     // The body holds one section per agent step, in order (a thin divider sits between them, see the CSS).
     // `step` picks the section (a new index appends one); omitted -> the latest one.
-    const index = Number.isInteger(patch.step) ? patch.step : Math.max(0, body.children.length - 1);
-    while (body.children.length <= index) {
+    const sections = thinkingSections(body);
+    const index = Number.isInteger(patch.step) ? patch.step : Math.max(0, sections.length - 1);
+    while (sections.length <= index) {
       const section = document.createElement("div");
       section.className = "ai-agent-thinking-step";
       body.appendChild(section);
+      sections.push(section);
     }
-    body.children[index].innerHTML = renderMarkdown(patch.text);
+    sections[index].innerHTML = renderMarkdown(patch.text);
     if (stick) body.scrollTop = body.scrollHeight;
   }
   const lang = block.dir === "rtl" ? "ar" : "en";
   // The divider before every section after the first says which step it is ("Step 2" / "الخطوة 2").
   if (body && (typeof patch.text === "string" || patch.dir)) {
-    for (let i = 1; i < body.children.length; i++) body.children[i].dataset.stepLabel = stepLabel(i + 1, lang);
+    const sections = thinkingSections(body);
+    for (let i = 1; i < sections.length; i++) sections[i].dataset.stepLabel = stepLabel(i + 1, lang);
   }
   if (label) {
     const ms = Number(block.dataset.durationMs) || 0;
     const since = Number(block.dataset.liveSince) || 0;
     // The text only changes when the whole second does, so a streamed update never rewrites it (1 / second at most).
     // Under reduced motion the live label stays static ("Thinking…") instead of counting.
-    const next = thinkingLabel({
+    const live = block.classList.contains("ai-agent-thinking--live");
+    const tools = body ? [...body.children].filter((c) => c.dataset?.toolName) : [];
+    const running = tools.find((c) => c.dataset.status === "running");
+    const awaiting = tools.some((c) => c.dataset.status === "awaiting-approval");
+    let next = thinkingLabel({
       lang,
-      live: block.classList.contains("ai-agent-thinking--live"),
+      live,
       ms,
       liveMs: ms + (since ? Date.now() - since : 0),
       showElapsed: document.documentElement?.dataset?.motion !== "reduced",
     });
+    if (awaiting) next = lang === "ar" ? "بانتظار موافقتك" : "Waiting for your approval";
+    else if (running) next = getToolStatusLabel(running.dataset.toolName);
+    else if (tools.length && !live) {
+      const errors = tools.filter((c) => c.dataset.status === "error").length;
+      next = toolsLabel({ lang, count: tools.length, errors, thought: ms > 0 ? next : "" });
+    }
     if (label.textContent !== next) label.textContent = next;
   }
   // Auto-collapse once thinking is over, unless the reader toggled it by hand.
   if (patch.collapse && !block.dataset.userToggled) block.open = false;
+}
+
+// Every child of the body that is not a tool card is a thinking section.
+const thinkingSections = (body) => [...body.children].filter((c) => !c.dataset?.toolName);
+
+/** Puts a tool card in the block's timeline. The block stays closed unless the card needs the user's approval. */
+function addToolToBlock(block, card, toolName) {
+  card.dataset.toolName = toolName;
+  card.dir = "rtl";
+  block.querySelector(".ai-agent-thinking-body").appendChild(card);
+  let openedForApproval = false;
+  card.addEventListener?.("toolcard:state", () => {
+    const awaiting = card.dataset.status === "awaiting-approval";
+    if (awaiting && !block.open) { block.open = true; openedForApproval = true; }
+    else if (!awaiting && openedForApproval && !block.dataset.userToggled) { block.open = false; openedForApproval = false; }
+    updateThinkingBlock(block, {});
+  });
+  updateThinkingBlock(block, {});
 }
 
 /**
@@ -249,7 +279,7 @@ function buildThinkingBlock(text, opts = {}) {
   const body = document.createElement("div");
   body.className = "ai-agent-thinking-body";
   d.append(sum, body);
-  if (opts.live) d.open = true;
+  // Closed by default, also while live: the label says what is happening.
   const parts = Array.isArray(text) ? text : [text];
   parts.forEach((part, i) => {
     updateThinkingBlock(d, i === 0
@@ -268,5 +298,5 @@ function appendThinkingBlock(text, opts) {
   return block;
 }
 
-  return { appendMessage, buildThinkingBlock, appendThinkingBlock, updateThinkingBlock, syncAttachmentCard, syncAttachmentCards };
+  return { appendMessage, buildThinkingBlock, appendThinkingBlock, updateThinkingBlock, addToolToBlock, syncAttachmentCard, syncAttachmentCards };
 }

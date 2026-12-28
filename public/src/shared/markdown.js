@@ -2624,6 +2624,21 @@ export function scanDirections(container = document) {
  *   media paths simply won't resolve, matching prior behavior.
  * @returns {string}   — Safe HTML string ready for innerHTML.
  */
+const _EXTENSION_LANGS = { m: "matlab", htm: "html", h: "c", hpp: "c", cc: "c", mjs: "js", cjs: "js" };
+const _MAX_HIGHLIGHT_CHARS = 200_000;
+
+/**
+ * The fenced-code block (line numbers, copy, download, collapse) for code that is not inside Markdown.
+ * `lang` is a language name or file extension. Everything is escaped by highlightCode / escHtml.
+ */
+export function renderCodeBlock(code, lang = "") {
+  const source = String(code ?? "").replace(/\r\n?/g, "\n").replace(/\n+$/, "");
+  const known = String(lang).toLowerCase();
+  const effective = _EXTENSION_LANGS[known] || known;
+  const highlighted = source.length > _MAX_HIGHLIGHT_CHARS ? escHtml(source) : highlightCode(source, effective);
+  return _buildCodeBlockHtml(effective, effective, source, highlighted);
+}
+
 export function renderMarkdown(str, options = {}) {
   if (!str) return "";
   const { mediaBaseUrl = null } = options;

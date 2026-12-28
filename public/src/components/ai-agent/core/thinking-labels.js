@@ -31,3 +31,11 @@ export function thinkingLabel({ lang = "en", live = false, ms = 0, liveMs = 0, s
 
 /** "Step 2" / "الخطوة 2" — the divider before the n-th section (n starts at 1). */
 export const stepLabel = (n, lang = "en") => (lang === "ar" ? `الخطوة ${n}` : `Step ${n}`);
+
+/** The finished block that ran tools: "Thought for 6s · 2 tools", or just the tools when there was no thinking time. */
+export function toolsLabel({ lang = "en", count, errors = 0, thought = "" }) {
+  const ar = count === 1 ? "أداة واحدة" : count === 2 ? "أداتان" : count <= 10 ? `${number(count, "ar")} أدوات` : `${number(count, "ar")} أداة`;
+  const tools = lang === "ar" ? ar : `${count} tool${count === 1 ? "" : "s"}`;
+  const failed = errors ? (lang === "ar" ? ` · أخطاء: ${number(errors, "ar")}` : ` · ${errors} failed`) : "";
+  return `${thought ? `${thought} · ${tools}` : lang === "ar" ? `استخدم ${tools}` : `Used ${tools}`}${failed}`;
+}
