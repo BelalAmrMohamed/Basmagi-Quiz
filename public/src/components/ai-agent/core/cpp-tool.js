@@ -23,7 +23,7 @@ function runLocal(code, stdin, files, signal) {
   });
 }
 
-export async function runOnline(code, stdin, signal, fetchImpl = fetch) {
+export async function runOnline(code, stdin, signal, fetchImpl = fetch, language) {
   // A manual controller: AbortSignal.any() is missing on older phones.
   const ctrl = new AbortController();
   const abort = () => ctrl.abort();
@@ -31,18 +31,18 @@ export async function runOnline(code, stdin, signal, fetchImpl = fetch) {
   signal?.addEventListener("abort", abort);
   if (signal?.aborted) abort();
   try {
-    return await request(code, stdin, ctrl.signal, fetchImpl);
+    return await request(code, stdin, ctrl.signal, fetchImpl, language);
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener("abort", abort);
   }
 }
 
-async function request(code, stdin, signal, fetchImpl) {
+async function request(code, stdin, signal, fetchImpl, language) {
   const response = await fetchImpl(`${SUPABASE_URL}/functions/v1/cpp-run`, {
     method: "POST",
     headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}`, "content-type": "application/json" },
-    body: JSON.stringify({ cells: [{ src: code, stdin }], target: 0 }),
+    body: JSON.stringify({ cells: [{ src: code, stdin }], target: 0, language }),
     signal,
   });
   const data = await response.json().catch(() => ({}));

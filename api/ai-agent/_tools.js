@@ -927,7 +927,7 @@ export const SUGGEST_PLUGIN_TOOL = {
   input_schema: {
     type: "object",
     properties: {
-      plugin: { type: "string", enum: ["python", "matlab", "cpp"] },
+      plugin: { type: "string", enum: ["python", "matlab", "cpp", "rust"] },
       reason: { type: "string", description: "One short sentence, in the user's language, on why it helps." },
     },
     required: ["plugin"],
@@ -966,6 +966,17 @@ export const RUN_CPP_TOOL = {
   input_schema: {
     type: "object",
     properties: { code: { type: "string", description: "Complete C++ program." }, stdin: { type: "string", description: "Everything the program reads from cin." } },
+    required: ["code"],
+  },
+};
+
+export const RUN_RUST_TOOL = {
+  name: "run_rust",
+  description:
+    "Compile and run one Rust program (standard library only, no crates) with the online compiler and show its output in the chat. Give a complete program with fn main(). It cannot prompt the user: pass all input in stdin.",
+  input_schema: {
+    type: "object",
+    properties: { code: { type: "string", description: "Complete Rust program." }, stdin: { type: "string", description: "Everything the program reads from stdin." } },
     required: ["code"],
   },
 };

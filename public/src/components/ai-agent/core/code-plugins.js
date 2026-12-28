@@ -11,10 +11,13 @@ export const CODE_PLUGINS = [
   { id: "python", name: "Python", icon: "🐍", ready: true, description: "تشغيل Python داخل المحادثة: تحليل البيانات والرسوم البيانية ومعالجة الصور." },
   { id: "matlab", name: "MATLAB", icon: "📊", ready: true, description: "تشغيل أكواد MATLAB على الصور وعرض النتائج (مجموعة تعليمية من MATLAB)." },
   { id: "cpp", name: "C++", icon: "⚙️", ready: true, description: "ترجمة وتشغيل برامج C++ على ملفاتك أو ملفات المساعد." },
+  { id: "rust", name: "Rust", icon: "🦀", ready: true, description: "تشغيل برامج Rust عبر الإنترنت فقط (يحتاج اتصالاً، وله حد لعدد مرات التشغيل)." },
 ];
 export const getCodePlugin = (id) => CODE_PLUGINS.find((p) => p.id === id);
 
 export const CPP_ONLINE_NOTE = "سيُستخدم المترجم عبر الإنترنت: أبطأ، وله حد لعدد مرات التشغيل، وقد لا يعمل إذا كان Wandbox مزدحماً.";
+
+export const RUST_ONLINE_NOTE = "يعمل عبر الإنترنت فقط: له حد لعدد مرات التشغيل، وقد لا يعمل إذا كان Wandbox مزدحماً.";
 
 const KEY = "basmagi:ai:code-plugins";
 export function enabledPlugins() {
