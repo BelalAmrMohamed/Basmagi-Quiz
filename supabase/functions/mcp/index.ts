@@ -388,7 +388,7 @@ const TOOLS = [
         title: { type: "string", description: "Notebook title (1-200 chars)." },
         description: { type: "string", description: "Short summary (max 1200 chars)." },
         source: { type: "string", description: "https:// link to the source material, or \"\"." },
-        runtime: { type: "string", enum: ["matlab", "cpp"], description: "Required. Never defaulted." },
+        runtime: { type: "string", enum: ["matlab", "cpp", "python"], description: "Required. Never defaulted." },
         cells: {
           type: "array",
           description: "Ordered cells (1-200).",
@@ -455,7 +455,7 @@ const TOOLS = [
                 title: { type: "string" },
                 description: { type: "string" },
                 source: { type: "string" },
-                runtime: { type: "string", enum: ["matlab", "cpp"] },
+                runtime: { type: "string", enum: ["matlab", "cpp", "python"] },
                 language: { type: "string", enum: ["en", "ar"] },
               },
             },
@@ -1930,12 +1930,12 @@ async function handleGetNotebookContent(args: { notebookId: string; format?: str
   }
   const body = d.content.cells.map((c: any) => {
     if (c.type !== "code") return c.source;
-    const code = `\`\`\`${d.runtime === "cpp" ? "cpp" : "matlab"}\n${c.source}\n\`\`\``;
+    const code = `\`\`\`${d.runtime === "cpp" ? "cpp" : d.runtime === "python" ? "python" : "matlab"}\n${c.source}\n\`\`\``;
     const ch = c.challenge;
     if (!ch) return code;
     return [`🏁 تحدي برمجي (التقييم على الناتج فقط · matchMode=${ch.matchMode || "trimmed"})`, code, `الناتج المتوقع:\n\`\`\`text\n${ch.expectedOutput}\n\`\`\``,
       ch.testStdin ? `مدخلات الاختبار:\n\`\`\`text\n${ch.testStdin}\n\`\`\`` : "", ch.hint ? `تلميح: ${ch.hint}` : "",
-      ch.solution ? `الحل النموذجي:\n\`\`\`${d.runtime === "cpp" ? "cpp" : "matlab"}\n${ch.solution}\n\`\`\`` : ""].filter(Boolean).join("\n\n");
+      ch.solution ? `الحل النموذجي:\n\`\`\`${d.runtime === "cpp" ? "cpp" : d.runtime === "python" ? "python" : "matlab"}\n${ch.solution}\n\`\`\`` : ""].filter(Boolean).join("\n\n");
   }).join("\n\n");
   return `# 💻 ${d.title}\n\n${d.description ? d.description + "\n\n" : ""}بيئة التشغيل: ${d.runtime}\nرابط الدفتر: ${url}\n\n${body}`;
 }

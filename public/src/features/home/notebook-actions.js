@@ -16,7 +16,7 @@ import { buildInfoBodyHtml, buildInfoDialogHtml, infoPill, INFO_ICONS } from "..
 import { buildInfoModel } from "../../components/quiz-info-modal/info-model.js";
 import { buildExportCard, buildSourceActions } from "../../components/download-quiz-modal/export-card.js";
 import {
-  rowToNotebook, collectNotebookInfo, notebookToIpynb, notebookToMScript, notebookToCppScript, notebookToJson, notebookToHtml, safeFileName,
+  rowToNotebook, collectNotebookInfo, notebookToIpynb, notebookToMScript, notebookToPyScript, notebookToCppScript, notebookToJson, notebookToHtml, safeFileName,
 } from "../../shared/notebook-export.js";
 
 const LANG_LABEL = { en: "الإنجليزية (من اليسار لليمين)", ar: "العربية (من اليمين لليسار)" };
@@ -141,6 +141,7 @@ export function downloadNotebook(row, kind) {
     if (kind === "ipynb") saveBlob(`${base}.ipynb`, new Blob([JSON.stringify(notebookToIpynb(nb), null, 1)], { type: "application/x-ipynb+json" }));
     else if (kind === "m") saveBlob(`${base}.m`, new Blob([notebookToMScript(nb).replace(/\n/g, "\r\n")], { type: "text/plain;charset=utf-8" }));
     else if (kind === "cpp") saveBlob(`${base}.cpp`, new Blob([notebookToCppScript(nb).replace(/\n/g, "\r\n")], { type: "text/plain;charset=utf-8" }));
+    else if (kind === "py") saveBlob(`${base}.py`, new Blob([notebookToPyScript(nb).replace(/\n/g, "\r\n")], { type: "text/plain;charset=utf-8" }));
     else if (kind === "json") saveBlob(`${base}.json`, new Blob([JSON.stringify(notebookToJson(nb), null, 2)], { type: "application/json;charset=utf-8" }));
     else if (kind === "html") saveBlob(`${base}.html`, new Blob([htmlOf(nb)], { type: "text/html;charset=utf-8" }));
     else if (kind === "pdf") printNotebook(nb);
@@ -175,19 +176,21 @@ export function showNotebookDownloadModal(row, triggerBtn = null, { exportWithOu
   grid.setAttribute("role", "group");
   grid.setAttribute("aria-label", "خيارات تحميل الدفتر");
 
-  const isCpp = rowToNotebook(row).runtime === "cpp";
+  const runtime = rowToNotebook(row).runtime;
   const CPP_ICON = '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 15l-2 -2 2-2M15 11l2 2-2 2"/></svg>';
   const allFormats = [
     { kind: "ipynb", label: "Jupyter Notebook", extension: ".ipynb", icon: JSON_FILE_ICON_SVG },
     { kind: "m", label: "MATLAB", extension: ".m", icon: MATLAB_ICON_SVG },
     { kind: "cpp", label: "C++", extension: ".cpp", icon: CPP_ICON },
+    { kind: "py", label: "Python", extension: ".py", icon: CPP_ICON },
     { kind: "json", label: "JSON (كل المحتوى)", extension: ".json", icon: JSON_FILE_ICON_SVG },
     { kind: "html", label: "HTML", extension: ".html", icon: HTML5_ICON_SVG },
     { kind: "zip", label: "Notebook + Files", extension: ".zip", icon: ZIP_ICON_SVG },
     { kind: "pdf", label: "PDF", extension: "طباعة / حفظ كـ PDF", icon: PDF_ICON_SVG },
   ];
-  // The script format follows the notebook's runtime: .cpp for C++ notebooks, .m for MATLAB ones.
-  const formats = allFormats.filter((f) => (f.kind === "m" ? !isCpp : f.kind === "cpp" ? isCpp : true));
+  // The script format follows the notebook's runtime: .cpp, .py or .m.
+  const scriptKind = { cpp: "cpp", python: "py" }[runtime] || "m";
+  const formats = allFormats.filter((f) => (["m", "cpp", "py"].includes(f.kind) ? f.kind === scriptKind : true));
 
   const close = () => {
     document.removeEventListener("keydown", onKeyDown);
@@ -199,10 +202,10 @@ export function showNotebookDownloadModal(row, triggerBtn = null, { exportWithOu
   };
 
   let outputsBox = null;
-  const OUTPUT_FORMATS = { ipynb: "ipynb", m: "script", cpp: "script", html: "html" };
+  const OUTPUT_FORMATS = { ipynb: "ipynb", m: "script", cpp: "script", py: "script", html: "html" };
 
   for (const option of formats) {
-    const copyable = ["ipynb", "m", "cpp", "json", "html"].includes(option.kind);
+    const copyable = ["ipynb", "m", "cpp", "py", "json", "html"].includes(option.kind);
     grid.appendChild(buildExportCard({
       format: option.kind,
       label: option.label,
@@ -214,6 +217,7 @@ export function showNotebookDownloadModal(row, triggerBtn = null, { exportWithOu
         if (option.kind === "ipynb") return JSON.stringify(notebookToIpynb(nb), null, 1);
         if (option.kind === "m") return notebookToMScript(nb).replace(/\n/g, "\r\n");
         if (option.kind === "cpp") return notebookToCppScript(nb).replace(/\n/g, "\r\n");
+        if (option.kind === "py") return notebookToPyScript(nb).replace(/\n/g, "\r\n");
         if (option.kind === "json") return JSON.stringify(notebookToJson(nb), null, 2);
         return htmlOf(nb);
       },

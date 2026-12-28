@@ -11,7 +11,7 @@ test("parseNotebookRef", () => {
 });
 test("prepareNotebook: missing/malformed/unsupported are explicit", () => {
   assert.equal(prepareNotebook(null).kind, "unavailable");
-  assert.equal(prepareNotebook({ runtime: "python", content: {} }).kind, "unsupported");
+  assert.equal(prepareNotebook({ runtime: "ruby", content: {} }).kind, "unsupported");
   assert.equal(prepareNotebook({ runtime: "matlab", content: { schemaVersion: 9, cells: [] } }).kind, "malformed");
   const ok = prepareNotebook({ id: "i", title: "t", runtime: "matlab", content: { schemaVersion: 1, cells: [{ type: "code", source: "x=1" }] } });
   assert.equal(ok.ok, true);

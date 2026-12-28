@@ -8266,3 +8266,15 @@ html[data-motion="reduced"] .is-in_progress > .ai-agent-plan-card__icon { animat
 .ai-plug-skeleton__row:nth-child(2) .ai-plug-skeleton__bar { max-width: 75%; }
 .ai-plug-skeleton__row:nth-child(3) .ai-plug-skeleton__bar { max-width: 55%; }
 html[data-motion="reduced"] :is(.ai-plug-skeleton__dot, .ai-plug-skeleton__bar) { animation: none; }
+
+.ai-agent-code-plugin { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+.ai-agent-code-plugin__note { opacity: .8; font-size: .9em; }
+.ai-agent-code-plugin__row, .ai-agent-code-plugin__card { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid rgba(128, 128, 128, .3); border-radius: 12px; }
+.ai-agent-code-plugin__row > div, .ai-agent-code-plugin__card > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ai-agent-code-plugin__row span, .ai-agent-code-plugin__card span { font-size: .85em; opacity: .8; }
+
+.ai-agent-code-run { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; max-width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid rgba(128, 128, 128, .3); border-radius: 12px; }
+.ai-agent-code-run details { width: 100%; }
+.ai-agent-code-run pre { margin: 0; width: 100%; box-sizing: border-box; max-height: 260px; overflow: auto; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .85em; }
+.ai-agent-code-run pre.is-error { color: #e5484d; }
+.ai-agent-code-run img { max-width: 100%; height: auto; border-radius: 8px; background: #fff; }

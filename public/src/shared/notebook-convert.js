@@ -61,7 +61,7 @@ export function notebookFromIpynb(text) {
   if (!cells.length) throw new Error("لا توجد خلايا Markdown أو كود قابلة للاستيراد في هذا الملف.");
 
   const language = json.metadata?.language_info?.name || json.metadata?.kernelspec?.language || null;
-  const runtime = /^(c\+\+|cpp)$/i.test(String(language || "")) || /cpp|c\+\+/i.test(String(json.metadata?.kernelspec?.name || "")) ? "cpp" : "matlab";
+  const runtime = /^(c\+\+|cpp)$/i.test(String(language || "")) || /cpp|c\+\+/i.test(String(json.metadata?.kernelspec?.name || "")) ? "cpp" : /^python/i.test(String(language || json.metadata?.kernelspec?.name || "")) ? "python" : "matlab";
   if (runtime === "matlab" && language && !/^(matlab|octave)$/i.test(String(language))) warnings.push(`لغة الدفتر الأصلية "${language}" ليست MATLAB — سيُعامل المحتوى كـ MATLAB وقد لا يعمل.`);
   return { content: toDoc(cells), warnings, language, runtime };
 }
@@ -82,7 +82,7 @@ export function titleFromFileName(name) {
   return String(name || "")
     .split(/[\\/]/)
     .pop()
-    .replace(/\.(ipynb|m|cpp|cc|cxx|h|hpp)$/i, "")
+    .replace(/\.(ipynb|py|m|cpp|cc|cxx|h|hpp)$/i, "")
     .replace(/[_]+/g, " ")
     .trim();
 }
@@ -109,6 +109,18 @@ export function notebookFromFile(fileName, text) {
       return { title: titleFromFileName(fileName), runtime: "cpp", content: toDoc(cells), warnings: [] };
     }
     return { title: titleFromFileName(fileName), runtime: "cpp", content: toDoc([{ type: "code", source }]), warnings: [] };
+  }
+  if (/\.py$/i.test(fileName)) {
+    const source = trimBlankEdges(normalizeEol(text));
+    if (!source.trim()) throw new Error("ملف .py فارغ.");
+    // `# %%` lines separate cells; comment-only sections are text cells.
+    const parts = source.split(/^#\s*%%.*$/m).map((x) => trimBlankEdges(x)).filter((x) => x.trim());
+    const isComment = (x) => x.split("\n").every((l) => /^\s*#/.test(l) || !l.trim());
+    if (parts.length > 1 && /^# Exported from /.test(parts[0]) && isComment(parts[0])) parts.shift();
+    const cells = parts.map((x) => (parts.length > 1 && isComment(x)
+      ? { type: "markdown", source: x.split("\n").map((l) => l.replace(/^\s*# ?/, "")).join("\n") }
+      : { type: "code", source: x }));
+    return { title: titleFromFileName(fileName), runtime: "python", content: toDoc(cells), warnings: [] };
   }
   if (/\.m$/i.test(fileName)) {
     const r = notebookFromMScript(text);

@@ -16,6 +16,7 @@ import { validateNotebookRecord } from "../../../features/home/notebook-input.js
 import { verifyNotebook } from "./notebook-verify.js";
 import { loadRuntime } from "../../../shared/runtime-loader.js";
 import { RUNTIME_CONFIG } from "../../../shared/runtime-config.js";
+import { installedPacks } from "../../../shared/python-packs.js";
 import { normalizeLessonJson } from "../../../features/lesson/lesson-json.js";
 import { applyDraftPatch } from "./item-patch-engine.js";
 import { fingerprint } from "./undo.js";
@@ -48,7 +49,7 @@ export async function handleCreateNotebookToolCall(toolCall, ctx) {
     throw err;
   }
 
-  const runtime = input.runtime === "cpp" ? "cpp" : "matlab";
+  const runtime = ["cpp", "python"].includes(input.runtime) ? input.runtime : "matlab";
   const cells = Array.isArray(input.cells) ? input.cells : [];
   if (!cells.length) {
     const err = new Error("create_notebook: 'cells' array must contain at least 1 cell.");
@@ -135,7 +136,8 @@ export async function handleCreateNotebookToolCall(toolCall, ctx) {
     // Ignore render error if outside home view
   }
 
-  const verification = await verifyNotebook(
+  // Without the downloaded Python there is nothing to verify with, and nothing is downloaded here.
+  const verification = runtime === "python" && !(await installedPacks()).includes("basic") ? "" : await verifyNotebook(
     { title, runtime, cells: entry.notebook.content.cells },
     { loadRuntime, baseUrl: RUNTIME_CONFIG[runtime].base },
   );
@@ -456,7 +458,7 @@ ${authoringRulesText()}
 - A lesson is made of sections, and each section holds an array of blocks.
 - Blocks: markdown {type:"markdown", body:"..."}, or embedded interactive questions {type:"question", prompt:"...", questionKind:"mcq"|"essay"|"complete"}.`,
     notebook: `## Interactive coding notebook specification (create_notebook)
-- runtime: "matlab" (in the browser) or "cpp" (C++17 compiler).
+- runtime: "matlab" (in the browser) "cpp" (C++17 compiler) or "python" (in the browser, after the user downloads it).
 - cells:
   - markdown: explanations in Markdown, with LaTeX for math.
   - code: executable code in the chosen language.

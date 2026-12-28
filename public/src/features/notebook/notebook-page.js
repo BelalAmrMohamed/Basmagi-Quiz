@@ -130,7 +130,9 @@ async function init() {
   applyPageLang(lang);
 
   document.title = `${notebook.title} | دفتر تفاعلي | منصة امتحانات بصمجي`;
-  const metaDescription = notebook.runtime === "cpp"
+  const metaDescription = notebook.runtime === "python"
+    ? "Interactive Python notebook that runs in your browser after an optional download."
+    : notebook.runtime === "cpp"
     ? "Interactive C++17 notebook. Code is sent to an online compiler to run; an internet connection is required."
     : "دفتر تفاعلي بأسلوب MATLAB يعمل داخل المتصفح على منصة امتحانات بصمجي";
   for (const selector of ['meta[name="description"]', 'meta[property="og:description"]', 'meta[name="twitter:description"]']) {
@@ -168,7 +170,7 @@ async function init() {
     console.error("[notebook-page] mount failed:", e);
     return showError(notebookText(lang, "mountFailed"));
   }
-  if (notebook.runtime === "cpp") {
+  if (notebook.runtime === "cpp" || notebook.runtime === "python") {
     window.__mlwebImport = async (file) => {
       try {
         if (/\.notebook\.zip$/i.test(file.name)) {
@@ -179,7 +181,7 @@ async function init() {
         }
         const { notebookFromFile } = await import("../../shared/notebook-convert.js");
         const imported = notebookFromFile(file.name, await file.text());
-        if (imported.runtime !== notebook.runtime) throw new Error("Choose a C++ source file or C++ Jupyter notebook.");
+        if (imported.runtime !== notebook.runtime) throw new Error(`Choose a ${RUNTIME_CONFIG[notebook.runtime].label} source file or Jupyter notebook.`);
         handle?.setCells?.(imported.content.cells);
         imported.warnings.forEach((message) => window.dispatchEvent(new CustomEvent("notebook:notice", { detail: message })));
       } catch (error) {

@@ -16,7 +16,7 @@ const ok = { title: "t", description: "d", source: "", runtime: "matlab", cells 
 // Each fixture must be rejected by the shared rules, the MCP wrapper and the upload API.
 const bad = {
   "missing runtime": { ...ok, runtime: "" },
-  "unknown runtime": { ...ok, runtime: "python" },
+  "unknown runtime": { ...ok, runtime: "ruby" },
   "title too long": { ...ok, title: "x".repeat(LIMITS.notebookTitle + 1) },
   "source not a link": { ...ok, source: "lecture 3" },
   "no cells": { ...ok, cells: [] },
@@ -57,7 +57,7 @@ test("upload validator rejects unknown keys, bad schemaVersion, learner outputs"
 
 test("ipynb conversion: order kept, raw skipped and reported, outputs dropped and reported", () => {
   const nb = JSON.stringify({
-    metadata: { language_info: { name: "python" } },
+    metadata: { language_info: { name: "julia" } },
     cells: [
       { cell_type: "markdown", source: ["# T\n", "text"] },
       { cell_type: "raw", source: "raw" },
@@ -77,7 +77,7 @@ test(".m becomes ONE code cell; file dispatch rejects other types", () => {
   assert.equal(r.content.cells.length, 1);
   assert.equal(r.content.cells[0].source, "a = 1;\n%% part\nb = 2;");
   assert.equal(notebookFromFile("My_script.m", "x=1").title, "My script");
-  assert.throws(() => notebookFromFile("x.py", "print(1)"), /غير مدعوم/);
+  assert.throws(() => notebookFromFile("x.rb", "print(1)"), /غير مدعوم/);
   assert.throws(() => notebookFromMScript("   "), /فارغ/);
 });
 

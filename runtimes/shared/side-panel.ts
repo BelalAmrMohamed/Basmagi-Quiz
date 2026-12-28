@@ -201,10 +201,11 @@ function filesPanel(ctx: Ctx): HTMLElement {
       }, '⋮')));
   }
   const isCpp = ctx.engine.id === 'cpp';
+  const isPy = ctx.engine.id === 'python';
   if (!files.size) {
-    body.append(h('div', { class: 'empty' }, isCpp ? t('No files yet. Upload a text file to get started.') : t('No files yet. Upload an image to get started.')));
+    body.append(h('div', { class: 'empty' }, isPy ? t('No files yet. Upload a file to get started.') : isCpp ? t('No files yet. Upload a text file to get started.') : t('No files yet. Upload an image to get started.')));
   }
-  const input = h('input', { type: 'file', accept: isCpp ? '.txt,.csv,.dat,.in,.out,text/*' : 'image/*,video/*,.mp4,.m4v,.mov,.webm,.ogv', multiple: true, style: 'display:none' });
+  const input = h('input', { type: 'file', accept: isPy ? 'image/*,.txt,.csv,.json' : isCpp ? '.txt,.csv,.dat,.in,.out,text/*' : 'image/*,video/*,.mp4,.m4v,.mov,.webm,.ogv', multiple: true, style: 'display:none' });
   input.onchange = async () => {
     for (const f of Array.from(input.files ?? [])) {
       try { await ctx.addFile(f); }
@@ -227,7 +228,7 @@ function filesPanel(ctx: Ctx): HTMLElement {
       }, t('Samples'))
     : null;
   const actions = h('span', { class: 'panel-actions', style: 'display:inline-flex;gap:6px' }, ...(samplesBtn ? [samplesBtn] : []),
-    h('button', { title: t(isCpp ? 'Upload text files' : 'Upload image files'), onclick: () => input.click() }, t('Upload')));
+    h('button', { title: t(isPy ? 'Upload files' : isCpp ? 'Upload text files' : 'Upload image files'), onclick: () => input.click() }, t('Upload')));
   return h('div', { class: 'panel' }, h('h3', {}, t('Current Folder'), actions, input), body);
 }
 

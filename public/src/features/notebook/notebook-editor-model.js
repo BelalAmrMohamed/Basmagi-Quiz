@@ -79,7 +79,7 @@ const EN_ISSUES = {
   NOTEBOOK_TOO_LARGE: "The notebook is too large (maximum 300KB). Split it into several notebooks.",
   UNKNOWN_CELL_TYPE: "A cell has an unknown type (use code or markdown).",
   CELL_TOO_LONG: "A cell is longer than 20000 characters.",
-  CELL_STDIN_INVALID: "C++ input must be text no longer than 4000 characters.",
+  CELL_STDIN_INVALID: "Standard input must be text no longer than 4000 characters.",
 };
 
 /** Same shared rules as the API/MCP: { errors:[msg], warnings:[msg] }. Messages are English when lang === "en". */

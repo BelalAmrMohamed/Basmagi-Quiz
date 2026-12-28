@@ -1,7 +1,8 @@
 {
-  "sourcesSha256": "f35dc9300e5c0cb9c53203c5475daf32814c48b2a2fba4de33c7765a39e09ab1",
+  "sourcesSha256": "30f2655102c875ad50589284ce7540d735003ecbccab5cb34ad458aca9d0fa31",
   "builtTargets": [
     "cpp",
+    "python",
     "matlab",
     "tiptap-vendor",
     "hljs-extra"
