@@ -61,7 +61,7 @@ export function notebookFromIpynb(text) {
   if (!cells.length) throw new Error("لا توجد خلايا Markdown أو كود قابلة للاستيراد في هذا الملف.");
 
   const language = json.metadata?.language_info?.name || json.metadata?.kernelspec?.language || null;
-  const runtime = /^(c\+\+|cpp)$/i.test(String(language || "")) || /cpp|c\+\+/i.test(String(json.metadata?.kernelspec?.name || "")) ? "cpp" : /^python/i.test(String(language || json.metadata?.kernelspec?.name || "")) ? "python" : "matlab";
+  const runtime = /rust|evcxr/i.test(String(language || json.metadata?.kernelspec?.name || "")) ? "rust" : /^(c\+\+|cpp)$/i.test(String(language || "")) || /cpp|c\+\+/i.test(String(json.metadata?.kernelspec?.name || "")) ? "cpp" : /^python/i.test(String(language || json.metadata?.kernelspec?.name || "")) ? "python" : "matlab";
   if (runtime === "matlab" && language && !/^(matlab|octave)$/i.test(String(language))) warnings.push(`لغة الدفتر الأصلية "${language}" ليست MATLAB — سيُعامل المحتوى كـ MATLAB وقد لا يعمل.`);
   return { content: toDoc(cells), warnings, language, runtime };
 }

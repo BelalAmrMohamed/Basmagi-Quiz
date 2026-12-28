@@ -189,7 +189,7 @@ export function showNotebookDownloadModal(row, triggerBtn = null, { exportWithOu
     { kind: "pdf", label: "PDF", extension: "طباعة / حفظ كـ PDF", icon: PDF_ICON_SVG },
   ];
   // The script format follows the notebook's runtime: .cpp, .py or .m.
-  const scriptKind = { cpp: "cpp", python: "py" }[runtime] || "m";
+  const scriptKind = { cpp: "cpp", python: "py", rust: "rs" }[runtime] || "m";
   const formats = allFormats.filter((f) => (["m", "cpp", "py"].includes(f.kind) ? f.kind === scriptKind : true));
 
   const close = () => {

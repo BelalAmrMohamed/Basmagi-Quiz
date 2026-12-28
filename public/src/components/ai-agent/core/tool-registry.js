@@ -49,7 +49,7 @@ export async function handleCreateNotebookToolCall(toolCall, ctx) {
     throw err;
   }
 
-  const runtime = ["cpp", "python"].includes(input.runtime) ? input.runtime : "matlab";
+  const runtime = ["cpp", "python", "rust"].includes(input.runtime) ? input.runtime : "matlab";
   const cells = Array.isArray(input.cells) ? input.cells : [];
   if (!cells.length) {
     const err = new Error("create_notebook: 'cells' array must contain at least 1 cell.");
@@ -137,7 +137,7 @@ export async function handleCreateNotebookToolCall(toolCall, ctx) {
   }
 
   // Without the downloaded Python there is nothing to verify with, and nothing is downloaded here.
-  const verification = runtime === "python" && !(await installedPacks()).includes("basic") ? "" : await verifyNotebook(
+  const verification = runtime === "rust" || (runtime === "python" && !(await installedPacks()).includes("basic")) ? "" : await verifyNotebook(
     { title, runtime, cells: entry.notebook.content.cells },
     { loadRuntime, baseUrl: RUNTIME_CONFIG[runtime].base },
   );

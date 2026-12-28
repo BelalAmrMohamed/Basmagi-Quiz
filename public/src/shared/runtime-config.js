@@ -10,6 +10,7 @@ export const RUNTIME_CONFIG = {
     workspaceExts: [".png", ".jpg", ".jpeg", ".webp", ".gif"], // go to the workspace "Current Folder"
   },
   cpp: { label: "C++", global: "BasmagiCppNotebook", base: "/assets/notebook-runtime-cpp/", kernel: "xcpp17", codeExts: [".cpp", ".cc", ".cxx", ".h", ".hpp"], workspaceExts: [".txt", ".csv", ".dat", ".in", ".out"] },
+  rust: { label: "Rust", global: "BasmagiRustNotebook", base: "/assets/notebook-runtime-rust/", kernel: "rust", codeExts: [".rs", ".ipynb"], workspaceExts: [] },
   python: { label: "Python", global: "BasmagiPythonNotebook", base: "/assets/notebook-runtime-python/", kernel: "python3", codeExts: [".py", ".ipynb"], workspaceExts: [".png", ".jpg", ".jpeg", ".webp", ".gif", ".txt", ".csv", ".json"] },
 };
 

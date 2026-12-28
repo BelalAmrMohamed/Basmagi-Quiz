@@ -8,6 +8,7 @@ export const TOOL_METADATA = {
   run_python: { label: "تشغيل Python", statusLabel: "تشغيل Python…", badge: "Python", icon: "tool" },
   run_matlab: { label: "تشغيل MATLAB", statusLabel: "تشغيل MATLAB…", badge: "MATLAB", icon: "tool" },
   run_rust: { label: "تشغيل Rust", statusLabel: "تشغيل Rust…", badge: "Rust", icon: "tool" },
+  run_sql: { label: "تشغيل SQL", statusLabel: "تشغيل SQL…", badge: "SQL", icon: "tool" },
   run_cpp: { label: "تشغيل C++", statusLabel: "تشغيل C++…", badge: "C++", icon: "tool" },
   suggest_plugin: { label: "اقتراح إضافة", statusLabel: "اقتراح إضافة…", badge: "Plugin", icon: "tool" },
   activate_tools: { label: "تحميل أدوات", statusLabel: "تحميل الأدوات…", badge: "Tools", icon: "tool" },

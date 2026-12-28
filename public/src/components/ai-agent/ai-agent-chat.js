@@ -55,11 +55,12 @@ import { createPluginSuggestionCard } from "./components/code-plugin-view.js";
 import { describeSuggestion, isPluginEnabled } from "./core/code-plugins.js";
 import { runPythonTool } from "./core/python-tool.js";
 import { runMatlabTool } from "./core/matlab-tool.js";
+import { runSqlTool } from "./core/sql-tool.js";
 import { runRustTool } from "./core/rust-tool.js";
 import { runCppTool } from "./core/cpp-tool.js";
 
 // tool name -> [plugin that must be on, runner]
-const CODE_TOOLS = { run_python: ["python", runPythonTool], run_matlab: ["matlab", runMatlabTool], run_cpp: ["cpp", runCppTool], run_rust: ["rust", runRustTool] };
+const CODE_TOOLS = { run_python: ["python", runPythonTool], run_matlab: ["matlab", runMatlabTool], run_cpp: ["cpp", runCppTool], run_rust: ["rust", runRustTool], run_sql: ["sql", runSqlTool] };
 import { openAttachmentPreview } from "./ai-agent-attachment-preview.js";
 import { runTurn, formatUsageLine, ATTACHMENT_TOOLS } from "./core/turn-runner.js";
 import { handleBuiltinFileToolCall } from "./core/file-tools.js";

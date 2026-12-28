@@ -130,7 +130,9 @@ async function init() {
   applyPageLang(lang);
 
   document.title = `${notebook.title} | دفتر تفاعلي | منصة امتحانات بصمجي`;
-  const metaDescription = notebook.runtime === "python"
+  const metaDescription = notebook.runtime === "rust"
+    ? "Interactive Rust notebook. Code is sent to an online compiler to run."
+    : notebook.runtime === "python"
     ? "Interactive Python notebook that runs in your browser after an optional download."
     : notebook.runtime === "cpp"
     ? "Interactive C++17 notebook. Code is sent to an online compiler to run; an internet connection is required."
@@ -170,7 +172,7 @@ async function init() {
     console.error("[notebook-page] mount failed:", e);
     return showError(notebookText(lang, "mountFailed"));
   }
-  if (notebook.runtime === "cpp" || notebook.runtime === "python") {
+  if (["cpp", "python", "rust"].includes(notebook.runtime)) {
     window.__mlwebImport = async (file) => {
       try {
         if (/\.notebook\.zip$/i.test(file.name)) {
