@@ -12,8 +12,6 @@ Run `npm run map` to regenerate this file.
 ```text
 منصة إمتحانات بصمجي/
 ├── _config.yml
-├── 1-function-limit.patch
-├── 2-rust-online-backend.patch
 ├── CHANGELOG.md
 ├── LICENSE
 ├── package-lock.json
@@ -21,7 +19,7 @@ Run `npm run map` to regenerate this file.
 ├── PROJECT_STRUCTURE.md
 ├── README.md
 ├── vercel.json
-├── api/ [1.04 MB, 23985 LOC]
+├── api/ [1.04 MB, 23997 LOC]
 │   ├── _admin/ [140.04 KB, 3323 LOC]
 │   │   ├── control.js
 │   │   ├── items.js
@@ -42,7 +40,7 @@ Run `npm run map` to regenerate this file.
 │   │   ├── quiz.js
 │   │   └── version.js
 │   │
-│   ├── ai-agent/ [282.72 KB, 6442 LOC]
+│   ├── ai-agent/ [283.3 KB, 6454 LOC]
 │   │   ├── _botGenerators.js
 │   │   ├── _botLoop.js
 │   │   ├── _botTools.js
@@ -139,7 +137,7 @@ Run `npm run map` to regenerate this file.
 │       ├── hub.html
 │       └── legal.html
 │
-├── public/ [227.55 MB, 210575 LOC]
+├── public/ [227.55 MB, 210603 LOC]
 │   ├── assets/ [219.31 MB, 5079 LOC]
 │   │   ├── document-pages/ [918.4 KB, 741 LOC]
 │   │   │   ├── chatGPT/ [370.92 KB, 313 LOC]
@@ -461,13 +459,13 @@ Run `npm run map` to regenerate this file.
 │   │       ├── memfs.gz
 │   │       └── sysroot.tar.gz
 │   │
-│   ├── src/ [6.9 MB, 185328 LOC]
-│   │   ├── components/ [1.78 MB, 47033 LOC]
-│   │   │   ├── ai-agent/ [1.27 MB, 31796 LOC]
+│   ├── src/ [6.9 MB, 185356 LOC]
+│   │   ├── components/ [1.78 MB, 47061 LOC]
+│   │   │   ├── ai-agent/ [1.28 MB, 31824 LOC]
 │   │   │   │   ├── components/ [102.89 KB, 2444 LOC]
 │   │   │   │   │   └── ... (max depth reached)
 │   │   │   │   │
-│   │   │   │   ├── core/ [339.65 KB, 7471 LOC]
+│   │   │   │   ├── core/ [341.35 KB, 7498 LOC]
 │   │   │   │   │   └── ... (max depth reached)
 │   │   │   │   │
 │   │   │   │   ├── ai-agent-actions.js
@@ -1356,7 +1354,7 @@ Run `npm run map` to regenerate this file.
 │   │
 │   └── config.toml
 │
-└── tests/ [875.86 KB, 16810 LOC]
+└── tests/ [875.87 KB, 16810 LOC]
     ├── helpers/ [29.15 KB, 605 LOC]
     │   ├── dom-stub.js
     │   ├── fake-admin-server.js
@@ -1547,13 +1545,13 @@ Run `npm run map` to regenerate this file.
 
 | Directory | Lines of Code |
 |-----------|---------------|
-| `public` | 210575 |
+| `public` | 210603 |
 | `runtimes` | 25641 |
-| `api` | 23985 |
+| `api` | 23997 |
 | `supabase` | 20292 |
 | `tests` | 16810 |
 | `scripts` | 10347 |
-| `(root)` | 3161 |
+| `(root)` | 2904 |
 | `docs-src` | 1793 |
 | `docs` | 1024 |
 
@@ -1576,7 +1574,7 @@ Run `npm run map` to regenerate this file.
 
 | Extension | Files | Lines of Code | Size |
 |-----------|-------|---------------|------------|
-| .js | 710 | 173384 | 11.19 MB |
+| .js | 711 | 173424 | 11.19 MB |
 | .ts | 107 | 31875 | 7.95 MB |
 | .sql | 74 | 4565 | 214.83 KB |
 | .css | 73 | 63543 | 1.9 MB |
@@ -1585,17 +1583,16 @@ Run `npm run map` to regenerate this file.
 | .json | 30 | 1280 | 1.67 MB |
 | .webp | 21 | 3275 | 822.16 KB |
 | .py | 18 | 1567 | 99.03 KB |
-| .md | 11 | 3557 | 187.14 KB |
+| .md | 11 | 3565 | 187.44 KB |
 | .sh | 5 | 176 | 12.96 KB |
 | .txt | 4 | 137 | 9.4 KB |
-| .patch | 2 | 265 | 13.7 KB |
 | .xml | 2 | 23 | 1.65 KB |
 | (no extension) | 1 | 22 | 1.06 KB |
 | .skill | 1 | 13 | 2.63 KB |
 | .m | 1 | 75 | 3.37 KB |
 | .toml | 1 | 438 | 16.09 KB |
 | .yml | 1 | 41 | 1.02 KB |
-| **Total** | **1156** | **313628** | **25.96 MB** |
+| **Total** | **1155** | **313411** | **25.95 MB** |
 
 ### Binary / Media Files (Physical Size)
 
@@ -1615,5 +1612,5 @@ Run `npm run map` to regenerate this file.
 | .gif | 1 | 13.63 KB |
 | **Total** | **238** | **213.98 MB** |
 
-**Grand Total Files:** 1394  
-**Total Repository Size:** 239.94 MB
+**Grand Total Files:** 1393  
+**Total Repository Size:** 239.93 MB
