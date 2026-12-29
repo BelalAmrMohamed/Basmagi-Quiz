@@ -92,6 +92,7 @@ import { createExportHelpers, escapeHtml } from "./core/chat-export.js";
 import { createMessageRenderer } from "./core/chat-rendering.js";
 import { createChatSettings } from "./core/chat-settings.js";
 import { createTypingBrain } from "./core/typing-brain.js";
+import { placeActivity } from "./core/activity-row.js";
 import { ATTACHMENT_FILE_ICON_SVG, ATTACHMENT_QUIZ_ICON_SVG, ATTACHMENT_COURSE_ICON_SVG, ATTACHMENT_FOLDER_ICON_SVG, ATTACHMENT_LESSON_ICON_SVG, ATTACHMENT_NOTEBOOK_ICON_SVG, ATTACHMENT_YOUTUBE_ICON_SVG, ATTACHMENT_REMOVE_ICON_SVG, expandPlatformAttachment, iconForAttachment, labelForAttachment } from "./core/chat-attachments.js";
 import { prependUndoNotes } from "./core/undo.js";
 import { createPluginsFlyout } from "./components/composer-plugins-menu.js";
@@ -110,14 +111,8 @@ import {
 const MAX_AGENT_DEPTH = 8;
 const CHAT_INPUT_MAX_HEIGHT = 120;
 
-// Icons for the two visual states of the "assistant is working" indicator
-// (see showTyping) — a sparkle/spark glyph for plain "thinking"
-// generation, and a wrench for "running a tool", so the two states are
-// distinguishable at a glance rather than only by reading the label text.
-const TYPING_THINKING_ICON_SVG =
-  '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/></svg>';
-const TYPING_TOOL_ICON_SVG =
-  '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94z"/></svg>';
+// The activity row's flat icon (before the 3D brain loads, without WebGL, or with reduced motion): the same brain.
+const TYPING_BRAIN_ICON_HTML = '<img src="/assets/images/ai-agent.svg" alt="" width="30" height="30" draggable="false">';
 const TYPING_STOP_ICON_SVG =
   '<svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/></svg>';
 const SEND_ICON_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>';
@@ -1804,6 +1799,7 @@ export function createChatPanel(options = {}) {
 
       labelEl = document.createElement("div");
       labelEl.className = "ai-agent-typing-label";
+      labelEl.dir = "auto";
 
       headerEl.append(stepEl, labelEl);
 
@@ -1854,6 +1850,7 @@ export function createChatPanel(options = {}) {
         if (!activeEl || !activeEl.isConnected) {
           activeEl = buildElement();
           messagesEl.appendChild(activeEl);
+          placeActivity(messagesEl, activeEl, thinkingFlow.block);
           startTimer();
         }
 
@@ -1868,7 +1865,10 @@ export function createChatPanel(options = {}) {
           stepEl.style.display = "none";
         }
 
-        if (!typingBrain.attach(iconEl, kind)) iconEl.innerHTML = kind === "tool" ? TYPING_TOOL_ICON_SVG : TYPING_THINKING_ICON_SVG;
+        if (!typingBrain.attach(iconEl, kind) && !iconEl.querySelector("img")) {
+          iconEl.classList.remove("has-brain");
+          iconEl.innerHTML = TYPING_BRAIN_ICON_HTML;
+        }
         activeEl.classList.toggle("ai-agent-typing--tool", kind === "tool");
         activeEl.classList.toggle("ai-agent-typing--retrying", kind === "retrying");
         if (!ticking) messagesEl.scrollTop = messagesEl.scrollHeight;
@@ -1876,10 +1876,7 @@ export function createChatPanel(options = {}) {
 
       moveToBottom() {
         if (activeEl && activeEl.isConnected) {
-          // Moving the focused brain would drop its focus: move what follows it above it instead.
-          if (activeEl.contains(document.activeElement)) {
-            while (activeEl.nextSibling) messagesEl.insertBefore(activeEl.nextSibling, activeEl);
-          } else messagesEl.appendChild(activeEl);
+          placeActivity(messagesEl, activeEl, thinkingFlow.block);
           messagesEl.scrollTop = messagesEl.scrollHeight;
         }
       },
@@ -1888,6 +1885,7 @@ export function createChatPanel(options = {}) {
         stopTimer();
         typingBrain.stopFinish();
         if (activeEl) {
+          activeEl.closest(".ai-agent-thinking")?.classList.remove("has-activity");
           activeEl.remove();
           activeEl = null;
         }
@@ -1965,7 +1963,10 @@ export function createChatPanel(options = {}) {
     // Until the answer arrives, the label/direction follow the user's message.
     const lastUserMsg = [...history].reverse().find((m) => m.role === "user" && !m.hidden);
     const turnDir = detectDirection(typeof lastUserMsg?.content === "string" ? lastUserMsg.content : "");
-    const beginThinkingStep = (text, dir) => thinkingFlow.begin(text, dir);
+    const beginThinkingStep = (text, dir) => {
+      thinkingFlow.begin(text, dir);
+      typingController.moveToBottom(); // the row becomes this block's header
+    };
     const finishThinkingStep = (dir, text) => thinkingFlow.finish(dir, text);
 
     const { key: ownKey, hasKey: hasOwnKey } = getOwnKey();
@@ -2247,7 +2248,9 @@ export function createChatPanel(options = {}) {
             else {
               if (messagesEl.querySelector(".ai-agent-msg--empty")) messagesEl.innerHTML = "";
               planCard = createPlanCard(tc.input || {});
-              messagesEl.appendChild(planCard);
+              // Above the turn's block, so the block stays last and keeps the activity row.
+              const wrap = thinkingFlow.block?.parentElement;
+              messagesEl.insertBefore(planCard, wrap?.parentElement === messagesEl ? wrap : null);
               typingController.moveToBottom();
             }
             return planCard;
