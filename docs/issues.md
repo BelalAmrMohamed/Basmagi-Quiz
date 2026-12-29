@@ -22,20 +22,10 @@ Issues in here have to be studies and tested well, then turned into a plan, befo
 #### Done, Not Tested
 * **Improve Recommended Actions on Errors**: If the error has "يمكنك أيضًا تجربة نموذج آخر", then the "إعادة المحاولة" shouldn't appear, since it's going to fail again, like this error "وصل مفتاحك إلى حدّه اليومي (Google Gemini). حاول بعد حوالي 3 ساعات. يمكنك أيضًا تجربة نموذج آخر.", the recommended button should be to change the model to a different model.
 * **Improve Auto Retry (Related to the issue above)**: When the same error happens, auto retry runs again 3 times. That shouldn't happen, since retrying on a "وصل مفتاحك إلى حدّه اليومي" error will not succeed. Auto Retry is important, specially for Gemini, and even Google uses it for Gemini in its production (e.g., Google Antigravity), so it needs to be solid.
-* **Update The "Auto Retry" Label**: From "النموذج غير متاح مؤقتًا، جاري إعادة المحاولة…" to "النموذج غير متاح مؤقتًا، إعادة المحاولة خلال {remaining seconds before the next retry}..."
-* **Code In The `ai-preview-pane`**: It gets 2 copy buttons and 2 download buttons, the pair of the markdown engine itself (which is used to highlight the code) and the pair of the `.ai-preview-pane` itself.
+* **Update The "Auto Retry" Label**: It might be currently inaccurate. 
+* **Code In The `ai-preview-pane`**: It gets 2 copy buttons and 2 download buttons, the pair of buttons from the markdown engine itself (which is used to highlight the code) and the pair of buttons from the `.ai-preview-pane` itself.
 * **Improve Thinking & Tool Usage UI**: This is a good example from Gemini ![screenshot](image-1.png), where the last 3 thinking/tool are being showed while the model is running. When it finishes, they all collapse.
-
----
-
-* **The 3D activity indicator fallback**: The fallback is currently a different icon, which is weird and looks like a visual bug, the fallback should be the brain icon itself: public\assets\images\ai-agent.svg
 * **Fix HTML, CSS, & JS File Preview**: When the Agent creates a `.html` file, and the users clicks, the preview that opens on the side renders the it, but but it doesn't show if it has runtime errors or not.
-* **Update The Recommended Prompts**: They are extremely outdated, way before most of the new features where even added. `public\src\components\ai-agent\ai-agent-suggested-prompts.js`
-* **Remove a Useless Part**: Remove the useless "ai-agent-created-item-outline" from cards, it's useless, and it makes the card fat and not beautiful.
-* **Weird UI**: 
-  * The AI Agent thinking/activity 
-  * In typical AI Agent Interfaces, e.g., Gemini, Antigravity, VS Code, or Claude Code, `ai-agent-typing` and `ai-agent-thinking` are the same or in the same row.
-  * I might be wrong, so double check, or do the best practice and impress me with your perfection.
 
 ### Notebook Page
 * HTML/JS.

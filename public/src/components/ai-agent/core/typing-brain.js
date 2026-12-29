@@ -31,7 +31,11 @@ export function createTypingBrain({
     host.setAttribute("role", "button");
     host.setAttribute("tabindex", "0");
     host.setAttribute("aria-label", "أطلق شرارة من المخ");
-    host.addEventListener("click", () => brain.spark());
+    host.addEventListener("click", (event) => {
+      event.preventDefault(); // the row can be a <summary>: a tap sparks, it does not open the block
+      event.stopPropagation();
+      brain.spark();
+    });
     host.addEventListener("keydown", (event) => {
       if (event.key !== "Enter" && event.key !== " ") return;
       event.preventDefault();
