@@ -12,6 +12,7 @@ import { openPreviewTab, ICON_COPY, ICON_CHECK, ICON_DOWNLOAD } from "./ai-agent
 import { ATTACHMENT_FILE_ICON_SVG } from "./core/chat-attachments.js";
 import { renderMarkdown, renderCodeBlock, detectDirection } from "../../shared/markdown.js";
 import { createHtmlPreview } from "./core/html-preview.js";
+import { createPreviewConsole } from "./core/preview-console.js";
 
 export { ICON_COPY, ICON_CHECK, ICON_DOWNLOAD };
 
@@ -217,9 +218,14 @@ export function buildTextOrPdfPreviewSpec(file) {
         id: "rendered",
         label: "معاينة",
         render: (container) => {
-          const preview = createHtmlPreview(file.content || "", { title: file.filename || "HTML Preview" });
+          const errors = createPreviewConsole();
+          const preview = createHtmlPreview(file.content || "", {
+            title: file.filename || "HTML Preview",
+            onError: errors.add,
+            onReset: errors.clear,
+          });
           htmlPreviews.push(preview);
-          container.appendChild(preview.frame);
+          container.append(preview.frame, errors.element);
         },
       },
       {

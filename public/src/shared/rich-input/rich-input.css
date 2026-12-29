@@ -436,3 +436,16 @@ html[data-motion="reduced"] .rmci-codeblock-pre { animation: none; transition: n
   background: color-mix(in srgb, var(--rmci-fg) 12%, transparent);
   color: var(--rmci-fg);
 }
+
+/* Usage flyout: shimmering placeholder rows, then the real rows fade in */
+.rmci-usage-skeleton__row { display: flex; align-items: center; gap: 12px; padding: 10px; }
+.rmci-usage-skeleton__text { display: flex; flex: 1; flex-direction: column; gap: 7px; }
+.rmci-usage-skeleton i,
+.rmci-usage-skeleton b { display: block; height: 9px; border-radius: 999px; background: linear-gradient(90deg, color-mix(in srgb, var(--rmci-fg) 9%, transparent) 30%, color-mix(in srgb, var(--rmci-fg) 22%, transparent) 50%, color-mix(in srgb, var(--rmci-fg) 9%, transparent) 70%) 0 0 / 200% 100%; animation: rmci-usage-shimmer 1.3s linear infinite; }
+.rmci-usage-skeleton i:first-child { width: 72%; }
+.rmci-usage-skeleton i:last-child { width: 46%; height: 7px; }
+.rmci-usage-skeleton b { flex: none; width: 22px; height: 22px; border-radius: 50%; }
+.rmci-usage-body.is-loaded > * { animation: rmci-fade-down .22s ease both; }
+@keyframes rmci-usage-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+html[data-motion="reduced"] .rmci-usage-skeleton :is(i, b),
+html[data-motion="reduced"] .rmci-usage-body.is-loaded > * { animation: none; }

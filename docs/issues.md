@@ -23,9 +23,6 @@ Issues in here have to be studies and tested well, then turned into a plan, befo
 * **Improve Recommended Actions on Errors**: If the error has "يمكنك أيضًا تجربة نموذج آخر", then the "إعادة المحاولة" shouldn't appear, since it's going to fail again, like this error "وصل مفتاحك إلى حدّه اليومي (Google Gemini). حاول بعد حوالي 3 ساعات. يمكنك أيضًا تجربة نموذج آخر.", the recommended button should be to change the model to a different model.
 * **Improve Auto Retry (Related to the issue above)**: When the same error happens, auto retry runs again 3 times. That shouldn't happen, since retrying on a "وصل مفتاحك إلى حدّه اليومي" error will not succeed. Auto Retry is important, specially for Gemini, and even Google uses it for Gemini in its production (e.g., Google Antigravity), so it needs to be solid.
 * **Update The "Auto Retry" Label**: It might be currently inaccurate. 
-* **Code In The `ai-preview-pane`**: It gets 2 copy buttons and 2 download buttons, the pair of buttons from the markdown engine itself (which is used to highlight the code) and the pair of buttons from the `.ai-preview-pane` itself.
-* **Improve Thinking & Tool Usage UI**: This is a good example from Gemini ![screenshot](image-1.png), where the last 3 thinking/tool are being showed while the model is running. When it finishes, they all collapse.
-* **Fix HTML, CSS, & JS File Preview**: When the Agent creates a `.html` file, and the users clicks, the preview that opens on the side renders the it, but but it doesn't show if it has runtime errors or not.
 
 ### Notebook Page
 * HTML/JS.

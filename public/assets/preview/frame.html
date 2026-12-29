@@ -36,10 +36,35 @@
     setTimeout(function () { box.remove(); }, 6000);
   };
 
+  // Tells the app what went wrong inside the page. Installed after document.open(), which removes listeners.
+  var consoleError = console.error;
+  var reported = 0;
+  function report(kind, message, line) {
+    if (reported >= 100) return;
+    reported += 1;
+    window.parent.postMessage({ type: "basmagi:preview-error", kind: kind, message: String(message).slice(0, 500), line: line || 0 }, "*");
+  }
+  function watch() {
+    window.addEventListener("error", function (event) {
+      var node = event.target;
+      if (node && node !== window && node.tagName) report("resource", "Failed to load <" + node.tagName.toLowerCase() + "> " + (node.src || node.href || ""));
+      else report("error", event.message, event.lineno);
+    }, true); // capture: failed scripts, styles and images do not bubble
+    window.addEventListener("unhandledrejection", function (event) { report("promise", event.reason); });
+    document.addEventListener("securitypolicyviolation", function (event) {
+      report("blocked", event.violatedDirective + " blocked " + (event.blockedURI || "inline code"));
+    });
+    console.error = function () {
+      report("console", Array.prototype.map.call(arguments, String).join(" "));
+      consoleError.apply(console, arguments);
+    };
+  }
+
   function receive(event) {
     if (event.source !== window.parent || event.data?.type !== "basmagi:preview-html") return;
     window.removeEventListener("message", receive);
     document.open();
+    watch();
     document.write(String(event.data.html));
     document.close();
   }

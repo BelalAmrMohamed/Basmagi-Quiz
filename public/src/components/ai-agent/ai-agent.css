@@ -8271,3 +8271,14 @@ html[data-motion="reduced"] :is(.ai-plug-skeleton__dot, .ai-plug-skeleton__bar) 
 .ai-agent-thinking.has-activity .ai-agent-thinking-label { display: none; }
 .ai-agent-thinking.has-activity:has([data-status="awaiting-approval"]) .ai-agent-thinking-label { display: inline; }
 .ai-agent-thinking.has-activity:has([data-status="awaiting-approval"]) .ai-agent-typing-content { display: none; }
+
+/* Code in the preview pane: the pane's toolbar already copies and downloads (with the real file name) */
+.ai-preview-stage .ai-file-preview-highlight :is(.code-download-btn, .copy-code-btn) { display: none; }
+
+/* Runtime errors of an HTML preview */
+.ai-preview-console { flex: none; margin-top: 8px; border: 1px solid color-mix(in srgb, var(--color-error, #ef4444) 45%, transparent); border-radius: 10px; font-size: .8rem; }
+.ai-preview-console[hidden] { display: none; }
+.ai-preview-console summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; cursor: pointer; font-weight: 700; color: var(--color-error, #ef4444); }
+.ai-preview-console button { border: 1px solid var(--color-border); border-radius: 999px; padding: 1px 10px; background: transparent; color: var(--color-text-secondary); font: inherit; cursor: pointer; }
+.ai-preview-console ul { max-height: 160px; overflow: auto; margin: 0; padding: 0; list-style: none; direction: ltr; text-align: left; font-family: ui-monospace, Consolas, monospace; }
+.ai-preview-console li { padding: 4px 10px; border-top: 1px solid var(--color-border); white-space: pre-wrap; overflow-wrap: anywhere; }

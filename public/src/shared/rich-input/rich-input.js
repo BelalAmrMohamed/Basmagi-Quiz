@@ -760,12 +760,16 @@ export function createRichInput(options = {}) {
           }
           const body = document.createElement("div");
           body.className = "rmci-usage-body";
-          body.innerHTML = '<div class="rmci-usage-note">جارٍ التحميل…</div>';
+          // Placeholder rows in the shape of the real ones, so nothing jumps when the numbers arrive.
+          body.innerHTML = '<div class="rmci-usage-skeleton" role="status" aria-label="جارٍ تحميل الاستخدام">' +
+            '<div class="rmci-usage-skeleton__row"><span class="rmci-usage-skeleton__text"><i></i><i></i></span><b></b></div>'.repeat(3) +
+            "</div>";
           el.appendChild(body);
 
           Promise.resolve(cfg.usage.load()).then((data) => {
             if (!submenuEl || !el.isConnected) return;
             body.replaceChildren();
+            body.classList.add("is-loaded");
             const groups = data?.groups || [];
             if (!groups.length) {
               body.innerHTML = '<div class="rmci-usage-note">لا توجد بيانات استخدام متاحة.</div>';

@@ -36,3 +36,18 @@ test("vercel.json gives the frame its own locked-down CSP", () => {
   assert.doesNotMatch(csp, /allow-same-origin/);
   assert.ok(headers.indexOf(rule) > headers.findIndex((h) => h.source === "/(.*)"), "must override the site-wide CSP");
 });
+
+test("errors are forwarded only from the preview's own window", () => {
+  const seen = [];
+  const listeners = [];
+  const frame = { setAttribute() {}, contentWindow: { postMessage() {} } };
+  createHtmlPreview("x", {
+    doc: { createElement: () => frame },
+    win: { addEventListener: (_, fn) => listeners.push(fn), removeEventListener() {} },
+    onError: (error) => seen.push(error),
+  });
+  const data = { type: "basmagi:preview-error", kind: "error", message: "boom", line: 2 };
+  listeners[0]({ source: {}, data });
+  listeners[0]({ source: frame.contentWindow, data });
+  assert.deepEqual(seen, [{ kind: "error", message: "boom", line: 2 }]);
+});
