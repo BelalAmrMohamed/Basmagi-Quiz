@@ -1,8 +1,9 @@
 // public/src/features/home/brain3d.js
 // 3D header brain (الباشـمبصمج), built from the shapes in ai-agent.svg.
 // const brain = await mountBrain(el); brain.spark(); brain.set({ speed, light, follow, activity })
-// activity: null (idle) | "thinking" | "tool" | "retrying" — see brain-moves.js
-import { brainPose } from "./brain-moves.js";
+// activity: null (idle) | "thinking" | "tool" | "retrying" | "done" | "error" — see brain-moves.js
+// since: performance.now() when the current wait began (long waits calm down)
+import { blendPose, brainPose, calmAmount, calmRate, isOneShot } from "./brain-moves.js";
 
 const SRC = "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js";
 
@@ -37,7 +38,7 @@ const RAYS = [
 async function mount(host, opts = {}) {
   const T = await import(SRC);
   // float: touch screens have no cursor to follow, so the model turns by itself (CSS adds the levitation)
-  const s = { speed: 1, follow: true, light: false, yaw: 0, activity: null, float: matchMedia("(hover: none)").matches, ...opts };
+  const s = { speed: 1, follow: true, light: false, yaw: 0, activity: null, since: null, float: matchMedia("(hover: none)").matches, ...opts };
 
   const R = new T.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "low-power" });
   R.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -245,6 +246,7 @@ async function mount(host, opts = {}) {
 
   let tx = 0, ty = 0, t = 0, last = 0, flash = 0, jelly = 0, spin = 0, spinGoal = 0, turnX = 0, turnY = 0;
   let raf = 0, seen = true, nextThought = 1.5, clock = 0, lastMove = "", activity = null, nextSpin = 8, alive = true;
+  let shown = null, from = null, mix = 1; // last routine pose, and the blend away from it
   const clamp = T.MathUtils.clamp;
 
   function frame(now) {
@@ -273,18 +275,28 @@ async function mount(host, opts = {}) {
 
     // Working: the routine for this activity replaces the idle pose.
     if (idle && s.activity) {
-      if (s.activity !== activity) { activity = s.activity; clock = 0; lastMove = ""; }
-      clock += dt * s.speed;
-      const pose = brainPose(activity, clock);
+      const once = isOneShot(s.activity);
+      if (s.activity !== activity) {
+        // thinking <-> tool keeps the routine clock and blends from the pose on screen, so nothing jumps
+        from = activity ? shown : null;
+        mix = 0;
+        if (!activity || once) clock = 0;
+        activity = s.activity;
+        lastMove = "";
+      }
+      const calm = once || s.since == null ? 0 : calmAmount((now - s.since) / 1000);
+      clock += dt * s.speed * calmRate(calm, lastMove);
+      mix = Math.min(1, mix + dt / 0.35);
+      const pose = (shown = blendPose(from, brainPose(activity, clock), mix));
       brain.rotation.set(pose.rx, pose.ry + spin + s.yaw, pose.rz);
       rig.position.y = pose.y;
       rig.scale.set(1 + pose.squash, 1 - pose.squash, 1);
       if (pose.move !== lastMove) {
         lastMove = pose.move;
         // A burst of sparkles with the big moves, more often while a tool runs.
-        if (pose.move === "flip" || (activity === "tool" && pose.move === "spin")) burst((Math.random() * COLORS.length) | 0, 1);
+        if (!calm && (pose.move === "flip" || (activity === "tool" && pose.move === "spin"))) burst((Math.random() * COLORS.length) | 0, 1);
       }
-      nextThought = Math.min(nextThought, 0.45);
+      if (!calm && activity !== "error") nextThought = Math.min(nextThought, 0.45);
     } else {
       activity = null;
     }
@@ -376,6 +388,12 @@ async function mount(host, opts = {}) {
 
   return {
     set(o) { Object.assign(s, o); sync(); },
+    /** Forgets the previous wait: no leftover sparkles, spin or pose. */
+    reset() {
+      while (parts.length) drop(parts.length - 1);
+      flash = jelly = spin = spinGoal = 0;
+      activity = shown = from = null;
+    },
     /** Click effect: spin + jelly wobble, thought pulses on the folds, orbiting sparkles. Stacks on repeat clicks. */
     spark() {
       const main = (Math.random() * COLORS.length) | 0;

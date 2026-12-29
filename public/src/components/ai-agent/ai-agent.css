@@ -7750,7 +7750,8 @@ html:not([data-motion="reduced"]) .ai-agent-flyout.ai-plug-panel {
 .ai-plug-panel * { box-sizing: border-box; }
 .ai-plug-panel--main { width: 280px; max-width: calc(100vw - 16px); }
 .ai-plug-panel--connectors { width: 264px; max-width: calc(100vw - 16px); }
-.ai-plug-panel--files { width: 244px; max-width: calc(100vw - 16px); }
+.ai-plug-panel--files,
+.ai-plug-panel--skills { width: 244px; max-width: calc(100vw - 16px); }
 .ai-plug-panel--access { width: 276px; max-width: calc(100vw - 16px); }
 
 /* Search bar */
@@ -8281,4 +8282,19 @@ html[data-motion="reduced"] :is(.ai-plug-skeleton__dot, .ai-plug-skeleton__bar) 
 @media (max-width: 640px) {
   .ai-set-layout { flex-direction: column; }
   .ai-set-nav { width: auto; flex-direction: row; padding: 8px 10px; border-inline-end: 0; border-bottom: 1px solid var(--color-border); scrollbar-width: none; }
+}
+
+/* 3D indicator: tap to spark, and the short closing moment (zero height, so it never shifts the chat) */
+.ai-agent-typing-brain[role="button"] { cursor: pointer; border-radius: 50%; -webkit-tap-highlight-color: transparent; }
+.ai-agent-typing-brain[role="button"]:focus-visible { outline: 2px solid #7c4dff; outline-offset: 2px; }
+.ai-agent-chat-messages>.ai-agent-brain-finish { position: relative; flex: none; height: 0; margin-top: -10px; overflow: visible; pointer-events: none; z-index: 1; }
+.ai-agent-brain-finish .ai-agent-typing-brain { position: absolute; bottom: 14px; inset-inline-start: 14px; }
+
+/* The composer "+" menu and its submenus answer instantly: no transitions or entrance animations */
+.ai-agent-dropdown-menu--more,
+.ai-agent-dropdown-menu--more *,
+.ai-agent-flyout.ai-plug-panel,
+.ai-agent-flyout.ai-plug-panel *:not(.ai-plug-skeleton__dot, .ai-plug-skeleton__bar) {
+  transition: none !important;
+  animation: none !important;
 }

@@ -653,6 +653,7 @@ function setChatPanelForPageKey(key, chatPanel) {
 // underneath is untouched (a running generation continues), Esc / the back button
 // close it and focus returns to `returnFocus` (the gear button when it was the opener).
 let activeSettingsLayer = null;
+let activeSettingsPanel = null;
 let activePluginsLayer = null;
 let activePluginsPanel = null;
 
@@ -689,8 +690,17 @@ function openPluginsView(anchor, returnFocus, target) {
   return layer;
 }
 
-function openSettingsView(anchor, options, onChange, returnFocus) {
-  if (activeSettingsLayer?.isOpen()) return activeSettingsLayer;
+// The composer menu opens a given settings section through this event.
+globalThis.window?.addEventListener?.("ai-agent:open-settings", (event) => {
+  const { anchor, section, onChange, ...options } = event.detail || {};
+  openSettingsView(anchor?.closest?.(".ai-agent-panel") || null, options, onChange, anchor, section);
+});
+
+function openSettingsView(anchor, options, onChange, returnFocus, section) {
+  if (activeSettingsLayer?.isOpen()) {
+    if (section) activeSettingsPanel?.showSection?.(section);
+    return activeSettingsLayer;
+  }
   let layer = null;
   const panel = createSettingsPanel({
     pageKey: options.pageKey,
@@ -699,7 +709,9 @@ function openSettingsView(anchor, options, onChange, returnFocus) {
     // model bar follow immediately (they live outside the view).
     onKeyChanged: onChange,
     onBack: () => layer?.close(),
+    section,
   });
+  activeSettingsPanel = panel;
   layer = openWindowLayer(anchor || activeWindow?.el, {
     content: panel,
     label: "الإعدادات",

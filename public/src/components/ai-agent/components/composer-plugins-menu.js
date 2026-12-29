@@ -2,10 +2,11 @@
 // components/composer-plugins-menu.js
 // Claude.ai-style cascading «إضافات» flyout menu for the composer "+" button:
 //   Level 2 (Plugins):  Search, Connectors (with monogram badges), Files,
-//                       scrollable Skills + MCP Prompts list, Manage footer
+//                       Connector skills, scrollable Skills list, Manage footer
 //   Level 3 (Connectors): MCP server rows with live pill toggle switches,
 //                         plus «وصول الأدوات» (Tool access) submenu
 //   Level 3 (Files):    Resources of connected MCP servers, grouped by server
+//   Level 3 (Connector skills): MCP prompts of enabled servers, grouped by server
 //   Level 4 (Tool access): Load tools when needed / Tools already loaded
 // On narrow viewports (< 680px), submenus drill in inside the same panel.
 // =============================================================================
@@ -137,7 +138,7 @@ export function createPluginsFlyout(anchorBtn, {
   root.addEventListener("click", (e) => e.stopPropagation());
 
   let query = "";
-  let drillView = null; // null | "connectors" | "files" | "tool-access" (mobile drill-in only)
+  let drillView = null; // null | "connectors" | "files" | "skills" | "tool-access" (mobile drill-in only)
   const childFlyouts = new Map(); // level -> { el, anchor, timer }
   let destroyed = false;
 
@@ -434,6 +435,43 @@ export function createPluginsFlyout(anchorBtn, {
     }
   };
 
+  const promptRow = (p) => {
+    const btn = el("button", "ai-plug-row ai-plug-row--item");
+    btn.type = "button";
+    btn.title = `${p.badge || "MCP"} · ${p.description || p.command}`;
+    const label = el("span", "ai-plug-row__label", p.label || p.promptName || p.command);
+    label.dir = "auto";
+    btn.append(serverBadge(p.badge || p.command), label);
+    btn.addEventListener("click", () => onInvoke?.(p.command));
+    return btn;
+  };
+
+  const buildSkillsContent = (panel, onBackMobile) => {
+    panel.replaceChildren();
+    if (onBackMobile) {
+      panel.append(buildBackRow(pick({ ar: "إضافات", en: "Add-ons" }), onBackMobile), divider());
+    }
+    const prompts = getMcpPromptActions(); // enabled connectors only
+    if (!prompts.length) {
+      panel.appendChild(el("div", "ai-plug-empty", listMcpServers().some(isMcpEnabled)
+        ? pick({ ar: "لا توجد مهارات من الموصلات المفعّلة.", en: "The enabled connectors have no skills." })
+        : pick({ ar: "لا توجد موصلات مفعّلة.", en: "No connectors enabled." })));
+      return;
+    }
+    const list = el("div", "ai-plug-scroll");
+    for (const serverId of new Set(prompts.map((p) => p.serverId))) {
+      const own = prompts.filter((p) => p.serverId === serverId);
+      const group = el("div", "ai-plug-res-group");
+      const heading = el("div", "ai-plug-section-label ai-plug-res-head");
+      const serverName = el("span", "", own[0].badge);
+      serverName.dir = "auto";
+      heading.append(serverBadge(own[0].badge, { small: true }), serverName);
+      group.append(heading, ...own.map(promptRow));
+      list.appendChild(group);
+    }
+    panel.appendChild(list);
+  };
+
   // Read-only list of what the agent can do on this page.
   const buildPageToolsContent = (panel, onBackMobile) => {
     panel.replaceChildren();
@@ -477,7 +515,8 @@ export function createPluginsFlyout(anchorBtn, {
     listEl.replaceChildren();
 
     const skills = getCachedSkillsSnapshot().filter((s) => matches(s.name, s.displayName, s.description));
-    const prompts = getMcpPromptActions().filter((p) => matches(p.command, p.label, p.description, p.badge));
+    // Connector skills live in their own submenu; only a search lists them here.
+    const prompts = query ? getMcpPromptActions().filter((p) => matches(p.command, p.label, p.description, p.badge)) : [];
     const matchingServers = query
       ? listMcpServers().filter((s) => isMcpInstalled(s) && matches(s.name, s.url))
       : [];
@@ -499,7 +538,7 @@ export function createPluginsFlyout(anchorBtn, {
       }
     }
 
-    for (const s of skills) {
+    const skillRow = (s) => {
       const btn = el("button", "ai-plug-row ai-plug-row--item");
       btn.type = "button";
       btn.title = s.description ? `/${s.name} — ${s.description}` : `/${s.name}`;
@@ -514,19 +553,16 @@ export function createPluginsFlyout(anchorBtn, {
         if (s.enabled === false) await setSkillEnabled(s.name, true);
         onInvoke?.(s.name);
       });
-      nodes.push(btn);
-    }
+      return btn;
+    };
 
-    for (const p of prompts) {
-      const btn = el("button", "ai-plug-row ai-plug-row--item");
-      btn.type = "button";
-      btn.title = `${p.badge || "MCP"} · ${p.description || p.command}`;
-      const label = el("span", "ai-plug-row__label", p.label || p.promptName || p.command);
-      label.dir = "auto";
-      btn.append(serverBadge(p.badge || p.command), label);
-      btn.addEventListener("click", () => onInvoke?.(p.command));
-      nodes.push(btn);
+    const builtIn = skills.filter((s) => s.builtIn);
+    const uploaded = skills.filter((s) => !s.builtIn);
+    if (builtIn.length) {
+      nodes.push(el("div", "ai-plug-section-label", "المهارات المدمجة"), ...builtIn.map(skillRow));
+      if (uploaded.length) nodes.push(divider()); // uploaded skills are not under the label
     }
+    nodes.push(...uploaded.map(skillRow), ...prompts.map(promptRow));
 
     if (nodes.length) listEl.append(...nodes);
     else listEl.appendChild(el("div", "ai-plug-empty", query ? "لا توجد نتائج مطابقة." : "لا توجد مهارات أو أوامر بعد."));
@@ -561,6 +597,11 @@ export function createPluginsFlyout(anchorBtn, {
       positionBeside(root, anchorBtn, { preferLeft: true, alignTop: false });
       return;
     }
+    if (isCompact() && drillView === "skills") {
+      buildSkillsContent(root, () => { drillView = null; renderMain(); });
+      positionBeside(root, anchorBtn, { preferLeft: true, alignTop: false });
+      return;
+    }
     if (isCompact() && drillView === "tool-access") {
       buildToolAccessContent(root, () => { drillView = "connectors"; renderMain(); });
       positionBeside(root, anchorBtn, { preferLeft: true, alignTop: false });
@@ -584,7 +625,7 @@ export function createPluginsFlyout(anchorBtn, {
     });
     searchWrap.appendChild(searchInput);
 
-    // Top submenu entries (Connectors + Files)
+    // Top submenu entries (Connectors, connector files and skills)
     const navGroup = el("div", "ai-plug-nav");
     navGroup.hidden = Boolean(query);
 
@@ -609,7 +650,7 @@ export function createPluginsFlyout(anchorBtn, {
     filesBtn.type = "button";
     filesBtn.append(
       iconBox(ICON_FILES),
-      el("span", "ai-plug-row__label", "الملفات"),
+      el("span", "ai-plug-row__label", "ملفات الموصلات"),
       iconBox(ICON_CHEVRON_LEFT, "ai-plug-row__end"),
     );
     bindSubmenuRow(
@@ -620,7 +661,16 @@ export function createPluginsFlyout(anchorBtn, {
       "files",
     );
 
-    navGroup.append(connectorsBtn, filesBtn);
+    const skillsBtn = el("button", "ai-plug-row ai-plug-row--sub");
+    skillsBtn.type = "button";
+    skillsBtn.append(
+      iconBox(ICON_SKILL),
+      el("span", "ai-plug-row__label", "مهارات الموصلات"),
+      iconBox(ICON_CHEVRON_LEFT, "ai-plug-row__end"),
+    );
+    bindSubmenuRow(skillsBtn, 2, "ai-plug-panel--skills", (sub) => buildSkillsContent(sub, null), "skills");
+
+    navGroup.append(connectorsBtn, filesBtn, skillsBtn);
     if (pageTools.length) {
       const toolsBtn = el("button", "ai-plug-row ai-plug-row--sub");
       toolsBtn.type = "button";

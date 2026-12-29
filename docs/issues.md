@@ -28,13 +28,14 @@ Issues in here have to be studies and tested well, then turned into a plan, befo
 
 ---
 
+* **The 3D activity indicator fallback**: The fallback is currently a different icon, which is weird and looks like a visual bug, the fallback should be the brain icon itself: public\assets\images\ai-agent.svg
 * **Fix HTML, CSS, & JS File Preview**: When the Agent creates a `.html` file, and the users clicks, the preview that opens on the side renders the it, but but it doesn't show if it has runtime errors or not.
-* **Improve the More Menu `.ai-agent-more-btn`**:
-  * Add a small label the built-in skills `ai-plug-scroll`.
-  * Change the label of the submenu from "الملفات" to "ملفات الموصلات".
-  * Make the custom skills (from the custom connectors) under one submenu "مهارات الموصلات", like the "ملفات الموصلات" submenu.
-  * Add a button to view memory "الذاكرة" that sends to the memory section in settings.
-  * Remove the slow and annoying hover transition/effect from buttons on the submenu, I really dislike slow hover transitions/effects on buttons, make them as fast as programatically possible.
+* **Update The Recommended Prompts**: They are extremely outdated, way before most of the new features where even added. `public\src\components\ai-agent\ai-agent-suggested-prompts.js`
+* **Remove a Useless Part**: Remove the useless "ai-agent-created-item-outline" from cards, it's useless, and it makes the card fat and not beautiful.
+* **Weird UI**: 
+  * The AI Agent thinking/activity 
+  * In typical AI Agent Interfaces, e.g., Gemini, Antigravity, VS Code, or Claude Code, `ai-agent-typing` and `ai-agent-thinking` are the same or in the same row.
+  * I might be wrong, so double check, or do the best practice and impress me with your perfection.
 
 ### Notebook Page
 * HTML/JS.
