@@ -32,7 +32,30 @@ export function enabledPlugins() {
   }
 }
 export const isPluginEnabled = (id) => enabledPlugins().includes(id);
+
+// Installed = added to the agent's connectors. A plugin enabled before this state existed counts as installed.
+const INSTALLED_KEY = "basmagi:ai:installed-plugins";
+function storedInstalled() {
+  try {
+    const ids = JSON.parse(localStorage.getItem(INSTALLED_KEY) || "[]");
+    return Array.isArray(ids) ? ids.filter((id) => getCodePlugin(id)) : [];
+  } catch {
+    return [];
+  }
+}
+export const isPluginInstalled = (id) => isPluginEnabled(id) || storedInstalled().includes(id);
+export function setPluginInstalled(id, on) {
+  if (!on) setPluginEnabled(id, false);
+  const ids = storedInstalled().filter((x) => x !== id);
+  if (on) ids.push(id);
+  try { localStorage.setItem(INSTALLED_KEY, JSON.stringify(ids)); } catch { /* private mode */ }
+}
+
 export function setPluginEnabled(id, on) {
+  // Turning a plugin off keeps it installed.
+  if (!on && isPluginEnabled(id) && !storedInstalled().includes(id)) {
+    try { localStorage.setItem(INSTALLED_KEY, JSON.stringify([...storedInstalled(), id])); } catch { /* private mode */ }
+  }
   const ids = enabledPlugins().filter((x) => x !== id);
   if (on) ids.push(id);
   try { localStorage.setItem(KEY, JSON.stringify(ids)); } catch { /* private mode */ }
@@ -50,7 +73,7 @@ export async function pluginDownload(id) {
 export function describeSuggestion(input) {
   const plugin = getCodePlugin(input?.plugin);
   if (!plugin) return `Unknown plugin. Valid ids: ${CODE_PLUGINS.map((p) => p.id).join(", ")}.`;
-  const state = isPluginEnabled(plugin.id) ? "The user already turned it on." : "A card was shown; only the user can turn it on or download it.";
+  const state = isPluginEnabled(plugin.id) ? "The user already turned it on." : "A card was shown; only the user can install it and turn it on.";
   const ready = plugin.ready ? "" : " Running code in chat with this plugin is not available yet (coming in an update): tell the user that, and do not claim to have run anything.";
   const use = plugin.ready && isPluginEnabled(plugin.id) ? ` Use run_${plugin.id} to run code.` : "";
   return `${plugin.name} plugin. ${state}${ready}${use}`;

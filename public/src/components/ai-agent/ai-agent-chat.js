@@ -91,6 +91,7 @@ import { attachmentHydrationResolvers, invalidateAttachmentLookups } from "./ai-
 import { createExportHelpers, escapeHtml } from "./core/chat-export.js";
 import { createMessageRenderer } from "./core/chat-rendering.js";
 import { createChatSettings } from "./core/chat-settings.js";
+import { createTypingBrain } from "./core/typing-brain.js";
 import { ATTACHMENT_FILE_ICON_SVG, ATTACHMENT_QUIZ_ICON_SVG, ATTACHMENT_COURSE_ICON_SVG, ATTACHMENT_FOLDER_ICON_SVG, ATTACHMENT_LESSON_ICON_SVG, ATTACHMENT_NOTEBOOK_ICON_SVG, ATTACHMENT_YOUTUBE_ICON_SVG, ATTACHMENT_REMOVE_ICON_SVG, expandPlatformAttachment, iconForAttachment, labelForAttachment } from "./core/chat-attachments.js";
 import { prependUndoNotes } from "./core/undo.js";
 import { createPluginsFlyout } from "./components/composer-plugins-menu.js";
@@ -1741,6 +1742,7 @@ export function createChatPanel(options = {}) {
    * 4. Guaranteed cleanup: clear() removes all .ai-agent-typing nodes unconditionally,
    *    guarding against any orphaned elements across turns, errors, or closes/reopens.
    */
+  const typingBrain = createTypingBrain();
   const typingController = (function createTypingController() {
     let activeEl = null;
     let iconEl = null;
@@ -1839,7 +1841,7 @@ export function createChatPanel(options = {}) {
           stepEl.style.display = "none";
         }
 
-        iconEl.innerHTML = kind === "tool" ? TYPING_TOOL_ICON_SVG : TYPING_THINKING_ICON_SVG;
+        if (!typingBrain.attach(iconEl, kind)) iconEl.innerHTML = kind === "tool" ? TYPING_TOOL_ICON_SVG : TYPING_THINKING_ICON_SVG;
         activeEl.classList.toggle("ai-agent-typing--tool", kind === "tool");
         activeEl.classList.toggle("ai-agent-typing--retrying", kind === "retrying");
         if (!ticking) messagesEl.scrollTop = messagesEl.scrollHeight;

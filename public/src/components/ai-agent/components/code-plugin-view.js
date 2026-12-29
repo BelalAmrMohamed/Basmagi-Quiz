@@ -1,7 +1,8 @@
-// Rows, detail view and chat card of the built-in code plugins (see core/code-plugins.js).
-import { CODE_PLUGINS, CPP_ONLINE_NOTE, getCodePlugin, isPluginEnabled, setPluginEnabled, pluginDownload } from "../core/code-plugins.js";
+// Detail view and chat card of the built-in code plugins (see core/code-plugins.js).
+import { CPP_ONLINE_NOTE, getCodePlugin, isPluginEnabled, setPluginEnabled, isPluginInstalled, setPluginInstalled, pluginDownload } from "../core/code-plugins.js";
 import { PY_PACKS, installedPacks, downloadPack, deletePack, withRequired } from "../../../shared/python-packs.js";
 import { downloadSqlEngine, deleteSqlEngine, SQL_DOWNLOAD, SQL_UNPACKED } from "../../../shared/sql-engine.js";
+import { stateBadge } from "./plugin-state.js";
 import { downloadWasmAssets, deleteWasmCache, TOTAL_WASM_DOWNLOAD, TOTAL_WASM_SIZE } from "../../../shared/cpp-wasm-cache.js";
 
 const mb = (bytes) => `${Math.round(bytes / 1e6)} م.ب`;
@@ -21,48 +22,24 @@ function button(text, onClick, primary = false) {
   return b;
 }
 
-/** Turns a plugin on if nothing has to be downloaded first; otherwise returns false (show the offer). */
+/** Turns an installed plugin on; returns false when something still has to be downloaded (show the offer). */
 export async function enableIfReady(id) {
-  if (!(await pluginDownload(id)).installed) return false;
+  // C++ installed without its compiler runs on the online one, which the user accepted at install time.
+  const ready = (id === "cpp" && isPluginInstalled(id)) || (await pluginDownload(id)).installed;
+  if (!ready) return false;
   setPluginEnabled(id, true);
   return true;
 }
 
-export function codePluginRow(plugin, { onOpen, onChanged }) {
-  const row = el("article", `ai-agent-plugin-card${isPluginEnabled(plugin.id) ? "" : " is-disabled"}`);
-  const info = el("div", "ai-agent-plugin-card__info");
-  const names = el("div", "ai-agent-plugin-card__name-row");
-  names.append(el("h3", "ai-agent-plugin-card__name", plugin.name), el("span", "ai-agent-plugins__badge", "تشغيل كود"));
-  info.append(names, el("p", "ai-agent-plugin-card__desc", plugin.description));
-  const controls = el("div", "ai-agent-plugin-card__controls");
-  const label = el("label", "ai-agent-plugins__switch");
-  label.addEventListener("click", (e) => e.stopPropagation());
-  const box = el("input");
-  box.type = "checkbox";
-  box.checked = isPluginEnabled(plugin.id);
-  box.setAttribute("aria-label", `تفعيل ${plugin.name}`);
-  box.addEventListener("change", async () => {
-    if (!box.checked) setPluginEnabled(plugin.id, false);
-    else if (!(await enableIfReady(plugin.id))) { box.checked = false; return onOpen(true); }
-    row.classList.toggle("is-disabled", !box.checked);
-    onChanged?.();
-  });
-  label.append(box, el("span", "ai-agent-plugins__slider"));
-  controls.append(label);
-  row.append(el("div", "ai-agent-plugin-card__icon", plugin.icon), info, controls);
-  row.addEventListener("click", () => onOpen(false));
-  return row;
-}
-
-/** `state.offer` is set when the user tried to turn the plugin on before downloading. */
+/** `state.offer` is set while the plugin waits for its download before it can be installed. */
 export function renderCodePluginDetail(host, id, state, { notify, onChanged }) {
   const plugin = getCodePlugin(id);
   const box = el("div", "ai-agent-skill-detail ai-agent-code-plugin");
   host.replaceChildren(box);
   const redraw = () => { if (box.isConnected) void draw(); };
 
-  const enable = () => { setPluginEnabled(id, true); state.offer = false; onChanged?.(); };
-  const useOnline = () => { enable(); notify("warn", CPP_ONLINE_NOTE); redraw(); };
+  const install = () => { setPluginInstalled(id, true); state.offer = false; onChanged?.(); };
+  const useOnline = () => { install(); notify("warn", CPP_ONLINE_NOTE); redraw(); };
 
   async function start(key, run) {
     const task = { percent: 0, abort: new AbortController(), redraw };
@@ -71,11 +48,11 @@ export function renderCodePluginDetail(host, id, state, { notify, onChanged }) {
     const progress = (percent) => { if (percent !== task.percent) { task.percent = percent; task.redraw(); } };
     try {
       await run(progress, task.abort.signal);
-      if (state.offer) enable();
+      if (state.offer) install();
       notify("ok", "اكتمل التنزيل.");
     } catch (error) {
       if (!task.abort.signal.aborted) notify("err", `فشل التنزيل: ${error?.message || error}`);
-      else if (id === "cpp" && state.offer) { enable(); notify("warn", CPP_ONLINE_NOTE); }
+      else if (id === "cpp" && state.offer) { install(); notify("warn", CPP_ONLINE_NOTE); }
     }
     downloads.delete(key);
     task.redraw();
@@ -99,26 +76,38 @@ export function renderCodePluginDetail(host, id, state, { notify, onChanged }) {
   async function draw() {
     const status = await pluginDownload(id);
     const packs = id === "python" ? await installedPacks() : [];
-    const nodes = [el("p", "", plugin.description)];
-    if (!plugin.ready) nodes.push(el("p", "ai-agent-code-plugin__note", "التشغيل داخل المحادثة يصل في تحديث قريب. يمكنك تجهيز الإضافة من الآن."));
+    const installed = isPluginInstalled(id);
     const enabled = isPluginEnabled(id);
+    const nodes = [stateBadge(installed, enabled), el("p", "", plugin.description)];
+    if (!plugin.ready) nodes.push(el("p", "ai-agent-code-plugin__note", "التشغيل داخل المحادثة يصل في تحديث قريب. يمكنك تجهيز الإضافة من الآن."));
+    const actions = el("div", "ai-plg-actions");
     if (state.offer && !status.installed) {
-      nodes.push(el("p", "ai-agent-code-plugin__note", id === "cpp" ? "نزّل المترجم لتشغيل أسرع داخل المتصفح، أو ألغِ لاستخدام المترجم عبر الإنترنت." : `تحتاج هذه الإضافة إلى تنزيل ${plugin.name} قبل تفعيلها.`));
-      nodes.push(button("إلغاء", () => {
+      nodes.push(el("p", "ai-agent-code-plugin__note", id === "cpp" ? "نزّل المترجم لتشغيل أسرع داخل المتصفح، أو ألغِ لاستخدام المترجم عبر الإنترنت." : `تحتاج هذه الإضافة إلى تنزيل ${plugin.name} لإكمال التثبيت.`));
+      actions.append(button("إلغاء", () => {
         downloads.get(id === "python" ? "basic" : id)?.abort.abort();
         if (id === "cpp") return useOnline();
         state.offer = false;
         redraw();
       }));
-    } else {
-      nodes.push(button(enabled ? "إيقاف الإضافة" : "تفعيل الإضافة", async () => {
-        if (enabled) setPluginEnabled(id, false);
-        else if (!(await enableIfReady(id))) state.offer = true;
-        onChanged?.();
+    } else if (!installed) {
+      actions.append(button("تثبيت", async () => {
+        if ((await pluginDownload(id)).installed) install();
+        else state.offer = true;
         redraw();
-      }, !enabled));
-      if (enabled && id === "cpp" && !status.installed) nodes.push(el("p", "ai-agent-code-plugin__note", CPP_ONLINE_NOTE));
+      }, true));
+    } else {
+      actions.append(
+        button(enabled ? "إيقاف" : "تفعيل", async () => {
+          if (enabled) setPluginEnabled(id, false);
+          else if (!(await enableIfReady(id))) state.offer = true;
+          onChanged?.();
+          redraw();
+        }, !enabled),
+        button("إلغاء التثبيت", () => { setPluginInstalled(id, false); onChanged?.(); redraw(); }),
+      );
     }
+    nodes.push(actions);
+    if (installed && id === "cpp" && !status.installed) nodes.push(el("p", "ai-agent-code-plugin__note", CPP_ONLINE_NOTE));
     if (id === "matlab") nodes.push(el("p", "", "لا تحتاج إلى أي تنزيل."));
     if (id === "cpp") {
       nodes.push(row({ key: "cpp", title: "المترجم المحلي", download: TOTAL_WASM_DOWNLOAD, unpacked: TOTAL_WASM_SIZE, installed: status.installed,

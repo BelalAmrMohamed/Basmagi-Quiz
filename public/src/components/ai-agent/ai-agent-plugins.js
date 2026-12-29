@@ -1,7 +1,7 @@
 // =============================================================================
 // public/src/components/ai-agent/ai-agent-plugins.js
 // In-window "Plugins & Skills" hub modeled on Claude.ai's /plugins view:
-// - Search + filter pills (الكل / الموصلات / المهارات)
+// - Tabs (المثبّتة / استكشاف / المهارات) + search; every plugin is Not installed -> Installed -> Enabled
 // - Add buttons: custom MCP server + upload .skill / SKILL.md
 // - Custom MCP Connector wizard with automatic auth discovery (No Auth / API Key / OAuth)
 // - Connector detail view: Overview tab + Permissions tab (sorted by Read-only,
@@ -13,7 +13,10 @@
 import { createConnectorBadge } from "./core/connector-icon.js";
 import { parseSkillFile } from "./core/skill-parser.js";
 import { CODE_PLUGINS } from "./core/code-plugins.js";
-import { codePluginRow, renderCodePluginDetail } from "./components/code-plugin-view.js";
+import { isPluginInstalled, isPluginEnabled, setPluginEnabled, setPluginInstalled, pluginDownload } from "./core/code-plugins.js";
+import { enableIfReady, renderCodePluginDetail } from "./components/code-plugin-view.js";
+import { stateBadge } from "./components/plugin-state.js";
+import { installConnector, enableConnector, isConnected } from "./core/connector-lifecycle.js";
 import {
   listAllSkills,
   saveCustomSkill,
@@ -30,9 +33,14 @@ import {
   setBulkMcpCategoryPermission,
   getMcpToolPermission,
   deleteMcpServer,
-  probeMcpServer,
   syncMcpServer,
   slugifyServerName,
+  saveMcpServer,
+  signOutMcpServer,
+  uninstallMcpServer,
+  isMcpInstalled,
+  isMcpEnabled,
+  hasMcpSignIn,
 } from "./core/mcp-store.js";
 
 const BACK_ICON = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>`;
@@ -61,13 +69,15 @@ export function createPluginsPanel({ onBack, onChanged, target } = {}) {
 
   let skills = [];
   let servers = listMcpServers();
-  let filter = "all"; // "all" | "connectors" | "skills"
+  let filter = "installed"; // "installed" | "discover" | "skills"
   let query = "";
   let view = "list"; // "list" | "add-mcp" | "skill-detail" | "mcp-detail"
   let selectedSkill = null;
   let selectedServerId = null;
   let codePlugin = { id: "", offer: false };
   let mcpTab = "overview"; // "overview" | "permissions"
+  let signInPrompt = null; // { id, needsKey?, needsClientId?, message } — what enabling still needs
+  let signInAbort = null;
   let notice = null;
 
   const fileInput = document.createElement("input");
@@ -99,7 +109,7 @@ export function createPluginsPanel({ onBack, onChanged, target } = {}) {
   const addMcpBtn = document.createElement("button");
   addMcpBtn.type = "button";
   addMcpBtn.className = "ai-agent-plugins__sec-btn";
-  addMcpBtn.innerHTML = `${PLUG_ICON}<span>إضافة MCP</span>`;
+  addMcpBtn.innerHTML = `${PLUG_ICON}<span>موصّل مخصص</span>`;
   addMcpBtn.addEventListener("click", () => {
     view = "add-mcp";
     render();
@@ -132,8 +142,8 @@ export function createPluginsPanel({ onBack, onChanged, target } = {}) {
   const pillsWrap = document.createElement("div");
   pillsWrap.className = "ai-agent-plugins__pills";
   const pillDefs = [
-    { id: "all", label: "الكل" },
-    { id: "connectors", label: "الموصلات (MCP)" },
+    { id: "installed", label: "المثبّتة" },
+    { id: "discover", label: "استكشاف" },
     { id: "skills", label: "المهارات" },
   ];
   const pillBtns = pillDefs.map((p) => {
@@ -229,141 +239,95 @@ export function createPluginsPanel({ onBack, onChanged, target } = {}) {
     urlInput.placeholder = "https://example.com/mcp";
     urlField.appendChild(urlInput);
 
-    const authSection = document.createElement("div");
-    authSection.className = "ai-agent-mcp-form__auth";
-    authSection.hidden = true;
-
-    const authHint = document.createElement("p");
-    authHint.className = "ai-agent-mcp-form__auth-hint";
-    authSection.appendChild(authHint);
-
-    const headerField = document.createElement("label");
-    headerField.className = "ai-agent-mcp-form__field";
-    headerField.innerHTML = `<span>اسم الترويسة (Header)</span>`;
-    const headerInput = document.createElement("input");
-    headerInput.type = "text";
-    headerInput.dir = "ltr";
-    headerInput.value = "Authorization";
-    headerField.appendChild(headerInput);
-
-    const valField = document.createElement("label");
-    valField.className = "ai-agent-mcp-form__field";
-    valField.innerHTML = `<span>قيمة المفتاح (مثال: Bearer sk-...)</span>`;
-    const valInput = document.createElement("input");
-    valInput.type = "password";
-    valInput.dir = "ltr";
-    valInput.placeholder = "Bearer ...";
-    valField.appendChild(valInput);
-    authSection.append(headerField, valField);
-
-    const probeResultEl = document.createElement("div");
-    probeResultEl.className = "ai-agent-mcp-form__status";
-    probeResultEl.hidden = true;
-
     const actions = document.createElement("div");
     actions.className = "ai-agent-mcp-form__actions";
-    const probeBtn = document.createElement("button");
-    probeBtn.type = "button";
-    probeBtn.className = "ai-agent-plugins__sec-btn";
-    probeBtn.textContent = "فحص نوع المصادقة";
-
     const connectBtn = document.createElement("button");
     connectBtn.type = "submit";
     connectBtn.className = "ai-agent-plugins__add-btn";
-    connectBtn.textContent = "اتصال واكتشاف الأدوات";
-    actions.append(probeBtn, connectBtn);
-
-    let detectedAuth = "none";
-
-    async function doProbe() {
-      const url = urlInput.value.trim();
-      if (!url) {
-        showNotice("err", "أدخل رابط الخادم أولاً.");
-        return;
-      }
-      probeBtn.disabled = true;
-      probeResultEl.hidden = false;
-      probeResultEl.textContent = "جاري فحص الخادم…";
-      try {
-        const res = await probeMcpServer({
-          url,
-          authHeader: authSection.hidden ? "" : headerInput.value.trim(),
-          authValue: authSection.hidden ? "" : valInput.value.trim(),
-        });
-        detectedAuth = res.authType || "none";
-        if (res.ok) {
-          probeResultEl.dataset.kind = "ok";
-          probeResultEl.textContent = `✓ متصل · نوع المصادقة: ${AUTH_LABELS[detectedAuth] || detectedAuth}${res.serverInfo?.name ? ` · ${res.serverInfo.name}` : ""}`;
-        } else if (detectedAuth === "api_key") {
-          probeResultEl.dataset.kind = "warn";
-          probeResultEl.textContent = "يتطلب هذا الخادم مفتاح API أو ترويسة مصادقة.";
-          authHint.textContent = "أدخل ترويسة المصادقة (تُحفظ محلياً في متصفحك فقط، ولا تُرسل لقاعدة بياناتنا).";
-          authSection.hidden = false;
-        } else if (detectedAuth === "oauth") {
-          probeResultEl.dataset.kind = "warn";
-          probeResultEl.textContent = "تم اكتشاف خادم محمي بـ OAuth (تسجيل دخول تفاعلي). يمكنك حالياً تجربة Bearer Token يدوياً إذا كان الخادم يدعمه.";
-          authHint.textContent = "إدخال رمز الوصول (Bearer Token) اختيارياً:";
-          authSection.hidden = false;
-        } else {
-          probeResultEl.dataset.kind = "err";
-          probeResultEl.textContent = res.error || "تعذر فحص الخادم.";
-        }
-      } catch (err) {
-        probeResultEl.dataset.kind = "err";
-        probeResultEl.textContent = err?.message || "تعذر فحص الخادم.";
-      } finally {
-        probeBtn.disabled = false;
-      }
-    }
-
-    probeBtn.addEventListener("click", doProbe);
+    connectBtn.textContent = "تثبيت";
+    actions.append(connectBtn);
+    const hint = document.createElement("p");
+    hint.className = "ai-agent-mcp-hint";
+    hint.textContent = "بعد التثبيت اضغط «تفعيل» لتسجيل الدخول (إن لزم) واكتشاف الأدوات.";
 
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
       const name = nameInput.value.trim();
       const url = urlInput.value.trim();
       if (!name || !url) return;
+      if (!/^https:\/\//i.test(url)) return showNotice("err", "يُسمح فقط بروابط HTTPS.");
       connectBtn.disabled = true;
-      connectBtn.textContent = "جاري الاتصال…";
-      try {
-        const draft = {
-          id: `mcp:${Date.now()}`,
-          name,
-          slug: slugifyServerName(name),
-          url,
-          enabled: true,
-          authType: detectedAuth,
-          authHeader: authSection.hidden ? "" : headerInput.value.trim(),
-          authValue: authSection.hidden ? "" : valInput.value.trim(),
-          tools: [],
-          prompts: [],
-          toolPermissions: {},
-        };
-        const saved = await syncMcpServer(draft);
-        servers = listMcpServers();
-        onChanged?.();
-        showNotice("ok", `تم الاتصال بـ «${saved.name}» واكتشاف ${saved.tools.length} أداة و${saved.prompts.length} أمر (Prompt).`);
-        selectedServerId = saved.id;
-        mcpTab = "overview";
-        view = "mcp-detail";
-        render();
-      } catch (err) {
-        if (err?.authType === "api_key" || err?.authType === "oauth") {
-          detectedAuth = err.authType;
-          authHint.textContent = err.authType === "oauth"
-            ? "يتطلب هذا الخادم OAuth (يمكنك تجربة رمز Bearer Token يدوياً):"
-            : "يتطلب هذا الخادم مفتاح API أو ترويسة Authorization:";
-          authSection.hidden = false;
-        }
-        showNotice("err", err?.message || "تعذر الاتصال بخادم MCP.");
-      } finally {
-        connectBtn.disabled = false;
-        connectBtn.textContent = "اتصال واكتشاف الأدوات";
-      }
+      connectBtn.textContent = "جارٍ التثبيت…";
+      const draft = { id: `mcp:${Date.now()}`, name, slug: slugifyServerName(name), url, installed: false, enabled: false, tools: [], prompts: [], toolPermissions: {} };
+      saveMcpServer(draft);
+      await installConnector(draft.id);
+      servers = listMcpServers();
+      onChanged?.();
+      selectedServerId = draft.id;
+      mcpTab = "overview";
+      view = "mcp-detail";
+      render();
     });
 
-    form.append(intro, nameField, urlField, authSection, probeResultEl, actions);
+    form.append(intro, nameField, urlField, hint, actions);
     content.appendChild(form);
+  }
+
+  /** Enable (and sign in) a connector from a click. On a missing key or client ID, its page asks for it. */
+  async function turnOn(server, credentials = {}, control) {
+    signInPrompt = null;
+    signInAbort?.abort();
+    signInAbort = new AbortController();
+    if (control) control.disabled = true;
+    showNotice("warn", "جارٍ الاتصال… أكمل تسجيل الدخول في النافذة الصغيرة إن ظهرت.");
+    try {
+      const saved = await enableConnector(server.id, { ...credentials, signal: signInAbort.signal });
+      showNotice("ok", `تم تفعيل «${saved.name}» (${(saved.tools || []).length} أداة).`);
+    } catch (err) {
+      signInPrompt = { id: server.id, needsKey: err?.needsKey, needsClientId: err?.needsClientId };
+      selectedServerId = server.id;
+      mcpTab = "overview";
+      view = "mcp-detail";
+      showNotice("err", err?.message || "تعذر تفعيل الموصّل.");
+    }
+    servers = listMcpServers();
+    onChanged?.();
+    render();
+  }
+
+  /** The key / client ID form shown after enabling asked for one. */
+  function credentialsForm(server) {
+    const form = document.createElement("form");
+    form.className = "ai-agent-mcp-form";
+    const field = (label, value, type = "text") => {
+      const wrap = document.createElement("label");
+      wrap.className = "ai-agent-mcp-form__field";
+      const span = document.createElement("span");
+      span.textContent = label;
+      const input = document.createElement("input");
+      input.type = type;
+      input.dir = "ltr";
+      input.required = true;
+      input.value = value;
+      wrap.append(span, input);
+      form.appendChild(wrap);
+      return input;
+    };
+    const byClient = signInPrompt.needsClientId;
+    const header = byClient ? null : field("اسم الترويسة (Header)", server.authHeader || "Authorization");
+    const value = byClient ? field("Client ID", "") : field("قيمة المفتاح (مثال: Bearer sk-...)", "", "password");
+    const submit = document.createElement("button");
+    submit.type = "submit";
+    submit.className = "ai-agent-plugins__add-btn";
+    submit.textContent = byClient ? "تسجيل الدخول" : "حفظ وتفعيل";
+    form.appendChild(submit);
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const text = value.value.trim();
+      if (!text) return;
+      void turnOn(server, byClient ? { clientId: text } : { authHeader: header.value.trim(), authValue: text }, submit);
+    });
+    return form;
   }
 
   // ── MCP Connector Detail View (Overview + Permissions tabs) ───────────────
@@ -405,7 +369,7 @@ export function createPluginsPanel({ onBack, onChanged, target } = {}) {
       metaGrid.innerHTML = `
         <div class="ai-agent-mcp-meta-card">
           <span class="ai-agent-mcp-meta-label">الحالة</span>
-          <strong class="ai-agent-mcp-meta-val">${server.status === "connected" ? "متصل" : "غير متصل"}</strong>
+          <strong class="ai-agent-mcp-meta-val">${server.status === "connected" ? (server.oauth ? "متصل · تم تسجيل الدخول" : "متصل") : "غير متصل"}</strong>
         </div>
         <div class="ai-agent-mcp-meta-card">
           <span class="ai-agent-mcp-meta-label">المصادقة</span>
@@ -419,60 +383,49 @@ export function createPluginsPanel({ onBack, onChanged, target } = {}) {
       wrap.appendChild(metaGrid);
 
       const actionBar = document.createElement("div");
-      actionBar.className = "ai-agent-skill-detail__actions";
-
-      const switchLabel = document.createElement("label");
-      switchLabel.className = "ai-agent-plugins__switch";
-      const cb = document.createElement("input");
-      cb.type = "checkbox";
-      cb.checked = server.enabled !== false;
-      const slider = document.createElement("span");
-      slider.className = "ai-agent-plugins__slider";
-      const lbl = document.createElement("span");
-      lbl.textContent = cb.checked ? "مفعّل" : "معطّل";
-      cb.addEventListener("change", () => {
-        setMcpServerEnabled(server.id, cb.checked);
-        servers = listMcpServers();
-        lbl.textContent = cb.checked ? "مفعّل" : "معطّل";
-        onChanged?.();
-      });
-      switchLabel.append(cb, slider, lbl);
-
-      const rightBtns = document.createElement("div");
-      rightBtns.className = "ai-agent-mcp-detail__btns";
-      const syncBtn = document.createElement("button");
-      syncBtn.type = "button";
-      syncBtn.className = "ai-agent-plugins__sec-btn";
-      syncBtn.innerHTML = `${REFRESH_ICON}<span>تحديث الأدوات</span>`;
-      syncBtn.addEventListener("click", async () => {
-        syncBtn.disabled = true;
-        try {
-          const updated = await syncMcpServer(server);
-          servers = listMcpServers();
-          showNotice("ok", `تم التحديث: ${updated.tools.length} أداة و${updated.prompts.length} Prompt.`);
-          renderMcpDetail(updated);
-        } catch (err) {
-          showNotice("err", err?.message || "تعذر تحديث الموصّل.");
-        } finally {
-          syncBtn.disabled = false;
+      actionBar.className = "ai-plg-actions";
+      const action = (text, onClick, className = "ai-agent-plugins__sec-btn") => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = className;
+        b.textContent = text;
+        b.addEventListener("click", () => onClick(b));
+        actionBar.appendChild(b);
+        return b;
+      };
+      const refresh = () => { servers = listMcpServers(); onChanged?.(); render(); };
+      const installed = isMcpInstalled(server);
+      const enabled = isMcpEnabled(server);
+      actionBar.appendChild(stateBadge(installed, enabled));
+      if (!installed) {
+        action("تثبيت", async (b) => { b.disabled = true; await installConnector(server.id); refresh(); }, "ai-agent-plugins__add-btn");
+      } else {
+        if (enabled) action("إيقاف", () => { setMcpServerEnabled(server.id, false); refresh(); });
+        else action("تفعيل", (b) => void turnOn(server, {}, b), "ai-agent-plugins__add-btn");
+        if (server.status === "connected") {
+          action("تحديث الأدوات", async (b) => {
+            b.disabled = true;
+            try {
+              const updated = await syncMcpServer(server);
+              showNotice("ok", `تم التحديث: ${updated.tools.length} أداة و${updated.prompts.length} Prompt.`);
+              refresh();
+            } catch (err) {
+              b.disabled = false;
+              showNotice("err", err?.message || "تعذر تحديث الموصّل.");
+            }
+          });
         }
-      });
-
-      const delBtn = document.createElement("button");
-      delBtn.type = "button";
-      delBtn.className = "ai-agent-plugins__delete-btn";
-      delBtn.innerHTML = `${TRASH_ICON}<span>إزالة</span>`;
-      delBtn.addEventListener("click", () => {
+        if (hasMcpSignIn(server)) action("تسجيل الخروج", () => { signOutMcpServer(server.id); refresh(); });
+        action("إلغاء التثبيت", () => { uninstallMcpServer(server.id); refresh(); });
+      }
+      action("حذف", () => {
         deleteMcpServer(server.id);
-        servers = listMcpServers();
         view = "list";
         selectedServerId = null;
-        onChanged?.();
-        render();
-      });
-      rightBtns.append(syncBtn, delBtn);
-      actionBar.append(switchLabel, rightBtns);
+        refresh();
+      }, "ai-agent-plugins__delete-btn");
       wrap.appendChild(actionBar);
+      if (signInPrompt?.id === server.id && (signInPrompt.needsKey || signInPrompt.needsClientId)) wrap.appendChild(credentialsForm(server));
 
       // Exposed Prompts
       const promptsTitle = document.createElement("div");
@@ -717,92 +670,150 @@ export function createPluginsPanel({ onBack, onChanged, target } = {}) {
   function renderCodePlugin() {
     toolbar.hidden = true;
     titleEl.textContent = CODE_PLUGINS.find((x) => x.id === codePlugin.id).name;
+    content.replaceChildren();
     renderCodePluginDetail(content, codePlugin.id, codePlugin, { notify: showNotice, onChanged });
   }
+
+  function openItem(next) {
+    if (next.pluginId) {
+      codePlugin = { id: next.pluginId, offer: Boolean(next.offer) };
+      view = "code-plugin";
+    } else {
+      selectedServerId = next.serverId;
+      mcpTab = "overview";
+      view = "mcp-detail";
+    }
+    render();
+  }
+
+  /** One row of the installed / discover tabs: enable switch when installed, "install" button when not. */
+  function pluginCard({ icon, name, tag, description, installed, enabled, onOpen, onToggle, onInstall }) {
+    const row = document.createElement("article");
+    row.className = `ai-agent-plugin-card${installed && !enabled ? " is-disabled" : ""}`;
+    const iconBox = document.createElement("div");
+    iconBox.className = "ai-agent-plugin-card__icon";
+    iconBox.append(icon);
+    const info = document.createElement("div");
+    info.className = "ai-agent-plugin-card__info";
+    const nameRow = document.createElement("div");
+    nameRow.className = "ai-agent-plugin-card__name-row";
+    const title = document.createElement("h3");
+    title.className = "ai-agent-plugin-card__name";
+    title.dir = "auto";
+    title.textContent = name;
+    const badge = document.createElement("span");
+    badge.className = "ai-agent-plugins__badge";
+    badge.textContent = tag;
+    nameRow.append(title, badge, stateBadge(installed, enabled));
+    const desc = document.createElement("p");
+    desc.className = "ai-agent-plugin-card__desc";
+    desc.dir = "auto";
+    desc.textContent = description;
+    info.append(nameRow, desc);
+    const controls = document.createElement("div");
+    controls.className = "ai-agent-plugin-card__controls";
+    controls.addEventListener("click", (e) => e.stopPropagation());
+    if (installed) {
+      const sw = document.createElement("label");
+      sw.className = "ai-agent-plugins__switch";
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.checked = enabled;
+      cb.setAttribute("aria-label", `تفعيل ${name}`);
+      cb.addEventListener("change", () => onToggle(cb.checked, cb));
+      sw.append(cb, Object.assign(document.createElement("span"), { className: "ai-agent-plugins__slider" }));
+      controls.appendChild(sw);
+    } else {
+      const install = document.createElement("button");
+      install.type = "button";
+      install.className = "ai-agent-plugins__add-btn";
+      install.textContent = "تثبيت";
+      install.addEventListener("click", () => { install.disabled = true; void onInstall(); });
+      controls.appendChild(install);
+    }
+    row.append(iconBox, info, controls);
+    row.addEventListener("click", onOpen);
+    return row;
+  }
+
+  const changed = () => { servers = listMcpServers(); onChanged?.(); renderList(); };
 
   function renderList() {
     toolbar.hidden = false;
     titleEl.textContent = "الإضافات والمهارات";
     content.innerHTML = "";
+    syncPills();
 
-    const showConnectors = filter === "all" || filter === "connectors";
-    const showSkills = filter === "all" || filter === "skills";
-
-    const filteredServers = showConnectors
-      ? servers.filter((s) => !query || `${s.name} ${s.url}`.toLowerCase().includes(query))
-      : [];
-    const filteredSkills = showSkills
-      ? skills.filter((s) => !query || `${s.displayName} ${s.name} ${s.description}`.toLowerCase().includes(query))
-      : [];
-
-    const filteredPlugins = showConnectors
-      ? CODE_PLUGINS.filter((x) => !query || `${x.name} ${x.description}`.toLowerCase().includes(query))
-      : [];
+    const matches = (text) => !query || text.toLowerCase().includes(query);
+    const wantInstalled = filter === "installed";
+    const filteredPlugins = filter === "skills" ? [] : CODE_PLUGINS.filter((x) => isPluginInstalled(x.id) === wantInstalled && matches(`${x.name} ${x.description}`));
+    const filteredServers = filter === "skills" ? [] : servers.filter((s) => isMcpInstalled(s) === wantInstalled && matches(`${s.name} ${s.url}`));
+    const filteredSkills = filter === "skills" ? skills.filter((s) => matches(`${s.displayName} ${s.name} ${s.description}`)) : [];
 
     if (!filteredPlugins.length && !filteredServers.length && !filteredSkills.length) {
       const empty = document.createElement("div");
       empty.className = "ai-agent-plugins__empty";
-      empty.textContent = query ? "لا توجد نتائج مطابقة لبحثك." : "لا توجد إضافات بعد. أضف خادم MCP أو ارفع ملف مهارة (.skill).";
+      empty.textContent = query ? "لا توجد نتائج مطابقة لبحثك."
+        : filter === "installed" ? "لا توجد إضافات مثبّتة بعد. افتح «استكشاف» لتثبيت إضافة."
+          : filter === "discover" ? "ثبّت كل الإضافات المتاحة. يمكنك إضافة موصّل مخصص من الأعلى."
+            : "لا توجد مهارات. ارفع ملف مهارة (.skill).";
       content.appendChild(empty);
       return;
     }
 
     const list = document.createElement("div");
     list.className = "ai-agent-plugins__list";
-
     const heading = (text) => {
       const h = document.createElement("h3");
       h.className = "ai-agent-plugins__section";
       h.textContent = text;
       list.appendChild(h);
     };
-    if (filteredPlugins.length || filteredServers.length) heading(`الموصلات (${filteredPlugins.length + filteredServers.length})`);
+
     for (const plugin of filteredPlugins) {
-      list.appendChild(codePluginRow(plugin, {
-        onChanged,
-        onOpen: (offer) => { codePlugin = { id: plugin.id, offer }; view = "code-plugin"; render(); },
+      const open = (offer) => openItem({ pluginId: plugin.id, offer });
+      list.appendChild(pluginCard({
+        icon: plugin.icon,
+        name: plugin.name,
+        tag: "تشغيل كود",
+        description: plugin.description,
+        installed: isPluginInstalled(plugin.id),
+        enabled: isPluginEnabled(plugin.id),
+        onOpen: () => open(false),
+        onToggle: async (on) => {
+          if (!on) setPluginEnabled(plugin.id, false);
+          else if (!(await enableIfReady(plugin.id))) return open(true);
+          changed();
+        },
+        onInstall: async () => {
+          if (!(await pluginDownload(plugin.id)).installed) return open(true);
+          setPluginInstalled(plugin.id, true);
+          showNotice("ok", `تم تثبيت «${plugin.name}».`);
+          changed();
+        },
       }));
     }
 
     for (const server of filteredServers) {
-      const row = document.createElement("article");
-      row.className = `ai-agent-plugin-card${server.enabled === false ? " is-disabled" : ""}`;
-      row.innerHTML = `
-        <div class="ai-agent-plugin-card__icon ai-agent-plugin-card__icon--mcp">${PLUG_ICON}</div>
-        <div class="ai-agent-plugin-card__info">
-          <div class="ai-agent-plugin-card__name-row">
-            <h3 class="ai-agent-plugin-card__name" dir="auto"></h3>
-            <span class="ai-agent-plugins__badge">MCP Connector</span>
-          </div>
-          <p class="ai-agent-plugin-card__desc" dir="ltr">${hostOf(server.url)} · ${(server.tools || []).length} tools · ${(server.prompts || []).length} prompts</p>
-        </div>
-      `;
-      row.querySelector(".ai-agent-plugin-card__name").textContent = server.name;
-      row.querySelector(".ai-agent-plugin-card__icon").replaceChildren(createConnectorBadge(server.name, "lg"));
-      const controls = document.createElement("div");
-      controls.className = "ai-agent-plugin-card__controls";
-      const sw = document.createElement("label");
-      sw.className = "ai-agent-plugins__switch";
-      sw.addEventListener("click", (e) => e.stopPropagation());
-      const cb = document.createElement("input");
-      cb.type = "checkbox";
-      cb.checked = server.enabled !== false;
-      cb.addEventListener("change", () => {
-        setMcpServerEnabled(server.id, cb.checked);
-        server.enabled = cb.checked;
-        row.classList.toggle("is-disabled", !cb.checked);
-        onChanged?.();
-      });
-      sw.append(cb, Object.assign(document.createElement("span"), { className: "ai-agent-plugins__slider" }));
-      controls.appendChild(sw);
-      row.appendChild(controls);
-      row.addEventListener("click", () => {
-        selectedServerId = server.id;
-        mcpTab = "overview";
-        view = "mcp-detail";
-        render();
-      });
-      list.appendChild(row);
+      list.appendChild(pluginCard({
+        icon: createConnectorBadge(server.name, "lg"),
+        name: server.name,
+        tag: "موصّل MCP",
+        description: `${hostOf(server.url)} · ${(server.tools || []).length} أداة`,
+        installed: isMcpInstalled(server),
+        enabled: isMcpEnabled(server),
+        onOpen: () => openItem({ serverId: server.id }),
+        onToggle: (on, box) => {
+          if (on) return void turnOn(server, {}, box);
+          setMcpServerEnabled(server.id, false);
+          changed();
+        },
+        onInstall: async () => {
+          await installConnector(server.id);
+          showNotice("ok", `تم تثبيت «${server.name}».`);
+          changed();
+        },
+      }));
     }
 
     if (filteredSkills.length) heading(`المهارات (${filteredSkills.length})`);
@@ -884,11 +895,13 @@ export function createPluginsPanel({ onBack, onChanged, target } = {}) {
     const skill = next?.skillName && skills.find((s) => s.name === next.skillName);
     if (skill) {
       selectedSkill = skill;
+      filter = "skills";
       view = "skill-detail";
     } else if (next?.serverId) {
       selectedServerId = next.serverId;
       mcpTab = "overview";
       view = "mcp-detail";
+      if (next.signIn) signInPrompt = { id: next.serverId, ...next.signIn };
     } else if (CODE_PLUGINS.some((x) => x.id === next?.pluginId)) {
       codePlugin = { id: next.pluginId, offer: Boolean(next.offer) };
       view = "code-plugin";
@@ -896,7 +909,9 @@ export function createPluginsPanel({ onBack, onChanged, target } = {}) {
       view = "add-mcp";
     } else {
       view = "list";
-      if (next?.section === "skills" || next?.section === "connectors") filter = next.section;
+      if (next?.section === "skills" || next?.section === "discover") filter = next.section;
+      else if (next?.section === "connectors") filter = "installed";
+      if (next?.skillName) filter = "skills";
       if (next?.skillName) showNotice("err", `المهارة «${next.skillName}» لم تعد موجودة.`);
     }
     render();

@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>تسجيل دخول الموصّل | بصمجي</title>
+  <style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#111;color:#eee;font-family:system-ui,sans-serif;text-align:center;padding:16px}</style>
+</head>
+<body>
+  <p id="msg">جارٍ إكمال تسجيل الدخول...</p>
+  <script>
+    // Hands the authorization code back to the tab that opened this window (same origin), then closes.
+    (function () {
+      var query = new URLSearchParams(location.search);
+      var state = query.get("state") || "";
+      var result = { code: query.get("code") || "", error: query.get("error_description") || query.get("error") || "" };
+      history.replaceState(null, "", location.pathname);
+      var msg = document.getElementById("msg");
+      if (!state || (!result.code && !result.error)) { msg.textContent = "رابط تسجيل الدخول غير مكتمل."; return; }
+      try { localStorage.setItem("bq_mcp_oauth:" + state, JSON.stringify(result)); } catch (e) { /* private mode */ }
+      try { var channel = new BroadcastChannel("bq_mcp_oauth"); channel.postMessage({ state: state, result: result }); channel.close(); } catch (e) { /* older browser */ }
+      msg.textContent = result.error ? "لم يكتمل تسجيل الدخول. يمكنك إغلاق هذه النافذة." : "تم تسجيل الدخول. يمكنك إغلاق هذه النافذة.";
+      setTimeout(function () { window.close(); }, 600);
+    })();
+  </script>
+</body>
+</html>

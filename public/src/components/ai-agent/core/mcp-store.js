@@ -7,6 +7,7 @@
 // =============================================================================
 
 import { apiUrl } from "../../../shared/api-base.js";
+import { isTokenExpired, refreshTokens } from "./mcp-oauth.js";
 
 const STORAGE_KEY = "ai_agent_mcp_servers_v1";
 const TOOL_ACCESS_KEY = "ai_agent_mcp_tool_access_v1";
@@ -114,11 +115,36 @@ export function deleteMcpServer(id) {
   writeMcpServers(listMcpServers().filter((s) => s.id !== id));
 }
 
+// Three states: not installed -> installed -> enabled. Connectors saved before this existed count as installed.
+export const isMcpInstalled = (server) => Boolean(server) && server.installed !== false;
+export const isMcpEnabled = (server) => isMcpInstalled(server) && server.enabled !== false;
+
+export function installMcpServer(id) {
+  const server = listMcpServers().find((s) => s.id === id);
+  return server ? saveMcpServer({ ...server, installed: true, enabled: false }) : null;
+}
+
+/** Forgets the sign-in (tokens and pasted key) and turns the connector off. */
+export function signOutMcpServer(id) {
+  const server = listMcpServers().find((s) => s.id === id);
+  if (!server) return null;
+  const { oauth, sessionId, ...rest } = server;
+  return saveMcpServer({ ...rest, authValue: "", enabled: false, status: "" });
+}
+
+export function uninstallMcpServer(id) {
+  const server = signOutMcpServer(id);
+  return server ? saveMcpServer({ ...server, installed: false, tools: [], prompts: [] }) : null;
+}
+
+export const hasMcpSignIn = (server) => Boolean(server?.oauth?.accessToken || server?.authValue);
+
 export function setMcpServerEnabled(id, enabled) {
   const list = listMcpServers();
   const target = list.find((s) => s.id === id);
   if (!target) return null;
   target.enabled = !!enabled;
+  if (enabled) target.installed = true;
   writeMcpServers(list);
   return target;
 }
@@ -158,6 +184,7 @@ function buildAuthHeaders(server) {
   if (server?.authHeader && server?.authValue) {
     headers[server.authHeader] = server.authValue;
   }
+  if (server?.oauth?.accessToken) headers.Authorization = `Bearer ${server.oauth.accessToken}`;
   return headers;
 }
 
@@ -169,7 +196,7 @@ async function mcpProxyPost(body) {
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(data?.error || `HTTP ${res.status}`);
+    throw Object.assign(new Error(data?.error || `HTTP ${res.status}`), { status: res.status });
   }
   return data;
 }
@@ -177,19 +204,37 @@ async function mcpProxyPost(body) {
 /**
  * Probes an MCP server URL to auto-discover its auth requirement (none / api_key / oauth).
  */
-export async function probeMcpServer({ url, authHeader = "", authValue = "" }) {
-  const headers = authHeader && authValue ? { [authHeader]: authValue } : undefined;
+export async function probeMcpServer({ url, authHeader = "", authValue = "", oauth = null }) {
+  const built = buildAuthHeaders({ authHeader, authValue, oauth });
+  const headers = Object.keys(built).length ? built : undefined;
   return mcpProxyPost({ mode: "probe", url, headers });
 }
 
+/** Renews the access token in place and in storage. */
+async function renewToken(server) {
+  server.oauth = await refreshTokens(server);
+  const stored = listMcpServers().find((s) => s.id === server.id);
+  if (stored) saveMcpServer({ ...stored, oauth: server.oauth });
+}
+
 async function sendMcpRpc(server, method, params = {}) {
-  const res = await mcpProxyPost({
+  if (server.oauth?.refreshToken && isTokenExpired(server.oauth)) await renewToken(server).catch(() => {});
+  const send = () => mcpProxyPost({
     mode: "rpc",
     url: server.url,
     headers: buildAuthHeaders(server),
     sessionId: server.sessionId || undefined,
     payload: { jsonrpc: "2.0", id: Date.now(), method, params },
   });
+  let res;
+  try {
+    res = await send();
+  } catch (error) {
+    // A rejected token means the server did nothing, so one retry with a fresh token is safe.
+    if (error.status !== 401 || !server.oauth?.refreshToken) throw error;
+    await renewToken(server);
+    res = await send();
+  }
   if (res.sessionId) server.sessionId = res.sessionId;
   if (res.data?.error) {
     throw new Error(res.data.error.message || JSON.stringify(res.data.error));
@@ -205,6 +250,7 @@ export async function syncMcpServer(server) {
     url: server.url,
     authHeader: server.authHeader,
     authValue: server.authValue,
+    oauth: server.oauth,
   });
   if (!probe.ok) {
     const err = new Error(probe.error || "تعذر الاتصال بخادم MCP.");
@@ -216,7 +262,7 @@ export async function syncMcpServer(server) {
     ...server,
     sessionId: probe.sessionId || server.sessionId || null,
     serverInfo: probe.serverInfo || server.serverInfo || null,
-    authType: probe.authType || server.authType || "none",
+    authType: server.oauth ? "oauth" : probe.authType || server.authType || "none",
     status: "connected",
     lastSyncedAt: Date.now(),
   };
@@ -253,7 +299,7 @@ export async function syncMcpServer(server) {
 export function getEnabledMcpToolSchemas() {
   const schemas = [];
   for (const server of listMcpServers()) {
-    if (!server || server.enabled === false) continue;
+    if (!isMcpEnabled(server)) continue;
     for (const tool of server.tools || []) {
       if (getMcpToolPermission(server, tool) === "disabled") continue;
       schemas.push({
@@ -272,7 +318,7 @@ export function getEnabledMcpToolSchemas() {
 export function resolveMcpToolCall(namespacedName) {
   if (typeof namespacedName !== "string" || !namespacedName.startsWith("mcp__")) return null;
   for (const server of listMcpServers()) {
-    if (!server || server.enabled === false) continue;
+    if (!isMcpEnabled(server)) continue;
     for (const tool of server.tools || []) {
       if (namespacedMcpToolName(server, tool.name) === namespacedName) {
         return { server, tool };
@@ -376,7 +422,7 @@ export async function readMcpResource(server, resource) {
 export function getMcpPromptActions() {
   const out = [];
   for (const server of listMcpServers()) {
-    if (!server || server.enabled === false) continue;
+    if (!isMcpEnabled(server)) continue;
     const slug = slugifyServerName(server.slug || server.name);
     for (const p of server.prompts || []) {
       if (!p?.name) continue;

@@ -14,6 +14,8 @@ import { getCachedSkillsSnapshot, listAllSkills, setSkillEnabled } from "../core
 import {
   listMcpServers,
   setMcpServerEnabled,
+  isMcpInstalled,
+  isMcpEnabled,
   getMcpPromptActions,
   listMcpResources,
   readMcpResource,
@@ -21,7 +23,8 @@ import {
   setMcpToolAccessMode,
 } from "../core/mcp-store.js";
 import { pick } from "../core/ui-strings.js";
-import { CODE_PLUGINS, isPluginEnabled, setPluginEnabled } from "../core/code-plugins.js";
+import { CODE_PLUGINS, isPluginEnabled, isPluginInstalled, setPluginEnabled } from "../core/code-plugins.js";
+import { enableConnector, isConnected } from "../core/connector-lifecycle.js";
 import { enableIfReady } from "./code-plugin-view.js";
 import { createConnectorBadge } from "../core/connector-icon.js";
 import { getToolMeta } from "../core/tool-meta.js";
@@ -257,20 +260,37 @@ export function createPluginsFlyout(anchorBtn, {
     }
   };
 
+  /** On/off of an installed connector. The first "on" connects, which may open the sign-in window. */
+  const connectorSwitch = (server) => {
+    const sw = toggleSwitch(isMcpEnabled(server), `تفعيل ${server.name}`, (on) => {
+      const current = listMcpServers().find((s) => s.id === server.id) || server;
+      if (!on || isConnected(current)) {
+        setMcpServerEnabled(server.id, on);
+        updateMainLists();
+        return;
+      }
+      sw.disabled = true;
+      enableConnector(server.id)
+        .then(() => { sw.disabled = false; updateMainLists(); })
+        .catch((error) => onManage?.({ serverId: server.id, signIn: { needsKey: error?.needsKey, needsClientId: error?.needsClientId } }));
+    });
+    return sw;
+  };
+
   const buildConnectorsContent = (panel, onBackMobile, onOpenToolAccessMobile) => {
     panel.replaceChildren();
     if (onBackMobile) {
       panel.append(buildBackRow("إضافات", onBackMobile), divider());
     }
-    const servers = listMcpServers();
-    if (!servers.length) {
-      const empty = el("div", "ai-plug-empty", "لا توجد موصلات مضافة بعد.");
-      panel.appendChild(empty);
-      const addBtn = el("button", "ai-plug-row ai-plug-row--accent");
-      addBtn.type = "button";
-      addBtn.append(iconBox(ICON_PLUS), el("span", "ai-plug-row__label", "إضافة خادم MCP"));
-      addBtn.addEventListener("click", () => onManage?.({ action: "add-mcp" }));
-      panel.appendChild(addBtn);
+    const servers = listMcpServers().filter(isMcpInstalled);
+    const plugins = CODE_PLUGINS.filter((p) => isPluginInstalled(p.id));
+    if (!servers.length && !plugins.length) {
+      panel.appendChild(el("div", "ai-plug-empty", "لا توجد موصلات مثبّتة بعد."));
+      const browse = el("button", "ai-plug-row ai-plug-row--accent");
+      browse.type = "button";
+      browse.append(iconBox(ICON_PLUS), el("span", "ai-plug-row__label", "تصفّح الإضافات"));
+      browse.addEventListener("click", () => onManage?.({ section: "discover" }));
+      panel.appendChild(browse);
     } else {
       const list = el("div", "ai-plug-scroll ai-plug-scroll--sm");
       for (const s of servers) {
@@ -284,29 +304,23 @@ export function createPluginsFlyout(anchorBtn, {
         main.append(serverBadge(s.name), label);
         main.addEventListener("click", () => onManage?.({ serverId: s.id }));
 
-        const sw = toggleSwitch(s.enabled !== false, `تفعيل ${s.name}`, (on) => {
-          setMcpServerEnabled(s.id, on);
-          updateMainLists();
+        line.append(main, connectorSwitch(s));
+        list.appendChild(line);
+      }
+      for (const plugin of plugins) {
+        const line = el("div", "ai-plug-conn-row");
+        const main = el("button", "ai-plug-conn-row__main");
+        main.type = "button";
+        main.append(el("span", "", plugin.icon), el("span", "ai-plug-row__label", plugin.name));
+        main.addEventListener("click", () => onManage?.({ pluginId: plugin.id }));
+        const sw = toggleSwitch(isPluginEnabled(plugin.id), `تفعيل ${plugin.name}`, async (on) => {
+          if (!on) setPluginEnabled(plugin.id, false);
+          else if (!(await enableIfReady(plugin.id))) onManage?.({ pluginId: plugin.id, offer: true });
         });
         line.append(main, sw);
         list.appendChild(line);
       }
       panel.appendChild(list);
-    }
-
-    panel.appendChild(divider());
-    for (const plugin of CODE_PLUGINS) {
-      const line = el("div", "ai-plug-conn-row");
-      const main = el("button", "ai-plug-conn-row__main");
-      main.type = "button";
-      main.append(el("span", "", plugin.icon), el("span", "ai-plug-row__label", plugin.name));
-      main.addEventListener("click", () => onManage?.({ pluginId: plugin.id }));
-      const sw = toggleSwitch(isPluginEnabled(plugin.id), `تفعيل ${plugin.name}`, async (on) => {
-        if (!on) setPluginEnabled(plugin.id, false);
-        else if (!(await enableIfReady(plugin.id))) onManage?.({ pluginId: plugin.id, offer: true });
-      });
-      line.append(main, sw);
-      panel.appendChild(line);
     }
     panel.appendChild(divider());
 
@@ -354,7 +368,7 @@ export function createPluginsFlyout(anchorBtn, {
     if (onBackMobile) {
       panel.append(buildBackRow(pick({ ar: "إضافات", en: "Add-ons" }), onBackMobile), divider());
     }
-    const servers = listMcpServers().filter((s) => s.enabled !== false);
+    const servers = listMcpServers().filter(isMcpEnabled);
     if (!servers.length) {
       panel.appendChild(el("div", "ai-plug-empty", pick({ ar: "لا توجد موصلات مفعّلة.", en: "No connectors enabled." })));
       return;
@@ -442,13 +456,13 @@ export function createPluginsFlyout(anchorBtn, {
   const renderBadgeStack = () => {
     if (!badgeStackEl) return;
     badgeStackEl.replaceChildren();
-    const servers = listMcpServers();
-    const enabled = servers.filter((s) => s.enabled !== false);
+    const servers = listMcpServers().filter(isMcpInstalled);
+    const enabled = servers.filter(isMcpEnabled);
     const source = enabled.length ? enabled : servers;
     const shown = source.slice(0, 3);
     for (const s of shown) {
       const b = serverBadge(s.name, { small: true });
-      if (s.enabled === false) b.classList.add("is-off");
+      if (!isMcpEnabled(s)) b.classList.add("is-off");
       badgeStackEl.appendChild(b);
     }
     if (source.length > 3) {
@@ -465,7 +479,7 @@ export function createPluginsFlyout(anchorBtn, {
     const skills = getCachedSkillsSnapshot().filter((s) => matches(s.name, s.displayName, s.description));
     const prompts = getMcpPromptActions().filter((p) => matches(p.command, p.label, p.description, p.badge));
     const matchingServers = query
-      ? listMcpServers().filter((s) => matches(s.name, s.url))
+      ? listMcpServers().filter((s) => isMcpInstalled(s) && matches(s.name, s.url))
       : [];
 
     const nodes = [];
@@ -480,11 +494,7 @@ export function createPluginsFlyout(anchorBtn, {
         label.dir = "auto";
         main.append(serverBadge(s.name), label);
         main.addEventListener("click", () => onManage?.({ serverId: s.id }));
-        const sw = toggleSwitch(s.enabled !== false, `تفعيل ${s.name}`, (on) => {
-          setMcpServerEnabled(s.id, on);
-          updateMainLists();
-        });
-        line.append(main, sw);
+        line.append(main, connectorSwitch(s));
         nodes.push(line);
       }
     }

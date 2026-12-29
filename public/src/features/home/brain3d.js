@@ -1,6 +1,9 @@
 // public/src/features/home/brain3d.js
 // 3D header brain (الباشـمبصمج), built from the shapes in ai-agent.svg.
-// const brain = await mountBrain(el); brain.spark(); brain.set({ speed, light, follow })
+// const brain = await mountBrain(el); brain.spark(); brain.set({ speed, light, follow, activity })
+// activity: null (idle) | "thinking" | "tool" | "retrying" — see brain-moves.js
+import { brainPose } from "./brain-moves.js";
+
 const SRC = "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js";
 
 const SCALE = 0.45; // SVG units -> scene units: same visual size as the header bulb
@@ -34,7 +37,7 @@ const RAYS = [
 async function mount(host, opts = {}) {
   const T = await import(SRC);
   // float: touch screens have no cursor to follow, so the model turns by itself (CSS adds the levitation)
-  const s = { speed: 1, follow: true, light: false, yaw: 0, float: matchMedia("(hover: none)").matches, ...opts };
+  const s = { speed: 1, follow: true, light: false, yaw: 0, activity: null, float: matchMedia("(hover: none)").matches, ...opts };
 
   const R = new T.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "low-power" });
   R.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -227,8 +230,21 @@ async function mount(host, opts = {}) {
     sprite(dot[color], brain, { kind: "pulse", path, dir, from, age: -delay, life: 0.7 + Math.random() * 0.5 });
   };
 
+  // Shock ring and orbiting sparkles.
+  const burst = (main, turn) => {
+    sprite(ringTex[main], rig, { kind: "ring", age: 0, life: 0.7 }).position.set(0, 12, 130);
+    const stars = 7 + ((Math.random() * 6) | 0), offset = Math.random() * Math.PI * 2;
+    for (let i = 0; i < stars; i++) {
+      sprite(star[i % 3 ? main : (Math.random() * COLORS.length) | 0], scene, {
+        kind: "star", turn, age: -Math.random() * 0.15, life: 0.9 + Math.random() * 0.6,
+        angle: offset + (i / stars) * Math.PI * 2,
+        reach: 80 + Math.random() * 60, size: 24 + Math.random() * 30,
+      });
+    }
+  };
+
   let tx = 0, ty = 0, t = 0, last = 0, flash = 0, jelly = 0, spin = 0, spinGoal = 0, turnX = 0, turnY = 0;
-  let raf = 0, seen = true, nextThought = 1.5, nextSpin = 8, alive = true;
+  let raf = 0, seen = true, nextThought = 1.5, clock = 0, lastMove = "", activity = null, nextSpin = 8, alive = true;
   const clamp = T.MathUtils.clamp;
 
   function frame(now) {
@@ -244,7 +260,7 @@ async function mount(host, opts = {}) {
 
     const sway = s.float ? Math.sin(t * 0.7 + 2) * 0.55 + tx * 0.3 : s.follow ? tx * 0.45 : Math.sin(t * 0.6) * 0.25;
     const goalY = idle ? sway : 0;
-    if (idle && s.float && (nextSpin -= dt) <= 0) { spinGoal -= Math.PI * 2; nextSpin = 8; }
+    if (idle && s.float && !s.activity && (nextSpin -= dt) <= 0) { spinGoal -= Math.PI * 2; nextSpin = 8; }
     const goalX = idle && s.follow ? ty * 0.2 : 0;
     const ease = 1 - Math.exp(-dt * 6);
     turnY += (goalY - turnY) * ease;
@@ -254,6 +270,24 @@ async function mount(host, opts = {}) {
     const wobble = Math.sin((1 - jelly) * 24) * jelly * jelly * 0.1;
     rig.scale.set(1 + wobble, 1 - wobble, 1);
     rig.position.y = Math.sin(t * 1.4 + 1.6) * 3;
+
+    // Working: the routine for this activity replaces the idle pose.
+    if (idle && s.activity) {
+      if (s.activity !== activity) { activity = s.activity; clock = 0; lastMove = ""; }
+      clock += dt * s.speed;
+      const pose = brainPose(activity, clock);
+      brain.rotation.set(pose.rx, pose.ry + spin + s.yaw, pose.rz);
+      rig.position.y = pose.y;
+      rig.scale.set(1 + pose.squash, 1 - pose.squash, 1);
+      if (pose.move !== lastMove) {
+        lastMove = pose.move;
+        // A burst of sparkles with the big moves, more often while a tool runs.
+        if (pose.move === "flip" || (activity === "tool" && pose.move === "spin")) burst((Math.random() * COLORS.length) | 0, 1);
+      }
+      nextThought = Math.min(nextThought, 0.45);
+    } else {
+      activity = null;
+    }
     lift.value = flash;
 
     rays.forEach((m, i) => {
@@ -348,15 +382,7 @@ async function mount(host, opts = {}) {
       const turn = Math.random() < 0.5 ? -1 : 1;
       flash = jelly = 1;
       spinGoal += turn * Math.PI * 2;
-      sprite(ringTex[main], rig, { kind: "ring", age: 0, life: 0.7 }).position.set(0, 12, 130);
-      const stars = 7 + ((Math.random() * 6) | 0), offset = Math.random() * Math.PI * 2;
-      for (let i = 0; i < stars; i++) {
-        sprite(star[i % 3 ? main : (Math.random() * COLORS.length) | 0], scene, {
-          kind: "star", turn, age: -Math.random() * 0.15, life: 0.9 + Math.random() * 0.6,
-          angle: offset + (i / stars) * Math.PI * 2,
-          reach: 80 + Math.random() * 60, size: 24 + Math.random() * 30,
-        });
-      }
+      burst(main, turn);
       for (let i = 0; i < 12; i++) pulse(main, i * 0.04);
       sync();
     },

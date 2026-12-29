@@ -60,7 +60,7 @@ function buildSafeHeaders(userHeaders) {
     for (const [k, v] of Object.entries(userHeaders)) {
       const lk = String(k).toLowerCase().trim();
       if (!lk || blocked.has(lk) || typeof v !== "string" || !v.trim()) continue;
-      out[k] = v.trim().slice(0, 1024);
+      out[k] = v.trim().slice(0, 8192); // OAuth access tokens are often longer than 1 KB
     }
   }
   return out;
@@ -107,17 +107,89 @@ async function fetchWithTimeout(url, options) {
 }
 
 async function checkOAuthWellKnown(url) {
+  // Path-specific metadata first: many servers publish only /.well-known/oauth-protected-resource/<path>.
+  return firstJson(wellKnown(url, "oauth-protected-resource"), (meta) => meta.authorization_servers || meta.resource);
+}
+
+// ── OAuth (MCP authorization spec): the browser cannot reach these endpoints (CSP, CORS), so they go through here ──
+async function getJson(rawUrl) {
+  const check = validateMcpUrl(rawUrl);
+  if (!check.ok) return null;
   try {
-    const probeUrl = new URL("/.well-known/oauth-protected-resource", url.origin);
-    const r = await fetchWithTimeout(probeUrl.toString(), { method: "GET", headers: { Accept: "application/json" } });
-    if (r.ok) {
-      const meta = await r.json().catch(() => null);
-      if (meta && (meta.authorization_servers || meta.resource)) return meta;
-    }
+    const r = await fetchWithTimeout(check.url.toString(), { method: "GET", headers: { Accept: "application/json", "MCP-Protocol-Version": PROTOCOL_VERSION } });
+    if (!r.ok) return null;
+    const text = await r.text();
+    return text.length > MAX_RESPONSE_BYTES ? null : JSON.parse(text);
   } catch {
-    // ignore
+    return null;
+  }
+}
+
+async function firstJson(urls, accept) {
+  for (const u of [...new Set(urls)]) {
+    const data = await getJson(u);
+    if (data && accept(data)) return data;
   }
   return null;
+}
+
+/** RFC 8414 / 9728: the well-known segment goes between the host and the path. */
+const wellKnown = (base, name) => {
+  const path = base.pathname.replace(/\/+$/, "");
+  return [`${base.origin}/.well-known/${name}${path}`, `${base.origin}/.well-known/${name}`];
+};
+
+export async function discoverOAuth(serverUrl) {
+  let resource = await firstJson(wellKnown(serverUrl, "oauth-protected-resource"), (d) => d.authorization_servers || d.resource);
+  if (!resource) {
+    // The server may point to its metadata from the 401 challenge instead.
+    try {
+      const r = await fetchWithTimeout(serverUrl.toString(), { method: "POST", headers: buildSafeHeaders(), body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping" }) });
+      const hint = /resource_metadata="([^"]+)"/i.exec(r.headers.get("www-authenticate") || "")?.[1];
+      if (hint) resource = await getJson(hint);
+    } catch { /* fall back to the server's own origin */ }
+  }
+  let issuer = serverUrl;
+  const listed = resource?.authorization_servers?.[0];
+  if (listed) {
+    const check = validateMcpUrl(listed);
+    if (!check.ok) return { error: check.error };
+    issuer = check.url;
+  }
+  const meta = await firstJson(
+    [...wellKnown(issuer, "oauth-authorization-server"), ...wellKnown(issuer, "openid-configuration"), `${issuer.toString().replace(/\/+$/, "")}/.well-known/openid-configuration`],
+    (d) => d.authorization_endpoint && d.token_endpoint,
+  ) || { authorization_endpoint: `${issuer.origin}/authorize`, token_endpoint: `${issuer.origin}/token`, registration_endpoint: `${issuer.origin}/register` };
+  for (const key of ["authorization_endpoint", "token_endpoint", "registration_endpoint"]) {
+    if (meta[key] && !validateMcpUrl(meta[key]).ok) return { error: "خادم المصادقة يستخدم رابطًا غير مسموح." };
+  }
+  return {
+    issuer: issuer.toString(),
+    authorizationEndpoint: meta.authorization_endpoint,
+    tokenEndpoint: meta.token_endpoint,
+    registrationEndpoint: meta.registration_endpoint || null,
+    scopes: Array.isArray(resource?.scopes_supported) ? resource.scopes_supported : [],
+  };
+}
+
+async function handleOAuth(mode, url, body, res) {
+  if (mode === "oauthDiscover") {
+    const found = await discoverOAuth(url);
+    return found.error ? res.status(400).json(found) : res.status(200).json(found);
+  }
+  const isToken = mode === "oauthToken";
+  const fields = isToken ? body.params : body.metadata;
+  if (!fields || typeof fields !== "object") return res.status(400).json({ error: "بيانات OAuth مطلوبة." });
+  const r = await fetchWithTimeout(url.toString(), {
+    method: "POST",
+    headers: { Accept: "application/json", "Content-Type": isToken ? "application/x-www-form-urlencoded" : "application/json" },
+    body: isToken ? new URLSearchParams(Object.entries(fields).filter(([, v]) => typeof v === "string")).toString() : JSON.stringify(fields),
+  });
+  const data = await r.json().catch(() => null);
+  if (!r.ok || !data || data.error) {
+    return res.status(400).json({ error: `رفض خادم المصادقة الطلب (${data?.error_description || data?.error || `HTTP ${r.status}`}).`.slice(0, 300) });
+  }
+  return res.status(200).json(data);
 }
 
 /**
@@ -144,6 +216,9 @@ export async function handleMcpProxyRequest(req, res) {
   }
 
   try {
+    if (mode === "oauthDiscover" || mode === "oauthRegister" || mode === "oauthToken") {
+      return await handleOAuth(mode, check.url, req.body, res);
+    }
     if (mode === "probe") {
       const initBody = JSON.stringify({
         jsonrpc: "2.0",

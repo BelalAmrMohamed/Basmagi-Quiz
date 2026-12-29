@@ -228,10 +228,11 @@ function group(id, title, description) {
  * @param {() => void} [options.onKeyChanged] - fired after the provider or the saved key changes
  *   (the chat refreshes its availability gate and model bar).
  * @param {() => void} [options.onBack] - the back button.
- * @returns {HTMLElement} the settings view root (header with a back button + scrollable sections)
+ * @param {string} [options.section] - section shown first: "model" (default) | "assistant" | "memory" | "usage" | "phone".
+ * @returns {HTMLElement} the settings view root (header, a section menu and the section's content)
  */
 export function createSettingsPanel(options = {}) {
-  const { pageKey = "default", defaultSystemPrompt = "", onKeyChanged = null, onBack = null } = options;
+  const { pageKey = "default", defaultSystemPrompt = "", onKeyChanged = null, onBack = null, section = "model" } = options;
   const id = `ai-set-${settingsPanelInstanceCounter++}`;
   const notify = () => { if (typeof onKeyChanged === "function") onKeyChanged(); };
 
@@ -250,10 +251,41 @@ export function createSettingsPanel(options = {}) {
   header.append(backBtn, title);
   root.appendChild(header);
 
+  // Sections, like Claude.ai: a menu beside the content (a strip above it in narrow windows).
+  // Every section is built once and hidden, so unsaved edits stay while the user moves around.
+  const layout = el("div", "ai-set-layout");
+  const nav = el("nav", "ai-set-nav");
+  nav.setAttribute("aria-label", pick({ ar: "أقسام الإعدادات", en: "Settings sections" }));
   const scroll = el("div", "ai-set-scroll");
-  const content = el("div", "ai-set-content");
-  scroll.appendChild(content);
-  root.appendChild(scroll);
+  layout.append(nav, scroll);
+  root.appendChild(layout);
+
+  const panes = new Map(); // id -> { pane, button }
+  function addSection(key, label) {
+    const pane = el("div", "ai-set-content");
+    pane.dataset.section = key;
+    const button = el("button", "ai-set-nav__item", label);
+    button.type = "button";
+    button.addEventListener("click", () => showSection(key));
+    panes.set(key, { pane, button });
+    nav.appendChild(button);
+    scroll.appendChild(pane);
+    return pane;
+  }
+  function showSection(key) {
+    const current = panes.has(key) ? key : "model";
+    for (const [id_, { pane, button }] of panes) {
+      pane.hidden = id_ !== current;
+      if (id_ === current) button.setAttribute("aria-current", "page");
+      else button.removeAttribute("aria-current");
+    }
+    scroll.scrollTop = 0;
+  }
+  const modelPane = addSection("model", pick({ ar: "المزوّد والمفتاح", en: "Provider and key" }));
+  const assistantPane = addSection("assistant", pick({ ar: "المساعد", en: "Assistant" }));
+  const memoryPane = addSection("memory", pick({ ar: "الذاكرة", en: "Memory" }));
+  const usagePane = addSection("usage", pick({ ar: "الاستخدام", en: "Usage" }));
+  const phonePane = addSection("phone", pick({ ar: "الهاتف وتيليجرام", en: "Phone and Telegram" }));
 
   // ══ 1) Provider + own key ══
   const connect = group(`${id}-g-connect`, "المزوّد ومفتاح API", "اختر مزوّد الذكاء الاصطناعي، وأضف مفتاحك الخاص إن أردت استخدامًا بلا حد يومي من المنصة.");
@@ -330,7 +362,7 @@ export function createSettingsPanel(options = {}) {
   connectCard.appendChild(keyStatus);
 
   connect.appendChild(connectCard);
-  content.appendChild(connect);
+  modelPane.appendChild(connect);
 
   function setStatus(node, text, kind = "") {
     node.className = `ai-set-status${kind ? ` ai-set-status--${kind}` : ""}`;
@@ -468,7 +500,7 @@ export function createSettingsPanel(options = {}) {
 
   promptCard.append(promptTop, promptArea, promptMeta, promptActions, promptStatus);
   promptGroup.appendChild(promptCard);
-  content.appendChild(promptGroup);
+  assistantPane.appendChild(promptGroup);
 
   // ══ 2b) Reply language ══
   const langGroup = group(
@@ -524,7 +556,7 @@ export function createSettingsPanel(options = {}) {
   langRadios.forEach((r) => r.addEventListener("change", saveLang));
   langInput.addEventListener("change", saveLang);
   langGroup.appendChild(langCard);
-  content.appendChild(langGroup);
+  assistantPane.appendChild(langGroup);
 
   // ══ 2c) Learner memory ══
   const memoryGroup = group(
@@ -541,16 +573,18 @@ export function createSettingsPanel(options = {}) {
       return askHelper({ apiUrl, provider, useOwnKey: hasKey, ownKey: key, authToken, turnId: newTurnId(), systemPrompt, text });
     },
   }));
-  content.appendChild(memoryGroup);
+  memoryPane.appendChild(memoryGroup);
 
-  content.appendChild(createToolStatsSettings());
+  usagePane.appendChild(createToolStatsSettings());
 
   // ══ 3) Phone / external apps ══
   const phoneGroup = group(`${id}-g-phone`, "الوصول من الهاتف والتطبيقات الخارجية");
   const phoneCard = el("div", "ai-set-card ai-set-card--flush");
   phoneCard.appendChild(createTelegramBotCard({ variant: "compact", showFeatures: false }));
   phoneGroup.appendChild(phoneCard);
-  content.appendChild(phoneGroup);
+  phonePane.appendChild(phoneGroup);
+  showSection(section);
+  root.showSection = showSection;
 
   root.focusTarget = backBtn;
   return root;
