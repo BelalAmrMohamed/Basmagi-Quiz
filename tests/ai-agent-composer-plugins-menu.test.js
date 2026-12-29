@@ -59,8 +59,9 @@ test("createPluginsFlyout renders Claude-style cascading menu with switches and 
   // Main panel structure
   assert.ok(flyout.el.querySelector(".ai-plug-search__input"));
   assert.match(flyout.el.textContent, /الموصلات/);
-  assert.match(flyout.el.textContent, /الملفات/);
-  assert.match(flyout.el.textContent, /Use component/);
+  assert.match(flyout.el.textContent, /ملفات الموصلات/);
+  assert.match(flyout.el.textContent, /مهارات الموصلات/);
+  assert.ok(!flyout.el.textContent.includes("Use component"), "Connector skills live in their submenu");
   assert.match(flyout.el.textContent, /إدارة الإضافات والمهارات/);
 
   // No raw chevron text arrows or emoji glyphs
@@ -74,6 +75,9 @@ test("createPluginsFlyout renders Claude-style cascading menu with switches and 
   search.value = "nonexistent-xyz";
   search.dispatchEvent(new window.Event("input"));
   assert.match(flyout.el.textContent, /لا توجد نتائج مطابقة/);
+  search.value = "use component";
+  search.dispatchEvent(new window.Event("input"));
+  assert.match(flyout.el.textContent, /Use component/, "Search still finds connector skills");
   search.value = "";
   search.dispatchEvent(new window.Event("input"));
 
@@ -85,26 +89,31 @@ test("createPluginsFlyout renders Claude-style cascading menu with switches and 
   const connPanel = document.querySelector(".ai-plug-panel--connectors");
   assert.ok(connPanel, "Connectors flyout should open");
 
-  // Real pill switch exists and toggles server off -> prompt disappears from Level 2
+  // Real pill switch exists and toggles server off -> its skills disappear from the submenu
+  const openSkills = () => {
+    [...flyout.el.querySelectorAll(".ai-plug-row--sub")].find((x) => x.textContent.includes("مهارات الموصلات")).click();
+    return document.querySelector(".ai-plug-panel--skills");
+  };
   const sw = connPanel.querySelector('[role="switch"]');
   assert.equal(sw.getAttribute("aria-checked"), "true");
   sw.click();
   assert.equal(sw.getAttribute("aria-checked"), "false");
-  assert.ok(!flyout.el.textContent.includes("Use component"), "Disabled server prompts should hide");
+  assert.match(openSkills().textContent, /لا توجد موصلات مفعّلة/);
 
-  // Toggle back on -> prompt returns and clicking invokes it
-  sw.click();
-  assert.equal(sw.getAttribute("aria-checked"), "true");
-  const promptRow = [...flyout.el.querySelectorAll(".ai-plug-row--item")].find((b) =>
-    b.textContent.includes("Use component")
-  );
+  // Toggle back on -> the skill returns, grouped by connector, and clicking invokes it
+  connBtn.click();
+  document.querySelector('.ai-plug-panel--connectors [role="switch"]').click();
+  const skillsPanel = openSkills();
+  assert.match(skillsPanel.querySelector(".ai-plug-res-head").textContent, /Belal Amr MCP/);
+  const promptRow = [...skillsPanel.querySelectorAll(".ai-plug-row--item")].find((x) => x.textContent.includes("Use component"));
   assert.ok(promptRow);
   promptRow.click();
   assert.equal(invoked.length, 1);
   assert.match(invoked[0], /use_component/);
+  connBtn.click();
 
   // Open Tool access flyout (Level 4) and switch to lazy
-  const toolAccessBtn = connPanel.querySelector(".ai-plug-row--sub");
+  const toolAccessBtn = document.querySelector(".ai-plug-panel--connectors .ai-plug-row--sub");
   toolAccessBtn.click();
   const accessPanel = document.querySelector(".ai-plug-panel--access");
   assert.ok(accessPanel, "Tool access flyout should open");

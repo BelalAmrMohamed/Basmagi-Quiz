@@ -91,6 +91,7 @@ import { attachmentHydrationResolvers, invalidateAttachmentLookups } from "./ai-
 import { createExportHelpers, escapeHtml } from "./core/chat-export.js";
 import { createMessageRenderer } from "./core/chat-rendering.js";
 import { createChatSettings } from "./core/chat-settings.js";
+import { createTypingBrain } from "./core/typing-brain.js";
 import { ATTACHMENT_FILE_ICON_SVG, ATTACHMENT_QUIZ_ICON_SVG, ATTACHMENT_COURSE_ICON_SVG, ATTACHMENT_FOLDER_ICON_SVG, ATTACHMENT_LESSON_ICON_SVG, ATTACHMENT_NOTEBOOK_ICON_SVG, ATTACHMENT_YOUTUBE_ICON_SVG, ATTACHMENT_REMOVE_ICON_SVG, expandPlatformAttachment, iconForAttachment, labelForAttachment } from "./core/chat-attachments.js";
 import { prependUndoNotes } from "./core/undo.js";
 import { createPluginsFlyout } from "./components/composer-plugins-menu.js";
@@ -792,6 +793,18 @@ export function createChatPanel(options = {}) {
       window.dispatchEvent(new CustomEvent("ai-agent:open-plugins", { detail: { ...target, anchor: moreBtn } }));
     };
 
+    const openMemorySettings = () => {
+      window.dispatchEvent(new CustomEvent("ai-agent:open-settings", {
+        detail: {
+          section: "memory",
+          anchor: moreBtn,
+          pageKey,
+          defaultSystemPrompt,
+          onChange: () => panel.refreshAvailability?.(),
+        },
+      }));
+    };
+
     const moreMenuItems = [
       {
         icon: '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>',
@@ -851,6 +864,7 @@ export function createChatPanel(options = {}) {
     moreBtn.addEventListener("click", (e) => {
       e.stopPropagation();
       openAgentDropdown(moreBtn, (menu) => {
+        menu.classList.add("ai-agent-dropdown-menu--more"); // no motion in this menu (ai-agent.css)
         let pluginsFlyout = null;
         let flyoutTimer = 0;
 
@@ -938,6 +952,20 @@ export function createChatPanel(options = {}) {
           else openFlyout(pluginsItem, { focusSearch: true });
         });
         menu.appendChild(pluginsItem);
+
+        const memoryItem = document.createElement("button");
+        memoryItem.type = "button";
+        memoryItem.className = "ai-agent-dropdown-item ai-agent-dropdown-item--memory";
+        memoryItem.innerHTML =
+          '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21 12 16l-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>' +
+          '<span>الذاكرة</span>';
+        memoryItem.addEventListener("pointerenter", scheduleCloseFlyout);
+        memoryItem.addEventListener("click", (evt) => {
+          evt.stopPropagation();
+          closeAllAgentDropdowns();
+          openMemorySettings();
+        });
+        menu.appendChild(memoryItem);
       });
     });
 
@@ -1741,6 +1769,7 @@ export function createChatPanel(options = {}) {
    * 4. Guaranteed cleanup: clear() removes all .ai-agent-typing nodes unconditionally,
    *    guarding against any orphaned elements across turns, errors, or closes/reopens.
    */
+  const typingBrain = createTypingBrain();
   const typingController = (function createTypingController() {
     let activeEl = null;
     let iconEl = null;
@@ -1839,7 +1868,7 @@ export function createChatPanel(options = {}) {
           stepEl.style.display = "none";
         }
 
-        iconEl.innerHTML = kind === "tool" ? TYPING_TOOL_ICON_SVG : TYPING_THINKING_ICON_SVG;
+        if (!typingBrain.attach(iconEl, kind)) iconEl.innerHTML = kind === "tool" ? TYPING_TOOL_ICON_SVG : TYPING_THINKING_ICON_SVG;
         activeEl.classList.toggle("ai-agent-typing--tool", kind === "tool");
         activeEl.classList.toggle("ai-agent-typing--retrying", kind === "retrying");
         if (!ticking) messagesEl.scrollTop = messagesEl.scrollHeight;
@@ -1847,13 +1876,17 @@ export function createChatPanel(options = {}) {
 
       moveToBottom() {
         if (activeEl && activeEl.isConnected) {
-          messagesEl.appendChild(activeEl);
+          // Moving the focused brain would drop its focus: move what follows it above it instead.
+          if (activeEl.contains(document.activeElement)) {
+            while (activeEl.nextSibling) messagesEl.insertBefore(activeEl.nextSibling, activeEl);
+          } else messagesEl.appendChild(activeEl);
           messagesEl.scrollTop = messagesEl.scrollHeight;
         }
       },
 
       clear() {
         stopTimer();
+        typingBrain.stopFinish();
         if (activeEl) {
           activeEl.remove();
           activeEl = null;
@@ -1922,6 +1955,8 @@ export function createChatPanel(options = {}) {
     setGenerating(true);
     if (!isRetry) sessionExecutedTools.clear();
     let streamingMessage = null;
+    let turnFailed = false;
+    typingBrain.stopFinish();
     // Thinking of the current agent step (thinkingFlow.state): 0 = none yet, 1 = live (streaming), 2 = finished. Every
     // step writes into the turn's single block, as its own section; durations add up on the block.
     thinkingFlow.newStep();
@@ -2277,6 +2312,7 @@ export function createChatPanel(options = {}) {
         },
         showError: (msg, debug, transient, suggestModel) => {
           if (isStaleTurn()) return;
+          turnFailed = true;
           appendError(msg, debug, transient ? retryLastTurn : null, suggestModel ? openModelPicker : null);
         },
         finish: () => {
@@ -2288,6 +2324,8 @@ export function createChatPanel(options = {}) {
           setGenerating(false);
           updateSendBtnVisibility();
           updateAvailabilityGate();
+          // Decoration only: added after everything is unlocked. A stopped turn is stale and never gets here.
+          typingBrain.finish(messagesEl, turnFailed ? "error" : "done");
         },
       },
     });
@@ -2315,6 +2353,7 @@ export function createChatPanel(options = {}) {
     // convert this exam", or attaching a quiz and hitting Send with no
     // typed prompt) — only block on genuinely empty input.
     if (!text && !attachments.length) return;
+    typingBrain.stopFinish();
 
     rich.clear();
     sendBtn.disabled = true;
