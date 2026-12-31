@@ -54,6 +54,13 @@ export function retryCountdownLabel(seconds, lang) {
   }, lang);
 }
 
+export function retryingNowLabel(lang) {
+  return pick({
+    ar: "جارٍ إعادة المحاولة...",
+    en: "Retrying now...",
+  }, lang);
+}
+
 /** Calls `onTick(secondsLeft)` now and whenever the whole second changes; returns the stop function. */
 export function startRetryCountdown(delayMs, onTick) {
   const end = Date.now() + delayMs;

@@ -22,14 +22,14 @@ and redeploy the previous code; the new RPCs are harmless to leave in place.
   `GRANT SELECT (...)` list and to the `quiz_public` view if the browser needs
   them.
 
-**Rate limits** (constants at the top of `_quiz_pw_check`): 8 wrong guesses per
-client per quiz per 10 minutes, and 150 wrong guesses per quiz overall per 10
+**Rate limits** (constants in `_quiz_pw_check`): 8 wrong guesses per client
+(IP) per quiz per 10 minutes, and 150 wrong guesses per quiz overall per 10
 minutes. The client key comes from `cf-connecting-ip`, `x-real-ip`, or the last
 `X-Forwarded-For` hop. The per-quiz ceiling is the backstop if that header can
 be spoofed. Trade-off: a determined attacker can burn the 150 per-quiz guesses
 and make real students wait up to 10 minutes. Raise the ceiling if that
-happens. Attempts are stored (hashed client key) in
-`quiz_password_attempts`, trimmed after a day. To unlock someone manually:
+happens. Attempts are stored (hashed client key) in `quiz_password_attempts`,
+trimmed after a day. To unlock someone manually:
 `delete from quiz_password_attempts where quiz_id = '<id>';`
 
 **Behaviour changes to expect**
@@ -38,35 +38,65 @@ happens. Attempts are stored (hashed client key) in
   unless they were already unlocked in that tab.
 - "Ask the assistant", embedded lesson quizzes and the Telegram bot never read
   protected questions, even after the user unlocks the quiz.
-- Admins edit a quiz through the new `get-quiz` admin action (no password
-  needed). The password is never returned, only whether one is set.
-- Unlocked questions are kept in the tab's `sessionStorage`
-  (`bq_unlocked_quiz:<id>`), so the quiz and result pages don't re-ask.
+- Admins edit a quiz through the `get-quiz` admin action (no password needed).
+  The password is never returned, only whether one is set.
+- Unlocked questions are kept in the tab's `sessionStorage` so the quiz and
+  result pages don't re-ask.
 - A short title, description and question count of a protected quiz are still
   public (cards, link previews). Only the questions are hidden.
 
-**Known limits**
+**Styles & known limits**
+- Download password prompt styles live in
+  `public/src/components/download-quiz-modal/download-quiz-modal.css` (included
+  in `scripts/build-web.mjs` shared CSS bundle). Quiz-page prompt styles
+  (`dialog.quiz-password-dialog`) live in `public/src/features/quiz/quiz.css`.
 - Passwords are still unsalted SHA-256 in the database. That only matters if
   the database itself leaks. Salted hashing would be a separate change.
 - A downloaded protected quiz file embeds the stored hash so it stays
   protected offline. Someone who already unlocked it holds the questions.
-- The result page may show the password dialog unstyled if its unlock cache
-  is missing (not checked against that page's CSS).
 
 ## Vercel Hobby plan: 12 serverless functions
 
-The project is at the limit: 12 Node functions in `api/` (`admin`, `ai-agent/bot`,
-`ai-agent/chat`, `ai-agent/usage`, `auth`, `college-quiz`, `render-course`,
-`render-profile`, `render-quiz`, `seo`, `upload-quiz`, `user-profile`).
-Edge functions (`api/og.js`, `api/render-ai-agent.js`, both with
-`export const config = { runtime: "edge" }`) do not count. Before adding any
-new file under `api/`, make it Edge, put it in a Supabase edge function, or
-merge it into an existing handler.
+The project is at the 12-function limit for Node.js serverless functions under
+`api/` (underscore-prefixed files/folders are helpers and are not deployed as
+functions):
 
-`/ai-agent` and `/my-content/ai-agent` are served by `api/render-ai-agent.js`
-(Edge). It fetches the site's own home page and swaps in the agent's title,
-description and thumbnail. If that fetch fails (for example a protected
-preview deployment) it redirects to `/my-content`.
+1. `api/admin.js` (also serves `/api/admin-control`, `/api/admin-stats`, and purge-drafts cron)
+2. `api/ai-agent/bot.js`
+3. `api/ai-agent/chat.js` (also serves `/api/ai-agent/usage` via rewrite to `?action=usage`)
+4. `api/auth.js`
+5. `api/college-quiz.js` (also serves `/api/colleges`, `/api/delete-quiz`, `/api/reports`)
+6. `api/og.js` (Node.js runtime — `@vercel/og` exceeds the 1 MB Edge size limit on Hobby)
+7. `api/render-course.js` (also serves `/lesson/:id`, `/notebook/:id`, `/course/:full`)
+8. `api/render-profile.js` (serves `/@:handle`)
+9. `api/render-quiz.js` (serves `/quiz/:id`, `/q/:id`)
+10. `api/seo.js` (also serves sitemap, RSS/JSON feeds, `llms-full.txt`, IndexNow key, SEO cron)
+11. `api/upload-quiz.js`
+12. `api/user-profile.js` (also serves `/api/user-profile/identify`, `/api/user-profile/sync-progress`)
+
+There is **1 Edge function**: `api/render-ai-agent.js` (`export const config = { runtime: "edge" }`), which serves `/ai-agent` and `/my-content/ai-agent`. It does not count toward the 12 Node.js function limit. It fetches the site's own home page and swaps in the agent's title, description, and thumbnail.
+
+`/api/youtube` and `/api/mcp` are rewritten in `vercel.json` to Supabase Edge Functions (`youtube`, `mcp`).
+
+Before adding any new file under `api/`, make it Edge, put it in a Supabase Edge Function, or merge it into an existing handler.
+
+## Distributed rate limiting (`api/_rateLimit.js`)
+
+- `isRateLimitedAsync(key, limit, windowMs)` uses the Upstash Redis REST API (`INCR` + `PEXPIRE` via `/pipeline`, 1.5 s timeout) when both `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` are set.
+- When either variable is missing or Upstash is unreachable, it falls back gracefully to the per-instance in-memory sliding-window `isRateLimited()` Map (with expired-key pruning at 500 entries) and logs a single warning in production.
+- Callers currently using `isRateLimitedAsync(...)`:
+  - `api/auth.js`
+  - `api/college-quiz.js`
+  - `api/user-profile.js`
+  - `api/_analytics.js`
+  - `api/_studentActions.js`
+  - `api/ai-agent/chat.js`
+  - `api/ai-agent/_mcpProxy.js`
+  - `api/_admin/stats.js`
+- Confirmed via `vercel env ls production`: neither `UPSTASH_REDIS_REST_URL` nor
+  `UPSTASH_REDIS_REST_TOKEN` is currently set in Vercel production (so
+  production uses the per-instance in-memory fallback). Both are also empty in
+  `.env.example`.
 
 ## محتواي naming cleanup
 
@@ -92,19 +122,19 @@ The Arabic section name «امتحاناتك» became «محتواي» where it 
 - localStorage keys `user_quizzes`, `user_quizzes_trash`,
   `user_quizzes_trash_retention_days`. Every user's saved content lives there.
   Renaming them needs a one-time migration that copies old to new.
-- Legacy routes: `#my-quizzes` hashes still work (navigation.js), and
-  `sign-in.js` still sends magic links to `/#my-quizzes` because the Supabase
-  redirect allow-list may pin that exact URL. Change both together.
 - `search-manager.js` and `user-content-view.js` still accept the old
   section name «امتحاناتك» when matching saved folder titles.
+- The legacy `#my-quizzes` route has been removed; use `/my-content` /
+  `/#my-content` everywhere (`sign-in-dialog.js` magic-link and OAuth redirects
+  now target `/#my-content` — make sure the Supabase Auth redirect allow-list
+  includes it).
 - Quiz-specific names (`buildUserQuizEntry`, `playUserQuiz`, `quiz.js`,
   `quiz-data-loader.js`, the `data-quiz-id` attribute) stay: those really are
   about quizzes.
-- CHANGELOG.md history was not rewritten.
+- `CHANGELOG.md` history was not rewritten.
 
-Run `npm run docs:check` (and `npm run docs:build` if it complains): the
-how-to page was edited in both `docs-src` and `public`, and this sandbox
-couldn't run the docs build.
+Run `npm run docs:check` (and `npm run docs:build` if needed) after editing
+guide sources in `docs-src` / `public`.
 
 ## No links for local items
 
@@ -116,15 +146,39 @@ dead for everyone else. Local items no longer show or hand out a link:
   `<a href>` that could be copied.
 Links remain for published items only.
 
-## After the SEO/GEO Update (Related to `_catalog.js`)
-One thing worth a note for docs/issues.md's Phase 5.3 line: since the profiles lastmod now falls back to created_at (no edit timestamp exists on admin_users), if you ever add an updated_at column to that table for other reasons, it's a one-line swap back in _catalog.js to get accurate profile freshness in the sitemap/feed. Not urgent — just flagging it so it doesn't get lost.
+## SEO/GEO Catalog (`api/_catalog.js`)
 
-Everything from Phases 0–5 is now implemented and passing against production. Phase 6 remains intentionally untouched as stretch/optional, per the plan.
+In `api/_catalog.js`, `admin_users` has no `updated_at` column (only `handle`,
+`display_name`, `created_at` are selected), so profile `lastmod` falls back to
+`created_at`. If an `updated_at` column is ever added to `admin_users`, update
+that query/mapping in `api/_catalog.js` to get edit-accurate profile freshness
+in the sitemap and feed.
 
-## Notebook Page Related, C++ Cloud Runtime Related
-The `PISTON_TOKEN` secret is not set, its necessary for the backup.
+## C++ Cloud Runtime Backup (`PISTON_TOKEN`)
 
-If it's decided to be added, run this Supabase powershell command: 
+In `supabase/functions/cpp-run/providers.ts`, C++ requests try Wandbox first and
+fall back to Piston only when `PISTON_TOKEN` is configured (Rust uses Wandbox
+only). When `PISTON_TOKEN` is unset, `runProviders()` reports
+`Piston: not configured (set PISTON_TOKEN)`.
+
+Confirmed via `supabase secrets list`: `PISTON_TOKEN` is **not set** in
+production Supabase secrets. `IP_SALT`, `WANDBOX_COMPILER`, and
+`WANDBOX_RUST_COMPILER` are also not set (`cpp-run` falls back to
+`SUPABASE_SERVICE_ROLE_KEY`, which is set, and defaults to `gcc-head` /
+`rust-1.100.0`).
+
+To configure `PISTON_TOKEN` in Supabase (PowerShell):
 ```shell
 supabase secrets set PISTON_TOKEN="your-piston-token"
 ```
+
+## Deployed Supabase Edge Functions (confirmed via `supabase functions list`)
+
+All 10 deployed functions are `ACTIVE`:
+- `verify_jwt: true`: `cpp-run`
+- `verify_jwt: false`: `ai-bot`, `ai-chat`, `ai-usage`, `college-quiz`, `mcp`, `pulse`, `track`, `upload-quiz`, `youtube`
+
+Confirmed via `supabase secrets list` and `vercel env ls production`: for AI
+agent platform keys, `AI_AGENT_GOOGLE_KEYS` is set in both Supabase and Vercel;
+`AI_AGENT_DEEPSEEK_KEYS`, `AI_AGENT_CLAUDE_KEYS`, and the `AI_AGENT_*_WEEKLY_LIMIT`
+overrides are not set in either (default weekly limit applies).

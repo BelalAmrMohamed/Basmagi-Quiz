@@ -168,10 +168,26 @@ function openMenu(trigger, build, { align = "start", rtl = false, width } = {}) 
       const sub = document.querySelector(".rmci-submenu");
       if (sub) {
         sub.remove();
-        document.querySelector(".rmci-menu-item--submenu.is-active")?.classList.remove("is-active");
+        const activeSub = document.querySelector(".rmci-menu-item--submenu.is-active");
+        activeSub?.setAttribute("aria-expanded", "false");
+        activeSub?.classList.remove("is-active");
+        activeSub?.focus();
       } else {
         close();
+        trigger.focus();
       }
+      return;
+    }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      const container = document.querySelector(".rmci-submenu") || menu;
+      const focusable = Array.from(container.querySelectorAll('button.rmci-menu-item:not(:disabled)'));
+      if (!focusable.length) return;
+      e.preventDefault();
+      const idx = focusable.indexOf(document.activeElement);
+      const next = e.key === "ArrowDown"
+        ? (idx + 1) % focusable.length
+        : (idx <= 0 ? focusable.length - 1 : idx - 1);
+      focusable[next].focus();
     }
   };
   build(menu, close);
@@ -216,7 +232,7 @@ function usageRow(g, formatReset) {
   return row;
 }
 
-function menuItem({ iconHtml = "", label, hint = "", badge = "", selected = false, locked = false, leadingCheck = false, onClick }) {
+function menuItem({ iconHtml = "", label, hint = "", badge = "", caps = [], selected = false, locked = false, leadingCheck = false, onClick }) {
   const item = document.createElement("button");
   item.type = "button";
   item.className = `rmci-menu-item${locked ? " is-locked" : ""}`;
@@ -254,6 +270,17 @@ function menuItem({ iconHtml = "", label, hint = "", badge = "", selected = fals
     item.querySelector(".rmci-menu-label").appendChild(badgeEl);
   }
   if (hint) item.querySelector(".rmci-menu-hint").textContent = hint;
+  if (Array.isArray(caps) && caps.length) {
+    const capsWrap = document.createElement("span");
+    capsWrap.className = "rmci-menu-caps";
+    caps.forEach((cap) => {
+      const chip = document.createElement("span");
+      chip.className = "rmci-menu-cap";
+      chip.textContent = cap;
+      capsWrap.appendChild(chip);
+    });
+    item.querySelector(".rmci-menu-text").appendChild(capsWrap);
+  }
   item.addEventListener("mousedown", (e) => e.preventDefault());
   item.addEventListener("click", onClick);
   return item;
@@ -632,25 +659,36 @@ export function createRichInput(options = {}) {
     btn.setAttribute("aria-haspopup", "menu");
     btn.setAttribute("aria-expanded", "false");
     btn.setAttribute("aria-label", cfg.disabled && cfg.disabledReason ? cfg.disabledReason : "اختر النموذج");
-    btn.innerHTML = `<span class="rmci-model-label"></span>${icon("chevronDown", 12)}`;
+    btn.innerHTML = `<span class="rmci-model-key-dot" aria-hidden="true" hidden></span><span class="rmci-model-label"></span>${icon("chevronDown", 12)}`;
 
-    let btnText = active.label;
-    if (cfg.effortLevels && cfg.selectedEffort && cfg.selectedEffort !== "auto") {
-      const activeEffort = cfg.effortLevels.find((e) => e.id === cfg.selectedEffort);
-      if (activeEffort) {
-        btnText += ` · ${activeEffort.id.toUpperCase()}`;
+    const syncBtnLabel = (c) => {
+      const list = c.items || [];
+      const act = list.find((m) => m.id === c.value) || list[0];
+      let text = act ? act.label : "";
+      if (c.effortLevels && c.selectedEffort && c.selectedEffort !== "auto") {
+        const activeEffort = c.effortLevels.find((e) => e.id === c.selectedEffort);
+        if (activeEffort) text += ` · ${activeEffort.id.toUpperCase()}`;
       }
-    }
-    btn.querySelector(".rmci-model-label").textContent = btnText;
+      btn.querySelector(".rmci-model-label").textContent = text;
+      const dot = btn.querySelector(".rmci-model-key-dot");
+      if (dot) {
+        const isOwn = c.keySource === "own";
+        dot.hidden = !isOwn;
+        dot.title = isOwn ? "تستخدم مفتاح API الخاص بك" : "";
+      }
+    };
+    syncBtnLabel(cfg);
 
     btn.addEventListener("mousedown", (e) => e.preventDefault());
     let closeModelMenu = null;
     btn.addEventListener("click", () => {
       if (btn.classList.contains("is-open")) { closeModelMenu?.(); return; } // toggle
       closeModelMenu = openMenu(btn, (menu, close) => {
+        let curCfg = cfg;
         let submenuEl = null;
         let closeSubmenuTimer = null;
         let activeTrigger = null; // which menu row currently owns the flyout
+        const isInlineSub = () => window.innerWidth < 520 || !!root.closest(".aiw-narrow");
 
         const cancelCloseSubmenu = () => {
           if (closeSubmenuTimer) {
@@ -672,38 +710,37 @@ export function createRichInput(options = {}) {
           }
         };
 
-        // One flyout at a time, shared by every submenu row ("Thinking level",
-        // "View Usage"). `fill(el, reposition)` populates it; it may call
-        // reposition() again when its content changes size (async usage load).
+        const scheduleCloseSubmenu = () => {
+          if (isInlineSub()) return;
+          cancelCloseSubmenu();
+          closeSubmenuTimer = setTimeout(() => {
+            closeSubmenu();
+          }, 240);
+        };
+
+        // Shared submenu builder: side flyout on desktop RTL, inline accordion on narrow/touch screens.
         const openSubmenu = (trigger, fill) => {
           cancelCloseSubmenu();
           if (submenuEl && activeTrigger === trigger) return;
           if (submenuEl) closeSubmenu();
           activeTrigger = trigger;
           submenuEl = document.createElement("div");
-          submenuEl.className = "rmci-menu rmci-submenu";
+          const inline = isInlineSub();
+          submenuEl.className = `rmci-menu rmci-submenu${inline ? " rmci-submenu--inline" : ""}`;
           submenuEl.setAttribute("role", "menu");
           submenuEl.dir = "rtl";
 
-          submenuEl.addEventListener("mouseenter", cancelCloseSubmenu);
-          submenuEl.addEventListener("mouseleave", scheduleCloseSubmenu);
-
-          submenuEl.style.position = "fixed";
-          document.body.appendChild(submenuEl);
-
           const place = () => {
-            if (!submenuEl) return;
+            if (!submenuEl || inline) return;
             const tr = trigger.getBoundingClientRect();
             const mr = menu.getBoundingClientRect();
             const sw = submenuEl.offsetWidth || 220;
             const sh = submenuEl.offsetHeight || 160;
 
-            // In RTL layout, the flyout opens directly to the left of the main menu
             let left = mr.left - sw - 4;
             if (left < 8) left = mr.right + 4;
             left = Math.max(8, Math.min(left, window.innerWidth - sw - 8));
 
-            // Align the bottom of the submenu with the bottom of its trigger row
             let top = tr.bottom - sh;
             if (top < 8) top = Math.max(8, mr.top);
             if (top + sh > window.innerHeight - 8) top = Math.max(8, window.innerHeight - sh - 8);
@@ -712,6 +749,15 @@ export function createRichInput(options = {}) {
             submenuEl.style.top = `${top}px`;
           };
 
+          if (inline) {
+            trigger.insertAdjacentElement("afterend", submenuEl);
+          } else {
+            submenuEl.addEventListener("mouseenter", cancelCloseSubmenu);
+            submenuEl.addEventListener("mouseleave", scheduleCloseSubmenu);
+            submenuEl.style.position = "fixed";
+            document.body.appendChild(submenuEl);
+          }
+
           fill(submenuEl, place);
           place();
 
@@ -719,9 +765,53 @@ export function createRichInput(options = {}) {
           trigger.classList.add("is-active");
         };
 
+        const fillProviders = (el, place) => {
+          const renderList = (list) => {
+            el.replaceChildren();
+            if (!list.length) {
+              el.innerHTML = '<div class="rmci-usage-note">لا توجد مزوّدات مفعّلة.</div>';
+              place();
+              return;
+            }
+            list.forEach((p) => {
+              el.appendChild(menuItem({
+                label: p.label,
+                hint: p.sub || "",
+                badge: p.hasOwnKey ? "مفتاحك" : p.hasPlatformKey ? "المنصة" : "",
+                selected: p.id === curCfg.selectedProvider,
+                leadingCheck: true,
+                onClick: (e) => {
+                  e.stopPropagation();
+                  if (p.id === curCfg.selectedProvider) { closeSubmenu(); return; }
+                  const nextCfg = curCfg.onProviderChange?.(p.id);
+                  if (nextCfg && Array.isArray(nextCfg.items)) {
+                    curCfg = nextCfg;
+                    cfg = nextCfg;
+                    syncBtnLabel(curCfg);
+                    closeSubmenu();
+                    renderMainMenu();
+                  } else {
+                    closeSubmenu();
+                    close();
+                  }
+                },
+              }));
+            });
+            place();
+          };
+          renderList(curCfg.providers || []);
+          if (typeof curCfg.loadProviders === "function") {
+            Promise.resolve(curCfg.loadProviders()).then((list) => {
+              if (!submenuEl || !el.isConnected || !Array.isArray(list)) return;
+              curCfg = { ...curCfg, providers: list };
+              renderList(list);
+            }).catch(() => {});
+          }
+        };
+
         const fillEffort = (el) => {
-          const curEffort = cfg.selectedEffort || "auto";
-          cfg.effortLevels.forEach((eff) => {
+          const curEffort = curCfg.selectedEffort || "auto";
+          (curCfg.effortLevels || []).forEach((eff) => {
             el.appendChild(menuItem({
               label: eff.label,
               hint: eff.hint || "",
@@ -731,52 +821,146 @@ export function createRichInput(options = {}) {
                 e.stopPropagation();
                 closeSubmenu();
                 close();
-                cfg.onEffortChange?.(eff.id);
+                curCfg.onEffortChange?.(eff.id);
               },
             }));
           });
         };
 
-        // "View Usage" flyout: header + one row per provider pool with a ring
-        // gauge, "% left" and the reset countdown.
+        // "View Usage" flyout:
+        //   - Own API key active: ONLY show own key status + toggle + note (no platform pool bars/quota).
+        //   - Platform key active: show BOTH personal daily quota AND platform pool bars.
         const fillUsage = (el, place) => {
           const head = document.createElement("div");
           head.className = "rmci-usage-head";
           head.textContent = "الاستخدام";
           el.appendChild(head);
 
-          // Which key is actually serving THIS user's requests right now.
-          const own = cfg.usage.source === "own";
+          const own = curCfg.usage.source === "own";
           const src = document.createElement("div");
           src.className = `rmci-usage-source ${own ? "is-own" : "is-platform"}`;
           src.innerHTML = '<span class="rmci-usage-source-label">المفتاح المستخدم الآن</span><span class="rmci-usage-source-value"></span>';
           src.querySelector(".rmci-usage-source-value").textContent = own ? "مفتاح API الخاص بك" : "مفتاح المنصة (مشترك)";
           el.appendChild(src);
+
+          let platformBtn = null;
+          let switchNote = null;
+          if (curCfg.usage.hasSavedKey && typeof curCfg.usage.onSourceChange === "function") {
+            const switchRow = document.createElement("div");
+            switchRow.className = "rmci-usage-switch";
+            switchRow.setAttribute("role", "group");
+            switchRow.setAttribute("aria-label", "تبديل مصدر مفتاح API");
+
+            const ownBtn = document.createElement("button");
+            ownBtn.type = "button";
+            ownBtn.className = `rmci-usage-switch-btn${own ? " is-active" : ""}`;
+            ownBtn.setAttribute("aria-pressed", String(own));
+            ownBtn.textContent = "مفتاحي الخاص";
+            ownBtn.addEventListener("mousedown", (e) => e.preventDefault());
+            ownBtn.addEventListener("click", (e) => {
+              e.stopPropagation();
+              if (own) return;
+              closeSubmenu();
+              close();
+              curCfg.usage.onSourceChange("own");
+            });
+
+            platformBtn = document.createElement("button");
+            platformBtn.type = "button";
+            platformBtn.className = `rmci-usage-switch-btn${!own ? " is-active" : ""}`;
+            platformBtn.setAttribute("aria-pressed", String(!own));
+            platformBtn.textContent = "مفتاح المنصة";
+            platformBtn.disabled = true;
+            platformBtn.addEventListener("mousedown", (e) => e.preventDefault());
+            platformBtn.addEventListener("click", (e) => {
+              e.stopPropagation();
+              if (!own || platformBtn.disabled) return;
+              closeSubmenu();
+              close();
+              curCfg.usage.onSourceChange("platform");
+            });
+
+            switchRow.append(ownBtn, platformBtn);
+            el.appendChild(switchRow);
+
+            switchNote = document.createElement("div");
+            switchNote.className = "rmci-usage-note rmci-usage-switch-note";
+            switchNote.hidden = true;
+            el.appendChild(switchNote);
+          }
+
           if (own) {
             const note = document.createElement("div");
             note.className = "rmci-usage-note";
-            note.textContent = "طلباتك تُرسل بمفتاحك الخاص ولا تُحتسب هنا، وحدّها يحدده مزوّدك. الأرقام التالية تخص مفتاح المنصة المشترك.";
+            note.textContent = "طلباتك تُرسل بمفتاح API الخاص بك ولا تُحتسب ضمن حد المنصة. يمكنك متابعة استهلاكك من لوحة تحكم المزوّد.";
             el.appendChild(note);
+            if (platformBtn) {
+              Promise.resolve(curCfg.usage.load()).then((data) => {
+                if (!submenuEl || !el.isConnected) return;
+                const groups = data?.groups || [];
+                const ok = groups.some((g) => g.id === curCfg.usage.provider);
+                platformBtn.disabled = !ok;
+                if (!ok && switchNote) {
+                  switchNote.textContent = "لا يتوفر مفتاح منصة لهذا المزوّد حالياً.";
+                  switchNote.hidden = false;
+                }
+                place();
+              }).catch(() => {
+                if (!el.isConnected) return;
+                platformBtn.disabled = true;
+                if (switchNote) {
+                  switchNote.textContent = "تعذّر التحقق من توفر مفتاح المنصة.";
+                  switchNote.hidden = false;
+                }
+                place();
+              });
+            }
+            return;
           }
+
           const body = document.createElement("div");
           body.className = "rmci-usage-body";
-          // Placeholder rows in the shape of the real ones, so nothing jumps when the numbers arrive.
           body.innerHTML = '<div class="rmci-usage-skeleton" role="status" aria-label="جارٍ تحميل الاستخدام">' +
             '<div class="rmci-usage-skeleton__row"><span class="rmci-usage-skeleton__text"><i></i><i></i></span><b></b></div>'.repeat(3) +
             "</div>";
           el.appendChild(body);
 
-          Promise.resolve(cfg.usage.load()).then((data) => {
+          Promise.resolve(curCfg.usage.load()).then((data) => {
             if (!submenuEl || !el.isConnected) return;
             body.replaceChildren();
             body.classList.add("is-loaded");
             const groups = data?.groups || [];
+            const platformHasProvider = groups.some((g) => g.id === curCfg.usage.provider);
+            if (platformBtn) {
+              platformBtn.disabled = !platformHasProvider;
+              if (!platformHasProvider && switchNote) {
+                switchNote.textContent = "لا يتوفر مفتاح منصة لهذا المزوّد حالياً.";
+                switchNote.hidden = false;
+              }
+            }
+            const uq = data?.userQuota;
+            if (uq) {
+              const qBox = document.createElement("div");
+              qBox.className = "rmci-usage-quota";
+              if (uq.unlimited) {
+                qBox.innerHTML = '<div class="rmci-usage-quota-top"><span>استخدامك اليوم</span><strong>غير محدود (مشرف)</strong></div>';
+              } else {
+                const used = Number(uq.used) || 0;
+                const limit = Math.max(1, Number(uq.limit) || 1);
+                const pct = Math.min(100, Math.round((used / limit) * 100));
+                const stateCls = pct >= 90 ? "is-low" : pct >= 70 ? "is-warn" : "";
+                qBox.innerHTML =
+                  `<div class="rmci-usage-quota-top"><span>استخدامك اليوم</span><strong>${used} / ${limit}</strong></div>` +
+                  `<div class="rmci-usage-quota-bar"><i class="${stateCls}" style="width:${pct}%"></i></div>`;
+              }
+              body.appendChild(qBox);
+            }
             if (!groups.length) {
-              body.innerHTML = '<div class="rmci-usage-note">لا توجد بيانات استخدام متاحة.</div>';
+              body.insertAdjacentHTML("beforeend", '<div class="rmci-usage-note">لا توجد بيانات استخدام متاحة.</div>');
             }
             groups.forEach((g) => {
-              const row = usageRow(g, cfg.usage.formatReset);
-              if (!own && g.id === cfg.usage.provider) row.classList.add("is-current");
+              const row = usageRow(g, curCfg.usage.formatReset);
+              if (g.id === curCfg.usage.provider) row.classList.add("is-current");
               body.appendChild(row);
             });
             const foot = document.createElement("div");
@@ -786,102 +970,132 @@ export function createRichInput(options = {}) {
             place();
           }).catch(() => {
             if (!el.isConnected) return;
+            if (platformBtn && switchNote) {
+              platformBtn.disabled = true;
+              switchNote.textContent = "تعذّر التحقق من توفر مفتاح المنصة لهذا المزوّد.";
+              switchNote.hidden = false;
+            }
             body.innerHTML = '<div class="rmci-usage-note">تعذّر تحميل الاستخدام الآن.</div>';
             place();
           });
         };
 
-        const scheduleCloseSubmenu = () => {
-          cancelCloseSubmenu();
-          closeSubmenuTimer = setTimeout(() => {
-            closeSubmenu();
-          }, 240);
-        };
+        const renderMainMenu = () => {
+          closeSubmenu();
+          menu.replaceChildren();
+          const curItems = curCfg.items || [];
+          const curActive = curItems.find((m) => m.id === curCfg.value) || curItems[0];
 
-        items.forEach((m) => {
-          menu.appendChild(menuItem({
-            label: m.label,
-            hint: m.description || "",
-            badge: m.badge || "",
-            selected: m.id === active.id,
-            locked: !!m.locked,
-            leadingCheck: true,
-            onClick: () => {
-              if (m.locked) {
-                closeSubmenu();
-                close();
-                cfg.onLockedClick?.(m);
-              } else {
-                closeSubmenu();
-                close();
-                cfg.onChange?.(m.id);
-              }
-            },
-          }));
-        });
-
-        let subTrigger = null;
-        if (cfg.effortLevels && cfg.effortLevels.length) {
-          const div = document.createElement("div");
-          div.className = "rmci-menu-divider";
-          menu.appendChild(div);
-
-          subTrigger = document.createElement("button");
-          subTrigger.type = "button";
-          subTrigger.className = "rmci-menu-item rmci-menu-item--submenu";
-          subTrigger.setAttribute("aria-haspopup", "menu");
-          subTrigger.setAttribute("aria-expanded", "false");
-          subTrigger.innerHTML = `
-            <span class="rmci-menu-label">مستوى التفكير (Thinking level)</span>
-            <span class="rmci-menu-arrow">${icon("chevronLeft", 14)}</span>
-          `;
-
-          subTrigger.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") openSubmenu(subTrigger, fillEffort); });
-          subTrigger.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") scheduleCloseSubmenu(); });
-          subTrigger.addEventListener("click", (e) => {
-            e.stopPropagation();
-            cancelCloseSubmenu();
-            if (submenuEl && activeTrigger === subTrigger) closeSubmenu();
-            else openSubmenu(subTrigger, fillEffort);
+          curItems.forEach((m) => {
+            menu.appendChild(menuItem({
+              label: m.label,
+              hint: m.description || "",
+              badge: m.badge || "",
+              caps: m.caps || [],
+              selected: curActive && m.id === curActive.id,
+              locked: !!m.locked,
+              leadingCheck: true,
+              onClick: () => {
+                if (m.locked) {
+                  closeSubmenu();
+                  close();
+                  curCfg.onLockedClick?.(m);
+                } else {
+                  closeSubmenu();
+                  close();
+                  curCfg.onChange?.(m.id);
+                }
+              },
+            }));
           });
 
-          menu.appendChild(subTrigger);
-        }
-
-        if (cfg.usage && typeof cfg.usage.load === "function") {
-          if (!(cfg.effortLevels && cfg.effortLevels.length)) {
+          const hasExtra = (curCfg.effortLevels && curCfg.effortLevels.length) ||
+            (curCfg.providers && curCfg.providers.length > 0) ||
+            (curCfg.usage && typeof curCfg.usage.load === "function");
+          if (hasExtra) {
             const div = document.createElement("div");
             div.className = "rmci-menu-divider";
             menu.appendChild(div);
           }
-          const usageTrigger = document.createElement("button");
-          usageTrigger.type = "button";
-          usageTrigger.className = "rmci-menu-item rmci-menu-item--submenu rmci-menu-item--usage";
-          usageTrigger.setAttribute("role", "menuitem");
-          usageTrigger.setAttribute("aria-haspopup", "menu");
-          usageTrigger.setAttribute("aria-expanded", "false");
-          usageTrigger.innerHTML = `
-            <span class="rmci-menu-usage-lead">${icon("gauge", 16)}<span class="rmci-menu-label">عرض الاستخدام</span></span>
-            <span class="rmci-menu-arrow">${icon("chevronLeft", 14)}</span>
-          `;
-          usageTrigger.addEventListener("mousedown", (e) => e.preventDefault());
-          usageTrigger.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") openSubmenu(usageTrigger, fillUsage); });
-          usageTrigger.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") scheduleCloseSubmenu(); });
-          usageTrigger.addEventListener("click", (e) => {
-            e.stopPropagation();
-            cancelCloseSubmenu();
-            if (submenuEl && activeTrigger === usageTrigger) closeSubmenu();
-            else openSubmenu(usageTrigger, fillUsage);
-          });
-          menu.appendChild(usageTrigger);
-        }
+
+          if (curCfg.effortLevels && curCfg.effortLevels.length) {
+            const subTrigger = document.createElement("button");
+            subTrigger.type = "button";
+            subTrigger.className = "rmci-menu-item rmci-menu-item--submenu";
+            subTrigger.setAttribute("role", "menuitem");
+            subTrigger.setAttribute("aria-haspopup", "menu");
+            subTrigger.setAttribute("aria-expanded", "false");
+            subTrigger.innerHTML = `
+              <span class="rmci-menu-label">مستوى التفكير (Thinking level)</span>
+              <span class="rmci-menu-arrow">${icon("chevronLeft", 14)}</span>
+            `;
+            subTrigger.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse" && !isInlineSub()) openSubmenu(subTrigger, fillEffort); });
+            subTrigger.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") scheduleCloseSubmenu(); });
+            subTrigger.addEventListener("click", (e) => {
+              e.stopPropagation();
+              cancelCloseSubmenu();
+              if (submenuEl && activeTrigger === subTrigger) closeSubmenu();
+              else openSubmenu(subTrigger, fillEffort);
+            });
+            menu.appendChild(subTrigger);
+          }
+
+          if (Array.isArray(curCfg.providers) && curCfg.providers.length > 0) {
+            const curProv = curCfg.providers.find((p) => p.id === curCfg.selectedProvider);
+            const provTrigger = document.createElement("button");
+            provTrigger.type = "button";
+            provTrigger.className = "rmci-menu-item rmci-menu-item--submenu";
+            provTrigger.setAttribute("role", "menuitem");
+            provTrigger.setAttribute("aria-haspopup", "menu");
+            provTrigger.setAttribute("aria-expanded", "false");
+            provTrigger.innerHTML = `
+              <span class="rmci-menu-label">المزوّد</span>
+              <span class="rmci-menu-provider-current">${curProv ? curProv.label : ""}</span>
+              <span class="rmci-menu-arrow">${icon("chevronLeft", 14)}</span>
+            `;
+            provTrigger.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse" && !isInlineSub()) openSubmenu(provTrigger, fillProviders); });
+            provTrigger.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") scheduleCloseSubmenu(); });
+            provTrigger.addEventListener("click", (e) => {
+              e.stopPropagation();
+              cancelCloseSubmenu();
+              if (submenuEl && activeTrigger === provTrigger) closeSubmenu();
+              else openSubmenu(provTrigger, fillProviders);
+            });
+            menu.appendChild(provTrigger);
+          }
+
+          if (curCfg.usage && typeof curCfg.usage.load === "function") {
+            const usageTrigger = document.createElement("button");
+            usageTrigger.type = "button";
+            usageTrigger.className = "rmci-menu-item rmci-menu-item--submenu rmci-menu-item--usage";
+            usageTrigger.setAttribute("role", "menuitem");
+            usageTrigger.setAttribute("aria-haspopup", "menu");
+            usageTrigger.setAttribute("aria-expanded", "false");
+            usageTrigger.innerHTML = `
+              <span class="rmci-menu-usage-lead">${icon("gauge", 16)}<span class="rmci-menu-label">عرض الاستخدام</span></span>
+              <span class="rmci-menu-arrow">${icon("chevronLeft", 14)}</span>
+            `;
+            usageTrigger.addEventListener("mousedown", (e) => e.preventDefault());
+            usageTrigger.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse" && !isInlineSub()) openSubmenu(usageTrigger, fillUsage); });
+            usageTrigger.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") scheduleCloseSubmenu(); });
+            usageTrigger.addEventListener("click", (e) => {
+              e.stopPropagation();
+              cancelCloseSubmenu();
+              if (submenuEl && activeTrigger === usageTrigger) closeSubmenu();
+              else openSubmenu(usageTrigger, fillUsage);
+            });
+            menu.appendChild(usageTrigger);
+          }
+        };
+
+        renderMainMenu();
 
         const origRemove = menu.remove.bind(menu);
         menu.remove = () => {
           closeSubmenu();
           origRemove();
         };
-      }, { rtl: true, align: "end", width: 260 });
+      }, { rtl: true, align: "end", width: 268 });
     });
     wrap.appendChild(btn);
     modelSlot.appendChild(wrap);

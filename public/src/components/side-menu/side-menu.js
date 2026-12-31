@@ -183,9 +183,7 @@ initNotificationCenter();
       pathname.startsWith("/my-content/") ||
       pathname === "/ai-agent" ||
       hash === "my-content" ||
-      hash === "my-quizzes" ||
-      hash.startsWith("my-content/") ||
-      hash.startsWith("my-quizzes/");
+      hash.startsWith("my-content/");
 
     if (sidebar) {
       const menuLinks = sidebar.querySelectorAll("nav a.menu-item[href]");

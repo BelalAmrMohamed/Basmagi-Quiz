@@ -4265,7 +4265,7 @@ html[data-motion="reduced"] .lesson-comments *::after {
 
 @media (min-width: 640px) {
   .lesson-ref-card--has-thumb {
-    grid-template-columns: 180px minmax(0, 1fr);
+    grid-template-columns: 220px minmax(0, 1fr);
     align-items: start;
   }
 
@@ -4282,6 +4282,12 @@ html[data-motion="reduced"] .lesson-comments *::after {
 
   .lesson-ref-card--has-thumb .lesson-ref-card__actions {
     justify-content: flex-start;
+  }
+}
+
+@media (min-width: 761px) {
+  .lesson-ref-card--has-thumb {
+    grid-template-columns: 280px minmax(0, 1fr);
   }
 }
 
@@ -5051,3 +5057,30 @@ html[data-motion="reduced"] .lesson-selection-popup__wave {
 .lesson-video-card__play img { width: 100%; height: 100%; object-fit: cover; }
 .lesson-video-card__label { position: absolute; inset-inline: 0; bottom: 0; padding: .75rem 1rem; background: color-mix(in srgb, var(--color-surface) 88%, transparent); color: var(--color-text-primary); font-weight: 700; text-align: start; }
 .lesson-video-card__play:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 2px; }
+
+/* ── Mobile outer spacing: reclaim horizontal reading room on phones ─────── */
+@media (max-width: 640px) {
+  body:has(.lesson-page-shell) {
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+
+  .lesson-view,
+  .lesson-view--loading {
+    padding-inline: 0;
+    padding-top: 0.5rem;
+  }
+
+  .lesson-view__header {
+    padding: 0.85rem;
+  }
+
+  .lesson-section,
+  .lesson-skeleton__section {
+    padding: 0.75rem;
+  }
+
+  .lesson-comments {
+    padding: 0.85rem;
+  }
+}

@@ -98,8 +98,8 @@
   align-items: center;
   justify-content: center;
   transition:
-    background-color var(--hover-color) ease,
-    color var(--hover-color) ease;
+    background-color 0s ease,
+    color 0s ease;
   flex-shrink: 0;
   margin: 0;
   padding: 0;
@@ -280,7 +280,7 @@
   font-size: 0.88rem;
   font-weight: 600;
   text-align: start;
-  transition: background var(--hover-color) ease, color var(--hover-color) ease;
+  transition: background 0s ease, color 0s ease;
 }
 
 /* Item entrance stagger: off in High-Performance Mode (html[data-motion="reduced"]). */
@@ -310,7 +310,7 @@ html:not([data-motion="reduced"]) .ai-agent-dropdown-menu--actions .ai-agent-dro
   border-radius: 9px;
   background: color-mix(in srgb, var(--color-text-primary) 6%, transparent);
   color: var(--color-text-secondary);
-  transition: background var(--hover-color) ease, color var(--hover-color) ease;
+  transition: background 0s ease, color 0s ease;
 }
 
 .ai-agent-dropdown-menu--actions .ai-agent-dropdown-item>svg.ai-agent-dropdown-chevron {
@@ -693,7 +693,7 @@ html:not([data-motion="reduced"]) .ai-agent-dropdown-menu--actions .ai-agent-dro
   gap: 4px;
   margin-top: 4px;
   opacity: 0;
-  transition: opacity var(--hover-color) ease;
+  transition: opacity 0s ease;
 }
 
 .ai-agent-msg-wrap:hover .ai-agent-msg-controls,
@@ -733,9 +733,9 @@ html:not([data-motion="reduced"]) .ai-agent-dropdown-menu--actions .ai-agent-dro
   cursor: pointer;
   box-shadow: var(--shadow-sm, 0 1px 3px rgba(0, 0, 0, 0.15));
   transition:
-    color var(--hover-color) ease,
-    border-color var(--hover-color) ease,
-    background var(--hover-color) ease;
+    color 0s ease,
+    border-color 0s ease,
+    background 0s ease;
 }
 
 .ai-agent-msg-copy-btn:hover,
@@ -826,7 +826,7 @@ html:not([data-motion="reduced"]) .ai-agent-dropdown-menu--actions .ai-agent-dro
   font-size: 0.82rem;
   font-weight: 700;
   cursor: pointer;
-  transition: opacity 0.15s ease, transform var(--hover-move) ease;
+  transition: opacity 0.15s ease, transform 0s ease;
 }
 
 .ai-agent-msg-edit-submit {
@@ -898,7 +898,7 @@ html:not([data-motion="reduced"]) .ai-agent-dropdown-menu--actions .ai-agent-dro
   font-weight: 600;
   direction: rtl;
   cursor: pointer;
-  transition: background var(--hover-color) ease, border-color var(--hover-color) ease;
+  transition: background 0s ease, border-color 0s ease;
 }
 
 .ai-agent-msg-attachment:hover,
@@ -1058,7 +1058,7 @@ html[data-motion="reduced"] .ai-agent-typing-label {
   border-radius: 50%;
   color: var(--color-primary);
   animation: aiAgentTypingIconPulse 1.8s infinite ease-in-out;
-  transition: background-color 0.2s ease, color 0.2s ease;
+  transition: background-color 0s ease, color 0s ease;
   width: 18px;
   height: 18px;
   background: transparent;
@@ -1202,7 +1202,7 @@ html[data-motion="reduced"] .ai-agent-typing-label {
   font-family: inherit;
   cursor: pointer;
   flex-shrink: 0;
-  transition: background-color var(--hover-color) ease, transform var(--hover-move) ease, border-color var(--hover-color) ease;
+  transition: background-color 0s ease, transform 0s ease, border-color 0s ease;
   border-radius: 999px;
   padding: 2px 10px;
   color: var(--color-text-secondary);
@@ -1292,7 +1292,7 @@ html[data-motion="reduced"] .ai-agent-typing-label {
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
   overflow: hidden;
   cursor: pointer;
-  transition: border-color var(--hover-color) ease, background-color var(--hover-color) ease;
+  transition: border-color 0s ease, background-color 0s ease;
 }
 
 .ai-agent-attachment-tile:hover,
@@ -1362,7 +1362,7 @@ html[data-motion="reduced"] .ai-agent-typing-label {
   color: var(--color-text-tertiary);
   cursor: pointer;
   padding: 0;
-  transition: background var(--hover-color) ease, color var(--hover-color) ease;
+  transition: background 0s ease, color 0s ease;
 }
 
 .ai-agent-attachment-tile-remove:hover {
@@ -1396,7 +1396,7 @@ html[data-motion="reduced"] .ai-agent-typing-label {
   background: transparent;
   color: var(--color-text-secondary, var(--color-text-primary));
   cursor: pointer;
-  transition: background-color var(--hover-color) ease, color var(--hover-color) ease;
+  transition: background-color 0s ease, color 0s ease;
 }
 
 .ai-agent-more-btn:hover:not(:disabled) {
@@ -1441,7 +1441,7 @@ html[data-motion="reduced"] .ai-agent-typing-label {
   width: 100%;
   max-width: 600px;
   min-height: 44px;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  transition: border-color 0s ease, box-shadow 0s ease;
 }
 
 .ai-agent-chat-input-controls:focus-within {
@@ -1852,7 +1852,7 @@ html[data-motion="reduced"] .ai-agent-typing-label {
   color: var(--color-primary, #6366f1);
   font-weight: 700;
   cursor: pointer;
-  transition: transform var(--hover-move) ease, background-color var(--hover-color) ease, color var(--hover-color) ease, opacity 0.15s ease;
+  transition: transform 0s ease, background-color 0s ease, color 0s ease, opacity 0.15s ease;
 }
 
 .ai-agent-send-btn[hidden] {
@@ -1898,7 +1898,7 @@ html[data-motion="reduced"] .ai-agent-typing-label {
   background: transparent;
   color: var(--color-text-primary);
   cursor: pointer;
-  transition: background-color var(--hover-color) ease, color var(--hover-color) ease;
+  transition: background-color 0s ease, color 0s ease;
 }
 
 .ai-agent-mic-btn:hover {
@@ -1930,7 +1930,7 @@ html[data-motion="reduced"] .ai-agent-typing-label {
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
-  transition: transform var(--hover-move) ease, box-shadow var(--hover-color) ease;
+  transition: transform 0s ease, box-shadow 0s ease;
 }
 
 .ai-agent-dictation-btn:hover {
@@ -2028,7 +2028,7 @@ html[data-motion="reduced"] .ai-agent-typing-label {
   font-family: inherit;
   text-align: start;
   cursor: pointer;
-  transition: border-color var(--hover-color) ease, background var(--hover-color) ease;
+  transition: border-color 0s ease, background 0s ease;
 }
 
 .ai-agent-history-item:hover {
@@ -2121,7 +2121,7 @@ html[data-motion="reduced"] .ai-agent-typing-label {
   background: transparent;
   color: var(--color-text-secondary);
   cursor: pointer;
-  transition: background var(--hover-color) ease, color var(--hover-color) ease;
+  transition: background 0s ease, color 0s ease;
 }
 
 .ai-agent-history-item-more:hover {
@@ -2158,33 +2158,33 @@ html[data-motion="reduced"] .ai-agent-typing-label {
 .ai-set-header {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   flex-shrink: 0;
-  min-height: 52px;
-  padding: 0 10px;
+  min-height: 56px;
+  padding: 0 14px;
   background: var(--color-surface);
-  border-bottom: 1px solid var(--color-border);
+  border-bottom: 1px solid color-mix(in srgb, var(--color-border) 80%, transparent);
 }
 
 .ai-set-back {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   height: 36px;
   padding: 0 12px 0 14px;
-  border: 0;
+  border: 1px solid transparent;
   border-radius: var(--radius-full, 9999px);
-  background: transparent;
+  background: color-mix(in srgb, var(--color-text-primary) 5%, transparent);
   color: var(--color-text-secondary);
   font: inherit;
-  font-size: 0.85rem;
+  font-size: 0.84rem;
   font-weight: 700;
   cursor: pointer;
-  transition: background-color var(--hover-color) ease, color var(--hover-color) ease;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
 
 .ai-set-back:hover {
-  background: var(--color-hover-overlay);
+  background: color-mix(in srgb, var(--color-text-primary) 10%, transparent);
   color: var(--color-text-primary);
 }
 
@@ -2193,6 +2193,7 @@ html[data-motion="reduced"] .ai-agent-typing-label {
   font-size: 1.05rem;
   font-weight: 800;
   line-height: 1.2;
+  letter-spacing: -0.01em;
 }
 
 .ai-set-scroll {
@@ -2200,39 +2201,41 @@ html[data-motion="reduced"] .ai-agent-typing-label {
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 20px 16px calc(28px + env(safe-area-inset-bottom, 0px));
+  padding: 24px 20px calc(32px + env(safe-area-inset-bottom, 0px));
+  background: color-mix(in srgb, var(--color-background) 70%, var(--color-surface));
 }
 
 .ai-set-content {
   display: flex;
   flex-direction: column;
-  gap: 28px;
-  max-width: 640px;
+  gap: 24px;
+  max-width: 680px;
   margin-inline: auto;
 }
 
 .aiw-narrow .ai-set-scroll {
-  padding-inline: 12px;
+  padding: 16px 12px calc(24px + env(safe-area-inset-bottom, 0px));
 }
 
 .ai-set-group {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
   min-width: 0;
 }
 
 .ai-set-group-head {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
   padding-inline: 2px;
 }
 
 .ai-set-group-title {
   margin: 0;
-  font-size: 0.98rem;
+  font-size: 1.02rem;
   font-weight: 800;
+  letter-spacing: -0.01em;
 }
 
 .ai-set-group-desc {
@@ -2245,31 +2248,34 @@ html[data-motion="reduced"] .ai-agent-typing-label {
 .ai-set-card {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding: 16px;
+  gap: 18px;
+  padding: 20px;
   background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--color-border) 85%, transparent);
+  border-radius: 16px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 6px 20px -12px rgba(0, 0, 0, 0.12);
 }
 
 .ai-set-card--flush {
-  padding: 12px;
+  padding: 14px;
 }
 
 /* Which key a message will use right now — the one coloured element of the view. */
 .ai-set-source {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
-  padding: 12px 14px;
+  gap: 12px;
+  padding: 13px 16px;
   border-radius: 12px;
-  border-inline-start: 3px solid var(--color-primary);
-  background: var(--color-primary-light);
+  border: 1px solid color-mix(in srgb, var(--color-primary) 22%, transparent);
+  border-inline-start: 3.5px solid var(--color-primary);
+  background: color-mix(in srgb, var(--color-primary) 7%, var(--color-surface));
 }
 
 .ai-set-source[data-source="own"] {
+  border-color: color-mix(in srgb, var(--color-success) 24%, transparent);
   border-inline-start-color: var(--color-success);
-  background: var(--color-success-light);
+  background: color-mix(in srgb, var(--color-success) 8%, var(--color-surface));
 }
 
 .ai-set-source-dot {
@@ -2279,10 +2285,12 @@ html[data-motion="reduced"] .ai-agent-typing-label {
   margin-top: 6px;
   border-radius: 50%;
   background: var(--color-primary);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-primary) 20%, transparent);
 }
 
 .ai-set-source[data-source="own"] .ai-set-source-dot {
   background: var(--color-success);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-success) 20%, transparent);
 }
 
 .ai-set-source-copy {
@@ -2335,8 +2343,13 @@ html[data-motion="reduced"] .ai-agent-typing-label {
 
 .ai-set-segments {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
   gap: 8px;
+}
+
+.ai-set-providers {
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  gap: 10px;
 }
 
 .ai-set-segment {
@@ -2346,15 +2359,80 @@ html[data-motion="reduced"] .ai-agent-typing-label {
   gap: 2px;
   min-width: 0;
   padding: 10px 12px;
-  border: 1.5px solid var(--color-border);
+  border: 1.5px solid color-mix(in srgb, var(--color-border) 90%, transparent);
   border-radius: 12px;
   background: var(--color-background);
   cursor: pointer;
-  transition: background-color var(--hover-color) ease, border-color var(--hover-color) ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, transform 0.12s ease;
+}
+
+.ai-set-provider {
+  flex-direction: row;
+  align-items: center;
+  gap: 11px;
+  padding: 11px 12px;
+}
+
+.ai-set-provider-icon {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: #ffffff;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+}
+
+.ai-set-provider-icon[data-provider="openrouter"] {
+  background: #14171c;
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+.ai-set-provider-icon img {
+  display: block;
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.ai-set-provider-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1;
+}
+
+.ai-set-provider-keydot {
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--color-success);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-success) 22%, transparent);
+}
+
+.ai-set-provider-check {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: transparent;
+  color: transparent;
+  border: 1.5px solid color-mix(in srgb, var(--color-border) 90%, transparent);
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
 .ai-set-segment:hover {
-  border-color: var(--color-border-light);
+  border-color: color-mix(in srgb, var(--color-primary) 40%, var(--color-border));
+  background: color-mix(in srgb, var(--color-primary) 3%, var(--color-background));
 }
 
 .ai-set-segment input {
@@ -2366,8 +2444,9 @@ html[data-motion="reduced"] .ai-agent-typing-label {
 }
 
 .ai-set-segment-name {
-  font-size: 0.9rem;
+  font-size: 0.88rem;
   font-weight: 800;
+  line-height: 1.25;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2375,6 +2454,7 @@ html[data-motion="reduced"] .ai-agent-typing-label {
 
 .ai-set-segment-sub {
   font-size: 0.72rem;
+  line-height: 1.3;
   color: var(--color-text-tertiary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2383,15 +2463,32 @@ html[data-motion="reduced"] .ai-agent-typing-label {
 
 .ai-set-segment:has(input:checked) {
   border-color: var(--color-primary);
-  background: var(--color-selected-bg);
+  background: color-mix(in srgb, var(--color-primary) 8%, var(--color-surface));
+  box-shadow: 0 2px 10px -4px color-mix(in srgb, var(--color-primary) 35%, transparent);
 }
 
 .ai-set-segment:has(input:checked) .ai-set-segment-name {
   color: var(--color-primary-text, var(--color-primary));
 }
 
+.ai-set-segment:has(input:checked) .ai-set-provider-check {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: var(--color-on-primary, #fff);
+}
+
 .ai-set-segment:has(input:focus-visible) {
   box-shadow: 0 0 0 3px var(--color-focus-ring);
+}
+
+.aiw-narrow .ai-set-providers {
+  grid-template-columns: 1fr;
+}
+
+@media (max-width: 520px) {
+  .ai-set-providers {
+    grid-template-columns: 1fr;
+  }
 }
 
 .ai-set-input-wrap {
@@ -2409,7 +2506,7 @@ html[data-motion="reduced"] .ai-agent-typing-label {
   color: var(--color-text-primary);
   font: inherit;
   font-size: 0.88rem;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  transition: border-color 0s ease, box-shadow 0s ease;
 }
 
 .ai-set-input-wrap .ai-set-input {
@@ -2446,7 +2543,7 @@ html[data-motion="reduced"] .ai-agent-typing-label {
   background: transparent;
   color: var(--color-text-secondary);
   cursor: pointer;
-  transition: background-color var(--hover-color) ease, color var(--hover-color) ease;
+  transition: background-color 0s ease, color 0s ease;
 }
 
 .ai-set-icon-btn:hover {
@@ -2488,7 +2585,7 @@ html[data-motion="reduced"] .ai-agent-typing-label {
   font-size: 0.85rem;
   font-weight: 700;
   cursor: pointer;
-  transition: background-color var(--hover-color) ease, border-color var(--hover-color) ease, color var(--hover-color) ease, opacity 0.15s ease;
+  transition: background-color 0s ease, border-color 0s ease, color 0s ease, opacity 0.15s ease;
 }
 
 .ai-set-btn:hover:not(:disabled) {
@@ -2529,6 +2626,9 @@ html[data-motion="reduced"] .ai-agent-typing-label {
 }
 
 .ai-set-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   min-height: 1.2em;
   font-size: 0.8rem;
   color: var(--color-text-secondary);
@@ -2536,6 +2636,38 @@ html[data-motion="reduced"] .ai-agent-typing-label {
 
 .ai-set-status:empty {
   display: none;
+}
+
+.ai-set-status--loading {
+  color: var(--color-primary);
+  font-weight: 600;
+}
+
+.ai-set-status--loading::before {
+  content: "";
+  width: 13px;
+  height: 13px;
+  flex: none;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--color-primary) 28%, transparent);
+  border-top-color: var(--color-primary);
+  animation: ai-set-spin 0.7s linear infinite;
+}
+
+@keyframes ai-set-spin {
+  to { transform: rotate(360deg); }
+}
+
+html[data-motion="reduced"] .ai-set-status--loading::before {
+  animation: none;
+  border-style: dashed;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ai-set-status--loading::before {
+    animation: none;
+    border-style: dashed;
+  }
 }
 
 .ai-set-status--saved {
@@ -2952,7 +3084,7 @@ body.sidebar-expanded .ai-agent-fab {
   cursor: pointer;
   position: relative;
   color: var(--color-text-primary);
-  transition: background-color var(--hover-color) ease, transform var(--hover-move) ease;
+  transition: background-color 0s ease, transform 0s ease;
   flex-shrink: 0;
 }
 
@@ -2967,7 +3099,7 @@ body.sidebar-expanded .ai-agent-fab {
   height: 28px;
   border-radius: 6px;
   object-fit: contain;
-  transition: opacity var(--hover-color) cubic-bezier(0.4, 0, 0.2, 1), transform var(--hover-move) cubic-bezier(0.4, 0, 0.2, 1);
+  transition: opacity 0s cubic-bezier(0.4, 0, 0.2, 1), transform 0s cubic-bezier(0.4, 0, 0.2, 1);
   opacity: 1;
   transform: scale(1);
 }
@@ -2977,7 +3109,7 @@ body.sidebar-expanded .ai-agent-fab {
   width: 22px;
   height: 22px;
   color: var(--color-primary, #6366f1);
-  transition: opacity var(--hover-color) cubic-bezier(0.4, 0, 0.2, 1), transform var(--hover-move) cubic-bezier(0.4, 0, 0.2, 1);
+  transition: opacity 0s cubic-bezier(0.4, 0, 0.2, 1), transform 0s cubic-bezier(0.4, 0, 0.2, 1);
   opacity: 0;
   transform: scale(0.8);
   pointer-events: none;
@@ -3038,7 +3170,7 @@ body.sidebar-expanded .ai-agent-fab {
   cursor: pointer;
   position: relative;
   flex-shrink: 0;
-  transition: background-color var(--hover-color) ease, color var(--hover-color) ease;
+  transition: background-color 0s ease, color 0s ease;
 }
 
 .ai-agent-sidebar--collapsed .ai-agent-sidebar-collapse-btn {
@@ -3103,7 +3235,7 @@ body.sidebar-expanded .ai-agent-fab {
   font-weight: 700;
   text-align: start;
   cursor: pointer;
-  transition: background var(--hover-color) ease, border-color var(--hover-color) ease, color var(--hover-color) ease;
+  transition: background 0s ease, border-color 0s ease, color 0s ease;
 }
 
 .ai-agent-sidebar-btn svg {
@@ -3303,7 +3435,7 @@ body.sidebar-expanded .ai-agent-fab {
   text-overflow: ellipsis;
   white-space: nowrap;
   cursor: pointer;
-  transition: background var(--hover-color) ease, color var(--hover-color) ease;
+  transition: background 0s ease, color 0s ease;
 }
 
 .ai-agent-sidebar-recent-item:hover {
@@ -3358,7 +3490,7 @@ body.sidebar-expanded .ai-agent-fab {
   background: var(--color-primary-light, color-mix(in srgb, var(--color-primary) 14%, transparent));
   color: var(--color-primary);
   cursor: pointer;
-  transition: opacity var(--hover-color) ease;
+  transition: opacity 0s ease;
 }
 
 .ai-agent-dictation-wave:not([hidden]):hover {
@@ -3839,7 +3971,7 @@ body.sidebar-expanded .ai-agent-fab {
   background: transparent;
   color: var(--color-text-secondary);
   cursor: pointer;
-  transition: background-color var(--hover-color) ease, color var(--hover-color) ease;
+  transition: background-color 0s ease, color 0s ease;
 }
 
 .ai-att-close:hover {
@@ -4094,7 +4226,7 @@ body.sidebar-expanded .ai-agent-fab {
   font-size: 0.85rem;
   font-weight: 700;
   cursor: pointer;
-  transition: background-color var(--hover-color) ease, border-color var(--hover-color) ease, opacity 0.15s ease;
+  transition: background-color 0s ease, border-color 0s ease, opacity 0.15s ease;
 }
 
 .ai-att-btn:hover:not(:disabled) {
@@ -4196,7 +4328,7 @@ html[data-motion="reduced"] .ai-att *::before {
   border: 1px solid color-mix(in srgb, var(--color-border) 75%, transparent);
   background: color-mix(in srgb, var(--color-surface) 94%, var(--color-primary) 6%);
   color: var(--color-text-primary);
-  transition: background var(--hover-color) ease, border-color var(--hover-color) ease, transform var(--hover-move) ease, box-shadow var(--hover-color) ease;
+  transition: background 0s ease, border-color 0s ease, transform 0s ease, box-shadow 0s ease;
 }
 
 .ai-agent-slash-row:hover {
@@ -4234,7 +4366,7 @@ html[data-motion="reduced"] .ai-att *::before {
   background: color-mix(in srgb, var(--color-primary) 11%, var(--color-surface));
   color: var(--color-primary);
   flex: 0 0 38px;
-  transition: background var(--hover-color) ease, transform var(--hover-move) ease;
+  transition: background 0s ease, transform 0s ease;
 }
 
 .ai-agent-slash-row-icon svg {
@@ -4418,7 +4550,7 @@ html[data-motion="reduced"] .ai-att *::before {
   background: color-mix(in srgb, var(--color-surface) 76%, transparent);
   color: var(--color-text-primary);
   text-decoration: none;
-  transition: transform var(--hover-move) ease, border-color var(--hover-color) ease, background var(--hover-color) ease, box-shadow var(--hover-color) ease;
+  transition: transform 0s ease, border-color 0s ease, background 0s ease, box-shadow 0s ease;
 }
 
 .ai-agent-creator-card-link:hover,
@@ -4662,7 +4794,7 @@ html[data-motion="reduced"] .ai-att *::before {
   font-size: 0.72rem;
   font-weight: 700;
   cursor: pointer;
-  transition: background var(--hover-color) ease;
+  transition: background 0s ease;
 }
 
 .ai-agent-created-item-action svg {
@@ -4683,7 +4815,7 @@ html[data-motion="reduced"] .ai-att *::before {
 
 .ai-agent-created-file {
   cursor: pointer;
-  transition: background var(--hover-color) ease, border-color var(--hover-color) ease;
+  transition: background 0s ease, border-color 0s ease;
 }
 
 .ai-agent-created-file--pdf {
@@ -4728,7 +4860,7 @@ html[data-motion="reduced"] .ai-att *::before {
   background: color-mix(in srgb, var(--item-accent, #3d95f0) 10%, var(--color-surface));
   color: var(--color-text-primary);
   cursor: pointer;
-  transition: background var(--hover-color) ease, color var(--hover-color) ease;
+  transition: background 0s ease, color 0s ease;
 }
 
 .ai-agent-created-file-icon-btn:hover,
@@ -5255,7 +5387,7 @@ html[data-motion="reduced"] .ai-agent-msg--user { animation: none; }
   direction: rtl;
   animation: ai-att-card-in 0.36s cubic-bezier(0.2, 0.8, 0.2, 1) both;
   animation-delay: calc(var(--i, 0) * 60ms);
-  transition: box-shadow var(--hover-color) ease, border-color var(--hover-color) ease;
+  transition: box-shadow 0s ease, border-color 0s ease;
 }
 
 .ai-agent-msg-attachments .ai-agent-msg-attachment:hover,
@@ -5350,7 +5482,7 @@ html[data-motion="reduced"] .ai-agent-msg--user { animation: none; }
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transition: transform var(--hover-move) ease;
+  transition: transform 0s ease;
 }
 
 .ai-agent-msg-attachment--thumb:hover img {
@@ -5392,7 +5524,7 @@ html[data-motion="reduced"] .ai-agent-msg-attachments .ai-agent-msg-attachment {
   font-weight: 700;
   cursor: pointer;
   opacity: 0.85;
-  transition: opacity var(--hover-color) ease, background var(--hover-color) ease;
+  transition: opacity 0s ease, background 0s ease;
 }
 
 .ai-att-tree-attach:hover:not(:disabled) {
@@ -5621,7 +5753,7 @@ html[data-motion="reduced"] .ai-agent-thinking--live .ai-agent-thinking-label {
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
   overflow: hidden;
   font-size: 0.84rem;
-  transition: border-color var(--hover-color) ease, box-shadow var(--hover-color) ease;
+  transition: border-color 0s ease, box-shadow 0s ease;
   direction: rtl;
   text-align: right;
 }
@@ -5794,7 +5926,7 @@ html[data-motion="reduced"] .ai-agent-thinking--live .ai-agent-thinking-label {
   cursor: pointer;
   padding: 0;
   border-radius: 4px;
-  transition: transform var(--hover-color) ease, color var(--hover-color) ease;
+  transition: transform 0s ease, color 0s ease;
 }
 
 .ai-agent-tool-card__chevron {
@@ -6259,7 +6391,7 @@ html[data-motion="reduced"] .ai-agent-thinking--live .ai-agent-thinking-label {
   border: 1px solid var(--color-border, #e2e8f0);
   background: var(--color-surface, #ffffff);
   cursor: pointer;
-  transition: border-color var(--hover-color) ease, opacity 0.15s ease;
+  transition: border-color 0s ease, opacity 0.15s ease;
 }
 
 .ai-agent-plugin-card:hover {
@@ -6539,7 +6671,7 @@ html[data-motion="reduced"] .ai-agent-thinking--live .ai-agent-thinking-label {
   background: var(--color-background-secondary, #f8fafc);
   font-size: 0.8rem;
   cursor: pointer;
-  transition: border-color var(--hover-color) ease, background var(--hover-color) ease;
+  transition: border-color 0s ease, background 0s ease;
 }
 
 .ai-agent-ask-card__option:hover {
@@ -6893,7 +7025,7 @@ html[data-motion="reduced"] .ai-agent-thinking--live .ai-agent-thinking-label {
   font-size: 0.8rem;
   font-family: inherit;
   cursor: pointer;
-  transition: background var(--hover-color) ease, color var(--hover-color) ease, border-color var(--hover-color) ease;
+  transition: background 0s ease, color 0s ease, border-color 0s ease;
 }
 
 .ai-agent-suggestion-tab:hover {
@@ -7061,7 +7193,7 @@ html[data-motion="reduced"] .ai-agent-thinking--live .ai-agent-thinking-label {
   z-index: 3;
   cursor: col-resize;
   outline: none;
-  transition: background var(--hover-color) ease, box-shadow var(--hover-color) ease;
+  transition: background 0s ease, box-shadow 0s ease;
 }
 
 /* Always-visible grip: tells users this edge can be dragged. */
@@ -7075,7 +7207,7 @@ html[data-motion="reduced"] .ai-agent-thinking--live .ai-agent-thinking-label {
   transform: translateY(-50%);
   background: color-mix(in srgb, var(--color-text-secondary) 45%, transparent);
   pointer-events: none;
-  transition: height 0.08s ease, background var(--hover-color) ease;
+  transition: height 0.08s ease, background 0s ease;
 }
 
 .ai-preview-resizer:hover,
@@ -7151,7 +7283,7 @@ html[data-motion="reduced"] .ai-preview-resizer-grip {
   border-radius: 9px 9px 0 0;
   background: transparent;
   color: var(--color-text-secondary);
-  transition: background var(--hover-color) ease, color var(--hover-color) ease, border-color var(--hover-color) ease;
+  transition: background 0s ease, color 0s ease, border-color 0s ease;
 }
 
 .ai-preview-tab:hover {
@@ -7239,7 +7371,7 @@ html[data-motion="reduced"] .ai-preview-resizer-grip {
   background: transparent;
   color: var(--color-text-secondary);
   cursor: pointer;
-  transition: background var(--hover-color) ease, color var(--hover-color) ease, border-color var(--hover-color) ease;
+  transition: background 0s ease, color 0s ease, border-color 0s ease;
 }
 
 .ai-preview-action-btn {
@@ -7773,7 +7905,7 @@ html:not([data-motion="reduced"]) .ai-agent-flyout.ai-plug-panel {
   font-weight: 500;
   text-align: start;
   cursor: pointer;
-  transition: background var(--hover-color) ease, color var(--hover-color) ease;
+  transition: background 0s ease, color 0s ease;
 }
 .ai-plug-row:hover,
 .ai-plug-row:focus-visible,
@@ -7822,7 +7954,7 @@ html:not([data-motion="reduced"]) .ai-agent-flyout.ai-plug-panel {
   gap: 8px;
   padding: 2px 4px 2px 8px;
   border-radius: 9px;
-  transition: background var(--hover-color) ease;
+  transition: background 0s ease;
 }
 .ai-plug-conn-row:hover { background: color-mix(in srgb, var(--color-text-primary) 7%, transparent); }
 .ai-plug-conn-row__main {
@@ -7949,7 +8081,7 @@ html:not([data-motion="reduced"]) .ai-agent-flyout.ai-plug-panel {
   font: inherit;
   text-align: start;
   cursor: pointer;
-  transition: background var(--hover-color) ease;
+  transition: background 0s ease;
 }
 .ai-plug-option:hover,
 .ai-plug-option:focus-visible {
@@ -8233,16 +8365,21 @@ html[data-motion="reduced"] :is(.ai-plug-skeleton__dot, .ai-plug-skeleton__bar) 
 
 /* Settings sections */
 .ai-set-layout { flex: 1; min-height: 0; display: flex; }
-.ai-set-nav { flex: none; width: 190px; display: flex; flex-direction: column; gap: 2px; padding: 12px 10px; overflow: auto; border-inline-end: 1px solid var(--color-border); }
-.ai-set-nav__item { padding: 9px 12px; border: 0; border-radius: 8px; background: transparent; color: var(--color-text-secondary); font: inherit; font-size: .9rem; text-align: start; white-space: nowrap; cursor: pointer; }
+.ai-set-nav { flex: none; width: 208px; display: flex; flex-direction: column; gap: 4px; padding: 16px 12px; overflow: auto; background: var(--color-surface); border-inline-end: 1px solid color-mix(in srgb, var(--color-border) 80%, transparent); }
+.ai-set-nav__item { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 0; border-radius: 10px; background: transparent; color: var(--color-text-secondary); font: inherit; font-size: 0.87rem; font-weight: 600; text-align: start; white-space: nowrap; cursor: pointer; transition: background-color 0.15s ease, color 0.15s ease; }
+.ai-set-nav__icon { flex: none; display: inline-flex; align-items: center; justify-content: center; opacity: 0.75; }
 .ai-set-nav__item:hover { background: color-mix(in srgb, var(--color-text-primary) 6%, transparent); color: var(--color-text-primary); }
-.ai-set-nav__item[aria-current="page"] { background: color-mix(in srgb, var(--color-text-primary) 10%, transparent); color: var(--color-text-primary); font-weight: 700; }
+.ai-set-nav__item:hover .ai-set-nav__icon { opacity: 1; }
+.ai-set-nav__item[aria-current="page"] { background: color-mix(in srgb, var(--color-primary) 11%, transparent); color: var(--color-primary-text, var(--color-primary)); font-weight: 800; }
+.ai-set-nav__item[aria-current="page"] .ai-set-nav__icon { opacity: 1; color: var(--color-primary); }
 .ai-set-layout > .ai-set-scroll { flex: 1; min-width: 0; }
 .aiw-narrow .ai-set-layout { flex-direction: column; }
-.aiw-narrow .ai-set-nav { width: auto; flex-direction: row; padding: 8px 10px; border-inline-end: 0; border-bottom: 1px solid var(--color-border); scrollbar-width: none; }
+.aiw-narrow .ai-set-nav { width: auto; flex-direction: row; padding: 10px 12px; gap: 6px; border-inline-end: 0; border-bottom: 1px solid color-mix(in srgb, var(--color-border) 80%, transparent); scrollbar-width: none; }
+.aiw-narrow .ai-set-nav__item { padding: 8px 12px; font-size: 0.83rem; }
 @media (max-width: 640px) {
   .ai-set-layout { flex-direction: column; }
-  .ai-set-nav { width: auto; flex-direction: row; padding: 8px 10px; border-inline-end: 0; border-bottom: 1px solid var(--color-border); scrollbar-width: none; }
+  .ai-set-nav { width: auto; flex-direction: row; padding: 10px 12px; gap: 6px; border-inline-end: 0; border-bottom: 1px solid color-mix(in srgb, var(--color-border) 80%, transparent); scrollbar-width: none; }
+  .ai-set-nav__item { padding: 8px 12px; font-size: 0.83rem; }
 }
 
 /* 3D indicator: tap to spark, and the short closing moment (zero height, so it never shifts the chat) */

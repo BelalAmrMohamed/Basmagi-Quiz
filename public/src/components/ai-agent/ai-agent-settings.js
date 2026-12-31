@@ -27,6 +27,7 @@ import { getModels, getModelMeta, getEffortLevels, DEFAULT_MODELS, OWN_KEY_DEFAU
 
 const PROVIDER_STORAGE_KEY = "ai_agent_provider";
 const KEY_STORAGE_PREFIX = "ai_agent_key__"; // + provider
+const KEY_SOURCE_STORAGE_PREFIX = "ai_agent_key_source__"; // + provider ("own" | "platform")
 const SYSTEM_PROMPT_STORAGE_PREFIX = "ai_agent_system_prompt__"; // + pageKey
 const MODEL_STORAGE_PREFIX = "ai_agent_model__"; // + provider
 const EFFORT_STORAGE_PREFIX = "ai_agent_effort__"; // + provider
@@ -47,36 +48,61 @@ export function getEffortLevelsForModel(provider, model) {
   return EFFORT_LEVELS.filter((e) => e.value === "auto" ? allowed.length > 0 : allowed.includes(e.value));
 }
 
-const PROVIDERS = [
-  { value: "google", label: "Gemini", sub: "Google AI Studio", keyHint: "AIza…" },
-  { value: "deepseek", label: "DeepSeek", sub: "DeepSeek", keyHint: "sk-…" },
-  { value: "claude", label: "Claude", sub: "Anthropic", keyHint: "sk-ant-…" },
+export const PROVIDERS = [
+  { value: "google", label: "Gemini", sub: "Google AI Studio", keyHint: "AIza…", icon: "/assets/images/providers/google-gemini-icon.svg" },
+  { value: "openai", label: "ChatGPT", sub: "OpenAI", keyHint: "sk-…", icon: "/assets/images/providers/chatgpt-icon.svg" },
+  { value: "deepseek", label: "DeepSeek", sub: "DeepSeek", keyHint: "sk-…", icon: "/assets/images/providers/deepseek-icon.svg" },
+  { value: "claude", label: "Claude", sub: "Anthropic", keyHint: "sk-ant-…", icon: "/assets/images/providers/claude-icon.svg" },
+  { value: "openrouter", label: "OpenRouter", sub: "Qwen / GLM / Kimi / MiniMax", keyHint: "sk-or-…", icon: "/assets/images/providers/openrouter-icon.svg" },
 ];
 
 export function getSelectedProvider() {
   return getFromStorage(PROVIDER_STORAGE_KEY, "google");
 }
 
-function setSelectedProvider(provider) {
+export function setSelectedProvider(provider) {
   setInStorage(PROVIDER_STORAGE_KEY, provider);
 }
 
+/** Whether the user has saved their own key for `provider` (regardless of active source toggle). */
+export function hasStoredOwnKey(provider = getSelectedProvider()) {
+  return !!getFromStorage(`${KEY_STORAGE_PREFIX}${provider}`, "");
+}
+
+/** Active key source for `provider`: "own" or "platform". Falls back to "platform" if no own key is saved. */
+export function getKeySource(provider = getSelectedProvider()) {
+  const hasSaved = hasStoredOwnKey(provider);
+  if (!hasSaved) return "platform";
+  const pref = getFromStorage(`${KEY_SOURCE_STORAGE_PREFIX}${provider}`, "own");
+  return pref === "platform" ? "platform" : "own";
+}
+
+export function setKeySource(provider, source) {
+  const next = source === "platform" ? "platform" : "own";
+  setInStorage(`${KEY_SOURCE_STORAGE_PREFIX}${provider}`, next);
+}
+
 /**
- * @returns {{ key: string, hasKey: boolean }} the stored key for the
- *   currently-selected provider, if any.
+ * @returns {{ key: string, savedKey: string, hasKey: boolean, hasSavedKey: boolean, source: "own"|"platform" }}
+ *   `key` and `hasKey` reflect the ACTIVE key sent on requests (empty/false when switched to platform).
+ *   `savedKey` and `hasSavedKey` reflect what is stored in localStorage so settings & toggles keep it visible.
  */
-export function getOwnKey() {
-  const provider = getSelectedProvider();
-  const key = getFromStorage(`${KEY_STORAGE_PREFIX}${provider}`, "");
-  return { key, hasKey: !!key };
+export function getOwnKey(provider = getSelectedProvider()) {
+  const savedKey = getFromStorage(`${KEY_STORAGE_PREFIX}${provider}`, "");
+  const hasSavedKey = !!savedKey;
+  const source = getKeySource(provider);
+  const useOwn = hasSavedKey && source === "own";
+  return { key: useOwn ? savedKey : "", savedKey, hasKey: useOwn, hasSavedKey, source };
 }
 
 function setOwnKey(provider, key) {
   setInStorage(`${KEY_STORAGE_PREFIX}${provider}`, key);
+  setKeySource(provider, "own");
 }
 
 function clearOwnKey(provider) {
   setInStorage(`${KEY_STORAGE_PREFIX}${provider}`, "");
+  setKeySource(provider, "platform");
 }
 
 /**
@@ -86,8 +112,26 @@ function clearOwnKey(provider) {
  */
 export function getModelsForProvider(provider) {
   return getModels(provider).map((m) => ({
-    value: m.id, label: m.label, description: m.description, badge: m.badge, platformFree: m.platformFree,
+    value: m.id,
+    label: m.label,
+    description: m.description,
+    badge: m.badge,
+    platformFree: m.platformFree,
+    vision: m.vision !== false,
+    hasThinking: Array.isArray(m.effort) && m.effort.length > 0,
   }));
+}
+
+/**
+ * Single snapshot of the active AI request configuration so callers never mix
+ * up `hasKey` (active key sent on wire) with `hasSavedKey` (stored key).
+ */
+export function getActiveRequestConfig() {
+  const provider = getSelectedProvider();
+  const { key: ownKey, savedKey, hasKey: hasOwnKey, hasSavedKey, source } = getOwnKey(provider);
+  const model = getSelectedModel();
+  const effort = getSelectedEffort(provider) || undefined;
+  return { provider, model, effort, ownKey, savedKey, hasOwnKey, hasSavedKey, source };
 }
 
 /**
@@ -195,6 +239,14 @@ const ICON_BACK = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" s
 const ICON_EYE = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
 const ICON_EYE_OFF = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.9 4.24A10.9 10.9 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.2"/><path d="M6.6 6.6A17.4 17.4 0 0 0 2 12s3.6 7 10 7a10.6 10.6 0 0 0 5.4-1.5"/><path d="m2 2 20 20"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
 const ICON_LOCK = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+const ICON_CHECK = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
+const NAV_ICONS = {
+  model: '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 2 7l10 5 10-5-10-5Z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/></svg>',
+  assistant: '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg>',
+  memory: '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z"/><path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z"/><path d="M12 5v13"/></svg>',
+  usage: '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>',
+  phone: '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg>',
+};
 
 // Unsaved system-prompt edits survive closing and reopening the view (in memory only).
 const promptDrafts = new Map(); // pageKey -> text
@@ -264,8 +316,11 @@ export function createSettingsPanel(options = {}) {
   function addSection(key, label) {
     const pane = el("div", "ai-set-content");
     pane.dataset.section = key;
-    const button = el("button", "ai-set-nav__item", label);
+    const button = el("button", "ai-set-nav__item");
     button.type = "button";
+    const icon = el("span", "ai-set-nav__icon");
+    icon.innerHTML = NAV_ICONS[key] || "";
+    button.append(icon, el("span", "ai-set-nav__label", label));
     button.addEventListener("click", () => showSection(key));
     panes.set(key, { pane, button });
     nav.appendChild(button);
@@ -303,15 +358,38 @@ export function createSettingsPanel(options = {}) {
 
   const providerSet = el("fieldset", "ai-set-fieldset");
   providerSet.appendChild(el("legend", "ai-set-label", "المزوّد"));
-  const providerRow = el("div", "ai-set-segments");
-  PROVIDERS.forEach(({ value, label, sub }) => {
-    const choice = el("label", "ai-set-segment");
+  const providerRow = el("div", "ai-set-segments ai-set-providers");
+  const providerCards = new Map();
+  PROVIDERS.forEach(({ value, label, sub, icon }) => {
+    const choice = el("label", "ai-set-segment ai-set-provider");
+    choice.dataset.provider = value;
     const radio = document.createElement("input");
     radio.type = "radio";
     radio.name = `${id}-provider`;
     radio.value = value;
     radio.checked = value === getSelectedProvider();
-    choice.append(radio, el("span", "ai-set-segment-name", label), el("span", "ai-set-segment-sub", sub));
+    const iconWrap = el("span", "ai-set-provider-icon");
+    iconWrap.dataset.provider = value;
+    if (icon) {
+      const img = document.createElement("img");
+      img.src = icon;
+      img.alt = "";
+      img.width = 22;
+      img.height = 22;
+      img.draggable = false;
+      img.loading = "lazy";
+      iconWrap.appendChild(img);
+    }
+    const textWrap = el("span", "ai-set-provider-text");
+    textWrap.append(el("span", "ai-set-segment-name", label), el("span", "ai-set-segment-sub", sub));
+    const check = el("span", "ai-set-provider-check");
+    check.setAttribute("aria-hidden", "true");
+    check.innerHTML = ICON_CHECK;
+    const keyDot = el("span", "ai-set-provider-keydot");
+    keyDot.title = "يوجد مفتاح محفوظ";
+    keyDot.hidden = !hasStoredOwnKey(value);
+    choice.append(radio, iconWrap, textWrap, keyDot, check);
+    providerCards.set(value, { keyDot });
     providerRow.appendChild(choice);
   });
   providerSet.appendChild(providerRow);
@@ -352,9 +430,11 @@ export function createSettingsPanel(options = {}) {
   const keyActions = el("div", "ai-set-actions");
   const saveBtn = el("button", "ai-set-btn ai-set-btn--primary", "حفظ المفتاح");
   saveBtn.type = "button";
+  const testKeyBtn = el("button", "ai-set-btn", "اختبار المفتاح");
+  testKeyBtn.type = "button";
   const clearBtn = el("button", "ai-set-btn ai-set-btn--danger", "مسح المفتاح");
   clearBtn.type = "button";
-  keyActions.append(saveBtn, clearBtn);
+  keyActions.append(saveBtn, testKeyBtn, clearBtn);
   connectCard.appendChild(keyActions);
   const keyStatus = el("div", "ai-set-status");
   keyStatus.id = `${id}-key-status`;
@@ -366,6 +446,8 @@ export function createSettingsPanel(options = {}) {
 
   function setStatus(node, text, kind = "") {
     node.className = `ai-set-status${kind ? ` ai-set-status--${kind}` : ""}`;
+    if (kind === "loading") node.setAttribute("aria-busy", "true");
+    else node.removeAttribute("aria-busy");
     node.textContent = text;
   }
   const currentProvider = () => providerRow.querySelector("input:checked")?.value || getSelectedProvider();
@@ -388,15 +470,19 @@ export function createSettingsPanel(options = {}) {
   //   nothing saved, nothing typed → both hidden · typing → Save · saved and untouched → Clear ·
   //   saved value edited → both.
   function refreshKeyActions() {
-    const { key: savedKey, hasKey } = getOwnKey();
+    const { savedKey, hasSavedKey } = getOwnKey();
     const typed = keyInput.value.trim();
-    saveBtn.hidden = !(typed !== "" && (typed !== savedKey || !hasKey));
-    clearBtn.hidden = !hasKey;
-    keyActions.hidden = saveBtn.hidden && clearBtn.hidden;
+    saveBtn.hidden = !(typed !== "" && (typed !== savedKey || !hasSavedKey));
+    testKeyBtn.hidden = typed === "";
+    clearBtn.hidden = !hasSavedKey;
+    keyActions.hidden = saveBtn.hidden && testKeyBtn.hidden && clearBtn.hidden;
+    for (const [providerId, { keyDot }] of providerCards) {
+      keyDot.hidden = !hasStoredOwnKey(providerId);
+    }
   }
 
   function loadKeyForProvider() {
-    keyInput.value = getOwnKey().key;
+    keyInput.value = getOwnKey().savedKey;
     keyInput.placeholder = PROVIDERS.find((p) => p.value === currentProvider())?.keyHint || "";
   }
 
@@ -412,6 +498,29 @@ export function createSettingsPanel(options = {}) {
   keyInput.addEventListener("input", () => { setStatus(keyStatus, ""); refreshKeyActions(); });
   keyInput.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !saveBtn.hidden) { e.preventDefault(); saveBtn.click(); }
+  });
+  testKeyBtn.addEventListener("click", async () => {
+    const key = keyInput.value.trim();
+    if (!key) { setStatus(keyStatus, "أدخل مفتاحًا أولًا", "error"); return; }
+    testKeyBtn.disabled = true;
+    setStatus(keyStatus, "جارٍ اختبار المفتاح…", "loading");
+    try {
+      const res = await fetch(apiUrl("/api/ai-agent/chat"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "test-key", provider: currentProvider(), apiKey: key, model: getSelectedModel() }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data?.ok) {
+        setStatus(keyStatus, "المفتاح يعمل بنجاح ✓", "saved");
+      } else {
+        setStatus(keyStatus, data?.error || "تعذّر التحقق من المفتاح.", "error");
+      }
+    } catch (_) {
+      setStatus(keyStatus, "تعذّر الاتصال بالخادم لاختبار المفتاح.", "error");
+    } finally {
+      testKeyBtn.disabled = false;
+    }
   });
   saveBtn.addEventListener("click", () => {
     const key = keyInput.value.trim();

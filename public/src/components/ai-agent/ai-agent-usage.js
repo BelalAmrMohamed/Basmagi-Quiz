@@ -5,25 +5,51 @@
 // so hovering the submenu repeatedly doesn't hammer the endpoint.
 // =============================================================================
 import { apiUrl } from "../../shared/api-base.js";
+import { isAdminAuthenticated, getToken as getAdminToken } from "../../shared/adminAuth.js";
+import { getUserToken } from "../../shared/userLevel.js";
+
 const CACHE_MS = 30_000;
-let cache = null; // { at, data }
+let cache = null; // { at, tokenKey, data }
 let inflight = null;
 
-/** @returns {Promise<{groups: Array<{id:string,label:string,percentLeft:number,window:string,resetsAt:string}>}>} */
+async function resolveAuthToken() {
+  try {
+    if (isAdminAuthenticated()) return getAdminToken() || "";
+    return (await getUserToken()) || "";
+  } catch (_) {
+    return "";
+  }
+}
+
+/** @returns {Promise<{groups: Array<{id:string,label:string,percentLeft:number,window:string,resetsAt:string}>, userQuota?: {used?:number, limit?:number, unlimited?:boolean}}>} */
 export function fetchPlatformUsage({ force = false } = {}) {
-  if (!force && cache && Date.now() - cache.at < CACHE_MS) return Promise.resolve(cache.data);
-  if (inflight) return inflight;
-  inflight = fetch(apiUrl("/api/ai-agent/usage"), { headers: { Accept: "application/json" } })
-    .then((r) => {
-      if (!r.ok) throw new Error(`usage ${r.status}`);
-      return r.json();
-    })
-    .then((data) => {
-      cache = { at: Date.now(), data };
-      return data;
-    })
-    .finally(() => { inflight = null; });
-  return inflight;
+  return resolveAuthToken().then((token) => {
+    const tokenKey = token ? token.slice(-12) : "anon";
+    if (!force && cache && cache.tokenKey === tokenKey && Date.now() - cache.at < CACHE_MS) {
+      return cache.data;
+    }
+    if (inflight && inflight.tokenKey === tokenKey) return inflight.promise;
+    const headers = { Accept: "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) };
+    const promise = fetch(apiUrl("/api/ai-agent/usage"), { headers })
+      .then((r) => {
+        if (!r.ok) throw new Error(`usage ${r.status}`);
+        return r.json();
+      })
+      .then((data) => {
+        cache = { at: Date.now(), tokenKey, data };
+        return data;
+      })
+      .finally(() => {
+        if (inflight?.promise === promise) inflight = null;
+      });
+    inflight = { tokenKey, promise };
+    return promise;
+  });
+}
+
+/** Cached platform provider ids without triggering a network request (empty array if not yet loaded). */
+export function getCachedPlatformProviders() {
+  return Array.isArray(cache?.data?.groups) ? cache.data.groups.map((g) => g.id) : [];
 }
 
 /** "Weekly limit, resets in 6d 23h" (Arabic UI). */

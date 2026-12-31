@@ -1070,6 +1070,45 @@ select.form-input {
     overflow-y: auto;
 }
 
+.lesson-quizref-result-row {
+    display: flex;
+    align-items: stretch;
+    gap: 6px;
+}
+
+.lesson-quizref-result-row .lesson-quizref-result {
+    flex: 1;
+    min-width: 0;
+}
+
+.lesson-quizref-info-btn {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    border: 1px solid var(--color-border);
+    border-radius: 7px;
+    background: var(--color-surface);
+    color: var(--color-text-secondary);
+    font-family: inherit;
+    font-size: 0.85rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: border-color var(--hover-color) ease, background-color var(--hover-color) ease, color var(--hover-color) ease;
+}
+
+.lesson-quizref-info-btn:hover {
+    border-color: var(--color-primary);
+    background: var(--color-primary-light);
+    color: var(--color-primary-dark);
+}
+
+.lesson-quizref-info-btn:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+}
+
 .lesson-quizref-result {
     display: flex;
     align-items: center;

@@ -99,7 +99,7 @@ import { describeProviderError, buildDebugInfo } from "./_providerErrors.js";
 import { SEARCH_YOUTUBE_TOOL, LIST_YOUTUBE_TOOL, ADD_YOUTUBE_TOOL, SUMMARIZE_YOUTUBE_TOOL, REMOVE_YOUTUBE_TOOL, CREATE_FILE_TOOL, EDIT_PDF_TOOL, CREATE_PDF_TOOL } from "./_tools.js";
 import { handleCreatePdfRequest } from "./_pdfMarkdown.js";
 import { handleMcpProxyRequest } from "./_mcpProxy.js";
-import { CREATE_QUIZ_TOOL, ADD_LESSON_QUESTION_TOOL, CREATE_LESSON_TOOL, ADD_LESSON_SECTION_TOOL, EDIT_QUIZ_TOOL, EDIT_CURRENT_QUIZ_TOOL, DELETE_QUIZ_TOOL, RESET_QUIZ_PAGE_TOOL, CREATE_FOLDER_TOOL, CREATE_COURSE_TOOL, MOVE_ITEM_TOOL, FETCH_ATTACHED_QUIZ_TOOL, FETCH_ATTACHED_LESSON_TOOL, SEARCH_ATTACHED_CONTENT_TOOL, SEARCH_LIBRARY_TOOL, PARSE_ITEM_INFO_TOOL, GET_USER_ACTIVITY_TOOL, CHECK_USAGE_TOOL, LIST_TRASH_TOOL, RESTORE_TRASH_ITEM_TOOL, GET_CREATOR_INFO_TOOL, DISPLAY_CREATOR_CARD_TOOL, CREATE_FLASHCARDS_TOOL, NOTEBOOK_ADD_CELL_TOOL, NOTEBOOK_EDIT_CELL_TOOL, NOTEBOOK_DELETE_CELL_TOOL, NOTEBOOK_RUN_CELL_TOOL, NOTEBOOK_SET_CELLS_TOOL, NOTEBOOK_RUN_ALL_TOOL, NOTEBOOK_CLEAR_OUTPUTS_TOOL, NOTEBOOK_LIST_FILES_TOOL, NOTEBOOK_READ_FILE_TOOL, NOTEBOOK_WRITE_FILE_TOOL, NOTEBOOK_DELETE_FILE_TOOL, NOTEBOOK_RENAME_FILE_TOOL, NOTEBOOK_LIST_SAMPLES_TOOL, NOTEBOOK_ADD_FROM_SAMPLES_TOOL, NOTEBOOK_SEARCH_CELLS_TOOL, CREATE_NOTEBOOK_TOOL, EDIT_ITEM_TOOL, GET_AUTHORING_GUIDE_TOOL, LOAD_SKILL_TOOL, READ_SKILL_RESOURCE_TOOL, CREATE_SKILL_TOOL, EDIT_SKILL_TOOL, ASK_USER_TOOL, SUGGEST_PLUGIN_TOOL, RUN_PYTHON_TOOL, RUN_MATLAB_TOOL, RUN_CPP_TOOL, RUN_RUST_TOOL, RUN_SQL_TOOL, ACTIVATE_TOOLS_TOOL, UPDATE_PLAN_TOOL, SAVE_MEMORY_TOOL, DELETE_MEMORY_TOOL, GET_QUIZ_HISTORY_TOOL, RUN_SUBAGENT_TOOL, VIEW_IMAGE_TOOL, DIGEST_SOURCE_TOOL } from "./_tools.js";
+import { CREATE_QUIZ_TOOL, ADD_LESSON_QUESTION_TOOL, CREATE_LESSON_TOOL, ADD_LESSON_SECTION_TOOL, EDIT_QUIZ_TOOL, EDIT_CURRENT_QUIZ_TOOL, DELETE_QUIZ_TOOL, RESET_QUIZ_PAGE_TOOL, CREATE_FOLDER_TOOL, CREATE_COURSE_TOOL, MOVE_ITEM_TOOL, FETCH_ATTACHED_QUIZ_TOOL, FETCH_ATTACHED_LESSON_TOOL, SEARCH_ATTACHED_CONTENT_TOOL, SEARCH_LIBRARY_TOOL, PARSE_ITEM_INFO_TOOL, GET_USER_ACTIVITY_TOOL, CHECK_USAGE_TOOL, LIST_TRASH_TOOL, RESTORE_TRASH_ITEM_TOOL, GET_CREATOR_INFO_TOOL, DISPLAY_CREATOR_CARD_TOOL, CREATE_FLASHCARDS_TOOL, NOTEBOOK_ADD_CELL_TOOL, NOTEBOOK_EDIT_CELL_TOOL, NOTEBOOK_DELETE_CELL_TOOL, NOTEBOOK_RUN_CELL_TOOL, NOTEBOOK_SET_CELLS_TOOL, NOTEBOOK_RUN_ALL_TOOL, NOTEBOOK_CLEAR_OUTPUTS_TOOL, NOTEBOOK_LIST_FILES_TOOL, NOTEBOOK_READ_FILE_TOOL, NOTEBOOK_WRITE_FILE_TOOL, NOTEBOOK_DELETE_FILE_TOOL, NOTEBOOK_RENAME_FILE_TOOL, NOTEBOOK_LIST_SAMPLES_TOOL, NOTEBOOK_ADD_FROM_SAMPLES_TOOL, NOTEBOOK_SEARCH_CELLS_TOOL, CREATE_NOTEBOOK_TOOL, EDIT_ITEM_TOOL, GET_AUTHORING_GUIDE_TOOL, LOAD_SKILL_TOOL, READ_SKILL_RESOURCE_TOOL, CREATE_SKILL_TOOL, EDIT_SKILL_TOOL, ASK_USER_TOOL, SUGGEST_PLUGIN_TOOL, RUN_PYTHON_TOOL, RUN_MATLAB_TOOL, RUN_CPP_TOOL, RUN_RUST_TOOL, RUN_SQL_TOOL, ACTIVATE_TOOLS_TOOL, UPDATE_PLAN_TOOL, SAVE_MEMORY_TOOL, DELETE_MEMORY_TOOL, GET_QUIZ_HISTORY_TOOL, RUN_SUBAGENT_TOOL, VIEW_IMAGE_TOOL, OCR_IMAGE_TOOL, DIGEST_SOURCE_TOOL } from "./_tools.js";
 import jwt from "jsonwebtoken";
 import mammoth from "mammoth";
 import { makeClient } from "../_supabase.js";
@@ -461,6 +461,7 @@ export const TOOLS_BY_NAME = {
   digest_source: DIGEST_SOURCE_TOOL,
   run_subagent: RUN_SUBAGENT_TOOL,
   view_image: VIEW_IMAGE_TOOL,
+  ocr_image: OCR_IMAGE_TOOL,
 };
 
 // Historical default — the home page's original three tools — kept so
@@ -518,8 +519,65 @@ export default async function handler(req, res) {
   applyCors(req, res);
   if (req.method === "OPTIONS") return res.status(200).end();
   // /api/ai-agent/usage is rewritten here (Hobby plan: 12 functions max).
-  if (req.method === "GET" && req.query?.action === "usage") return handleUsage(req, res);
+  if (req.method === "GET" && req.query?.action === "usage") {
+    // Optionally attach the signed-in regular user's daily quota when an Authorization header is present.
+    let userQuota = null;
+    if (req.headers?.authorization) {
+      try {
+        await requireAdminLive(req);
+        userQuota = { unlimited: true };
+      } catch (_) {
+        const profileId = getRegularUserProfileId(req);
+        if (profileId) {
+          try {
+            const today = new Date().toISOString().slice(0, 10);
+            const { data } = await getSupabaseClient()
+              .from("user_profiles")
+              .select("ai_agent_usage_count, ai_agent_usage_date")
+              .eq("id", profileId)
+              .maybeSingle();
+            const used = data?.ai_agent_usage_date === today ? Number(data.ai_agent_usage_count || 0) : 0;
+            userQuota = { used, limit: AI_AGENT_DAILY_LIMIT };
+          } catch (_) { /* omit userQuota on lookup error */ }
+        }
+      }
+    }
+    return handleUsage(req, res, { userQuota });
+  }
   if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
+
+  if (req.body?.action === "test-key") {
+    const ip =
+      req.headers["x-forwarded-for"]?.split(",")[0]?.trim() ||
+      req.socket?.remoteAddress ||
+      "unknown";
+    if (await isRateLimitedAsync(`test-key:${ip}`, 10)) {
+      return res.status(429).json({ ok: false, error: "محاولات كثيرة لاختبار المفتاح، حاول بعد دقيقة." });
+    }
+    const { provider: testProvider, apiKey: testKey, model: testModel } = req.body || {};
+    if (!isSupportedProvider(testProvider)) {
+      return res.status(400).json({ ok: false, error: "مزوّد غير مدعوم." });
+    }
+    const cleanKey = typeof testKey === "string" ? testKey.trim() : "";
+    if (!cleanKey) {
+      return res.status(400).json({ ok: false, error: "المفتاح فارغ." });
+    }
+    try {
+      await callProvider(
+        testProvider,
+        cleanKey,
+        [{ role: "user", content: "Reply with OK only." }],
+        "",
+        [],
+        testModel || undefined,
+        "",
+      );
+      return res.status(200).json({ ok: true });
+    } catch (err) {
+      const friendly = describeProviderError(err, { provider: testProvider, model: testModel, ownKey: true });
+      return res.status(200).json({ ok: false, error: friendly?.message || err?.message || "المفتاح غير صالح أو تعذّر الاتصال بالمزوّد." });
+    }
+  }
 
   if (req.body?.action === "createPdf") {
     const ip =

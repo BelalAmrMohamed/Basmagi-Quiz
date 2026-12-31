@@ -1,7 +1,7 @@
 // =============================================================================
 // public/src/components/log-in/sign-in-dialog.js
 //
-// Self-contained admin sign-in dialog for index.html.
+// Self-contained sign-in dialog (students and admins).
 //
 // KEY DESIGN DECISIONS:
 //   • All DOM queries are scoped to #adminSignInDialog to avoid collisions
@@ -299,9 +299,9 @@ function _initEmailForm() {
     _clearSuccess();
 
     try {
-      // redirectTo points to /#my-quizzes so Magic Link clicks land correctly.
+      // redirectTo points to /#my-content so Magic Link clicks land correctly.
       // The OTP code flow still works alongside this for users who prefer it.
-      const callbackUrl = window.location.origin + "/#my-quizzes";
+      const callbackUrl = window.location.origin + "/#my-content";
       const { error } = await _supabaseClient.auth.signInWithOtp({
         email,
         options: { emailRedirectTo: callbackUrl },
@@ -381,8 +381,8 @@ function _initResendOtp() {
     _clearSuccess();
     try {
       resendOtpBtn.disabled = true;
-      // redirectTo points to /#my-quizzes to support both OTP and Magic Link.
-      const callbackUrl = window.location.origin + "/#my-quizzes";
+      // redirectTo points to /#my-content to support both OTP and Magic Link.
+      const callbackUrl = window.location.origin + "/#my-content";
       const { error } = await _supabaseClient.auth.signInWithOtp({
         email: _currentEmailForOtp,
         options: { emailRedirectTo: callbackUrl },
@@ -482,7 +482,7 @@ function _fallbackFullPageRedirect(provider) {
       const { error } = await _supabaseClient.auth.signInWithOAuth({
         provider,
         options: {
-          redirectTo: window.location.origin + "/#my-quizzes",
+          redirectTo: window.location.origin + "/#my-content",
           queryParams: { prompt: "select_account" },
         },
       });

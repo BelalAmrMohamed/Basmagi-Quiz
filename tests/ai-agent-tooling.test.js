@@ -298,7 +298,7 @@ test("every home tool is handled by user-content-view.js, attachment path, built
       !ATTACHMENT_TOOLS.includes(name) &&
       !FILE_TOOL_NAMES.includes(name) &&
       !SKILL_TOOL_NAMES.includes(name) &&
-      !["get_quiz_history", "digest_source", "run_subagent", "view_image", "suggest_plugin", "run_python", "run_matlab", "run_cpp", "run_rust", "run_sql"].includes(name) && // handled centrally in ai-agent-chat.js
+      !["get_quiz_history", "digest_source", "run_subagent", "view_image", "ocr_image", "suggest_plugin", "run_python", "run_matlab", "run_cpp", "run_rust", "run_sql"].includes(name) && // handled centrally in ai-agent-chat.js
       !src.includes(`case "${name}":`),
   );
   assert.deepEqual(missing, []);

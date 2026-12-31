@@ -14,7 +14,7 @@ export const TOOL_CATALOG = {
   ...tools("chat", "all", "get_creator_info display_creator_card"),
   ...tools("chat", "all", "create_file create_pdf edit_pdf"),
   ...tools("chat", "all", "load_skill read_skill_resource create_skill edit_skill ask_user suggest_plugin run_python run_matlab run_cpp run_rust run_sql update_plan save_memory delete_memory"),
-  ...tools("chat", "all", "run_subagent view_image"),
+  ...tools("chat", "all", "run_subagent view_image ocr_image"),
 
   ...tools("chat", "home createQuiz createLesson", "get_authoring_guide"),
 

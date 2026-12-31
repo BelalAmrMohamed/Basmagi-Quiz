@@ -10,7 +10,7 @@
 // shared pool, which is what the menu is meant to show.
 //
 // Budget (requests per week, whole pool) — env, optional:
-//   AI_AGENT_GOOGLE_WEEKLY_LIMIT / AI_AGENT_DEEPSEEK_WEEKLY_LIMIT / AI_AGENT_CLAUDE_WEEKLY_LIMIT
+//   AI_AGENT_GOOGLE_WEEKLY_LIMIT / AI_AGENT_DEEPSEEK_WEEKLY_LIMIT / AI_AGENT_CLAUDE_WEEKLY_LIMIT / AI_AGENT_OPENAI_WEEKLY_LIMIT / AI_AGENT_OPENROUTER_WEEKLY_LIMIT
 // Default when unset: poolSize * DEFAULT_PER_KEY_WEEKLY_LIMIT.
 // =============================================================================
 import { makeClient } from "../_supabase.js";
@@ -21,8 +21,10 @@ const DAY_MS = 86_400_000;
 
 export const USAGE_GROUPS = [
   { provider: "google", label: "Gemini Models", envKey: "AI_AGENT_GOOGLE_KEYS", limitEnv: "AI_AGENT_GOOGLE_WEEKLY_LIMIT" },
+  { provider: "openai", label: "OpenAI models", envKey: "AI_AGENT_OPENAI_KEYS", limitEnv: "AI_AGENT_OPENAI_WEEKLY_LIMIT" },
   { provider: "claude", label: "Claude models", envKey: "AI_AGENT_CLAUDE_KEYS", limitEnv: "AI_AGENT_CLAUDE_WEEKLY_LIMIT" },
   { provider: "deepseek", label: "DeepSeek models", envKey: "AI_AGENT_DEEPSEEK_KEYS", limitEnv: "AI_AGENT_DEEPSEEK_WEEKLY_LIMIT" },
+  { provider: "openrouter", label: "OpenRouter models", envKey: "AI_AGENT_OPENROUTER_KEYS", limitEnv: "AI_AGENT_OPENROUTER_WEEKLY_LIMIT" },
 ];
 
 let client = null;

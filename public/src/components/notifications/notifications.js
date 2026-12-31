@@ -227,6 +227,39 @@ function mountOverlay(overlay) {
   }
 }
 
+/**
+ * Truncates long `.confirmation-message` blocks with a toggle button
+ * ("المزيد" / "أقل") that expands the message inside a small scrollable area.
+ * Must be called after the modal is attached to the DOM and laid out.
+ */
+function setupExpandableMessage(modal) {
+  const msgEl = modal.querySelector(".confirmation-message");
+  if (!msgEl) return;
+
+  msgEl.classList.add("is-truncated");
+  if (msgEl.scrollHeight <= msgEl.clientHeight + 2) {
+    msgEl.classList.remove("is-truncated");
+    return;
+  }
+
+  const toggleBtn = document.createElement("button");
+  toggleBtn.type = "button";
+  toggleBtn.className = "confirmation-message-toggle";
+  toggleBtn.textContent = "المزيد";
+  toggleBtn.setAttribute("aria-expanded", "false");
+  toggleBtn.setAttribute("aria-controls", msgEl.id);
+
+  toggleBtn.addEventListener("click", () => {
+    const expanding = msgEl.classList.contains("is-truncated");
+    msgEl.classList.toggle("is-truncated", !expanding);
+    msgEl.classList.toggle("is-expanded", expanding);
+    toggleBtn.textContent = expanding ? "أقل" : "المزيد";
+    toggleBtn.setAttribute("aria-expanded", String(expanding));
+  });
+
+  msgEl.insertAdjacentElement("afterend", toggleBtn);
+}
+
 export function _confirm(message) {
   return new Promise((resolve) => {
     // 1. Create Overlay
@@ -270,6 +303,7 @@ export function _confirm(message) {
     requestAnimationFrame(() => {
       overlay.classList.add("show");
       modal.classList.add("show");
+      setupExpandableMessage(modal);
       confirmBtn.focus();
     });
 
@@ -380,6 +414,7 @@ export function _alert(message) {
     requestAnimationFrame(() => {
       overlay.classList.add("show");
       modal.classList.add("show");
+      setupExpandableMessage(modal);
       okBtn.focus();
     });
 
@@ -406,18 +441,31 @@ export function _alert(message) {
       resolve();
     };
 
-    // 6. Keyboard support (Enter/Escape both dismiss, Tab trapping on the single button)
+    // 6. Keyboard support (Enter/Escape both dismiss, Tab trapping)
     const handleKeydown = (e) => {
       if (e.key === "Escape") {
         e.stopPropagation();
         handleDismiss();
       } else if (e.key === "Enter") {
+        if (e.target?.classList?.contains("confirmation-message-toggle")) return;
         e.preventDefault();
         handleDismiss();
       } else if (e.key === "Tab") {
-        // Only one focusable element — keep focus trapped on it
-        e.preventDefault();
-        okBtn.focus();
+        const focusable = Array.from(modal.querySelectorAll("button"));
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+
+        if (e.shiftKey) {
+          if (document.activeElement === first) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else {
+          if (document.activeElement === last) {
+            e.preventDefault();
+            first.focus();
+          }
+        }
       }
     };
 
@@ -483,6 +531,7 @@ export function _prompt(message, defaultValue = "", options = {}) {
     requestAnimationFrame(() => {
       overlay.classList.add("show");
       modal.classList.add("show");
+      setupExpandableMessage(modal);
       input.focus();
       input.select();
     });
@@ -522,10 +571,11 @@ export function _prompt(message, defaultValue = "", options = {}) {
         e.stopPropagation();
         handleCancel();
       } else if (e.key === "Enter") {
+        if (e.target?.classList?.contains("confirmation-message-toggle")) return;
         e.preventDefault();
         handleConfirm();
       } else if (e.key === "Tab") {
-        const focusable = [input, confirmBtn, cancelBtn];
+        const focusable = Array.from(modal.querySelectorAll("button, input"));
         const first = focusable[0];
         const last = focusable[focusable.length - 1];
 
@@ -688,6 +738,7 @@ function openTypedConfirmationStep({ confirmPhrase, inputLabel, confirmButtonLab
     requestAnimationFrame(() => {
       overlay.classList.add("show");
       modal.classList.add("show");
+      setupExpandableMessage(modal);
       input.focus();
     });
 
@@ -726,10 +777,11 @@ function openTypedConfirmationStep({ confirmPhrase, inputLabel, confirmButtonLab
         e.stopPropagation();
         handleCancel();
       } else if (e.key === "Enter") {
+        if (e.target?.classList?.contains("confirmation-message-toggle")) return;
         e.preventDefault();
         handleConfirm(); // no-op if the phrase doesn't match yet
       } else if (e.key === "Tab") {
-        const focusable = [input, confirmBtn, cancelBtn];
+        const focusable = Array.from(modal.querySelectorAll("button, input"));
         const first = focusable[0];
         const last = focusable[focusable.length - 1];
 

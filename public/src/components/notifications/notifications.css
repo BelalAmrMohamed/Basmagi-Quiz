@@ -234,6 +234,10 @@
   padding: 24px;
   max-width: 400px;
   width: 90%;
+  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  box-sizing: border-box;
   transform: scale(0.9);
   opacity: 0;
   transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
@@ -257,6 +261,55 @@
   line-height: 1.5;
   margin: 0;
   white-space: pre-line;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.confirmation-message.is-truncated {
+  display: -webkit-box;
+  -webkit-line-clamp: 5;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.confirmation-message.is-expanded {
+  max-height: min(40vh, 260px);
+  overflow-y: auto;
+  padding-inline-end: 4px;
+  scrollbar-width: thin;
+}
+
+.confirmation-message.is-expanded::-webkit-scrollbar {
+  width: 5px;
+}
+
+.confirmation-message.is-expanded::-webkit-scrollbar-thumb {
+  background: var(--color-border);
+  border-radius: 999px;
+}
+
+.confirmation-message-toggle {
+  align-self: center;
+  margin-top: -12px;
+  padding: 2px 10px;
+  border: none;
+  background: transparent;
+  color: var(--color-primary);
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  border-radius: 6px;
+  transition: background 0.15s ease;
+}
+
+.confirmation-message-toggle:hover {
+  background: var(--color-background-secondary);
+}
+
+.confirmation-message-toggle:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
 }
 
 .prompt-input {

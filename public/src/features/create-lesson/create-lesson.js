@@ -48,6 +48,7 @@ import {
     showNotification,
     _confirm,
     _prompt,
+    _alert,
 } from "../../components/notifications/notifications.js";
 import { normalizeLessonContent, hasLessonLevelCollision } from "../lesson/lesson-schema.js";
 import { normalizeLessonJson, normalizeLessonDraft } from "../lesson/lesson-json.js";
@@ -100,6 +101,8 @@ let sharedLessons = [];
 let referenceLessons = [];
 /** category key -> display name, so quiz search results can show where a quiz lives. */
 let quizCategoryNames = {};
+/** category key -> full path segments ([course, folder, subfolder...]). */
+let quizCategoryPaths = {};
 
 /** `examList` from getManifest(), used by the quiz-reference picker. */
 let quizExamList = [];
@@ -944,6 +947,12 @@ async function loadQuizExamList() {
         quizExamList = Array.isArray(examList) ? examList : [];
         quizCategoryNames = Object.fromEntries(
             Object.entries(categoryTree || {}).map(([key, node]) => [key, node?.name || ""]),
+        );
+        quizCategoryPaths = Object.fromEntries(
+            Object.entries(categoryTree || {}).map(([key, node]) => [
+                key,
+                Array.isArray(node?.path) ? node.path.filter(Boolean) : (node?.name ? [node.name] : []),
+            ]),
         );
     } catch (err) {
         console.error("[create-lesson] failed to load quiz manifest:", err);
@@ -2711,15 +2720,90 @@ function quizRefSelectedHtml(exam, fallbackTitle) {
     </div>`;
 }
 
-/** One picker result row: title + badge on the first line, small details underneath. */
-function pickerResultHtml({ onclick, title, badge = "", details = [], role = "" }) {
+/** One picker result row: title + badge on the first line, small details underneath, optional info button. */
+function pickerResultHtml({ onclick, title, badge = "", details = [], role = "", infoOnclick = "" }) {
     const sub = details.filter(Boolean).join(" · ");
-    return `<button type="button" class="lesson-quizref-result"${role ? ` role="${role}"` : ""} onclick="${onclick}">` +
+    const selectBtn = `<button type="button" class="lesson-quizref-result"${role ? ` role="${role}"` : ""} onclick="${onclick}">` +
         `<span class="lesson-quizref-result-main"><span class="lesson-quizref-result-title">${escapeHtml(title)}</span>` +
         (sub ? `<span class="lesson-quizref-result-sub">${escapeHtml(sub)}</span>` : "") +
         `</span>` +
         (badge ? `<span class="lesson-quizref-result-count">${escapeHtml(badge)}</span>` : "") +
         `</button>`;
+    if (!infoOnclick) return selectBtn;
+    return `<div class="lesson-quizref-result-row">${selectBtn}` +
+        `<button type="button" class="lesson-quizref-info-btn" title="عرض التفاصيل الكاملة" aria-label="عرض تفاصيل ${escapeHtml(title)}" onclick="${infoOnclick}">ℹ</button>` +
+        `</div>`;
+}
+
+function formatRefDate(value) {
+    if (!value) return "";
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return "";
+    try {
+        return new Intl.DateTimeFormat("ar-EG", { year: "numeric", month: "short", day: "numeric" }).format(d);
+    } catch (_) {
+        return d.toISOString().slice(0, 10);
+    }
+}
+
+function resolveCourseAndFolder(courseId, folderId) {
+    const courses = Array.isArray(embedRows?.courses) ? embedRows.courses : [];
+    const folders = Array.isArray(embedRows?.folders) ? embedRows.folders : [];
+    const course = courseId ? courses.find((c) => String(c.id) === String(courseId)) : null;
+    let folderPath = "";
+    if (folderId && folders.length) {
+        const byId = new Map(folders.map((f) => [String(f.id), f]));
+        const segments = [];
+        const seen = new Set();
+        let cur = byId.get(String(folderId));
+        while (cur && !seen.has(String(cur.id))) {
+            seen.add(String(cur.id));
+            if (cur.name) segments.unshift(cur.name);
+            cur = cur.parent_folder_id ? byId.get(String(cur.parent_folder_id)) : null;
+        }
+        folderPath = segments.join(" / ");
+    }
+    return { course: course?.name || "", folder: folderPath };
+}
+
+function resolveQuizLocation(q) {
+    const path = q?.category ? quizCategoryPaths[q.category] : null;
+    if (Array.isArray(path) && path.length > 0) {
+        return {
+            course: path[0] || "",
+            folder: path.slice(1).join(" / "),
+        };
+    }
+    return resolveCourseAndFolder(q?.courseId, q?.folderId);
+}
+
+/**
+ * Extracts a quiz/lesson identifier if the user pasted a URL or path.
+ * Otherwise returns the trimmed raw text for normal title/ID matching.
+ */
+function extractRefIdentifier(raw, kind) {
+    const trimmed = String(raw || "").trim();
+    if (!trimmed) return { raw: "", id: "" };
+    const pathRe = kind === "quiz"
+        ? /\/quiz\/([^/?#]+)/i
+        : /\/lesson\/([^/?#]+)/i;
+    const directMatch = trimmed.match(pathRe);
+    if (directMatch) {
+        try {
+            return { raw: trimmed, id: decodeURIComponent(directMatch[1]).trim() };
+        } catch (_) {
+            return { raw: trimmed, id: directMatch[1].trim() };
+        }
+    }
+    try {
+        const url = new URL(trimmed, window.location.origin);
+        const paramKey = kind === "quiz" ? ["id", "quiz", "quizId"] : ["id", "lesson", "lessonId", "slug"];
+        for (const k of paramKey) {
+            const val = url.searchParams.get(k);
+            if (val) return { raw: trimmed, id: val.trim() };
+        }
+    } catch (_) { /* not a URL */ }
+    return { raw: trimmed, id: "" };
 }
 
 function shortText(text, max = 90) {
@@ -2734,9 +2818,9 @@ function quizRefBlockInnerHtml(sectionId, block) {
     return `
     <div class="lesson-quizref-editor">
       <div class="form-group">
-        <label>ابحث عن امتحان بالعنوان</label>
-        <input type="text" class="form-input lesson-quizref-search" placeholder="اكتب جزءاً من عنوان الامتحان…"
-          data-section-id="${sid}" data-local-id="${bid}" oninput="handleQuizRefSearch(this)">
+        <label>ابحث عن امتحان بالعنوان أو الصق الرابط أو المعرّف (ID)</label>
+        <input type="text" class="form-input lesson-quizref-search" placeholder="عنوان الامتحان أو الرابط أو ID…"
+          data-section-id="${sid}" data-local-id="${bid}" oninput="handleQuizRefSearch(this)" onkeydown="handleQuizRefKeydown(event, this)">
         <div class="lesson-quizref-results" id="quizref-results-${bid}"></div>
       </div>
       <div class="lesson-quizref-selected" id="quizref-selected-${bid}">
@@ -2745,29 +2829,93 @@ function quizRefBlockInnerHtml(sectionId, block) {
     </div>`;
 }
 
+function matchQuizRefResults(rawInput) {
+    const { raw, id } = extractRefIdentifier(rawInput, "quiz");
+    if (!raw) return [];
+    const term = raw.toLowerCase();
+    const idTerm = (id || raw).toLowerCase();
+
+    const exact = [];
+    const partial = [];
+    for (const q of quizExamList) {
+        const qId = String(q.id || "").toLowerCase();
+        const qDbId = String(q.dbId || "").toLowerCase();
+        const qTitle = String(q.title || "").toLowerCase();
+        if (qId === idTerm || (qDbId && qDbId === idTerm)) {
+            exact.push(q);
+        } else if (
+            qTitle.includes(term) ||
+            (idTerm.length >= 3 && (qId.includes(idTerm) || qDbId.includes(idTerm)))
+        ) {
+            partial.push(q);
+        }
+    }
+    return [...exact, ...partial].slice(0, 8);
+}
+
 window.handleQuizRefSearch = function (input) {
-    const term = input.value.trim().toLowerCase();
+    const raw = input.value.trim();
     const resultsEl = document.getElementById(`quizref-results-${input.dataset.localId}`);
     if (!resultsEl) return;
-    if (!term) { resultsEl.innerHTML = ""; return; }
-    const matches = quizExamList.filter((q) => (q.title || "").toLowerCase().includes(term)).slice(0, 8);
+    if (!raw) { resultsEl.innerHTML = ""; return; }
+    const matches = matchQuizRefResults(raw);
     if (matches.length === 0) {
         resultsEl.innerHTML = `<p class="lesson-quizref-no-results">لا توجد نتائج.</p>`;
         return;
     }
     resultsEl.innerHTML = matches
-        .map((q) => pickerResultHtml({
-            onclick: `selectQuizRef('${escapeHtml(input.dataset.sectionId)}', '${escapeHtml(input.dataset.localId)}', '${escapeHtml(q.id)}')`,
-            title: q.title,
-            badge: typeof q.questionCount === "number" ? `${q.questionCount} سؤال` : "",
-            details: [
-                quizCategoryNames[q.category] || "",
-                q.author ? `بواسطة ${q.author}` : "",
-                q.password ? "محمي بكلمة مرور" : "",
-                shortText(q.description),
-            ],
-        }))
+        .map((q) => {
+            const loc = resolveQuizLocation(q);
+            const dateStr = formatRefDate(q.createdAt);
+            return pickerResultHtml({
+                onclick: `selectQuizRef('${escapeHtml(input.dataset.sectionId)}', '${escapeHtml(input.dataset.localId)}', '${escapeHtml(q.id)}')`,
+                infoOnclick: `showQuizRefInfo('${escapeHtml(q.id)}')`,
+                title: q.title,
+                badge: typeof q.questionCount === "number" ? `${q.questionCount} سؤال` : "",
+                details: [
+                    loc.course ? `المادة: ${loc.course}` : "",
+                    loc.folder ? `المجلد: ${loc.folder}` : "",
+                    dateStr ? `التاريخ: ${dateStr}` : "",
+                    q.author ? `الناشر: ${q.author}` : "",
+                    q.passwordProtected ? "محمي بكلمة مرور" : "",
+                    shortText(q.description),
+                ],
+            });
+        })
         .join("");
+};
+
+window.handleQuizRefKeydown = function (event, input) {
+    if (event.key !== "Enter") return;
+    const matches = matchQuizRefResults(input.value);
+    if (!matches.length) return;
+    const { id } = extractRefIdentifier(input.value, "quiz");
+    const target = (id || "").toLowerCase();
+    const exact = target
+        ? matches.find((q) => String(q.id || "").toLowerCase() === target || String(q.dbId || "").toLowerCase() === target)
+        : null;
+    const chosen = exact || (matches.length === 1 ? matches[0] : null);
+    if (!chosen) return;
+    event.preventDefault();
+    window.selectQuizRef(input.dataset.sectionId, input.dataset.localId, chosen.id);
+};
+
+window.showQuizRefInfo = function (metaId) {
+    const q = quizExamList.find((item) => String(item.id) === String(metaId));
+    if (!q) return;
+    const loc = resolveQuizLocation(q);
+    const lines = [
+        `العنوان: ${q.title || "—"}`,
+        `المعرّف (ID): ${q.id || "—"}`,
+        loc.course ? `المادة: ${loc.course}` : "",
+        loc.folder ? `المجلد: ${loc.folder}` : "",
+        typeof q.questionCount === "number" ? `عدد الأسئلة: ${q.questionCount}` : "",
+        q.author ? `الناشر: ${q.author}` : "",
+        q.createdAt ? `التاريخ: ${formatRefDate(q.createdAt)}` : "",
+        q.passwordProtected ? "الحالة: محمي بكلمة مرور" : "الحالة: عام",
+        q.description ? `\nالوصف:\n${q.description}` : "",
+    ].filter(Boolean);
+    _alert(lines.join("\n"));
 };
 
 // ⚠️ Stores examList[].id (the 8-char meta id), NEVER dbId — lesson-view.js's
@@ -2836,9 +2984,9 @@ function lessonRefBlockInnerHtml(sectionId, block) {
     return `
     <div class="lesson-lessonref-editor">
       <div class="form-group">
-        <label for="lessonref-search-${bid}">ابحث عن درس</label>
-        <input id="lessonref-search-${bid}" type="search" class="form-input lesson-lessonref-search" placeholder="اكتب جزءاً من عنوان الدرس…"
-          data-section-id="${sid}" data-local-id="${bid}" oninput="handleLessonRefSearch(this)" autocomplete="off">
+        <label for="lessonref-search-${bid}">ابحث عن درس بالعنوان أو الصق الرابط أو المعرّف (ID)</label>
+        <input id="lessonref-search-${bid}" type="search" class="form-input lesson-lessonref-search" placeholder="عنوان الدرس أو الرابط أو ID…"
+          data-section-id="${sid}" data-local-id="${bid}" oninput="handleLessonRefSearch(this)" onkeydown="handleLessonRefKeydown(event, this)" autocomplete="off">
         <div class="lesson-lessonref-results" id="lessonref-results-${bid}" role="listbox" aria-label="نتائج الدروس"></div>
       </div>
       <div class="lesson-lessonref-selected" id="lessonref-selected-${bid}">
@@ -2847,14 +2995,37 @@ function lessonRefBlockInnerHtml(sectionId, block) {
     </div>`;
 }
 
+function matchLessonRefResults(rawInput) {
+    const { raw, id } = extractRefIdentifier(rawInput, "lesson");
+    if (!raw) return [];
+    const term = raw.toLowerCase();
+    const idTerm = (id || raw).toLowerCase();
+    const options = lessonReferenceOptions(publishedLessonId || editingLessonId || currentDraftId);
+
+    const exact = [];
+    const partial = [];
+    for (const item of options) {
+        const iId = String(item.id || "").toLowerCase();
+        const iSlug = String(item.slug || "").toLowerCase();
+        const iTitle = String(item.title || "").toLowerCase();
+        if (iId === idTerm || (iSlug && iSlug === idTerm)) {
+            exact.push(item);
+        } else if (
+            iTitle.includes(term) ||
+            (idTerm.length >= 3 && (iId.includes(idTerm) || iSlug.includes(idTerm)))
+        ) {
+            partial.push(item);
+        }
+    }
+    return [...exact, ...partial].slice(0, 10);
+}
+
 window.handleLessonRefSearch = function (input) {
-    const term = input.value.trim().toLowerCase();
+    const raw = input.value.trim();
     const resultsEl = document.getElementById(`lessonref-results-${input.dataset.localId}`);
     if (!resultsEl) return;
-    if (!term) { resultsEl.innerHTML = ""; return; }
-    const matches = lessonReferenceOptions(publishedLessonId || editingLessonId || currentDraftId)
-        .filter((item) => item.title.toLowerCase().includes(term))
-        .slice(0, 10);
+    if (!raw) { resultsEl.innerHTML = ""; return; }
+    const matches = matchLessonRefResults(raw);
     if (!matches.length) {
         resultsEl.innerHTML = `<p class="lesson-quizref-no-results">لا توجد نتائج.</p>`;
         return;
@@ -2862,18 +3033,70 @@ window.handleLessonRefSearch = function (input) {
     resultsEl.innerHTML = matches.map((item) => {
         const row = item.lesson || {};
         const sections = Number(row.section_count ?? row.stats?.sectionCount ?? row.lesson?.sections?.length ?? 0);
+        const loc = resolveCourseAndFolder(row.course_id || row.courseId, row.folder_id || row.folderId);
+        const dateStr = formatRefDate(row.updated_at || row.created_at || row.meta?.updatedAt || row.meta?.createdAt);
+        const author = row.author || row.publisher || row.meta?.author || "";
         return pickerResultHtml({
             role: "option",
             onclick: `selectLessonReference('${escapeHtml(input.dataset.sectionId)}','${escapeHtml(input.dataset.localId)}','${escapeHtml(item.id)}','${escapeHtml(item.source)}')`,
+            infoOnclick: `showLessonRefInfo('${escapeHtml(item.id)}','${escapeHtml(item.source)}')`,
             title: item.title,
             badge: item.source === "platform" ? "منشور" : "محلي",
             details: [
+                loc.course ? `المادة: ${loc.course}` : "",
+                loc.folder ? `المجلد: ${loc.folder}` : "",
                 sections ? `${sections} ${sections === 1 ? "قسم" : "أقسام"}` : "",
+                dateStr ? `التاريخ: ${dateStr}` : "",
+                author ? `الناشر: ${author}` : "",
                 (row.password_protected || row.passwordProtected) ? "محمي بكلمة مرور" : "",
                 shortText(row.description || row.meta?.description),
             ],
         });
     }).join("");
+};
+
+window.handleLessonRefKeydown = function (event, input) {
+    if (event.key !== "Enter") return;
+    const matches = matchLessonRefResults(input.value);
+    if (!matches.length) return;
+    const { id } = extractRefIdentifier(input.value, "lesson");
+    const target = (id || "").toLowerCase();
+    const exact = target
+        ? matches.find((item) => String(item.id || "").toLowerCase() === target || String(item.slug || "").toLowerCase() === target)
+        : null;
+    const chosen = exact || (matches.length === 1 ? matches[0] : null);
+    if (!chosen) return;
+    event.preventDefault();
+    window.selectLessonReference(input.dataset.sectionId, input.dataset.localId, chosen.id, chosen.source);
+};
+
+window.showLessonRefInfo = function (lessonId, source) {
+    const options = lessonReferenceOptions(publishedLessonId || editingLessonId || currentDraftId);
+    const item = options.find((entry) => String(entry.id) === String(lessonId) && entry.source === source)
+        || options.find((entry) => String(entry.id) === String(lessonId));
+    if (!item) return;
+    const row = item.lesson || {};
+    const sections = Number(row.section_count ?? row.stats?.sectionCount ?? row.lesson?.sections?.length ?? 0);
+    const loc = resolveCourseAndFolder(row.course_id || row.courseId, row.folder_id || row.folderId);
+    const dateCreated = formatRefDate(row.created_at || row.meta?.createdAt);
+    const dateUpdated = formatRefDate(row.updated_at || row.meta?.updatedAt);
+    const author = row.author || row.publisher || row.meta?.author || "";
+    const description = row.description || row.meta?.description || "";
+    const lines = [
+        `العنوان: ${item.title || "—"}`,
+        `المعرّف (ID): ${item.id || "—"}`,
+        item.slug ? `الرابط المختصر: ${item.slug}` : "",
+        `المصدر: ${item.source === "platform" ? "منشور" : "محلي"}`,
+        loc.course ? `المادة: ${loc.course}` : "",
+        loc.folder ? `المجلد: ${loc.folder}` : "",
+        sections ? `عدد الأقسام: ${sections}` : "",
+        author ? `الناشر: ${author}` : "",
+        dateCreated ? `تاريخ الإنشاء: ${dateCreated}` : "",
+        dateUpdated && dateUpdated !== dateCreated ? `آخر تحديث: ${dateUpdated}` : "",
+        (row.password_protected || row.passwordProtected) ? "الحالة: محمي بكلمة مرور" : "الحالة: عام",
+        description ? `\nالوصف:\n${description}` : "",
+    ].filter(Boolean);
+    _alert(lines.join("\n"));
 };
 
 window.focusLessonRefSearch = function (localId) {

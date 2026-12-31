@@ -275,23 +275,16 @@ export function restoreViewFromURL() {
   }
 
   // ── Local user-content folders ────────────────────────────────────────────
-  const localContentRoute = hash === "my-content" || hash === "my-quizzes";
-  if (localContentRoute) {
+  if (hash === "my-content") {
     setNavigationStack([]); // reset so renderUserContentView can push cleanly
     setFolderState([], null); // reset to root
     renderUserContentView();
     return;
   }
 
-  // Keep old #my-quizzes links working while using #my-content going forward.
-  const localContentPrefix = hash.startsWith("my-content/")
-    ? "my-content/"
-    : hash.startsWith("my-quizzes/")
-      ? "my-quizzes/"
-      : null;
-  if (localContentPrefix) {
+  if (hash.startsWith("my-content/")) {
     const segments = hash
-      .slice(localContentPrefix.length)
+      .slice("my-content/".length)
       .split("/")
       .filter(Boolean)
       .map((s) => {
@@ -325,7 +318,7 @@ export function restoreViewFromURL() {
         return;
       }
     }
-    // Slug didn't resolve — fall back to root my-quizzes view
+    // Slug didn't resolve — fall back to root my-content view
     setNavigationStack([]);
     setFolderState([], null);
     renderUserContentView();
@@ -425,7 +418,7 @@ export async function initApp() {
   migrateLegacyUserProfile();
 
   const isLocalContentView =
-    /^#(?:my-content|my-quizzes)(?:\/|$)/.test(window.location.hash) ||
+    /^#my-content(?:\/|$)/.test(window.location.hash) ||
     window.location.pathname.startsWith("/my-content");
 
   if (isLocalContentView) {
