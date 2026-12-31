@@ -314,6 +314,20 @@
       "src/components/notifications/notifications.css"
     ]
   },
+  "my-data": {
+    "js": [
+      "src/shared/theme-controller.js",
+      "src/features/my-data/my-data.js",
+      "src/components/side-menu/side-menu.js",
+      "src/pages/admin-session-sync.js"
+    ],
+    "css": [
+      "src/styles/themes.css",
+      "src/features/my-data/my-data.css",
+      "src/components/side-menu/side-menu.css",
+      "src/components/notifications/notifications.css"
+    ]
+  },
   "terms-of-service": {
     "js": [
       "src/features/documents/documents-shell.js",

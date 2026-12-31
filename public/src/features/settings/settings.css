@@ -1494,3 +1494,214 @@ html[data-motion="reduced"] .rvs-track,
 html[data-motion="reduced"] .rvs-track::after {
   transition: none;
 }
+
+/* ============================================================================
+   SECTIONED SETTINGS REDESIGN (Tabs, compact grids, My Data CTA)
+   ============================================================================ */
+
+.settings-page {
+  max-width: 880px;
+}
+
+.settings-header {
+  margin-bottom: 24px;
+  padding: 28px 24px;
+  border-radius: 20px;
+}
+
+.settings-header h1 {
+  font-size: 2.15rem;
+  margin-bottom: 8px;
+}
+
+.settings-header p {
+  font-size: 0.98rem;
+}
+
+.settings-nav {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 8px;
+  padding: 6px;
+  margin-bottom: 24px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  box-shadow: var(--shadow-sm);
+}
+
+.settings-nav::-webkit-scrollbar {
+  display: none;
+}
+
+.settings-nav-btn {
+  flex: 1 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.settings-nav-btn:hover {
+  background: color-mix(in srgb, var(--color-text-primary) 6%, transparent);
+  color: var(--color-text-primary);
+}
+
+.settings-nav-btn.is-active {
+  background: color-mix(in srgb, var(--color-primary) 12%, transparent);
+  color: var(--color-primary);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-primary) 26%, transparent);
+}
+
+.settings-nav-btn[hidden] {
+  display: none !important;
+}
+
+.settings-section {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.settings-section[hidden] {
+  display: none !important;
+}
+
+.settings-card {
+  padding: 24px;
+  border-radius: 18px;
+}
+
+.settings-card h2 {
+  font-size: 1.25rem;
+  margin-bottom: 6px;
+}
+
+.settings-card h2 span {
+  font-size: 1.35rem;
+  display: inline-flex;
+  align-items: center;
+}
+
+.profile-hint {
+  font-size: 0.9rem;
+  margin-bottom: 18px;
+}
+
+.settings-row-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.settings-row-grid .settings-row {
+  margin-bottom: 0;
+}
+
+.option-cards--grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.option-cards--grid .option-card {
+  padding: 16px;
+}
+
+#resultVideoSlot .result-video-settings {
+  margin-top: 0;
+}
+
+.settings-data-cta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 20px;
+  border-radius: 14px;
+  border: 1.5px solid color-mix(in srgb, var(--color-primary) 30%, var(--color-border));
+  background: color-mix(in srgb, var(--color-primary) 7%, var(--color-background));
+  color: var(--color-text-primary);
+  text-decoration: none;
+  transition: border-color 0.16s ease, background-color 0.16s ease, transform 0.12s ease;
+}
+
+.settings-data-cta:hover {
+  border-color: var(--color-primary);
+  background: color-mix(in srgb, var(--color-primary) 12%, var(--color-background));
+}
+
+.settings-data-cta-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.settings-data-cta-body strong {
+  font-size: 1rem;
+  font-weight: 800;
+  color: var(--color-primary);
+}
+
+.settings-data-cta-body span {
+  font-size: 0.86rem;
+  color: var(--color-text-secondary);
+  line-height: 1.5;
+}
+
+.settings-policy-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.settings-policy-link {
+  display: inline-flex;
+  align-items: center;
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--color-border);
+  background: var(--color-background);
+  color: var(--color-text-secondary);
+  font-size: 0.86rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+
+.settings-policy-link:hover {
+  border-color: var(--color-primary);
+  color: var(--color-text-primary);
+}
+
+@media (max-width: 640px) {
+  .settings-row-grid,
+  .option-cards--grid {
+    grid-template-columns: 1fr;
+  }
+
+  .settings-nav-btn {
+    flex: none;
+    padding: 9px 14px;
+    font-size: 0.86rem;
+  }
+
+  .settings-card {
+    padding: 18px 16px;
+  }
+}

@@ -849,17 +849,34 @@
     <div class="settings-page">
         <header class="settings-header">
             <h1 data-text="الإعدادات">الإعدادات</h1>
-            <p>غيّر اسمك، معلوماتك الأكاديمية، والمواد التي تدرسها</p>
+            <p>تحكّم في موادك وتجربة الامتحان وبياناتك بسهولة</p>
         </header>
 
-        <!-- Loading skeleton — shown until settings.js has both the saved
-             profile (localStorage, synchronous) and the quiz manifest
-             (network) ready, so nothing on the page ever briefly shows
-             false/placeholder values (e.g. "الجامعة" / "All Faculties")
-             before snapping to the user's real saved settings. Structurally
-             mirrors #settingsContent below (same cards, same row/option
-             counts) so the swap doesn't cause a layout jump. Removed from
-             the DOM (not just hidden) once settings.js finishes loading. -->
+        <!-- Section navigation: brief, clear grouping. The "security" tab is revealed only for admins/developers. -->
+        <nav class="settings-nav" id="settingsNav" role="tablist" aria-label="أقسام الإعدادات">
+            <button type="button" class="settings-nav-btn is-active" role="tab" aria-selected="true"
+                aria-controls="section-academic" data-section="academic" id="tab-academic">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+                <span>الدراسة والمواد</span>
+            </button>
+            <button type="button" class="settings-nav-btn" role="tab" aria-selected="false"
+                aria-controls="section-exam" data-section="exam" id="tab-exam">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/><path d="M14 4h7"/><path d="M14 9h7"/><path d="M14 15h7"/><path d="M14 20h7"/></svg>
+                <span>تجربة الامتحان</span>
+            </button>
+            <button type="button" class="settings-nav-btn" role="tab" aria-selected="false"
+                aria-controls="section-security" data-section="security" id="tab-security" hidden>
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                <span>الأجهزة والأمان</span>
+            </button>
+            <button type="button" class="settings-nav-btn" role="tab" aria-selected="false"
+                aria-controls="section-data" data-section="data" id="tab-data">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></svg>
+                <span>بياناتي والخصوصية</span>
+            </button>
+        </nav>
+
+        <!-- Loading skeleton — removed once settings.js populates saved values. -->
         <div id="settingsSkeleton" class="settings-skeleton" aria-hidden="true" aria-label="جاري تحميل الإعدادات">
             <section class="settings-card">
                 <div class="skeleton-line skeleton-heading"></div>
@@ -876,223 +893,191 @@
                     <div class="skeleton-line skeleton-label"></div>
                     <div class="skeleton-select"></div>
                 </div>
-                <div class="skeleton-row">
-                    <div class="skeleton-line skeleton-label"></div>
-                    <div class="skeleton-select"></div>
-                </div>
             </section>
-
             <section class="settings-card">
                 <div class="skeleton-line skeleton-heading"></div>
-                <div class="skeleton-line skeleton-hint"></div>
                 <div class="skeleton-course-grid">
                     <div class="skeleton-course-item"></div>
                     <div class="skeleton-course-item"></div>
                     <div class="skeleton-course-item"></div>
                     <div class="skeleton-course-item"></div>
-                </div>
-            </section>
-
-            <section class="settings-card">
-                <div class="skeleton-line skeleton-heading"></div>
-                <div class="skeleton-line skeleton-hint"></div>
-                <div class="skeleton-course-grid">
-                    <div class="skeleton-course-item"></div>
-                    <div class="skeleton-course-item"></div>
-                </div>
-            </section>
-
-            <section class="settings-card">
-                <div class="skeleton-line skeleton-heading"></div>
-                <div class="skeleton-option-cards">
-                    <div class="skeleton-option-card"></div>
-                    <div class="skeleton-option-card"></div>
-                </div>
-            </section>
-
-            <section class="settings-card">
-                <div class="skeleton-line skeleton-heading"></div>
-                <div class="skeleton-line skeleton-hint"></div>
-                <div class="skeleton-option-cards">
-                    <div class="skeleton-option-card"></div>
-                    <div class="skeleton-option-card"></div>
-                    <div class="skeleton-option-card"></div>
-                    <div class="skeleton-option-card"></div>
                 </div>
             </section>
         </div>
 
-        <!-- Real content — hidden until settings.js populates every field
-             (selects, course toggles, option cards) with the user's actual
-             saved values, then reveals this and removes the skeleton above. -->
+        <!-- Real content — organized into clear sections; hidden until populated. -->
         <form id="settingsForm" class="settings-content is-loading">
 
-
-            <!-- Academic -->
-            <section class="settings-card" aria-labelledby="academic-heading">
-                <h2 id="academic-heading"><span>📚</span> المعلومات الأكاديمية</h2>
-                <p class="profile-hint">تساعدنا على عرض المواد المناسبة لك</p>
-                <div class="settings-row">
-                    <label for="settingsEducationType">المسار الدراسي</label>
-                    <select id="settingsEducationType" name="education_type" aria-label="اختر المسار الدراسي">
-                        <option value="University">الجامعة</option>
-                        <option value="Primary">المدرسة الابتدائية</option>
-                        <option value="Middle">المدرسة الإعدادية</option>
-                        <option value="High">المدرسة الثانوية</option>
-                    </select>
-                </div>
-                <div class="settings-row" id="settingsFacultyRow">
-                    <label for="settingsFaculty">الكلية</label>
-                    <select id="settingsFaculty" name="faculty" aria-label="اختر الكلية">
-                        <option value="All">All Faculties</option>
-                        <!-- filled by JS -->
-                    </select>
-                </div>
-                <div class="settings-row">
-                    <label for="settingsYear">العام</label>
-                    <select id="settingsYear" name="year" aria-label="اختر العام">
-                        <option value="All">All Years</option>
-                    </select>
-                </div>
-                <div class="settings-row">
-                    <label for="settingsTerm">الترم</label>
-                    <select id="settingsTerm" name="term" aria-label="اختر الترم">
-                        <option value="All">All Terms</option>
-                    </select>
-                </div>
-            </section>
-
-            <!-- Course Subscriptions (Moved from Main Page) -->
-            <section class="settings-card" aria-labelledby="courses-heading">
-                <h2 id="courses-heading"><span>🎓</span> اشتراكات المواد</h2>
-                <p class="profile-hint">إضافة أو حذف مواد من المواد المتاحة بكليتك</p>
-
-                <!-- "All courses shown" notice — shown by settings.js when the
-                     user has an academic stage/college set but no specific
-                     course subscriptions yet (so the home page falls back to
-                     showing every course). Hidden by default/empty. -->
-                <p id="allCoursesNotice" class="all-courses-notice" role="status" style="display:none;"></p>
-
-                <label class="course-search" for="courseManagerSearch">
-                    <span aria-hidden="true">⌕</span>
-                    <input id="courseManagerSearch" type="search" autocomplete="off" placeholder="ابحث عن مادة..."
-                        aria-label="ابحث في المواد">
-                </label>
-
-                <div id="courseManagerList" class="course-list-grid">
-                    <!-- Javascript will populate this list -->
-                </div>
-            </section>
-
-            <!-- Featured Courses -->
-            <section class="settings-card" aria-labelledby="featured-heading">
-                <h2 id="featured-heading"><span>⭐</span> المواد المميزة</h2>
-                <p class="profile-hint">مواد عامة متاحة لجميع المسارات الدراسية</p>
-
-                <div id="featuredCourseManagerList" class="course-list-grid">
-                    <!-- Javascript will populate this list -->
-                </div>
-            </section>
-
-            <!-- Quiz style -->
-            <section class="settings-card" aria-labelledby="quiz-style-heading">
-                <h2 id="quiz-style-heading"><span><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"
-                            viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                            stroke-linecap="round" stroke-linejoin="round"
-                            class="lucide lucide-layout-list-icon lucide-layout-list">
-                            <rect width="7" height="7" x="3" y="3" rx="1" />
-                            <rect width="7" height="7" x="3" y="14" rx="1" />
-                            <path d="M14 4h7" />
-                            <path d="M14 9h7" />
-                            <path d="M14 15h7" />
-                            <path d="M14 20h7" />
-                        </svg></span> شكل الامتحان</h2>
-                <div class="option-cards" role="group" aria-labelledby="quiz-style-heading">
-                    <label class="option-card" id="style-pagination-wrap">
-                        <input type="radio" name="quizStyle" value="pagination" id="quizStylePagination"
-                            aria-describedby="style-pagination-desc">
-                        <div class="option-card-content">
-                            <div class="option-card-title">صفحة واحدة لكل سؤال (Pagination)</div>
-                            <div class="option-card-desc" id="style-pagination-desc">سؤال واحد في الصفحة مع أزرار التالي
-                                والسابق</div>
+            <!-- ══ Section 1: Study & Courses ══ -->
+            <div class="settings-section is-active" id="section-academic" role="tabpanel" aria-labelledby="tab-academic">
+                <section class="settings-card" aria-labelledby="academic-heading">
+                    <h2 id="academic-heading"><span>📚</span> المرحلة والكلية</h2>
+                    <p class="profile-hint">تُستخدم لتخصيص المواد المعروضة في الصفحة الرئيسية.</p>
+                    <div class="settings-row-grid">
+                        <div class="settings-row">
+                            <label for="settingsEducationType">المسار الدراسي</label>
+                            <select id="settingsEducationType" name="education_type" aria-label="اختر المسار الدراسي">
+                                <option value="University">الجامعة</option>
+                                <option value="Primary">المدرسة الابتدائية</option>
+                                <option value="Middle">المدرسة الإعدادية</option>
+                                <option value="High">المدرسة الثانوية</option>
+                            </select>
                         </div>
-                    </label>
-                    <label class="option-card" id="style-vertical-wrap">
-                        <input type="radio" name="quizStyle" value="vertical" id="quizStyleVertical"
-                            aria-describedby="style-vertical-desc">
-                        <div class="option-card-content">
-                            <div class="option-card-title">جميع الأسئلة في صفحة واحدة (Vertical)</div>
-                            <div class="option-card-desc" id="style-vertical-desc">مثل نماذج جوجل: كل الأسئلة ظاهرة مع
-                                التمرير</div>
+                        <div class="settings-row" id="settingsFacultyRow">
+                            <label for="settingsFaculty">الكلية</label>
+                            <select id="settingsFaculty" name="faculty" aria-label="اختر الكلية">
+                                <option value="All">All Faculties</option>
+                            </select>
                         </div>
-                    </label>
-                </div>
-            </section>
-
-            <!-- Quiz bulb (quiz-bulb-prefs.js) -->
-            <section class="settings-card" aria-labelledby="quiz-bulb-heading">
-                <h2 id="quiz-bulb-heading"><span><img src="/assets/images/quiz-icon.svg" alt="" width="50" height="50" style="vertical-align: middle"></span> لمبة الامتحان</h2>
-                <p class="profile-hint">اللمبة ثلاثية الأبعاد في صفحة الامتحان. إعادة تشغيلها تُظهرها في كل الامتحانات.</p>
-                <div class="course-item">
-                    <div class="course-info">
-                        <h4>إظهار اللمبة</h4>
+                        <div class="settings-row">
+                            <label for="settingsYear">العام</label>
+                            <select id="settingsYear" name="year" aria-label="اختر العام">
+                                <option value="All">All Years</option>
+                            </select>
+                        </div>
+                        <div class="settings-row">
+                            <label for="settingsTerm">الترم</label>
+                            <select id="settingsTerm" name="term" aria-label="اختر الترم">
+                                <option value="All">All Terms</option>
+                            </select>
+                        </div>
                     </div>
-                    <label class="toggle-container">
-                        <input type="checkbox" id="quizBulbToggle" aria-label="إظهار اللمبة">
-                        <span class="toggle-switch"></span>
-                    </label>
-                </div>
-            </section>
+                </section>
 
-            <!-- Default quiz mode -->
-            <section class="settings-card" aria-labelledby="mode-heading">
-                <h2 id="mode-heading"><span><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"
-                            viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                            stroke-linecap="round" stroke-linejoin="round"
-                            class="lucide lucide-book-open-check-icon lucide-book-open-check">
-                            <path d="M12 21V7" />
-                            <path d="m16 12 2 2 4-4" />
-                            <path
-                                d="M22 6V4a1 1 0 0 0-1-1h-5a4 4 0 0 0-4 4 4 4 0 0 0-4-4H3a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h6a3 3 0 0 1 3 3 3 3 0 0 1 3-3h6a1 1 0 0 0 1-1v-1.3" />
-                        </svg></span> وضع الامتحان الافتراضي</h2>
-                <p class="profile-hint">يُستخدم عند بدء أي امتحان دون سؤالك في كل مرة</p>
-                <div class="option-cards" role="group" aria-labelledby="mode-heading">
-                    <label class="option-card" id="mode-practice-wrap">
-                        <input type="radio" name="defaultMode" value="practice" id="defaultModePractice"
-                            aria-describedby="mode-practice-desc">
-                        <div class="option-card-content">
-                            <div class="option-card-title">تدريب (Practice)</div>
-                            <div class="option-card-desc" id="mode-practice-desc">رؤية الإجابات بعد الحل
+                <section class="settings-card" aria-labelledby="courses-heading">
+                    <h2 id="courses-heading"><span>🎓</span> اشتراكات المواد</h2>
+                    <p class="profile-hint">اختر المواد التي تريد ظهورها على الصفحة الرئيسية.</p>
+                    <p id="allCoursesNotice" class="all-courses-notice" role="status" style="display:none;"></p>
+                    <label class="course-search" for="courseManagerSearch">
+                        <span aria-hidden="true">⌕</span>
+                        <input id="courseManagerSearch" type="search" autocomplete="off" placeholder="ابحث عن مادة..."
+                            aria-label="ابحث في المواد">
+                    </label>
+                    <div id="courseManagerList" class="course-list-grid"></div>
+                </section>
+
+                <section class="settings-card" aria-labelledby="featured-heading">
+                    <h2 id="featured-heading"><span>⭐</span> المواد المميزة</h2>
+                    <p class="profile-hint">مواد عامة متاحة لجميع المراحل الدراسية.</p>
+                    <div id="featuredCourseManagerList" class="course-list-grid"></div>
+                </section>
+            </div>
+
+            <!-- ══ Section 2: Exam Experience ══ -->
+            <div class="settings-section" id="section-exam" role="tabpanel" aria-labelledby="tab-exam" hidden>
+                <section class="settings-card" aria-labelledby="quiz-style-heading">
+                    <h2 id="quiz-style-heading"><span><svg xmlns="http://www.w3.org/2000/svg" width="22" height="22"
+                                viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <rect width="7" height="7" x="3" y="3" rx="1" />
+                                <rect width="7" height="7" x="3" y="14" rx="1" />
+                                <path d="M14 4h7" /><path d="M14 9h7" /><path d="M14 15h7" /><path d="M14 20h7" />
+                            </svg></span> شكل عرض الامتحان</h2>
+                    <p class="profile-hint">اختر كيف تظهر الأسئلة أثناء الحل.</p>
+                    <div class="option-cards option-cards--grid" role="group" aria-labelledby="quiz-style-heading">
+                        <label class="option-card" id="style-pagination-wrap">
+                            <input type="radio" name="quizStyle" value="pagination" id="quizStylePagination"
+                                aria-describedby="style-pagination-desc">
+                            <div class="option-card-content">
+                                <div class="option-card-title">سؤال واحد لكل صفحة</div>
+                                <div class="option-card-desc" id="style-pagination-desc">تركيز أعلى مع أزرار التالي والسابق</div>
                             </div>
+                        </label>
+                        <label class="option-card" id="style-vertical-wrap">
+                            <input type="radio" name="quizStyle" value="vertical" id="quizStyleVertical"
+                                aria-describedby="style-vertical-desc">
+                            <div class="option-card-content">
+                                <div class="option-card-title">كل الأسئلة في صفحة واحدة</div>
+                                <div class="option-card-desc" id="style-vertical-desc">عرض متواصل مع التمرير</div>
+                            </div>
+                        </label>
+                    </div>
+                </section>
+
+                <section class="settings-card" aria-labelledby="mode-heading">
+                    <h2 id="mode-heading"><span><svg xmlns="http://www.w3.org/2000/svg" width="22" height="22"
+                                viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M12 21V7" /><path d="m16 12 2 2 4-4" />
+                                <path d="M22 6V4a1 1 0 0 0-1-1h-5a4 4 0 0 0-4 4 4 4 0 0 0-4-4H3a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h6a3 3 0 0 1 3 3 3 3 0 0 1 3-3h6a1 1 0 0 0 1-1v-1.3" />
+                            </svg></span> الوضع الافتراضي للامتحان</h2>
+                    <p class="profile-hint">يُختار تلقائيًا عند بدء أي امتحان جديد.</p>
+                    <div class="option-cards option-cards--grid" role="group" aria-labelledby="mode-heading">
+                        <label class="option-card" id="mode-practice-wrap">
+                            <input type="radio" name="defaultMode" value="practice" id="defaultModePractice"
+                                aria-describedby="mode-practice-desc">
+                            <div class="option-card-content">
+                                <div class="option-card-title">تدريب (Practice)</div>
+                                <div class="option-card-desc" id="mode-practice-desc">عرض الإجابة والشرح مباشرة</div>
+                            </div>
+                        </label>
+                        <label class="option-card" id="mode-timed-wrap">
+                            <input type="radio" name="defaultMode" value="timed" id="defaultModeTimed"
+                                aria-describedby="mode-timed-desc">
+                            <div class="option-card-content">
+                                <div class="option-card-title">مؤقت (Timed)</div>
+                                <div class="option-card-desc" id="mode-timed-desc">30 ثانية لكل سؤال</div>
+                            </div>
+                        </label>
+                        <label class="option-card" id="mode-exam-wrap">
+                            <input type="radio" name="defaultMode" value="exam" id="defaultModeExam"
+                                aria-describedby="mode-exam-desc">
+                            <div class="option-card-content">
+                                <div class="option-card-title">امتحان (Exam)</div>
+                                <div class="option-card-desc" id="mode-exam-desc">إخفاء الإجابات حتى النهاية</div>
+                            </div>
+                        </label>
+                        <label class="option-card" id="mode-timed_exam-wrap">
+                            <input type="radio" name="defaultMode" value="timed_exam" id="defaultModeTimedExam"
+                                aria-describedby="mode-timed_exam-desc">
+                            <div class="option-card-content">
+                                <div class="option-card-title">امتحان مؤقت (Timed Exam)</div>
+                                <div class="option-card-desc" id="mode-timed_exam-desc">وقت محدد مع إخفاء الإجابات</div>
+                            </div>
+                        </label>
+                    </div>
+                </section>
+
+                <section class="settings-card" aria-labelledby="quiz-bulb-heading">
+                    <h2 id="quiz-bulb-heading"><span><img src="/assets/images/quiz-icon.svg" alt="" width="28" height="28" style="vertical-align: middle"></span> لمبة الامتحان</h2>
+                    <p class="profile-hint">اللمبة ثلاثية الأبعاد داخل صفحة الامتحان.</p>
+                    <div class="course-item">
+                        <div class="course-info">
+                            <h4>إظهار اللمبة في الامتحانات</h4>
                         </div>
-                    </label>
-                    <label class="option-card" id="mode-timed-wrap">
-                        <input type="radio" name="defaultMode" value="timed" id="defaultModeTimed"
-                            aria-describedby="mode-timed-desc">
-                        <div class="option-card-content">
-                            <div class="option-card-title">مؤقت (Timed)</div>
-                            <div class="option-card-desc" id="mode-timed-desc">30 ثانية لكل سؤال</div>
+                        <label class="toggle-container">
+                            <input type="checkbox" id="quizBulbToggle" aria-label="إظهار اللمبة">
+                            <span class="toggle-switch"></span>
+                        </label>
+                    </div>
+                </section>
+
+                <div id="resultVideoSlot"></div>
+            </div>
+
+            <!-- ══ Section 3: Devices & Security (Admins/Developers only) ══ -->
+            <div class="settings-section" id="section-security" role="tabpanel" aria-labelledby="tab-security" hidden>
+                <div id="devicesSlot"></div>
+            </div>
+
+            <!-- ══ Section 4: My Data & Privacy ══ -->
+            <div class="settings-section" id="section-data" role="tabpanel" aria-labelledby="tab-data" hidden>
+                <section class="settings-card settings-data-card" aria-labelledby="data-heading">
+                    <h2 id="data-heading"><span>🛡️</span> بياناتي والخصوصية</h2>
+                    <p class="profile-hint">تعرّف بشفافية على البيانات المحفوظة على خوادمنا والبيانات المحفوظة محليًا داخل متصفحك فقط.</p>
+                    <a href="/my-data" class="settings-data-cta">
+                        <div class="settings-data-cta-body">
+                            <strong>فتح صفحة «بياناتي»</strong>
+                            <span>عرض ما يُحفظ على الخادم وما يبقى على جهازك فقط (مفيد أيضًا للاختبار).</span>
                         </div>
-                    </label>
-                    <label class="option-card" id="mode-exam-wrap">
-                        <input type="radio" name="defaultMode" value="exam" id="defaultModeExam"
-                            aria-describedby="mode-exam-desc">
-                        <div class="option-card-content">
-                            <div class="option-card-title">امتحان (Exam)</div>
-                            <div class="option-card-desc" id="mode-exam-desc">بدون إجابات أثناء الامتحان</div>
-                        </div>
-                    </label>
-                    <label class="option-card" id="mode-timed_exam-wrap">
-                        <input type="radio" name="defaultMode" value="timed_exam" id="defaultModeTimedExam"
-                            aria-describedby="mode-timed_exam-desc">
-                        <div class="option-card-content">
-                            <div class="option-card-title">امتحان مؤقت (Timed Exam)</div>
-                            <div class="option-card-desc" id="mode-timed_exam-desc">وقت محدد مع إخفاء الإجابات حتى
-                                النهاية</div>
-                        </div>
-                    </label>
-                </div>
-            </section>
+                        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+                    </a>
+                    <div class="settings-policy-links">
+                        <a href="/privacy-policy" class="settings-policy-link">سياسة الخصوصية</a>
+                        <a href="/terms-of-service" class="settings-policy-link">شروط الخدمة</a>
+                    </div>
+                </section>
+            </div>
         </form>
     </div>
 

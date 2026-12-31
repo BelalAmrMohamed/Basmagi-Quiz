@@ -23,6 +23,7 @@ export const APP_PAGES = [
   { file: "public/reports.html", activeNav: "reports" },
   { file: "public/result.html", activeNav: "none" },
   { file: "public/settings.html", activeNav: "settings" },
+  { file: "public/my-data.html", activeNav: "none" },
 ];
 
 export const DOCUMENTS_SHELL_FILE = "public/src/features/documents/documents-shell.js";
