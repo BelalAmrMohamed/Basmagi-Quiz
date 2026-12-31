@@ -310,17 +310,3 @@ test("service-worker safeNotificationUrl restricts notification targets to same 
   assert.equal(safeNotificationUrl(null), "/");
 });
 
-test("download-quiz-modal.css carries download-password dialog styles for result.html and lesson.html", () => {
-  const css = readFileSync(
-    join(import.meta.dirname, "..", "public", "src", "components", "download-quiz-modal", "download-quiz-modal.css"),
-    "utf8",
-  );
-  for (const selector of [
-    ".download-password-form",
-    ".download-password-input",
-    ".download-password-error",
-    ".download-password-actions",
-  ]) {
-    assert.ok(css.includes(selector), `Missing ${selector} in download-quiz-modal.css`);
-  }
-});

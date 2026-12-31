@@ -3,6 +3,12 @@ import assert from "node:assert/strict";
 import { runTurn } from "../public/src/components/ai-agent/core/turn-runner.js";
 import { installFakeChat } from "./helpers/fake-chat.js";
 
+// Automatic retries wait for real seconds: run every timeout at once instead.
+function noBackoff(t) {
+  const realTimeout = globalThis.setTimeout;
+  t.mock.method(globalThis, "setTimeout", (fn) => realTimeout(fn, 0));
+}
+
 function makeDeps(over = {}) {
   const log = [];
   const cards = [];
@@ -100,7 +106,8 @@ test("page context is prepended to history[0] on the wire only", async () => {
   } finally { fake.restore(); }
 });
 
-test("a network failure shows the Arabic error and still finishes", async () => {
+test("a network failure shows the Arabic error and still finishes", async (t) => {
+  noBackoff(t);
   const orig = globalThis.fetch;
   globalThis.fetch = async () => { throw new Error("down"); };
   const origErr = console.error; console.error = () => {};
@@ -112,7 +119,8 @@ test("a network failure shows the Arabic error and still finishes", async () => 
   } finally { globalThis.fetch = orig; console.error = origErr; }
 });
 
-test("a server error message from the loop is shown", async () => {
+test("a server error message from the loop is shown", async (t) => {
+  noBackoff(t);
   const fake = installFakeChat([{ status: 429, body: { error: "limit" } }]);
   try {
     const { deps, log } = makeDeps();

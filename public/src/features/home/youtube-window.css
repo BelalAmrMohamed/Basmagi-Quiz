@@ -165,7 +165,7 @@ html .ytw:focus-visible {
   border-radius: 50%;
   color: rgba(0, 0, 0, .65);
   cursor: pointer;
-  transition: filter .15s ease;
+  transition: filter var(--hover-color) ease;
 }
 
 .ytw-btn--close { background: #ff5f57; }
@@ -536,7 +536,7 @@ html.fw-scroll-locked body {
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+  transition: background-color var(--hover-color) ease, border-color var(--hover-color) ease, color var(--hover-color) ease;
 }
 
 .ytw :is(.ytw-action, .ytw-switch, .ytw-chipbtn):hover:not(:disabled) {

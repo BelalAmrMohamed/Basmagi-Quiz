@@ -19,7 +19,7 @@
   backdrop-filter: var(--glass-blur, blur(16px));
   overflow: hidden;
   color: var(--text-color, inherit);
-  transition: transform var(--transition-base, 0.25s ease), box-shadow var(--transition-base, 0.25s ease), border-color var(--transition-base, 0.25s ease);
+  transition: transform var(--hover-move) ease, box-shadow var(--hover-color) ease, border-color var(--hover-color) ease;
 }
 
 [data-theme="dark"] .tg-bot-card,
@@ -241,7 +241,7 @@
   color: #fff;
   background: rgba(0, 136, 204, 0.78);
   opacity: 0;
-  transition: opacity var(--transition-base, 0.25s ease);
+  transition: opacity var(--hover-color) ease;
 }
 
 .tg-bot-qr-box:hover .tg-bot-qr-overlay-hint,
@@ -284,7 +284,7 @@
   cursor: pointer;
   border: 1px solid transparent;
   box-sizing: border-box;
-  transition: transform var(--transition-base, 0.25s ease), box-shadow var(--transition-base, 0.25s ease), background var(--transition-base, 0.25s ease);
+  transition: transform var(--hover-color) ease, box-shadow var(--hover-color) ease, background var(--hover-color) ease;
 }
 
 .tg-bot-btn--primary {
@@ -301,7 +301,7 @@
 }
 
 .tg-bot-btn--primary .tg-arrow-icon {
-  transition: transform var(--transition-base, 0.25s ease);
+  transition: transform var(--hover-move) ease;
 }
 
 .tg-bot-btn--primary:hover .tg-arrow-icon {

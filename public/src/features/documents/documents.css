@@ -440,7 +440,7 @@ body.sidebar-expanded .site-footer {
     font-family: "IBM Plex Sans Arabic", sans-serif;
     padding: 7px 0;
     border-radius: var(--radius-sm);
-    transition: color 0.15s ease;
+    transition: color var(--hover-color) ease;
     line-height: 1.3;
 }
 
@@ -457,7 +457,7 @@ body.sidebar-expanded .site-footer {
     height: 16px;
     flex-shrink: 0;
     opacity: 0.5;
-    transition: opacity 0.15s ease;
+    transition: opacity var(--hover-color) ease;
 }
 
 /* ─── Footer Bottom Bar ─── */
@@ -496,7 +496,7 @@ body.sidebar-expanded .site-footer {
     font-size: 0.84rem;
     font-weight: 500;
     font-family: "IBM Plex Sans Arabic", sans-serif;
-    transition: background 0.15s, border-color 0.15s, color 0.15s;
+    transition: background var(--hover-color) ease, border-color var(--hover-color) ease, color var(--hover-color) ease;
 }
 
 .footer-back-btn:hover {
@@ -673,7 +673,7 @@ html[data-motion="reduced"] *::after {
     font-size: 0.8rem;
     cursor: pointer;
     text-decoration: none;
-    transition: border-color .15s ease, background .15s ease, color .15s ease, transform .15s ease;
+    transition: border-color var(--hover-color) ease, background var(--hover-color) ease, color var(--hover-color) ease, transform var(--hover-move) ease;
 }
 
 .doc-video-chip:hover {
@@ -901,7 +901,7 @@ html[data-motion="reduced"] *::after {
     font-size: 0.92rem;
     font-weight: 600;
     text-decoration: none;
-    transition: transform .15s ease, box-shadow .15s ease, background .15s ease;
+    transition: transform var(--hover-move) ease, box-shadow var(--hover-color) ease, background var(--hover-color) ease;
 }
 
 .doc-download-btn:hover {
@@ -967,9 +967,9 @@ html[data-motion="reduced"] *::after {
   background: var(--bg-wash);
   color: var(--ink);
   text-decoration: none;
-  transition: border-color var(--transition-fast, 0.15s ease),
-              background var(--transition-fast, 0.15s ease),
-              box-shadow var(--transition-fast, 0.15s ease);
+  transition: border-color var(--hover-color) ease,
+    background var(--hover-color) ease,
+    box-shadow var(--hover-color) ease;
 }
 
 .doc-back-hub__card:hover,
@@ -990,9 +990,9 @@ html[data-motion="reduced"] *::after {
   align-items: center;
   justify-content: center;
   color: var(--color-primary, #3b82f6);
-  transition: background var(--transition-fast, 0.15s ease),
-              color var(--transition-fast, 0.15s ease),
-              border-color var(--transition-fast, 0.15s ease);
+  transition: background var(--hover-color) ease,
+    color var(--hover-color) ease,
+    border-color var(--hover-color) ease;
 }
 
 .doc-back-hub__card:hover .doc-back-hub__icon {
@@ -1042,7 +1042,7 @@ html[data-motion="reduced"] *::after {
 }
 
 .doc-back-hub__arrow {
-  transition: transform var(--transition-fast, 0.15s ease);
+  transition: transform var(--hover-move) ease;
 }
 
 .doc-back-hub__card:hover .doc-back-hub__arrow {

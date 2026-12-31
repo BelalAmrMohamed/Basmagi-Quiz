@@ -92,10 +92,10 @@ body {
   color: var(--color-text-primary, #111);
   z-index: calc(var(--z-overlay, 500) + 2);
   transition:
-    transform 0.2s ease,
-    box-shadow 0.2s ease,
-    background-color 0.2s ease,
-    border-color 0.2s ease;
+    transform var(--hover-move) ease,
+    box-shadow var(--hover-color) ease,
+    background-color var(--hover-color) ease,
+    border-color var(--hover-color) ease;
   padding: 0;
   box-sizing: border-box;
   flex-shrink: 0;
@@ -323,7 +323,7 @@ body.sidebar-expanded {
   cursor: pointer;
   position: relative;
   color: var(--color-text-secondary, #94a3b8);
-  transition: background-color 0.2s ease, color 0.2s ease, transform 0.15s ease;
+  transition: background-color var(--hover-color) ease, color var(--hover-color) ease, transform var(--hover-move) ease;
   flex-shrink: 0;
 }
 
@@ -383,7 +383,7 @@ body.sidebar-expanded {
   cursor: pointer;
   position: relative;
   color: var(--color-text);
-  transition: background-color 0.2s ease, transform 0.15s ease;
+  transition: background-color var(--hover-color) ease, transform var(--hover-move) ease;
   flex-shrink: 0;
 }
 
@@ -398,7 +398,7 @@ body.sidebar-expanded {
   height: 36px;
   border-radius: 6px;
   object-fit: contain;
-  transition: opacity 0.2s cubic-bezier(0.4, 0, 0.2, 1), transform 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: opacity var(--hover-color) cubic-bezier(0.4, 0, 0.2, 1), transform var(--hover-move) cubic-bezier(0.4, 0, 0.2, 1);
   opacity: 1;
   transform: scale(1);
 }
@@ -408,7 +408,7 @@ body.sidebar-expanded {
   width: 22px;
   height: 22px;
   color: var(--color-primary, #6366f1);
-  transition: opacity 0.2s cubic-bezier(0.4, 0, 0.2, 1), transform 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: opacity var(--hover-color) cubic-bezier(0.4, 0, 0.2, 1), transform var(--hover-move) cubic-bezier(0.4, 0, 0.2, 1);
   opacity: 0;
   transform: scale(0.8);
   pointer-events: none;
@@ -455,8 +455,8 @@ body.sidebar-expanded {
   white-space: nowrap;
   position: relative;
   transition:
-    background-color 0.18s ease,
-    color 0.18s ease;
+    background-color var(--hover-color) ease,
+    color var(--hover-color) ease;
 }
 
 .menu-item svg {
@@ -647,7 +647,7 @@ body.sidebar-expanded {
   font-family: inherit;
   cursor: pointer;
   border-radius: 8px;
-  transition: background-color 0.12s ease;
+  transition: background-color var(--hover-color) ease;
 }
 
 .theme-section-header:hover {
@@ -754,9 +754,9 @@ body.sidebar-expanded {
   color: var(--color-text-secondary);
   cursor: pointer;
   transition:
-    background-color 0.18s ease,
-    color 0.18s ease,
-    box-shadow 0.18s ease;
+    background-color var(--hover-color) ease,
+    color var(--hover-color) ease,
+    box-shadow var(--hover-color) ease;
 }
 
 .quiz-view-style-btn:hover {
@@ -796,7 +796,7 @@ body.sidebar-expanded {
   font-family: inherit;
   cursor: pointer;
   border-radius: 8px;
-  transition: background-color 0.12s ease;
+  transition: background-color var(--hover-color) ease;
 }
 
 .quiz-nav-header:hover {
@@ -830,7 +830,7 @@ body.sidebar-expanded {
   font: inherit;
   text-align: right;
   direction: rtl;
-  transition: background-color 0.12s ease;
+  transition: background-color var(--hover-color) ease;
 }
 
 .quiz-nav-toggle:hover {
@@ -937,7 +937,7 @@ body.sidebar-expanded {
   font: inherit;
   text-align: right;
   direction: rtl;
-  transition: background-color 120ms ease;
+  transition: background-color var(--hover-color) ease;
 }
 
 .theme-controls-toggle:hover {
@@ -1021,9 +1021,9 @@ body.sidebar-expanded {
   background: none;
   overflow: hidden;
   transition:
-    transform 0.2s ease,
-    border-color 0.2s ease,
-    box-shadow 0.2s ease;
+    transform var(--hover-move) ease,
+    border-color var(--hover-color) ease,
+    box-shadow var(--hover-color) ease;
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -1253,8 +1253,8 @@ body.sidebar-expanded {
   margin-block-end: 8px;
   margin-inline: 4px;
   transition:
-    border-color 0.2s ease,
-    box-shadow 0.2s ease;
+    border-color var(--hover-color) ease,
+    box-shadow var(--hover-color) ease;
   user-select: none;
 }
 
@@ -1283,7 +1283,7 @@ body.sidebar-expanded {
   height: 24px;
   border-radius: 100px;
   background: var(--color-border, #ccc);
-  transition: background 0.3s ease;
+  transition: background var(--hover-color) ease;
   flex-shrink: 0;
 }
 
@@ -1381,8 +1381,8 @@ body.sidebar-expanded {
     border-radius: 2px;
     background: var(--color-border);
     transition:
-      background-color var(--duration-fast, 120ms) ease,
-      width var(--duration-fast, 120ms) ease;
+      background-color var(--hover-color) ease,
+    width var(--duration-fast, 120ms) ease;
   }
 
   .sidebar-drag-handle:hover .sidebar-drag-handle-bar,
@@ -1670,7 +1670,7 @@ html[data-motion="reduced"] {
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: all var(--hover-color) ease, transform var(--hover-move) ease;
   font-weight: 600;
   font-size: 0.875rem;
   position: relative;
@@ -1724,7 +1724,7 @@ html[data-motion="reduced"] {
   border: 2px solid var(--color-border);
   border-radius: 8px;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: all var(--hover-color) ease;
   font-weight: 600;
   font-size: 0.875rem;
 }
@@ -1759,7 +1759,7 @@ html[data-motion="reduced"] {
   cursor: pointer;
   padding: 4px;
   border-radius: 4px;
-  transition: all 0.2s ease;
+  transition: all var(--hover-color) ease, transform var(--hover-move) ease;
   opacity: 0.5;
   line-height: 1;
 }
@@ -1945,10 +1945,10 @@ html[data-motion="reduced"] {
   color: var(--color-text-secondary, #6b7280);
   cursor: pointer;
   transition:
-    color 0.18s ease,
-    background 0.18s ease,
-    border-color 0.18s ease,
-    transform 0.15s ease;
+    color var(--hover-color) ease,
+    background var(--hover-color) ease,
+    border-color var(--hover-color) ease,
+    transform var(--hover-move) ease;
 }
 
 .quiz-info-btn:hover {
@@ -2103,7 +2103,7 @@ dialog.quiz-password-dialog {
   font-weight: 600;
   cursor: pointer;
   border: none;
-  transition: all 0.2s ease;
+  transition: all var(--hover-color) ease;
 }
 
 .quiz-password-submit-btn {
@@ -2147,7 +2147,7 @@ dialog.quiz-password-dialog {
   font-size: 1rem;
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.3s ease;
+  transition: all var(--hover-color) ease;
   box-shadow: var(--shadow-md);
 }
 
@@ -2206,7 +2206,7 @@ dialog.quiz-password-dialog {
   border: 1px solid var(--color-border-light);
   margin-bottom: 24px;
   background-color: var(--color-surface);
-  transition: border-color .2s ease, box-shadow .2s ease, transform .2s ease;
+  transition: border-color var(--hover-color) ease, box-shadow var(--hover-color) ease, transform var(--hover-move) ease;
 }
 
 .question-card:focus-within {
@@ -2492,7 +2492,7 @@ dialog.quiz-password-dialog {
   position: absolute;
   z-index: 4;
   opacity: 0;
-  transition: opacity 0.15s ease;
+  transition: opacity var(--hover-color) ease;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2653,7 +2653,7 @@ body.is-resizing-media .media-container.resizable-media {
   border: 2px solid var(--color-border);
   font-size: 1.5rem;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: all var(--hover-color) ease, transform var(--hover-move) ease;
   width: 40px;
   height: 40px;
   border-radius: 10px;
@@ -2794,7 +2794,7 @@ body.is-resizing-media .media-container.resizable-media {
   border-radius: 12px;
   border: 2px solid var(--color-border);
   cursor: pointer;
-  transition: all 0.3s ease;
+  transition: all var(--hover-color) ease;
   background: var(--color-surface);
   border-color: var(--color-border);
 }
@@ -2863,7 +2863,7 @@ body.is-resizing-media .media-container.resizable-media {
   font-size: 1rem;
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.3s ease;
+  transition: all var(--hover-color) ease;
   box-shadow: var(--shadow-md);
   width: 100%;
   margin-top: 20px;
@@ -2985,7 +2985,7 @@ body.is-resizing-media .media-container.resizable-media {
   font-size: 1rem;
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.3s ease;
+  transition: all var(--hover-color) ease, transform var(--hover-move) ease;
   /* box-shadow: var(--shadow-md); */
   flex: 1;
   max-width: 200px;
@@ -3725,10 +3725,4 @@ html[data-motion="reduced"] .quiz-bulb-menu { animation: none; }
 @media (max-width: 600px) {
   .quiz-bulb { width: 68px; height: 68px; }
   .header-top { gap: 10px; }
-}
-
-/* Instant-feeling hover on sidebar buttons and links */
-.sidebar :is(button, a) {
-  transition-duration: 50ms !important;
-  transition-delay: 0s !important;
 }

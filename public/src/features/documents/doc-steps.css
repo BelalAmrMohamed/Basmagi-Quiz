@@ -6,7 +6,7 @@
 
 /* quick links under the intro */
 .doc-quick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 8px 0 36px; }
-.doc-quick a { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border: 1px solid var(--rule-heavy); border-radius: 10px; background: var(--bg-wash); color: var(--ink); text-decoration: none; transition: border-color .15s, background .15s; }
+.doc-quick a { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border: 1px solid var(--rule-heavy); border-radius: 10px; background: var(--bg-wash); color: var(--ink); text-decoration: none; transition: border-color var(--hover-color) ease, background var(--hover-color) ease; }
 .doc-quick a:hover, .doc-quick a:focus-visible { border-color: var(--accent); background: var(--bg-tint); }
 .doc-quick strong { font-size: .98rem; }
 .doc-quick span { font-size: .76rem; color: var(--ink-muted); }

@@ -21,6 +21,11 @@
   --duration-base: 100ms;
   --duration-slow: 400ms;
 
+  /* Hover feedback. Colour, background, border and shadow: --hover-color; small transforms: --hover-move.
+     Never add a delay to a hover transition. Drawers, dialogs, widths and 3D keep their own timing. */
+  --hover-color: 80ms;
+  --hover-move: 120ms;
+
   --space-xs: 0.25rem;
   --space-sm: 0.5rem;
   --space-md: 1rem;
@@ -106,7 +111,7 @@ html[data-theme="light"] {
   --yt-scrim: rgba(8, 10, 18, 0.62);
   --yt-media-bg: #000;
   /* Solid (never transparent): sits on bright thumbnails, must keep 4.5:1 in every theme
-     (tests/youtube-badge-contrast.test.js). */
+     (tests/youtube-shared.test.js). */
   --yt-badge-bg: #14161c;
   --yt-badge-fg: #fff;
   --yt-flag-fg: #ff9e9e;
@@ -123,7 +128,7 @@ html[data-theme="light"] {
   --yt-snap-border: color-mix(in srgb, var(--color-primary) 75%, var(--color-surface));
 
   /* Glass folder cards (features/home/folder-card.css, model in folder-card-model.js).
-     Text and chips sit on the frosted front panel: tests/folder-card-contrast.test.js checks every
+     Text and chips sit on the frosted front panel: tests/config-policy.test.js checks every
      ink/background pair here at 4.5:1 (icons and the focus ring at 3:1) against the worst backdrop. */
   --fc-ink: #111827;
   --fc-ink-soft: #374151;
@@ -268,7 +273,7 @@ html[data-theme="dark"] {
   color-scheme: dark;
 
   /* Glass folder cards (features/home/folder-card.css, model in folder-card-model.js).
-     Text and chips sit on the frosted front panel: tests/folder-card-contrast.test.js checks every
+     Text and chips sit on the frosted front panel: tests/config-policy.test.js checks every
      ink/background pair here at 4.5:1 (icons and the focus ring at 3:1) against the worst backdrop. */
   --fc-ink: #f3f4f6;
   --fc-ink-soft: #cbd0da;
@@ -405,7 +410,7 @@ html[data-theme="dark-slate"] {
   color-scheme: dark;
 
   /* Glass folder cards (features/home/folder-card.css, model in folder-card-model.js).
-     Text and chips sit on the frosted front panel: tests/folder-card-contrast.test.js checks every
+     Text and chips sit on the frosted front panel: tests/config-policy.test.js checks every
      ink/background pair here at 4.5:1 (icons and the focus ring at 3:1) against the worst backdrop. */
   --fc-ink: #f8fafc;
   --fc-ink-soft: #cbd5e1;

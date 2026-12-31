@@ -23,9 +23,9 @@
   background: transparent;
   cursor: pointer;
   transition:
-    background 0.2s ease,
-    transform 0.2s ease,
-    border-color 0.2s ease,
+    background var(--hover-color) ease,
+    transform var(--hover-move) ease,
+    border-color var(--hover-color) ease,
     opacity 0.15s ease;
   z-index: 10;
 }
@@ -190,8 +190,8 @@
   color: var(--color-text-secondary, #666);
   font-size: 1rem;
   transition:
-    background 0.15s ease,
-    color 0.15s ease;
+    background var(--hover-color) ease,
+    color var(--hover-color) ease;
   flex-shrink: 0;
   line-height: 1;
 }
@@ -331,7 +331,7 @@
   font-weight: 600;
   color: var(--color-text-primary, #1a1a1a);
   background: var(--color-background, #fff);
-  transition: all 0.2s ease;
+  transition: all var(--hover-color) ease;
   user-select: none;
 }
 
@@ -374,7 +374,7 @@
   color: var(--color-text-primary, #1a1a1a);
   background: var(--color-background, #fff);
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: all var(--hover-color) ease;
 }
 
 .filter-select:hover {
@@ -406,7 +406,7 @@
   font-weight: 600;
   font-family: inherit;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: all var(--hover-color) ease;
 }
 
 .btn-apply-filters {
@@ -491,7 +491,7 @@
   font-weight: 600;
   color: var(--color-primary, #0088cc);
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: all var(--hover-color) ease;
 }
 
 .filter-tag:hover {
@@ -512,7 +512,7 @@
   font-size: 1.1rem;
   line-height: 1;
   color: var(--color-primary, #0088cc);
-  transition: color 0.2s ease;
+  transition: color var(--hover-color) ease;
 }
 
 /* ===========================

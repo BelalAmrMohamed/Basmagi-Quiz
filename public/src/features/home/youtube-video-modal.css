@@ -63,7 +63,7 @@
   font-size: 0.8rem;
   line-height: 1.4;
   cursor: pointer;
-  transition: background-color 140ms ease;
+  transition: background-color var(--hover-color) ease;
 }
 
 .yt-modal__back:hover {
@@ -96,7 +96,7 @@
   font-size: 1.4rem;
   line-height: 1;
   cursor: pointer;
-  transition: background-color 140ms ease, transform 140ms ease;
+  transition: background-color var(--hover-color) ease, transform var(--hover-move) ease;
 }
 
 .yt-modal__close:hover {
@@ -128,7 +128,7 @@
   cursor: pointer;
   border-bottom: 2px solid transparent;
   border-radius: 8px 8px 0 0;
-  transition: opacity 140ms ease, background-color 140ms ease, border-color 140ms ease;
+  transition: opacity var(--hover-color) ease, background-color var(--hover-color) ease, border-color var(--hover-color) ease;
 }
 
 .yt-tab:hover {
@@ -182,7 +182,7 @@
   background: var(--quiz-input-bg);
   color: inherit;
   font: inherit;
-  transition: border-color 140ms ease, box-shadow 140ms ease;
+  transition: border-color var(--hover-color) ease, box-shadow var(--hover-color) ease;
 }
 
 .yt-input:hover:not(:focus) {
@@ -198,7 +198,7 @@
   background: transparent;
   cursor: pointer;
   white-space: nowrap;
-  transition: background-color 140ms ease, border-color 140ms ease, opacity 140ms ease, transform 120ms ease;
+  transition: background-color var(--hover-color) ease, border-color var(--hover-color) ease, opacity 140ms ease, transform 120ms ease;
 }
 
 .yt-btn:hover:not(:disabled) {
@@ -408,7 +408,7 @@
   /* room for the playlist stack; same for every card so rows align */
   overflow: hidden;
   cursor: pointer;
-  transition: box-shadow var(--duration-base, .2s) ease, transform var(--duration-base, .2s) ease, border-color var(--duration-base, .2s) ease;
+  transition: box-shadow var(--hover-color) ease, transform var(--duration-base, .2s) ease, border-color var(--hover-color) ease;
 }
 
 .item-card.ytc:hover {
@@ -454,7 +454,7 @@
   justify-content: center;
   background: var(--yt-hover-scrim);
   opacity: 0;
-  transition: opacity var(--duration-base, .2s) ease;
+  transition: opacity var(--hover-color) ease;
   pointer-events: none;
 }
 
@@ -468,7 +468,7 @@
   background: var(--yt-badge-bg);
   color: var(--yt-badge-fg);
   transform: scale(.85);
-  transition: transform var(--duration-base, .2s) var(--ease-spring, ease);
+  transition: transform var(--hover-move) var(--ease-spring, ease);
 }
 
 .ytc-hover-icon svg {
@@ -949,16 +949,16 @@ html[data-motion="reduced"] .yt-modal-overlay {
 
 
 /* "إضافة فيديو يوتيوب" (lesson-video-modal.js) */
-.lesson-video-modal .yt-row[role="button"] { cursor: pointer; transition: border-color 140ms ease, background 140ms ease; }
+.lesson-video-modal .yt-row[role="button"] { cursor: pointer; transition: border-color var(--hover-color) ease, background var(--hover-color) ease; }
 .lesson-video-modal .yt-row.is-selected { border-color: var(--color-primary); background: color-mix(in srgb, var(--color-primary) 8%, transparent); }
-.lesson-video-pick { align-self: center; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--color-border); font-size: .85rem; white-space: nowrap; transition: background 140ms ease, border-color 140ms ease, color 140ms ease; }
+.lesson-video-pick { align-self: center; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--color-border); font-size: .85rem; white-space: nowrap; transition: background var(--hover-color) ease, border-color var(--hover-color) ease, color var(--hover-color) ease; }
 .lesson-video-modal .is-selected .lesson-video-pick { background: var(--color-primary); border-color: var(--color-primary); color: var(--color-background); }
 .lesson-video-current { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--color-border); border-radius: 12px; background: color-mix(in srgb, var(--color-primary) 4%, transparent); }
 .lesson-video-current__label { font-weight: 700; color: var(--color-text-primary); }
 .lesson-video-places { margin: 0; padding: 10px 12px 12px; border: 1px solid var(--color-border); border-radius: 12px; }
 .lesson-video-places legend { padding: 0 6px; font-weight: 700; font-size: .9rem; }
 .lesson-video-places__grid { display: flex; flex-wrap: wrap; gap: 8px; }
-.lesson-video-check { display: inline-flex; align-items: center; gap: .5rem; min-height: 2.25rem; padding: 4px 12px; border-radius: 10px; border: 1px solid var(--color-border); background: transparent; cursor: pointer; transition: border-color 140ms ease, background 140ms ease; }
+.lesson-video-check { display: inline-flex; align-items: center; gap: .5rem; min-height: 2.25rem; padding: 4px 12px; border-radius: 10px; border: 1px solid var(--color-border); background: transparent; cursor: pointer; transition: border-color var(--hover-color) ease, background var(--hover-color) ease; }
 .lesson-video-check:hover { border-color: color-mix(in srgb, var(--color-primary) 55%, var(--color-border)); }
 .lesson-video-check.is-checked { border-color: var(--color-primary); background: color-mix(in srgb, var(--color-primary) 8%, transparent); }
 .lesson-video-check input { width: 1.05rem; height: 1.05rem; accent-color: var(--color-primary); }

@@ -254,7 +254,7 @@
   cursor: pointer;
   position: relative;
   color: var(--color-text-secondary, #94a3b8);
-  transition: background-color 0.2s ease, color 0.2s ease, transform 0.15s ease;
+  transition: background-color var(--hover-color) ease, color var(--hover-color) ease, transform var(--hover-move) ease;
   flex-shrink: 0;
 }
 
@@ -314,7 +314,7 @@
   cursor: pointer;
   position: relative;
   color: var(--color-text);
-  transition: background-color 0.2s ease, transform 0.15s ease;
+  transition: background-color var(--hover-color) ease, transform var(--hover-move) ease;
   flex-shrink: 0;
 }
 
@@ -329,7 +329,7 @@
   height: 36px;
   border-radius: 6px;
   object-fit: contain;
-  transition: opacity 0.2s cubic-bezier(0.4, 0, 0.2, 1), transform 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: opacity var(--hover-color) cubic-bezier(0.4, 0, 0.2, 1), transform var(--hover-move) cubic-bezier(0.4, 0, 0.2, 1);
   opacity: 1;
   transform: scale(1);
 }
@@ -339,7 +339,7 @@
   width: 22px;
   height: 22px;
   color: var(--color-primary, #6366f1);
-  transition: opacity 0.2s cubic-bezier(0.4, 0, 0.2, 1), transform 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: opacity var(--hover-color) cubic-bezier(0.4, 0, 0.2, 1), transform var(--hover-move) cubic-bezier(0.4, 0, 0.2, 1);
   opacity: 0;
   transform: scale(0.8);
   pointer-events: none;
@@ -547,7 +547,7 @@
   background: none;
   color: var(--color-text-secondary);
   cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease;
+  transition: background var(--hover-color) ease, color var(--hover-color) ease;
 }
 
 .side-menu-profile-dropdown-edit-name:hover,
@@ -657,7 +657,7 @@
   font-weight: 600;
   margin-top: 4px;
   margin-bottom: 2px;
-  transition: background 0.18s ease, border-color 0.18s ease, transform 0.15s ease, box-shadow 0.18s ease;
+  transition: background var(--hover-color) ease, border-color var(--hover-color) ease, transform var(--hover-move) ease, box-shadow var(--hover-color) ease;
 }
 
 .side-menu-profile-dropdown-item-signin:hover:not(:disabled) {
@@ -683,7 +683,7 @@
   border: 1px solid rgba(239, 68, 68, 0.22);
   margin-top: 4px;
   margin-bottom: 4px;
-  transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease, transform 0.12s ease;
+  transition: background var(--hover-color) ease, color var(--hover-color) ease, border-color var(--hover-color) ease, transform 0.12s ease;
 }
 
 [data-theme="light"] .side-menu-profile-dropdown-item-danger {
@@ -749,8 +749,8 @@
   white-space: nowrap;
   position: relative;
   transition:
-    background-color var(--duration-base, 240ms) var(--ease-out-expo, ease),
-    color var(--duration-base, 240ms) var(--ease-out-expo, ease);
+    background-color var(--hover-color) var(--ease-out-expo, ease),
+    color var(--hover-color) var(--ease-out-expo, ease);
 }
 
 /*
@@ -883,7 +883,7 @@
 
 .menu-item:active {
   background: var(--color-hover-overlay, var(--color-background-secondary));
-  transition-duration: var(--duration-fast, 120ms);
+  transition-duration: var(--hover-color);
 }
 
 .menu-item.active {
@@ -1069,7 +1069,7 @@
   font-family: inherit;
   cursor: pointer;
   border-radius: 8px;
-  transition: background-color var(--duration-fast, 120ms) ease;
+  transition: background-color var(--hover-color) ease;
 }
 
 .theme-section-header:hover {
@@ -1139,7 +1139,7 @@
   font: inherit;
   text-align: right;
   direction: rtl;
-  transition: background-color var(--duration-fast, 120ms) ease;
+  transition: background-color var(--hover-color) ease;
 }
 
 .theme-controls-toggle:hover {
@@ -1223,9 +1223,9 @@
   background: none;
   overflow: hidden;
   transition:
-    transform 0.2s ease,
-    border-color 0.2s ease,
-    box-shadow 0.2s ease;
+    transform var(--hover-move) ease,
+    border-color var(--hover-color) ease,
+    box-shadow var(--hover-color) ease;
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -1455,8 +1455,8 @@
   margin-block-end: 8px;
   margin-inline: 4px;
   transition:
-    border-color 0.2s ease,
-    box-shadow 0.2s ease;
+    border-color var(--hover-color) ease,
+    box-shadow var(--hover-color) ease;
   user-select: none;
 }
 
@@ -1485,7 +1485,7 @@
   height: 24px;
   border-radius: 100px;
   background: var(--color-border, #ccc);
-  transition: background 0.3s ease;
+  transition: background var(--hover-color) ease;
   flex-shrink: 0;
 }
 
@@ -1577,8 +1577,8 @@
     height: 4px;
     border-radius: 2px;
     background: var(--color-border);
-    transition: background-color var(--duration-fast, 120ms) ease,
-      width var(--duration-fast, 120ms) ease;
+    transition: background-color var(--hover-color) ease,
+    width var(--duration-fast, 120ms) ease;
   }
 
   .sidebar-drag-handle:hover .sidebar-drag-handle-bar,
@@ -1751,8 +1751,8 @@
     -webkit-tap-highlight-color: transparent;
     position: relative;
     transition:
-      color 0.18s ease,
-      transform 0.18s ease;
+      color var(--hover-color) ease,
+    transform var(--hover-move) ease;
   }
 
   .bottom-nav-item:active {
@@ -1868,10 +1868,10 @@
     border: 1px solid transparent;
     font-weight: 700;
     transition:
-      background-color 0.18s ease,
-      color 0.18s ease,
-      border-color 0.18s ease,
-      transform 0.12s ease;
+      background-color var(--hover-color) ease,
+    color var(--hover-color) ease,
+    border-color var(--hover-color) ease,
+    transform 0.12s ease;
   }
 
   .sidebar .menu-item.side-menu-mobile-auth-btn.is-sign-out {
@@ -2123,7 +2123,7 @@ html[data-motion="reduced"] body {
   border-radius: 12px;
   background: var(--color-background);
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: all var(--hover-color) ease;
   text-align: right;
   direction: rtl;
   font-family: "Inter", sans-serif;
@@ -2278,7 +2278,7 @@ html[data-motion="reduced"] body {
   text-align: start;
   direction: rtl;
   cursor: pointer;
-  transition: background-color 150ms ease, color 150ms ease;
+  transition: background-color var(--hover-color) ease, color var(--hover-color) ease;
 }
 
 .lesson-section-nav__link:hover {
@@ -3064,10 +3064,4 @@ html[data-motion="reduced"] .bq-acct-sheet[open] {
     transform: translateY(24px);
     opacity: 0;
   }
-}
-
-/* Instant-feeling hover on sidebar buttons and links */
-.sidebar :is(button, a) {
-  transition-duration: 50ms !important;
-  transition-delay: 0s !important;
 }

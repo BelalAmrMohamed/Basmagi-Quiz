@@ -61,7 +61,7 @@
     border: none;
     border-radius: var(--radius-sm, 8px);
     cursor: pointer;
-    transition: background-color .15s ease, color .15s ease, transform .2s ease;
+    transition: background-color var(--hover-color) ease, color var(--hover-color) ease, transform var(--hover-move) ease;
 }
 
 .doc-toc-minimize-btn:hover,
@@ -97,7 +97,7 @@
     font-size: .82rem;
     line-height: 1.35;
     text-decoration: none;
-    transition: background-color .15s ease, color .15s ease;
+    transition: background-color var(--hover-color) ease, color var(--hover-color) ease;
 }
 
 .doc-toc-link:hover,
@@ -148,7 +148,7 @@
 ───────────────────────────────────────── */
 @media (min-width: 769px) {
     .doc-toc {
-        transition: transform .25s cubic-bezier(0.4, 0, 0.2, 1);
+        transition: transform var(--hover-move) cubic-bezier(0.4, 0, 0.2, 1);
     }
 
     .doc-toc.doc-toc-minimized {
@@ -202,7 +202,7 @@
         border-top: 3px solid var(--accent);
         border-radius: 14px 14px 0 0;
         box-shadow: 0 -6px 20px rgba(17, 24, 39, .15);
-        transition: transform .2s ease;
+        transition: transform var(--hover-move) ease;
         z-index: calc(var(--z-overlay, 4000) - 1);
         /* The fixed .doc-toc-toggle is painted ABOVE this panel and sits over
          * its bottom-left corner (same bottom offset), so it covered the last

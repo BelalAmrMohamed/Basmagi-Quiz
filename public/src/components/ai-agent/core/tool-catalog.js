@@ -1,6 +1,6 @@
 // PURE: the one registry of built-in agent tools. Each tool declares who handles it and which pages offer it.
 // handler "chat" = handled centrally in ai-agent-chat.js, so any page can offer it.
-// handler "page" = handled by that page's onToolCall (tests/ai-agent-core-tools.test.js checks it is).
+// handler "page" = handled by that page's onToolCall (tests/ai-agent-tooling.test.js checks it is).
 
 export const AGENT_PAGES = ["home", "createQuiz", "createLesson", "lesson", "notebook", "result"];
 

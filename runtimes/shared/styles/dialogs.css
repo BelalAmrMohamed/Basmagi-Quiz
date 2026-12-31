@@ -539,7 +539,7 @@
   color: var(--accent);
   border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
   cursor: pointer;
-  transition: background 0.15s ease;
+  transition: background var(--hover-color, 80ms) ease;
 }
 
 .mlweb button:is(#cppWasmBtn,#pyBtn):hover {

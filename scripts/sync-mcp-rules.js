@@ -5,7 +5,7 @@
 //   - scripts/lib/content-rules.js              (api/ serverless functions — same
 //                                                pattern as scripts/lib/quizId.js)
 // Run after editing the source file:  npm run sync:mcp
-// (tests/content-rules-sync.test.js fails when a copy differs.)
+// (tests/config-policy.test.js fails when a copy differs.)
 import { copyFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";

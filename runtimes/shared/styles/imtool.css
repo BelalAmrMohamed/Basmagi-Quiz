@@ -224,8 +224,8 @@ html[data-theme="dark-slate"] .mlweb-imtool-title {
   font-size: 14px;
   line-height: 1;
   transition:
-    background 0.15s ease,
-    color 0.15s ease;
+    background var(--hover-color, 80ms) ease,
+    color var(--hover-color, 80ms) ease;
 }
 
 .mlweb-imtool-win-btn:hover {
@@ -287,7 +287,7 @@ html[data-theme="dark-slate"] .mlweb-imtool-toolbar {
   border: 1px solid var(--color-border, #dce2ed);
   border-radius: 6px;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: all var(--hover-color, 80ms) ease;
 }
 
 html[data-theme="dark"] .mlweb-imtool-tb-btn,

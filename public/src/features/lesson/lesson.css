@@ -332,7 +332,7 @@
 .lesson-view__info-btn,
 .lesson-prefs__toggle {
   min-height: 42px;
-  transition: background .18s ease, border-color .18s ease;
+  transition: background var(--hover-color) ease, border-color var(--hover-color) ease;
 }
 
 .lesson-view__info-btn:hover,
@@ -387,7 +387,7 @@
   font: inherit;
   font-size: .85rem;
   cursor: pointer;
-  transition: background var(--lesson-transition, .15s ease), color var(--lesson-transition, .15s ease), border-color var(--lesson-transition, .15s ease);
+  transition: background var(--hover-color) ease, color var(--hover-color) ease, border-color var(--hover-color) ease;
 }
 
 .lesson-comments__sort-btn:hover {
@@ -454,7 +454,7 @@
 
 .lesson-comment {
   scroll-margin-top: 5rem;
-  transition: box-shadow var(--lesson-transition, .2s ease);
+  transition: box-shadow var(--hover-color) ease;
 }
 
 .lesson-comment--highlighted {
@@ -884,7 +884,7 @@ html[data-motion="reduced"] .lesson-view * {
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color 0.15s ease;
+  transition: background-color var(--hover-color) ease;
 }
 
 .lesson-selection-popup__btn:hover {
@@ -1002,7 +1002,7 @@ html[data-motion="reduced"] .lesson-progress-summary__bar-fill {
   font: inherit;
   font-size: 0.85rem;
   cursor: pointer;
-  transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+  transition: color var(--hover-color) ease, border-color var(--hover-color) ease, background-color var(--hover-color) ease;
 }
 
 .lesson-info-modal__ai-action:hover {
@@ -1039,7 +1039,7 @@ html[data-motion="reduced"] .lesson-info-modal__ai-action {
   font-size: 0.85rem;
   font-weight: 600;
   cursor: pointer;
-  transition: background-color 0.15s ease, border-color 0.15s ease;
+  transition: background-color var(--hover-color) ease, border-color var(--hover-color) ease;
 }
 
 .lesson-question__explain-wrong-btn:hover {
@@ -1557,7 +1557,7 @@ html[data-motion="reduced"] .lesson-question__explain-wrong-btn {
   color: var(--color-text-primary);
   cursor: pointer;
   text-align: start;
-  transition: border-color .15s ease, background-color .15s ease, box-shadow .15s ease;
+  transition: border-color var(--hover-color) ease, background-color var(--hover-color) ease, box-shadow var(--hover-color) ease;
 }
 
 .lesson-ai-quiz__option:hover {
@@ -2231,7 +2231,7 @@ html[data-motion="reduced"] .lesson-ai-quiz__progress-track>span {
     0 10px 28px rgb(0 0 0 / .05);
   isolation: isolate;
   z-index: 30;
-  transition: border-color .2s ease, box-shadow .2s ease;
+  transition: border-color var(--hover-color) ease, box-shadow var(--hover-color) ease;
 }
 
 .lesson-view--reader .lesson-view__header:hover {
@@ -2334,7 +2334,7 @@ html[data-motion="reduced"] .lesson-ai-quiz__progress-track>span {
   font-weight: 650;
   line-height: 1;
   white-space: nowrap;
-  transition: background .15s ease, border-color .15s ease, color .15s ease;
+  transition: background var(--hover-color) ease, border-color var(--hover-color) ease, color var(--hover-color) ease;
 }
 
 .lesson-view--reader .lesson-view__meta-item:hover {
@@ -2501,7 +2501,7 @@ html[data-motion="reduced"] .lesson-ai-quiz__progress-track>span {
   line-height: 1.2;
   white-space: nowrap;
   cursor: pointer;
-  transition: background .16s ease, border-color .16s ease, color .16s ease, transform .16s ease, box-shadow .16s ease;
+  transition: background var(--hover-color) ease, border-color var(--hover-color) ease, color var(--hover-color) ease, transform var(--hover-move) ease, box-shadow var(--hover-color) ease;
 }
 
 .lesson-view--reader .lesson-header__action:hover {
@@ -3159,7 +3159,7 @@ html[data-motion="reduced"] .lesson-password-dialog__panel {
   font-size: .76rem;
   font-weight: 650;
   cursor: pointer;
-  transition: background .16s ease, color .16s ease, border-color .16s ease, box-shadow .16s ease;
+  transition: background var(--hover-color) ease, color var(--hover-color) ease, border-color var(--hover-color) ease, box-shadow var(--hover-color) ease;
 }
 
 .lesson-comments__sort-btn:hover {
@@ -3231,7 +3231,7 @@ html[data-motion="reduced"] .lesson-password-dialog__panel {
   background: linear-gradient(145deg, color-mix(in srgb, var(--color-surface) 97%, var(--community-accent)), var(--color-surface));
   box-shadow: 0 5px 16px rgb(0 0 0 / .045), inset 0 1px rgb(255 255 255 / .025);
   scroll-margin-top: 5rem;
-  transition: border-color .2s ease, box-shadow .2s ease, transform .2s ease;
+  transition: border-color var(--hover-color) ease, box-shadow var(--hover-color) ease, transform var(--hover-move) ease;
 }
 
 .lesson-comment:hover {
@@ -3369,7 +3369,7 @@ html[data-motion="reduced"] .lesson-password-dialog__panel {
   font-weight: 650;
   text-decoration: none;
   cursor: pointer;
-  transition: background .15s ease, border-color .15s ease, color .15s ease;
+  transition: background var(--hover-color) ease, border-color var(--hover-color) ease, color var(--hover-color) ease;
 }
 
 .lesson-comment__react:hover,
@@ -3759,7 +3759,7 @@ html[data-motion="reduced"] .lesson-password-dialog__panel {
   font-size: .77rem;
   font-weight: 750;
   cursor: pointer;
-  transition: transform .15s ease, background .15s ease;
+  transition: transform var(--hover-move) ease, background var(--hover-color) ease;
 }
 
 .lesson-comments__more:hover {
@@ -3893,7 +3893,7 @@ html[data-motion="reduced"] .lesson-password-dialog__panel {
   font-weight: 800;
   box-shadow: 0 6px 16px color-mix(in srgb, var(--community-accent) 23%, transparent);
   cursor: pointer;
-  transition: transform .15s ease, box-shadow .15s ease, opacity .15s ease;
+  transition: transform var(--hover-move) ease, box-shadow var(--hover-color) ease, opacity .15s ease;
 }
 
 .lesson-comments__composer .lesson-comments__form-row button[type="submit"] svg {
@@ -4190,7 +4190,7 @@ html[data-motion="reduced"] .lesson-comments *::after {
   color: var(--color-text-secondary);
   cursor: pointer;
   opacity: 0;
-  transition: opacity .15s ease, background-color .15s ease;
+  transition: opacity var(--hover-color) ease, background-color var(--hover-color) ease;
 }
 
 .lesson-anchor-btn .lesson-icon {
@@ -4456,7 +4456,7 @@ html[data-motion="reduced"] .lesson-recap__bar>span {
   background: none;
   color: var(--color-text-primary);
   cursor: pointer;
-  transition: all .2s ease;
+  transition: all var(--hover-color) ease, transform var(--hover-move) ease;
 }
 
 .lesson-question__action:hover {
@@ -4528,7 +4528,7 @@ html[data-motion="reduced"] .lesson-recap__bar>span {
   border-radius: 12px;
   background: var(--color-surface);
   cursor: pointer;
-  transition: all .3s ease;
+  transition: all var(--hover-color) ease;
 }
 
 .lesson-question__option:hover {
@@ -4645,7 +4645,7 @@ html[data-motion="reduced"] .lesson-recap__bar>span {
   font-weight: 600;
   text-align: center;
   cursor: pointer;
-  transition: all .3s ease;
+  transition: all var(--hover-color) ease;
 }
 
 .lesson-question__check-btn:hover:not(:disabled) {

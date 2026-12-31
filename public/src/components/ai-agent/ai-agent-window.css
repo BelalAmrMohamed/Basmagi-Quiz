@@ -237,7 +237,7 @@ html[data-theme="dark-slate"] .aiw {
   border: .5px solid rgba(0, 0, 0, .3);
   color: rgba(0, 0, 0, .6);
   cursor: pointer;
-  transition: filter .15s ease;
+  transition: filter var(--hover-color) ease;
 }
 
 .aiw .btn-close {
@@ -345,7 +345,7 @@ html[data-theme="dark-slate"] .aiw {
 .aiw-sidebar-toggle .icon-default {
   opacity: 1;
   transform: scale(1);
-  transition: opacity 0.2s cubic-bezier(0.4, 0, 0.2, 1), transform 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: opacity var(--hover-color) cubic-bezier(0.4, 0, 0.2, 1), transform var(--hover-move) cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .aiw-sidebar-toggle .icon-hover {
@@ -353,7 +353,7 @@ html[data-theme="dark-slate"] .aiw {
   opacity: 0;
   transform: scale(0.85);
   pointer-events: none;
-  transition: opacity 0.2s cubic-bezier(0.4, 0, 0.2, 1), transform 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: opacity var(--hover-color) cubic-bezier(0.4, 0, 0.2, 1), transform var(--hover-move) cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .aiw-sidebar-toggle:hover .icon-default,
@@ -706,7 +706,7 @@ html[data-theme="dark-slate"] .aiw {
   height: 36px;
   color: var(--color-text-primary);
   box-shadow: none;
-  transition: transform .15s ease, opacity .2s ease, filter .15s ease;
+  transition: transform var(--hover-move) ease, opacity .2s ease, filter var(--hover-color) ease;
 }
 
 .aiw .rmci-bar .ai-agent-send-btn:hover:not(:disabled):not(.is-idle) {

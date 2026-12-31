@@ -146,9 +146,9 @@
   border-radius: var(--radius-xl, 16px);
   text-decoration: none;
   color: var(--ink);
-  transition: border-color var(--transition-fast, 0.15s ease),
-              background var(--transition-fast, 0.15s ease),
-              box-shadow var(--transition-fast, 0.15s ease);
+  transition: border-color var(--hover-color) ease,
+    background var(--hover-color) ease,
+    box-shadow var(--hover-color) ease;
 }
 
 .doc-hub__card:hover,
@@ -285,7 +285,7 @@
 
 .doc-hub__arrow {
   color: inherit;
-  transition: transform var(--transition-fast, 0.15s ease);
+  transition: transform var(--hover-move) ease;
 }
 
 .doc-hub__card:hover .doc-hub__arrow {

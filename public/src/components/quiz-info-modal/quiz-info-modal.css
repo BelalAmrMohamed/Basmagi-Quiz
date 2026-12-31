@@ -124,7 +124,7 @@ html[data-motion="reduced"] .quiz-info-dialog-header h2 {
   color: var(--color-text-secondary, #6b7280);
   cursor: pointer;
   flex-shrink: 0;
-  transition: background 0.15s ease, color 0.15s ease, transform 0.15s ease;
+  transition: background var(--hover-color) ease, color var(--hover-color) ease, transform var(--hover-move) ease;
 }
 
 .quiz-info-dialog-close:hover {
@@ -269,7 +269,7 @@ html[data-motion="reduced"] .quiz-info-dialog-header h2 {
   border-radius: 12px;
   border: 1px solid var(--color-border, rgba(0, 0, 0, 0.08));
   text-decoration: none;
-  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+  transition: transform var(--hover-move) ease, box-shadow var(--hover-color) ease, border-color var(--hover-color) ease;
 }
 
 a.quiz-creator-card:hover {
@@ -315,7 +315,7 @@ a.quiz-creator-card:hover {
   align-items: center;
   gap: 4px;
   opacity: 0.8;
-  transition: opacity 0.2s;
+  transition: opacity var(--hover-color) ease;
 }
 
 a.quiz-creator-card:hover .quiz-creator-cta {
@@ -351,7 +351,7 @@ a.quiz-creator-card:hover .quiz-creator-cta {
   background: var(--color-surface, var(--color-background, #fff));
   color: inherit;
   text-decoration: none;
-  transition: border-color 180ms ease, background 180ms ease, box-shadow 180ms ease;
+  transition: border-color var(--hover-color) ease, background var(--hover-color) ease, box-shadow var(--hover-color) ease;
 }
 
 .lesson-video-row:hover {
@@ -410,7 +410,7 @@ a.quiz-creator-card:hover .quiz-creator-cta {
   padding-inline-start: 2px;
   pointer-events: none;
   opacity: 0.88;
-  transition: transform 200ms ease, background 200ms ease, opacity 200ms ease;
+  transition: transform var(--hover-move) ease, background var(--hover-color) ease, opacity var(--hover-color) ease;
 }
 
 .lesson-video-row:hover .lesson-video-row__play {
@@ -456,7 +456,7 @@ a.quiz-creator-card:hover .quiz-creator-cta {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow: hidden;
-  transition: color 160ms ease;
+  transition: color var(--hover-color) ease;
 }
 
 .lesson-video-row:hover .lesson-video-row__title {
@@ -507,7 +507,7 @@ a.quiz-creator-card:hover .quiz-creator-cta {
   flex-shrink: 0;
   color: var(--color-text-secondary);
   opacity: 0.55;
-  transition: opacity 160ms ease, transform 160ms ease, color 160ms ease;
+  transition: opacity var(--hover-color) ease, transform var(--hover-move) ease, color var(--hover-color) ease;
 }
 
 .lesson-video-row:hover .lesson-video-row__ext {
@@ -584,7 +584,7 @@ html[data-motion="reduced"] .lesson-video-row__ext {
 
 .info-specific > summary { cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 0; user-select: none; }
 .info-specific > summary::-webkit-details-marker { display: none; }
-.info-specific > summary::after { content: "عرض ▾"; flex: 0 0 auto; padding: 4px 12px; border-radius: 9999px; border: 1px solid color-mix(in srgb, var(--color-primary, #6366f1) 35%, transparent); background: color-mix(in srgb, var(--color-primary, #6366f1) 10%, transparent); color: var(--color-primary, #6366f1); font-size: 0.78rem; font-weight: 700; letter-spacing: 0; text-transform: none; transition: background 0.15s, border-color 0.15s; }
+.info-specific > summary::after { content: "عرض ▾"; flex: 0 0 auto; padding: 4px 12px; border-radius: 9999px; border: 1px solid color-mix(in srgb, var(--color-primary, #6366f1) 35%, transparent); background: color-mix(in srgb, var(--color-primary, #6366f1) 10%, transparent); color: var(--color-primary, #6366f1); font-size: 0.78rem; font-weight: 700; letter-spacing: 0; text-transform: none; transition: background var(--hover-color) ease, border-color var(--hover-color) ease; }
 .info-specific > summary:hover::after { background: color-mix(in srgb, var(--color-primary, #6366f1) 18%, transparent); border-color: var(--color-primary, #6366f1); }
 .info-specific > summary:focus-visible { outline: 2px solid var(--color-primary, #6366f1); outline-offset: 4px; border-radius: 6px; }
 .info-specific[open] > summary { margin-bottom: 12px; }

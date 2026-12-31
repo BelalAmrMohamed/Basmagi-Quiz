@@ -99,7 +99,7 @@ body {
   z-index: -1;
   clip-path: var(--hv-hex);
   background: var(--hv-cell);
-  transition: background-color .1s;
+  transition: background-color var(--hover-color) ease;
 }
 
 .hive-root .face::after {
@@ -110,7 +110,7 @@ body {
   clip-path: var(--hv-hex);
   background: var(--hv-sheen);
   opacity: 0;
-  transition: opacity .1s, background-color .1s;
+  transition: opacity var(--hover-color) ease, background-color var(--hover-color) ease;
 }
 
 .hive-root .face i {
@@ -139,7 +139,7 @@ body {
   text-decoration: none;
   color: var(--hv-mute);
   font-size: .82em;
-  transition: color .1s;
+  transition: color var(--hover-color) ease;
   display: block;
   max-width: 100%;
   min-width: 0;
@@ -180,7 +180,7 @@ body {
   z-index: -1;
   background: var(--hv-cell-lo);
   clip-path: inherit;
-  transition: background-color .1s;
+  transition: background-color var(--hover-color) ease;
 }
 
 .hive-root .face:hover .fc-chip::before,
@@ -261,7 +261,7 @@ body {
   background: transparent;
   color: var(--hv-mute);
   cursor: pointer;
-  transition: background-color .2s, color .2s;
+  transition: background-color var(--hover-color) ease, color var(--hover-color) ease;
 }
 
 html[dir="rtl"] .hive-root .hx>.exam-more-btn {
@@ -596,7 +596,7 @@ html[dir="rtl"] .hive-root .hx:has(> .subscribe-btn-container)>.exam-more-btn {
   border-radius: 99px;
   border: 1.5px solid var(--hv-accent-2);
   box-shadow: 0 0 18px color-mix(in srgb, var(--hv-accent-2) 33%, transparent);
-  transition: background-color .2s;
+  transition: background-color var(--hover-color) ease;
 }
 
 .hive-root .pill:hover,

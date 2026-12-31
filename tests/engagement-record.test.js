@@ -40,13 +40,6 @@ test("migration dedupes by visitor + scope and caps per IP", () => {
   assert.match(sql, /v_cap constant int := 300/);
 });
 
-test("info modals use the neutral engagement class, never the attempts one", () => {
-  for (const f of ["public/src/components/quiz-info-modal/quiz-info-html.js", "public/src/components/quiz-info-modal/quiz-info-modal.css"]) {
-    const src = read(f);
-    assert.ok(!src.includes("quiz-attempts-stat"), f);
-    assert.ok(src.includes("info-engagement-stat"), f);
-  }
-});
 
 test("quiz.js sends a run id and the owner id", () => {
   const src = read("public/src/features/quiz/quiz.js");

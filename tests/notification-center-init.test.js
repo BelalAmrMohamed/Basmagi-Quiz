@@ -70,8 +70,3 @@ test("initNotificationCenter reveals #notificationCenterItem when admin session 
   assert.equal(trigger.hidden, true, "hidden again after sign-out");
 });
 
-test("side-menu.js refreshAdminUI calls initNotificationCenter", () => {
-  const src = readFileSync(new URL("../public/src/components/side-menu/side-menu.js", import.meta.url), "utf8");
-  const block = src.match(/export function refreshAdminUI\(\)\s*\{[\s\S]*?\n\}/)?.[0] || "";
-  assert.match(block, /initNotificationCenter\(\)/);
-});

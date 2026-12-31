@@ -35,38 +35,14 @@ test("a hand-written block with the same video is neither duplicated nor removed
   assert.deepEqual(applyLessonVideoBlocks(base), base);
 });
 
-test("the dialog and server share the block marker", () => {
-  assert.ok(read("public/src/features/home/lesson-video-modal.js").includes(`const ALT = "${LESSON_VIDEO_ALT}"`));
-});
 
 test("the migration hides the video of protected lessons", () => {
   const sql = read("supabase/migrations/20261215100000_lesson_youtube_url.sql");
   assert.match(sql, /THEN youtube_url\s+ELSE NULL\s+END AS youtube_url/);
 });
 
-test("about page has the channel section and one channel constant", () => {
-  const html = read("public/about.html");
-  assert.match(html, /id="ch-youtube"[\s\S]*data-yt-channel target="_blank" rel="noopener"[\s\S]*data-yt-avatar/);
-  assert.equal(html.includes("@basmagi-quiz"), false);
-  assert.match(read("public/src/shared/youtube-channel.js"), /@basmagi-quiz/);
-});
 
-test("the card info dialog gets the video: details select, info model and shared renderer", () => {
-  assert.match(read("public/src/features/home/info-details.js"), /created_by, youtube_url"\);\s*export const fetchNotebookDetails/);
-  const info = read("public/src/features/home/lesson-info-modal.js");
-  assert.match(info, /youtubeUrl: row\?\.youtube_url/);
-  assert.match(info, /renderLessonVideoSection\(info\.youtubeUrl\)/);
-  assert.equal(read("public/src/features/lesson/lesson-info-modal.js").includes("renderLessonVideoSection"), false);
-});
 
-test("the lesson video dialog is a centred overlay that lists channel uploads and accepts pasted links", () => {
-  const modal = read("public/src/features/home/lesson-video-modal.js");
-  assert.match(modal, /yt-modal-overlay/);
-  assert.match(modal, /action: "channel"/);
-  assert.match(modal, /mousedown/);
-  assert.equal(/<dialog|showModal/.test(modal), false);
-  assert.match(read("scripts/page-bundles.json"), /features\/home\/youtube-video-modal\.css/);
-});
 
 import { suggestVideoForLesson } from "../public/src/shared/lesson-video-match.js";
 test("suggestVideoForLesson picks the clear title match, nothing when unclear", () => {
@@ -77,9 +53,3 @@ test("suggestVideoForLesson picks the clear title match, nothing when unclear", 
   assert.equal(suggestVideoForLesson("الانحدار اللوجستي", [{ title: "شرح الانحدار اللوجستى" }]).title, "شرح الانحدار اللوجستى");
 });
 
-test("badge, lesson-page player and manifest fallback are wired", () => {
-  assert.match(read("public/src/shared/quizManifest.js"), /question_count, youtube_url[\s\S]*youtubeUrl: row\.youtube_url/);
-  assert.match(read("public/src/features/home/item-card.js"), /lesson\.youtubeUrl \? "▶ فيديو" : "", tag: true/);
-  assert.match(read("public/src/features/lesson/lesson-view.js"), /renderLessonVideoCard\(lesson\)/);
-  assert.match(read("api/admin.js"), /"list-lessons",\s*"update-lesson"/);
-});

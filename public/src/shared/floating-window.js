@@ -148,7 +148,7 @@ export function lockPageScroll() {
  * Pure rule: window motion is off when the platform's own switch is on:
  * <html data-motion="reduced"> (High-Performance Mode). theme-controller.js is the only
  * place that looks at the OS preference: it uses it as that switch's default, so the
- * user stays in control. Nothing else reads the OS media query (tests/motion-switch.test.js).
+ * user stays in control. Nothing else reads the OS media query (tests/config-policy.test.js).
  */
 export function isMotionDisabled({ dataMotion } = {}) {
   return dataMotion === "reduced";

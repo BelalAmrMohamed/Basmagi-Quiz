@@ -74,7 +74,7 @@ html[data-theme="dark-slate"] .rmci-root {
 .rmci-heading-btn {
   display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
   border: 0; background: transparent; color: var(--rmci-muted); cursor: pointer;
-  border-radius: 10px; transition: background .15s ease, color .15s ease;
+  border-radius: 10px; transition: background var(--hover-color) ease, color var(--hover-color) ease;
 }
 .rmci-icon-btn { width: 32px; height: 32px; padding: 0; }
 .rmci-heading-btn { height: 32px; gap: 2px; padding: 0 4px 0 8px; }
@@ -101,7 +101,7 @@ html[data-theme="dark-slate"] .rmci-root {
   border: 1px solid var(--rmci-border); border-radius: 999px;
   background: color-mix(in srgb, var(--rmci-fg) 3%, transparent);
   color: var(--rmci-muted); font: inherit; font-size: 12px; font-weight: 500; cursor: pointer;
-  transition: background .15s ease, color .15s ease;
+  transition: background var(--hover-color) ease, color var(--hover-color) ease;
 }
 .rmci-model-label { direction: ltr; unicode-bidi: isolate; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rmci-model-btn:hover:not(:disabled) { background: var(--rmci-hover); color: var(--rmci-fg); }
@@ -160,7 +160,7 @@ html[data-theme="dark-slate"] .rmci-root {
   border-radius: 10px;
   background: color-mix(in srgb, var(--rmci-card) 92%, var(--rmci-fg) 4%);
   cursor: pointer;
-  transition: background 0.15s ease, border-color 0.15s ease;
+  transition: background var(--hover-color) ease, border-color var(--hover-color) ease;
 }
 
 .rmci-menu-item--submenu:hover,
@@ -311,7 +311,7 @@ html[data-theme="dark-slate"] .rmci-root {
 .rmci-codeblock-btn {
   display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 6px; border: 0; border-radius: 8px;
   background: transparent; color: var(--rmci-muted); font: inherit; font-size: 11px; font-weight: 500; cursor: pointer;
-  transition: background .15s ease, color .15s ease;
+  transition: background var(--hover-color) ease, color var(--hover-color) ease;
 }
 .rmci-codeblock-btn:hover { background: var(--rmci-hover); color: var(--rmci-fg); }
 .rmci-codeblock-btn.is-done .rmci-icon { color: #34d399; }
@@ -389,7 +389,7 @@ html[data-motion="reduced"] .rmci-codeblock-pre { animation: none; transition: n
 .rmci-bar .ai-agent-dictation-wave:not([hidden]) {
   display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
   width: 32px; height: 32px; padding: 0; border: 0; border-radius: 10px; cursor: pointer;
-  transition: background .15s ease, color .15s ease;
+  transition: background var(--hover-color) ease, color var(--hover-color) ease;
 }
 .rmci-bar .ai-agent-mic-btn { background: transparent; color: var(--rmci-muted); }
 .rmci-bar .ai-agent-mic-btn:hover { background: var(--rmci-hover); color: var(--rmci-fg); }
