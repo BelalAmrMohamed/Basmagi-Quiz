@@ -13,7 +13,6 @@ Run `npm run map` to regenerate this file.
 منصة إمتحانات بصمجي/
 ├── _config.yml
 ├── CHANGELOG.md
-├── fast-hover.patch
 ├── LICENSE
 ├── package-lock.json
 ├── package.json
@@ -1611,7 +1610,7 @@ Run `npm run map` to regenerate this file.
 | `supabase` | 20342 |
 | `tests` | 17297 |
 | `scripts` | 10350 |
-| `(root)` | 3009 |
+| `(root)` | 2975 |
 | `docs-src` | 1793 |
 | `docs` | 1033 |
 
@@ -1643,17 +1642,16 @@ Run `npm run map` to regenerate this file.
 | .json | 30 | 1297 | 1.67 MB |
 | .webp | 21 | 3275 | 822.16 KB |
 | .py | 18 | 1567 | 99.03 KB |
-| .md | 11 | 3619 | 188.96 KB |
+| .md | 11 | 3632 | 189.59 KB |
 | .sh | 5 | 176 | 12.96 KB |
 | .txt | 4 | 137 | 9.4 KB |
 | (no extension) | 2 | 66 | 3.25 KB |
 | .xml | 2 | 23 | 1.65 KB |
-| .patch | 1 | 47 | 1.71 KB |
 | .skill | 1 | 13 | 2.63 KB |
 | .m | 1 | 75 | 3.37 KB |
 | .toml | 1 | 438 | 16.09 KB |
 | .yml | 1 | 41 | 1.02 KB |
-| **Total** | **1194** | **318143** | **27.15 MB** |
+| **Total** | **1193** | **318109** | **27.15 MB** |
 
 ### Binary / Media Files (Physical Size)
 
@@ -1673,5 +1671,5 @@ Run `npm run map` to regenerate this file.
 | .gif | 1 | 13.63 KB |
 | **Total** | **256** | **213.89 MB** |
 
-**Grand Total Files:** 1450  
+**Grand Total Files:** 1449  
 **Total Repository Size:** 241.04 MB
