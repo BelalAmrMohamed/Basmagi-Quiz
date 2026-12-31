@@ -1,6 +1,6 @@
 # What is this file?
 
-This file is for context only. It's copied from the Supabase dashboard directly after running this migration: `20261204120000_follows_admins_and_mutes.sql`.
+This file is for context only. It's copied from the Supabase dashboard directly after running this migration: `20261231120000_container_sort_preferences.sql`.
 
 If there are migrations that exist after that one, it means this document is outdated so it shouldn't be used for Database Context.
 
@@ -114,6 +114,8 @@ Top-level quiz groupings (formerly the implicit "subject" path segment). No pare
 | `created_at` | `timestamptz` |  |
 | `updated_at` | `timestamptz` |  |
 | `college_id` | `uuid` |  Nullable |
+| `sort_by` | `text` |  Nullable |
+| `sort_dir` | `text` |  Nullable |
 
 ## Table `folders`
 
@@ -131,6 +133,8 @@ Nested folders under a course. parent_folder_id NULL = direct child of the cours
 | `created_by` | `uuid` |  Nullable |
 | `created_at` | `timestamptz` |  |
 | `updated_at` | `timestamptz` |  |
+| `sort_by` | `text` |  Nullable |
+| `sort_dir` | `text` |  Nullable |
 
 ## Table `colleges`
 
@@ -210,6 +214,7 @@ A lesson is a sibling leaf next to a quiz under the same course/folder tree — 
 | `college` | `text` |  Nullable |
 | `year` | `int4` |  Nullable |
 | `term` | `int4` |  Nullable |
+| `youtube_url` | `text` |  Nullable |
 
 ## Table `lesson_comments`
 
@@ -516,6 +521,7 @@ Ledger of every media object uploaded through the storage guard (running total =
 | `created_at` | `timestamptz` |  |
 | `last_seen_at` | `timestamptz` |  |
 | `revoked_at` | `timestamptz` |  Nullable |
+| `supabase_session_id` | `uuid` |  Nullable |
 
 ## Table `admin_audit_log`
 
@@ -628,13 +634,75 @@ Ledger of every media object uploaded through the storage guard (running total =
 | `created_at` | `timestamptz` |  |
 | `updated_at` | `timestamptz` |  |
 
+## Table `profile_achievements`
+
+### Columns
+
+| Name | Type | Constraints |
+|------|------|-------------|
+| `id` | `int8` | Primary Identity |
+| `owner_type` | `text` |  |
+| `owner_id` | `uuid` |  |
+| `kind` | `text` |  |
+| `ref` | `text` |  |
+| `occurred_at` | `timestamptz` |  Nullable |
+
+## Table `engagement_events`
+
+### Columns
+
+| Name | Type | Constraints |
+|------|------|-------------|
+| `kind` | `text` | Primary |
+| `item_id` | `uuid` | Primary |
+| `dedupe_key` | `text` | Primary |
+| `ip_hash` | `text` |  Nullable |
+| `day` | `date` |  |
+| `created_at` | `timestamptz` |  |
+
+## Table `result_videos`
+
+Themed videos for the result page. Chosen client-side by score band (min_pct..max_pct) and theme; managed from /control (developers only) through /api/admin actions.
+
+### Columns
+
+| Name | Type | Constraints |
+|------|------|-------------|
+| `id` | `uuid` | Primary |
+| `theme` | `text` |  |
+| `title` | `text` |  |
+| `credit` | `text` |  Nullable |
+| `video_path` | `text` |  Unique |
+| `poster_path` | `text` |  Nullable |
+| `size_bytes` | `int8` |  |
+| `duration_sec` | `numeric` |  Nullable |
+| `min_pct` | `int2` |  |
+| `max_pct` | `int2` |  |
+| `enabled` | `bool` |  |
+| `created_by` | `text` |  Nullable |
+| `created_at` | `timestamptz` |  |
+
+## Table `analytics_events`
+
+### Columns
+
+| Name | Type | Constraints |
+|------|------|-------------|
+| `day` | `date` | Primary |
+| `name` | `text` | Primary |
+| `count` | `int8` |  |
+
+## Table `site_settings`
+
+### Columns
+
+| Name | Type | Constraints |
+|------|------|-------------|
+| `key` | `text` | Primary |
+| `value` | `jsonb` |  |
+| `updated_at` | `timestamptz` |  |
+
 ## RLS Policies
-
-### `quizzes`
-
-| Policy | Command | Roles | Action | USING | WITH CHECK |
-|--------|---------|-------|--------|-------|------------|
-| `public_read` | SELECT | public | PERMISSIVE | `true` | — |
 
 ### `admin_users`
 
@@ -643,23 +711,11 @@ Ledger of every media object uploaded through the storage guard (running total =
 | `Deny all for public on admin_users` | ALL | public | PERMISSIVE | `false` | — |
 | `Public can read admin profile fields` | SELECT | anon, authenticated | PERMISSIVE | `true` | — |
 
-### `courses`
+### `lesson_comments`
 
 | Policy | Command | Roles | Action | USING | WITH CHECK |
 |--------|---------|-------|--------|-------|------------|
-| `Public can read courses` | SELECT | anon, authenticated | PERMISSIVE | `true` | — |
-
-### `folders`
-
-| Policy | Command | Roles | Action | USING | WITH CHECK |
-|--------|---------|-------|--------|-------|------------|
-| `Public can read folders` | SELECT | anon, authenticated | PERMISSIVE | `true` | — |
-
-### `colleges`
-
-| Policy | Command | Roles | Action | USING | WITH CHECK |
-|--------|---------|-------|--------|-------|------------|
-| `Public can read active colleges` | SELECT | anon, authenticated | PERMISSIVE | `(is_active = true)` | — |
+| `public_read_lesson_comments` | SELECT | public | PERMISSIVE | `(deleted_at IS NULL)` | — |
 
 ### `trash_items`
 
@@ -673,17 +729,23 @@ Ledger of every media object uploaded through the storage guard (running total =
 |--------|---------|-------|--------|-------|------------|
 | `Deny all for public on admin_settings` | ALL | public | PERMISSIVE | `false` | — |
 
+### `quizzes`
+
+| Policy | Command | Roles | Action | USING | WITH CHECK |
+|--------|---------|-------|--------|-------|------------|
+| `public_read` | SELECT | public | PERMISSIVE | `true` | — |
+
 ### `lessons`
 
 | Policy | Command | Roles | Action | USING | WITH CHECK |
 |--------|---------|-------|--------|-------|------------|
 | `public_read_metadata` | SELECT | public | PERMISSIVE | `true` | — |
 
-### `lesson_comments`
+### `courses`
 
 | Policy | Command | Roles | Action | USING | WITH CHECK |
 |--------|---------|-------|--------|-------|------------|
-| `public_read_lesson_comments` | SELECT | public | PERMISSIVE | `(deleted_at IS NULL)` | — |
+| `Public can read courses` | SELECT | anon, authenticated | PERMISSIVE | `true` | — |
 
 ### `notebooks`
 
@@ -691,9 +753,33 @@ Ledger of every media object uploaded through the storage guard (running total =
 |--------|---------|-------|--------|-------|------------|
 | `public_read` | SELECT | public | PERMISSIVE | `true` | — |
 
+### `colleges`
+
+| Policy | Command | Roles | Action | USING | WITH CHECK |
+|--------|---------|-------|--------|-------|------------|
+| `Public can read active colleges` | SELECT | anon, authenticated | PERMISSIVE | `(is_active = true)` | — |
+
 ### `youtube_public`
 
 | Policy | Command | Roles | Action | USING | WITH CHECK |
 |--------|---------|-------|--------|-------|------------|
 | `youtube_public_read` | SELECT | public | PERMISSIVE | `is_published` | — |
+
+### `result_videos`
+
+| Policy | Command | Roles | Action | USING | WITH CHECK |
+|--------|---------|-------|--------|-------|------------|
+| `Public can read enabled result videos` | SELECT | anon, authenticated | PERMISSIVE | `(enabled = true)` | — |
+
+### `site_settings`
+
+| Policy | Command | Roles | Action | USING | WITH CHECK |
+|--------|---------|-------|--------|-------|------------|
+| `Public can read site settings` | SELECT | anon, authenticated | PERMISSIVE | `true` | — |
+
+### `folders`
+
+| Policy | Command | Roles | Action | USING | WITH CHECK |
+|--------|---------|-------|--------|-------|------------|
+| `Public can read folders` | SELECT | anon, authenticated | PERMISSIVE | `true` | — |
 

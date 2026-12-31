@@ -108,7 +108,7 @@ Run `npm run map` to regenerate this file.
 │   ├── upload-quiz.js
 │   └── user-profile.js
 │
-├── docs/ [118.69 KB, 1144 LOC]
+├── docs/ [120.36 KB, 1215 LOC]
 │   ├── plans/ [1.49 KB, 17 LOC]
 │   │   ├── ai-agent-on-quiz-page-prompt.md
 │   │   └── Cpp-runtime-PLAN_remaining.md
@@ -137,7 +137,7 @@ Run `npm run map` to regenerate this file.
 │       ├── hub.html
 │       └── legal.html
 │
-├── public/ [229.24 MB, 219702 LOC]
+├── public/ [229.26 MB, 220230 LOC]
 │   ├── assets/ [220.65 MB, 5978 LOC]
 │   │   ├── document-pages/ [918.4 KB, 741 LOC]
 │   │   │   ├── chatGPT/ [370.92 KB, 313 LOC]
@@ -502,7 +502,7 @@ Run `npm run map` to regenerate this file.
 │   │   │
 │   │   └── ElevenLabs_Forced_Alignment.ipynb
 │   │
-│   ├── src/ [7.19 MB, 192670 LOC]
+│   ├── src/ [7.21 MB, 193198 LOC]
 │   │   ├── components/ [1.88 MB, 49409 LOC]
 │   │   │   ├── ai-agent/ [1.35 MB, 33293 LOC]
 │   │   │   │   ├── components/ [109.1 KB, 2555 LOC]
@@ -594,7 +594,7 @@ Run `npm run map` to regenerate this file.
 │   │   │       ├── tooltip.css
 │   │   │       └── tooltip.js
 │   │   │
-│   │   ├── features/ [4.25 MB, 116733 LOC]
+│   │   ├── features/ [4.28 MB, 117261 LOC]
 │   │   │   ├── about/ [82.81 KB, 1149 LOC]
 │   │   │   │   ├── about-build.css
 │   │   │   │   ├── about-chat.css
@@ -655,7 +655,7 @@ Run `npm run map` to regenerate this file.
 │   │   │   │   ├── export-to-quiz.js
 │   │   │   │   └── export-to-word.js
 │   │   │   │
-│   │   │   ├── home/ [1.44 MB, 36754 LOC]
+│   │   │   ├── home/ [1.46 MB, 37166 LOC]
 │   │   │   │   ├── admin-bulk-model.js
 │   │   │   │   ├── admin-bulk-move.js
 │   │   │   │   ├── admin-icons.js
@@ -846,7 +846,7 @@ Run `npm run map` to regenerate this file.
 │   │   │   │   ├── streakGoalCard.js
 │   │   │   │   └── studentLeaderboard.js
 │   │   │   │
-│   │   │   ├── quiz/ [307.66 KB, 9163 LOC]
+│   │   │   ├── quiz/ [311.28 KB, 9279 LOC]
 │   │   │   │   ├── keyboard-nav.js
 │   │   │   │   ├── quiz-bulb.js
 │   │   │   │   ├── quiz.css
@@ -1518,15 +1518,15 @@ Run `npm run map` to regenerate this file.
 
 | Directory | Lines of Code |
 |-----------|---------------|
-| `public` | 219702 |
+| `public` | 220230 |
 | `runtimes` | 25739 |
 | `api` | 24378 |
 | `supabase` | 20477 |
 | `tests` | 16827 |
 | `scripts` | 10382 |
-| `(root)` | 3069 |
+| `(root)` | 3070 |
 | `docs-src` | 1811 |
-| `docs` | 1144 |
+| `docs` | 1215 |
 
 ### Top 10 Largest Code Files
 
@@ -1538,25 +1538,25 @@ Run `npm run map` to regenerate this file.
 | `public/src/features/lesson/lesson.css` | 5087 |
 | `public/src/features/create-quiz/create-quiz.css` | 5049 |
 | `public/src/features/export-quiz/export-to-quiz.js` | 4647 |
-| `public/src/features/home/index.css` | 4327 |
+| `public/src/features/home/index.css` | 4394 |
 | `public/src/features/quiz/quiz.js` | 4172 |
-| `public/src/features/quiz/quiz.css` | 4102 |
+| `public/src/features/quiz/quiz.css` | 4165 |
 | `public/src/features/create-lesson/create-lesson.js` | 4085 |
 
 ### Code Files
 
 | Extension | Files | Lines of Code | Size |
 |-----------|-------|---------------|------------|
-| .js | 640 | 179790 | 12.41 MB |
+| .js | 640 | 180188 | 12.43 MB |
 | .ts | 108 | 31879 | 7.9 MB |
 | .sql | 77 | 4644 | 217.82 KB |
-| .css | 76 | 65740 | 2.06 MB |
+| .css | 76 | 65870 | 2.06 MB |
 | .mjs | 55 | 7401 | 464 KB |
 | .html | 42 | 22993 | 1.51 MB |
 | .json | 30 | 1311 | 1.67 MB |
 | .webp | 21 | 3275 | 822.16 KB |
 | .py | 18 | 1567 | 99.03 KB |
-| .md | 12 | 3837 | 207.67 KB |
+| .md | 12 | 3909 | 209.37 KB |
 | .sh | 5 | 176 | 12.96 KB |
 | .txt | 4 | 137 | 9.4 KB |
 | (no extension) | 2 | 66 | 3.25 KB |
@@ -1566,7 +1566,7 @@ Run `npm run map` to regenerate this file.
 | .m | 1 | 75 | 3.37 KB |
 | .toml | 1 | 438 | 16.09 KB |
 | .yml | 1 | 41 | 1.02 KB |
-| **Total** | **1097** | **323529** | **27.37 MB** |
+| **Total** | **1097** | **324129** | **27.39 MB** |
 
 ### Binary / Media Files (Physical Size)
 
@@ -1587,4 +1587,4 @@ Run `npm run map` to regenerate this file.
 | **Total** | **262** | **213.97 MB** |
 
 **Grand Total Files:** 1359  
-**Total Repository Size:** 241.34 MB
+**Total Repository Size:** 241.36 MB

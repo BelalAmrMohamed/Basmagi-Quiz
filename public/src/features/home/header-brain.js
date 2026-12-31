@@ -47,11 +47,20 @@ async function openAgent() {
 async function start() {
   const root = document.documentElement;
   try {
-    brain = await mountBrain(model);
+    brain = await mountBrain(model, {
+      interactive: true,
+      onTap: () => {
+        if (window.matchMedia("(hover: none)").matches) showButton();
+      },
+      onOverload: () => showButton(),
+      onLongPress: () => showButton(),
+    });
   } catch (error) {
     console.warn("Header brain unavailable, keeping the icon:", error);
     return;
   }
+  model.removeEventListener("click", press);
+  model.setAttribute("title", "اضغط، اسحب للتدوير، أو اضغط مطولًا لفتح الباشــمبصمج");
   model.querySelector("img")?.remove();
   const sync = () => brain.set({
     light: root.dataset.theme === "light",

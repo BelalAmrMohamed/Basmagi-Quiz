@@ -402,11 +402,64 @@ function attachMenu(host, id) {
   host.addEventListener("pointercancel", cancel);
 }
 
+// Keep the bulb opposite the quiz title (RTL -> left, LTR -> right),
+// and centered below when the title fills the whole row (e.g. phones or long titles).
+function attachPlacement(host) {
+  const headerTop = host.closest(".header-top");
+  const title = document.getElementById("quizTitle");
+  if (!headerTop || !title) return;
+
+  const infoBtn = document.getElementById("quizInfoBtn");
+  const measureTitleWidth = () => {
+    const range = document.createRange();
+    range.selectNodeContents(title);
+    let totalWidth = 0;
+    for (const rect of range.getClientRects()) {
+      if (rect.width > 0 && rect.height > 0) totalWidth += rect.width;
+    }
+    const infoWidth = infoBtn && infoBtn.offsetParent ? infoBtn.offsetWidth + 10 : 0;
+    return totalWidth + infoWidth;
+  };
+
+  const sync = () => {
+    const dir = title.getAttribute("dir") || getComputedStyle(title).direction || "rtl";
+    const resolvedDir = dir === "ltr" ? "ltr" : "rtl";
+    if (headerTop.dir !== resolvedDir) headerTop.dir = resolvedDir;
+
+    if (host.hidden) {
+      headerTop.classList.remove("is-bulb-centered");
+      return;
+    }
+
+    const rowWidth = headerTop.clientWidth;
+    if (!rowWidth) return;
+    const isNarrow = window.matchMedia("(max-width: 768px)").matches;
+    const bulbWidth = host.offsetWidth || (window.matchMedia("(max-width: 600px)").matches ? 68 : 96);
+    const gap = 24;
+    const titleWidth = measureTitleWidth();
+    // If the title needs almost the entire row width beside the bulb, center the bulb underneath.
+    const fullRow = isNarrow || titleWidth > rowWidth - bulbWidth - gap;
+    headerTop.classList.toggle("is-bulb-centered", fullRow);
+  };
+
+  sync();
+  new MutationObserver(sync).observe(title, {
+    childList: true,
+    characterData: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ["dir"],
+  });
+  new ResizeObserver(sync).observe(headerTop);
+  document.fonts?.ready.then(sync);
+}
+
 const host = document.getElementById("quizBulb");
 if (host) {
   const id = quizId();
   if (isBulbHidden(id)) host.hidden = true; // nothing to download or draw
   else {
+    attachPlacement(host);
     attachMenu(host, id);
     const start = () => mount(host)
       .then(() => host.querySelector("img")?.remove())

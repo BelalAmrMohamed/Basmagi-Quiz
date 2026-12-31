@@ -51,22 +51,31 @@ if (countdown) loadCountdown();
 
 const original = subtitle?.textContent;
 let timer, last = -1;
+function showMessage(text) {
+  if (!subtitle) return;
+  subtitle.textContent = text;
+  clearTimeout(timer);
+  timer = setTimeout(() => { subtitle.textContent = original; }, TIP_MS);
+}
+
 function showTip() {
   if (!subtitle) return;
   let i = Math.floor(Math.random() * (TIPS.length - 1));
   if (i >= last && last >= 0) i += 1; // never the same tip twice in a row
   last = i;
-  subtitle.textContent = TIPS[i];
-  clearTimeout(timer);
-  timer = setTimeout(() => { subtitle.textContent = original; }, TIP_MS);
+  showMessage(TIPS[i]);
 }
 
 async function start() {
   const root = document.documentElement;
   let bulb;
-  const tap = () => { bulb.burst(); showTip(); };
   try {
-    bulb = await mountBulb(host, { onTap: tap });
+    bulb = await mountBulb(host, {
+      interactive: true,
+      onTap: showTip,
+      onOverload: () => showMessage("فكرة عبقرية! اهدى شوية قبل ما اللمبة تتحرق! 💥"),
+      onLongPress: () => showMessage("وضع التركيز: نفس عميق، ركّز في خطوة واحدة بس دلوقتي. ✨"),
+    });
   } catch (error) {
     console.warn("Header bulb unavailable, keeping the icon:", error);
     return;
@@ -74,11 +83,12 @@ async function start() {
   host.querySelector("img")?.remove();
   host.setAttribute("role", "button");
   host.tabIndex = 0;
-  host.setAttribute("aria-label", "نصيحة للمذاكرة");
+  host.setAttribute("aria-label", "نصيحة للمذاكرة — اضغط أو اسحب للتدوير أو اضغط مطولًا لوضع التركيز");
+  host.setAttribute("title", "اضغط، اسحب للتدوير، أو اضغط مطولًا لوضع التركيز");
   host.addEventListener("keydown", (e) => {
     if (e.key !== "Enter" && e.key !== " ") return;
     e.preventDefault();
-    tap();
+    bulb.burst();
   });
   const sync = () => bulb.set({
     light: root.dataset.theme === "light",

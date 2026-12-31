@@ -21,21 +21,6 @@ The platform has an annoying issue, where hover has so much delay on so many UI 
 
 ## New Features
 
-### Quiz 3D Bulb Placement
-The title of the quiz is displayed left or right based on the language RTL/LTR. So the 3D quiz bulb should be on the opposite side of it. If the title is long and takes one whole row (like on phones: ![docs/image.png](image.png)), then the bulb should be placed in the middle.
-
-Bulb File: `public\src\features\quiz\quiz-bulb.js`
-
-### 3D Bulbs
-* Implement special behavior on spamming for both, each with its own special behavior and/or animation.
-* Implement long press behavior, too.
-* Allow the user to rotate them with mouse or touch.
-* The bulbs: `#headerBulb` and `.header-brain__model`
-
-Related Files: 
-* `public\src\features\home\header-brain.js`
-* `public\src\features\home\header-bulb.js`
-
 ### Grade Essay with "الباشــمبصمج"
 Add a new feature in for questions: Where an essay question can allow grading with AI, reading the user's text or an input image, and rating the answer:
 * **The `/lesson/` Page**:
