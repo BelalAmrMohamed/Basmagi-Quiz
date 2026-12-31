@@ -75,6 +75,7 @@ import {
 } from "../../shared/markdown.js";
 
 import { MARKDOWN_CSS } from "../../shared/markdown-css.js";
+import { essayOcrTags } from "../../shared/essay-ocr-standalone.js";
 import { codeFileName } from "../../shared/code-file.js";
 
 import { buildQuizInfoModalHtml, fetchCreatorProfile } from "../../components/quiz-info-modal/quiz-info-html.js";
@@ -4598,6 +4599,7 @@ ${quizInfoModalHtml}
     }, 100);
   }, { passive: true });
   </script>
+  ${essayOcrTags(questions.some((q) => q.questionKind !== "complete" && !Array.isArray(q.options) && q.answer !== undefined))}
   </body>
   </html>`;
 }

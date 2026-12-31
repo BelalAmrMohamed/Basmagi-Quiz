@@ -21,6 +21,8 @@ import { gradeEssay, isAnswerCorrect } from "../../shared/rate-answers.js";
 import { parseComplete, gradeComplete, completeInputsHtml, completeAnswerKey } from "../../shared/complete-question.js";
 import { mountEssayFields } from "../../shared/rich-input/essay-field.js";
 import { lessonIcon } from "./lesson-icons.js";
+import { gradeWithFallback, mergeText } from "../../shared/essay-grader.js";
+import { getImages, clearImages, mountEssayAttachments, showThinking, renderGradeNote } from "../../shared/essay-ui.js";
 import { ogThumbUrl } from "../../shared/og-thumb.js";
 
 const questionRootCleanup = new WeakMap();
@@ -391,6 +393,9 @@ function renderEssayQuestionBody(block, questionId, prior, header) {
     `id="lesson-question-${escapeHtml(questionId)}" ` +
     `data-question-id="${escapeHtml(questionId)}" ` +
     `data-model-answer="${escapeHtml(block.modelAnswer || "")}"` +
+    (block.aiGrading === true
+      ? ` data-ai-grading="true" data-prompt="${escapeHtml(block.prompt || "")}" data-explanation="${escapeHtml(block.explanation || "")}"`
+      : "") +
     (prior?.answered ? ` data-answered="true"` : "") +
     `>` +
     header +
@@ -607,29 +612,97 @@ export function equipQuestionBlocks(root, lessonId, onAnswered, onExplainWrong) 
     const prior = getLessonProgress(lessonId)?.questions?.[questionId];
     if (prior?.answered) {
       revealEssayAnswer(questionEl, modelAnswer, prior.answerText || "");
+      addDiscussButton(questionEl, modelAnswer, onExplainWrong);
     }
 
     const checkBtn = questionEl.querySelector(".lesson-question__essay-check-btn");
     const textarea = questionEl.querySelector(".lesson-question__essay-input");
-    textarea?.addEventListener("input", () => {
+    let usesAi = questionEl.dataset.aiGrading === "true";
+    const imagesKey = `lesson-${lessonId}-${questionId}`;
+    const syncCheck = () => {
       if (questionEl.dataset.answered !== "true" && checkBtn) {
-        checkBtn.disabled = !textarea.value.trim();
+        checkBtn.disabled = !textarea.value.trim() && !getImages(imagesKey).length;
       }
+    };
+    const wrap = questionEl.querySelector(".lesson-question__essay-wrap");
+    const attach = () => mountEssayAttachments({
+      anchor: wrap,
+      key: imagesKey,
+      ai: () => usesAi,
+      locked: questionEl.dataset.answered === "true",
+      onToggleAi: () => {
+        usesAi = !usesAi;
+        attach();
+      },
+      pasteTarget: wrap,
+      onText: (text) => { textarea.markdown = mergeText(textarea.markdown, text); syncCheck(); },
+      onChange: syncCheck,
     });
-    checkBtn?.addEventListener("click", () => {
-      if (questionEl.dataset.answered === "true") return; // reveal-once
-      const answerText = textarea?.markdown || "";
-      // The 0–5 score is approximate self-check feedback, computed locally;
-      // it is not submitted or included in an overall lesson score.
-      const score = gradeEssay(answerText, modelAnswer);
+    attach();
+    textarea?.addEventListener("input", syncCheck);
+    const runCheck = async () => {
+      let answerText = textarea?.markdown || "";
+      const images = getImages(imagesKey);
+      let grade = null;
+      if (usesAi) { // offline ends in the fallback (OCR + notice + Retry)
+        questionEl.dataset.answered = "true";
+        checkBtn.disabled = true;
+        textarea.disabled = true;
+        attach();
+        const slot = document.createElement("div");
+        checkBtn.after(slot);
+        const stop = showThinking(slot);
+        const out = await gradeWithFallback([{
+          id: "q-0", question: questionEl.dataset.prompt || "", modelAnswer,
+          explanation: questionEl.dataset.explanation || "", studentAnswer: answerText, images,
+        }]);
+        stop(slot, out["q-0"].gradedBy === "ai");
+        if (!questionEl.isConnected || questionEl.dataset.answered !== "true") return; // reset meanwhile
+        const { studentAnswer, ...rest } = out["q-0"];
+        grade = rest;
+        if (studentAnswer !== undefined) textarea.markdown = answerText = studentAnswer;
+      }
+      const score = grade?.rating ?? gradeEssay(answerText, modelAnswer);
       recordQuestionAnswer(lessonId, questionId, score >= 3);
       // recordQuestionAnswer only stores {answered, wasCorrect}; essay
       // questions additionally keep the answer text so a reload can show it.
       appendEssayAnswerText(lessonId, questionId, answerText);
-      revealEssayAnswer(questionEl, modelAnswer, answerText);
+      revealEssayAnswer(questionEl, modelAnswer, answerText, grade?.rating);
+      attach();
+      // AI feedback is shown for this visit; a reload shows the local rating.
+      renderGradeNote(questionEl.querySelector(".lesson-question__formal-answer"), grade, {
+        onRetry: () => {
+          questionEl.dataset.answered = "";
+          textarea.disabled = false;
+          runCheck();
+        },
+      });
+      addDiscussButton(questionEl, modelAnswer, onExplainWrong);
       if (typeof onAnswered === "function") onAnswered();
+    };
+    checkBtn?.addEventListener("click", () => {
+      if (questionEl.dataset.answered !== "true") runCheck(); // reveal-once
     });
   });
+}
+
+/** «ناقش الإجابة»: hands the question, answers and rating to the lesson's AI Agent. */
+function addDiscussButton(questionEl, modelAnswer, onExplainWrong) {
+  const formal = questionEl.querySelector(".lesson-question__formal-answer");
+  if (!formal || typeof onExplainWrong !== "function") return;
+  formal.querySelector(".essay-discuss-btn")?.remove();
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "essay-discuss-btn";
+  button.textContent = "ناقش الإجابة مع الباشمبصمج";
+  button.onclick = () => onExplainWrong({
+    kind: "essay",
+    question: questionEl.querySelector(".lesson-question__prompt")?.textContent?.trim() || "",
+    modelAnswer,
+    myAnswer: questionEl.querySelector(".lesson-question__essay-input")?.markdown || "",
+    rating: questionEl.querySelector(".lesson-question__formal-score")?.textContent || "",
+  });
+  formal.append(button);
 }
 
 /** Star / flag / report buttons in a question's header. */
@@ -702,6 +775,15 @@ export function resetQuestionElement(qEl) {
     textarea.disabled = false;
   }
   const essayCheck = qEl.querySelector(".lesson-question__essay-check-btn");
+  qEl.querySelector(".essay-discuss-btn")?.remove();
+  qEl.querySelector(".essay-ai-note")?.remove();
+  const attachBox = qEl.querySelector(".essay-attach");
+  if (attachBox) {
+    clearImages(attachBox.dataset.key);
+    attachBox.dataset.locked = "false";
+    attachBox.querySelector(".essay-attach__btn").hidden = false;
+    attachBox.draw();
+  }
   if (essayCheck) { essayCheck.disabled = true; essayCheck.hidden = false; }
 
   const formal = qEl.querySelector(".lesson-question__formal-answer");
@@ -849,7 +931,7 @@ function revealMcqAnswer(questionEl, correctIndexes, wasCorrect, chosenIndexes) 
  * Reveals an essay question's self-check: locks the textarea, shows the model
  * answer block with gradeEssay()'s approximate local rating, then the explanation.
  */
-function revealEssayAnswer(questionEl, modelAnswer, answerText) {
+function revealEssayAnswer(questionEl, modelAnswer, answerText, rating) {
   questionEl.dataset.answered = "true";
   const textarea = questionEl.querySelector(".lesson-question__essay-input");
   if (textarea) {
@@ -859,7 +941,7 @@ function revealEssayAnswer(questionEl, modelAnswer, answerText) {
   const checkBtn = questionEl.querySelector(".lesson-question__essay-check-btn");
   if (checkBtn) { checkBtn.disabled = true; checkBtn.hidden = true; }
 
-  const score = gradeEssay(answerText, modelAnswer);
+  const score = rating ?? gradeEssay(answerText, modelAnswer);
   const wasClose = score >= 3;
   questionEl.dataset.result = wasClose ? "correct" : "wrong";
 

@@ -141,6 +141,7 @@ export function normalizeLessonJson(value) {
           questionKind: "essay",
           prompt,
           modelAnswer,
+          ...(block.aiGrading === true ? { aiGrading: true } : {}),
           explanation,
         };
       }
@@ -264,7 +265,7 @@ export function normalizeLessonDraft(value) {
             explanation,
           });
         } else if (block.questionKind === "essay" || (!hasOptions && modelAnswer)) {
-          blocks.push({ type: "question", id: crypto.randomUUID(), questionKind: "essay", prompt, modelAnswer, explanation });
+          blocks.push({ type: "question", id: crypto.randomUUID(), questionKind: "essay", prompt, modelAnswer, explanation, ...(block.aiGrading === true ? { aiGrading: true } : {}) });
         } else {
           const options = hasOptions ? block.options.map((o) => str(o)) : ["", ""];
           const picked = Array.isArray(block.correctIndexes)

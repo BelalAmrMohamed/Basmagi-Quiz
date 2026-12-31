@@ -100,7 +100,8 @@ export async function buildJsonQuizExport(
       out.answer = q.options[0] || "";
     } else if (!Array.isArray(q.options) || q.options.length === 0) {
       out.answer = q.answer || "";
-    } else {
+    }
+    if (out.answer !== undefined && q.aiGrading === true) out.aiGrading = true; else {
       out.options = q.options;
       if (q.correct !== undefined && q.correct !== null) out.correct = q.correct;
       if (q.multiSelect !== undefined) out.multiSelect = q.multiSelect;

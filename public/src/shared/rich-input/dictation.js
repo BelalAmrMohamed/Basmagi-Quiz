@@ -40,7 +40,7 @@ const braveDetection = navigator.brave && typeof navigator.brave.isBrave === "fu
  * @param {(message: string) => void} [options.onError] visible error for the user
  * @param {(active: boolean) => void} [options.onActiveChange] dictation started / ended
  */
-export function createDictation({ getText, setText, focus, onError, onActiveChange }) {
+export function createDictation({ getText, setText, focus, onError, onClearError, onActiveChange }) {
   const SpeechRecognitionCtor = window.SpeechRecognition || window.webkitSpeechRecognition || null;
   // Firefox has no SpeechRecognition in stable, but if a flagged build exposes
   // it the accuracy warning must still show ("if Firefox, warn").
@@ -193,7 +193,10 @@ export function createDictation({ getText, setText, focus, onError, onActiveChan
     finalizedText = "";
     baseTextBeforeDictation = getText();
     // Fresh retry budget per mic press; only the retry path itself keeps the flag.
-    if (!isRetry) hasRetriedAfterNetworkError = false;
+    if (!isRetry) {
+      hasRetriedAfterNetworkError = false;
+      onClearError?.();
+    }
 
     const session = new SpeechRecognitionCtor();
     recognition = session;
@@ -236,7 +239,17 @@ export function createDictation({ getText, setText, focus, onError, onActiveChan
       if (event.error === "network") {
         message = isBraveBrowser
           ? "تعذّر الاتصال بخدمة التعرف الصوتي بعد إعادة المحاولة. تحقق من اتصالك وإعدادات Shields في Brave، ثم حاول مجدداً."
-          : "تعذر الوصول إلى خدمة التعرف الصوتي (قد يكون بسبب مانع إعلانات أو مشكلة في الاتصال). حاول مرة أخرى أو اكتب رسالتك.";
+          : "تعذر الوصول إلى خدمة التعرف الصوتي (قد يكون بسبب مانع إعلانات أو مشكلة في الاتصال). حاول مرة أخرى أو اكتب إجابتك.";
+      } else if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+        message = isBraveBrowser
+          ? "تم رفض إذن الميكروفون أو حظر خدمة التعرف الصوتي في Brave. اسمح بالميكروفون وتحقق من إعدادات Shields ثم حاول مرة أخرى."
+          : "تم رفض إذن الميكروفون. اسمح للموقع باستخدام الميكروفون من إعدادات المتصفح ثم حاول مرة أخرى.";
+      } else if (event.error === "audio-capture") {
+        message = "لم يُعثر على ميكروفون متصل أو أنه مستخدم في تطبيق آخر.";
+      } else if (event.error === "language-not-supported") {
+        message = "لغة الإملاء غير مدعومة في هذا المتصفح. جرّب Chrome أو Edge أو اكتب إجابتك يدوياً.";
+      } else if (event.error) {
+        message = `تعذر استخدام الإملاء الصوتي (${event.error}). حاول مرة أخرى أو اكتب إجابتك يدوياً.`;
       }
       onError?.(message);
       stopMicMetering();
@@ -259,7 +272,13 @@ export function createDictation({ getText, setText, focus, onError, onActiveChan
       startMicMetering();
     } catch (err) {
       console.error("[dictation] SpeechRecognition start failed:", err);
-      onError?.("تعذر بدء الإملاء الصوتي.");
+      const name = err?.name || "";
+      const message = name === "NotAllowedError"
+        ? "تم رفض إذن الميكروفون. اسمح للموقع باستخدام الميكروفون من إعدادات المتصفح ثم حاول مرة أخرى."
+        : name === "NotFoundError"
+          ? "لم يُعثر على ميكروفون متصل بهذا الجهاز."
+          : `تعذر بدء الإملاء الصوتي${name ? ` (${name})` : ""}.`;
+      onError?.(message);
     }
   }
 

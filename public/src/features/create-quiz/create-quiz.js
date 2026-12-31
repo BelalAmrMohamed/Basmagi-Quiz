@@ -3469,6 +3469,7 @@ window.convertToComplete = function (questionId) {
   question.correct = [];
   delete question.answer;
   delete question.multiSelect;
+  delete question.aiGrading;
   rebuildQuestionCard(question);
   updateStatistics();
   autosave();
@@ -3519,6 +3520,10 @@ function renderOptions(question) {
         <div class="essay-answer-editor">
           ${mdEditorHtml(optId, question.options[0], "اكتب نموذج إجابة هنا...", 5)}
         </div>
+        <label class="essay-ai-toggle">
+          <input type="checkbox" ${question.aiGrading === true ? "checked" : ""} onchange="setEssayAiGrading(${question.id}, this.checked)">
+          تصحيح بالذكاء الاصطناعي (الباشــمبصمج)
+        </label>
       </div>
     `;
   }
@@ -3726,6 +3731,15 @@ window.removeOption = function (questionId, optionIndex) {
   }
 };
 
+window.setEssayAiGrading = function (questionId, checked) {
+  const question = quizData.questions.find((q) => q.id === questionId);
+  if (!question) return;
+  pushHistorySnapshot();
+  if (checked) question.aiGrading = true;
+  else delete question.aiGrading;
+  autosave();
+};
+
 /** Convert a single-option (essay) question into a 4-option MCQ */
 window.convertEssayToMcq = function (questionId) {
   const question = quizData.questions.find((q) => q.id === questionId);
@@ -3742,6 +3756,7 @@ window.convertEssayToMcq = function (questionId) {
   // reverting back to the essay UI the next time the card re-renders
   // (e.g. reopening the page, or any other rerenderOptions call).
   question.answer = "";
+  delete question.aiGrading;
   rerenderOptions(questionId);
   updateStatistics();
   updateIncompleteState(questionId);
@@ -4087,7 +4102,7 @@ function quizToRuleInput() {
       }
       const isEssay = Boolean(q.answer) || (Array.isArray(q.options) && q.options.length === 1);
       if (isEssay) {
-        return { q: q.q, answer: q.options?.[0] ?? "", explanation: q.explanation };
+        return { q: q.q, answer: q.options?.[0] ?? "", explanation: q.explanation, ...(q.aiGrading === true ? { aiGrading: true } : {}) };
       }
       return {
         q: q.q,
@@ -4787,6 +4802,7 @@ function buildQuizPayload(quizToSave, quizId, existingCreatedAt) {
       if (q.explanation?.trim()) out.explanation = q.explanation;
       return out;
     }
+    if (q.aiGrading === true && !(q.options?.length > 1)) out.aiGrading = true;
     // Normalize essay: old 1-option → new answer field
     if (Array.isArray(q.options) && q.options.length === 1) {
       out.answer = q.options[0] ?? "";
@@ -4964,6 +4980,7 @@ window.exportQuiz = function () {
       if (q.explanation?.trim()) out.explanation = q.explanation;
       return out;
     }
+    if (q.aiGrading === true && !(q.options?.length > 1)) out.aiGrading = true;
     // Essay question: has 1 option (legacy) or has `answer` field → export as { q, answer }
     if (Array.isArray(q.options) && q.options.length === 1) {
       out.answer = q.options[0] || "";

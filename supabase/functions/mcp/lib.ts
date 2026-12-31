@@ -81,7 +81,7 @@ export function validateQuiz(args: any) {
     // Essay / open-ended: no options at all (never invent fake options).
     if (!hasOptions) {
       essay++;
-      return { q: text, answer, explanation };
+      return { q: text, answer, explanation, ...(q.aiGrading === true ? { aiGrading: true } : {}) };
     }
 
     const options = q.options.map((o: any) => str(o));
@@ -220,7 +220,7 @@ export function validateLesson(args: any) {
           blocks.push({ type: "question", questionKind: "complete", prompt, ...(b.strictMatch === true ? { strictMatch: true } : {}), ...(explanation ? { explanation } : {}) });
         } else if (isEssay) {
           const modelAnswer = str(b.modelAnswer ?? b.answer);
-          blocks.push({ type: "question", questionKind: "essay", prompt, modelAnswer, ...(explanation ? { explanation } : {}) });
+          blocks.push({ type: "question", questionKind: "essay", prompt, modelAnswer, ...(explanation ? { explanation } : {}), ...(b.aiGrading === true ? { aiGrading: true } : {}) });
         } else {
           const options = (hasOptions ? b.options : []).map((o: any) => str(o));
           const rawCorrect = Array.isArray(b.correctIndexes)
@@ -449,6 +449,7 @@ Block types:
 - { type:"question", questionKind:"mcq", prompt, options, correctIndex | correctIndexes+multiSelect, explanation }
 - { type:"question", questionKind:"essay", prompt, modelAnswer, explanation? }
 - { type:"question", questionKind:"complete", prompt: "… {{answer|alt}} …", explanation?, strictMatch? } — fill-in-the-blank; no options/modelAnswer; adaptive reveal rules are allowed
+- Essay questions only: optional aiGrading: true (AI grading) for open-ended reasoning, proofs, paraphrase-heavy or handwritten-photo answers; omit it for short keyword-recall answers.
 - { type:"quizRef", quizId, title? }               — embed an existing quiz (find ids with search_catalog)
 - { type:"lesson-reference", lessonId, title?, slug? }
 - { type:"notebook-reference", notebookId, title? } — link-out card to a published notebook (UUID from search_catalog)

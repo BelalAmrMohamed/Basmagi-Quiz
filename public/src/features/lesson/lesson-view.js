@@ -1311,7 +1311,7 @@ export async function renderLessonView() {
   equipQuestionBlocks(container, lesson.id, handleQuestionAnswered, (details) => {
     const contentBlock = details.kind === "mcq"
       ? `السؤال: ${details.question}\nالخيارات: ${details.options.join(" | ")}\nإجابتي: ${details.chosenAnswers.join(", ") || "بدون اختيار واضح"}\nالإجابة الصحيحة: ${details.correctAnswers.join(", ")}`
-      : `السؤال: ${details.question}\nإجابتي: ${details.myAnswer}\nالإجابة النموذجية: ${details.modelAnswer}`;
+      : `السؤال: ${details.question}\nإجابتي: ${details.myAnswer}\nالإجابة النموذجية: ${details.modelAnswer}${details.rating ? `\nتقييم إجابتي: ${details.rating}` : ""}`;
     openLessonAgentWithPrompt(
       lesson,
       normalized,

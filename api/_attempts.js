@@ -74,6 +74,32 @@ export async function recordAttempts(supabase, ownerType, ownerId, list, badgeId
     };
 }
 
+export async function updateAttemptScore(supabase, ownerType, ownerId, rawAttempt) {
+    const v = validateAttempt(rawAttempt);
+    if (!v) return { status: 400, error: "بيانات النتيجة غير صالحة" };
+    const { data, error } = await supabase.rpc("update_profile_attempt_score", {
+        p_owner_type: ownerType,
+        p_owner_id: ownerId,
+        p_attempt_id: v.attempt_id,
+        p_score: v.score,
+        p_total: v.total,
+        p_percentage: v.percentage,
+        p_points_earned: v.points_earned,
+    });
+    if (error) return { error };
+    const row = Array.isArray(data) ? data[0] : data;
+    return {
+        updated: !!row?.updated,
+        deltaPoints: row?.delta_points ?? 0,
+        totals: row && {
+            totalPoints: row.total_points,
+            totalQuizzes: row.total_quizzes,
+            totalBadges: row.total_badges,
+            currentLevel: row.current_level,
+        },
+    };
+}
+
 export async function listAttempts(supabase, ownerType, ownerId, limit = 200) {
     const { data } = await supabase.from("profile_attempts")
         .select("attempt_id, exam_id, title, score, total, percentage, points_earned, time_elapsed, mode, taken_at")

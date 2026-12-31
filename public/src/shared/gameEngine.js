@@ -372,6 +372,81 @@ export const gameEngine = {
     return user.streaks.currentDaily;
   },
 
+  // Shared points formula used by both processResult() and post-quiz AI re-grading.
+  computePoints({ score, total, timeElapsed = 0, mode = "exam", currentDaily = 0 }) {
+    const basePoints = score * 10;
+    let multiplier = 1.0;
+    const bonusReasons = [];
+    if (score === total && total > 0) {
+      multiplier += 0.3;
+      bonusReasons.push("Perfect Score: +30%");
+    }
+    let speedBonus = 0;
+    if (timeElapsed < 120 && score > 0) {
+      speedBonus = 50;
+      bonusReasons.push("Speed Bonus: +50 pts");
+    }
+    if (mode === "timed" && score > 0) {
+      multiplier += 0.2;
+      bonusReasons.push("Timed Mode: +20%");
+    }
+    if (mode === "exam" && score > 0) {
+      multiplier += 0.1;
+      bonusReasons.push("Exam Mode: +10%");
+    }
+    if (currentDaily >= 3) {
+      multiplier += 0.15;
+      bonusReasons.push(`${currentDaily}-Day Streak: +15%`);
+    }
+    const finalPoints = Math.round(basePoints * multiplier) + speedBonus;
+    return { finalPoints, basePoints, multiplier, speedBonus, bonusReasons };
+  },
+
+  // Updates an existing history entry after AI re-grading on /result (never decreases points).
+  applyAttemptScoreUpdate({ attemptId, examId, newScore, newTotal, timeElapsed, mode, title }) {
+    const user = this.getUserData();
+    if (!Array.isArray(user.history)) user.history = [];
+    let idx = attemptId ? user.history.findIndex((h) => h.id === attemptId) : -1;
+    if (idx < 0 && examId) {
+      idx = user.history.findIndex((h) => h.examId === examId && h.total === newTotal);
+    }
+    const percentage = newTotal > 0 ? Math.round((newScore / newTotal) * 100) : 0;
+    const entry = idx >= 0 ? user.history[idx] : null;
+    const oldPointsEarned = Number(entry?.pointsEarned) || 0;
+    const calc = this.computePoints({
+      score: newScore,
+      total: newTotal,
+      timeElapsed: timeElapsed ?? entry?.timeElapsed ?? 0,
+      mode: mode || entry?.mode || "exam",
+      currentDaily: user.streaks?.currentDaily || 0,
+    });
+    const nextPointsEarned = Math.max(oldPointsEarned, calc.finalPoints);
+    const extraPoints = nextPointsEarned - oldPointsEarned;
+    if (entry) {
+      entry.score = newScore;
+      entry.total = newTotal;
+      entry.percentage = percentage;
+      entry.pointsEarned = nextPointsEarned;
+      if (title && !entry.title) entry.title = title;
+      if (extraPoints > 0) user.totalPoints = (Number(user.totalPoints) || 0) + extraPoints;
+      if (!user.categoryProgress) user.categoryProgress = {};
+      if (!user.categoryProgress[entry.examId]) {
+        user.categoryProgress[entry.examId] = { attempts: 1, bestScore: 0 };
+      }
+      if (percentage > user.categoryProgress[entry.examId].bestScore) {
+        user.categoryProgress[entry.examId].bestScore = percentage;
+      }
+      this.saveUserData(user);
+    }
+    return {
+      updatedEntry: entry ? { ...entry } : null,
+      oldPointsEarned,
+      newPointsEarned: nextPointsEarned,
+      extraPoints,
+      calc,
+    };
+  },
+
   // 5. Process Quiz Result
   processResult(result) {
     const user = this.getUserData();
@@ -399,50 +474,21 @@ export const gameEngine = {
     }
 
     // --- Calculate Points ---
-    let pointsEarned = 0;
-    const basePoints = score * 10;
-    pointsEarned += basePoints;
-
-    // Multipliers
-    let multiplier = 1.0;
-    let bonusReasons = [];
-
-    // Perfect Score Multiplier
-    if (score === total && total > 0) {
-      multiplier += 0.3;
-      bonusReasons.push("Perfect Score: +30%");
+    const isPerfect = score === total && total > 0;
+    if (isPerfect) {
       user.streaks.consecutivePerfect =
         (user.streaks.consecutivePerfect || 0) + 1;
     } else {
       user.streaks.consecutivePerfect = 0;
     }
-
-    // Speed Bonus
-    let speedBonus = 0;
-    if (timeElapsed < 120 && score > 0) {
-      speedBonus = 50;
-      bonusReasons.push("Speed Bonus: +50 pts");
-    }
-
-    // Timed Mode Bonus
-    if (mode === "timed" && score > 0) {
-      multiplier += 0.2;
-      bonusReasons.push("Timed Mode: +20%");
-    }
-
-    // Exam Mode Bonus
-    if (mode === "exam" && score > 0) {
-      multiplier += 0.1;
-      bonusReasons.push("Exam Mode: +10%");
-    }
-
-    // Streak Multiplier
-    if (user.streaks.currentDaily >= 3) {
-      multiplier += 0.15;
-      bonusReasons.push(`${user.streaks.currentDaily}-Day Streak: +15%`);
-    }
-
-    const finalPoints = Math.round(pointsEarned * multiplier) + speedBonus;
+    const { finalPoints, basePoints, multiplier, speedBonus, bonusReasons } =
+      this.computePoints({
+        score,
+        total,
+        timeElapsed,
+        mode,
+        currentDaily: user.streaks.currentDaily,
+      });
 
     // --- Badge Logic ---
     const newBadges = [...newBadgesFromStreak];
@@ -609,6 +655,7 @@ export const gameEngine = {
     const leveledUp = newLevel > oldLevel;
 
     return {
+      attemptId: historyEntry.id,
       pointsEarned: finalPoints,
       basePoints,
       multiplier,

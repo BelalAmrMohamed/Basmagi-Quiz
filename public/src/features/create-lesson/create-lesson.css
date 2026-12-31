@@ -2751,3 +2751,5 @@ html {
 .complete-preview-chip b { margin-inline-end: 4px; }
 .complete-preview-error { width: 100%; color: #ef4444; font-weight: 700; }
 .complete-preview-empty { opacity: 0.7; }
+
+.essay-ai-toggle { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: .9rem; cursor: pointer; }

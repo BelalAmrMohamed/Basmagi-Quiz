@@ -55,6 +55,7 @@ const ALLOWED_BLOCK_KEYS_BY_TYPE = {
         "correctIndexes",
         "multiSelect",
         "strictMatch",
+        "aiGrading",
         "modelAnswer",
         "explanation",
         "onWrong",
@@ -195,6 +196,13 @@ function validateBlock(block, index, sectionIds) {
         return clean;
     }
 
+    if (block.aiGrading !== undefined && typeof block.aiGrading !== "boolean") {
+        throw new Error(`aiGrading يجب أن يكون true أو false (العنصر رقم ${index + 1}).`);
+    }
+    if (block.aiGrading === true && questionKind !== "essay") {
+        throw new Error(`aiGrading مخصص للأسئلة المقالية فقط (العنصر رقم ${index + 1}).`);
+    }
+
     if (questionKind === "essay") {
         const modelAnswer = typeof block.modelAnswer === "string" ? block.modelAnswer : "";
         if (!modelAnswer.trim()) {
@@ -210,6 +218,7 @@ function validateBlock(block, index, sectionIds) {
             prompt,
             modelAnswer,
         };
+        if (block.aiGrading === true) clean.aiGrading = true;
         if (typeof block.explanation === "string" && block.explanation) {
             clean.explanation = block.explanation.slice(0, MAX_MARKDOWN_LENGTH);
         }

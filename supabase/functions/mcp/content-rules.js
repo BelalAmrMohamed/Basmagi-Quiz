@@ -123,6 +123,13 @@ export function formatIssueList(issues, max = 20) {
   return shown.join("\n");
 }
 
+const AI_GRADING_ESSAY_ONLY = "aiGrading مخصص للأسئلة المقالية فقط (قيمته true أو false) — احذفه من أسئلة الاختيار والصح/الخطأ والإكمال.";
+
+function checkAiGrading(c, path, at, value, isEssay) {
+  if (value === undefined) return;
+  if (typeof value !== "boolean" || (value && !isEssay)) c.err("AI_GRADING_ESSAY_ONLY", path, `${at}: ${AI_GRADING_ESSAY_ONLY}`);
+}
+
 /** Shared "Complete" (fill-in-the-blank) checks for quiz questions and lesson blocks. */
 function checkCompleteText(c, path, at, text, obj) {
   const p = parseComplete(text);
@@ -266,6 +273,7 @@ export function checkQuiz(input) {
     if (q?.questionKind !== undefined && q.questionKind !== "complete") {
       c.err("QUESTION_KIND_INVALID", path, `${at}: questionKind="${q.questionKind}" غير مدعوم في الامتحانات — القيمة الوحيدة المسموحة "complete" (اختيار من متعدد/مقالي يُستنتجان من options و answer).`);
     }
+    checkAiGrading(c, path, at, q?.aiGrading, q?.questionKind !== "complete" && !(Array.isArray(q?.options) && q.options.length));
     if (q?.questionKind === "complete") {
       if (text) checkCompleteText(c, path, at, text, q);
       if (Array.isArray(q.options) && q.options.length) c.err("COMPLETE_HAS_OPTIONS", path, `${at}: سؤال الإكمال لا يحتوي options — الإجابات داخل {{ }} في نص السؤال.`);
@@ -441,6 +449,7 @@ export function checkLesson(input, opts = {}) {
         const isComplete = b.questionKind === "complete";
         const isEssay = !isComplete && (b.questionKind === "essay" || (!hasOptions && !!modelAnswer));
 
+        checkAiGrading(c, path, qAt, b.aiGrading, isEssay);
         const mathText = [b.prompt ?? b.q, b.explanation, modelAnswer, ...(hasOptions ? b.options : [])].join("\n");
         if (hasPlainTextMath(mathText)) mathAt.push(`${sn}/${bn}`);
 

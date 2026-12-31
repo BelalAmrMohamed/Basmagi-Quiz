@@ -5,6 +5,9 @@
 // "complete"`) can never be silently missing from the other.
 // =============================================================================
 
+export const AI_GRADING_GUIDE =
+  "Optional boolean (default false), valid only on essay questions. Set aiGrading: true only when deterministic gradeEssay() grading will perform poorly. gradeEssay() compares stripped plain text/basic normalized math using token overlap (F1 score mapped to 0-5, capped at 2 if numbers mismatch or negation differs): it has no semantic understanding and cannot evaluate paraphrasing, proofs, multi-step derivations, diagrams, code reasoning or handwritten photo answers. Use aiGrading: true for open-ended explanations, reasoning/analysis, math proofs, Arabic essays with synonyms, or questions students are likely to answer via handwritten photo. Leave it unset for short factual/keyword-recall essays where gradeEssay() is accurate and instant.";
+
 /** One quiz question, as sent by the model (create_quiz, edit_quiz, generate_quiz_file, ...). */
 export const QUESTION_ITEM_SCHEMA = {
   type: "object",
@@ -31,6 +34,7 @@ export const QUESTION_ITEM_SCHEMA = {
       description: "Set to 'complete' for fill-in-the-blank questions whose blanks are written inline in q as {{answer|alt}}.",
     },
     strictMatch: { type: "boolean" },
+    aiGrading: { type: "boolean", description: AI_GRADING_GUIDE },
     explanation: { type: "string" },
   },
   required: ["q"],
@@ -54,6 +58,7 @@ export const LESSON_BLOCK_SCHEMA = {
     multiSelect: { type: "boolean" },
     modelAnswer: { type: "string" },
     strictMatch: { type: "boolean" },
+    aiGrading: { type: "boolean", description: AI_GRADING_GUIDE },
     explanation: { type: "string", description: "Explain the correct answer; used in the reader's answer feedback." },
   },
 };

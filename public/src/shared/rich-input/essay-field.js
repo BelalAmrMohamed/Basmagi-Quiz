@@ -58,6 +58,21 @@ export function mountEssayField(ta, { onError, maxHeight = 360, hideControlsWhen
     if (essay) rich.el.classList.add("rmci-root--essay");
 
     // Same mic + live volume wave as the AI Agent chat (shared dictation.js).
+    // When callers omit onError, render a visible inline alert right under the field.
+    let errorEl = null;
+    const clearInlineError = () => {
+      if (errorEl) { errorEl.remove(); errorEl = null; }
+    };
+    const showInlineError = (message) => {
+      if (onError) return onError(message);
+      if (!errorEl) {
+        errorEl = document.createElement("div");
+        errorEl.className = "essay-dictation-error";
+        errorEl.setAttribute("role", "alert");
+        rich.el.after(errorEl);
+      }
+      errorEl.textContent = `⚠️ ${message}`;
+    };
     const dictation = createDictation({
       getText: () => host.value,
       setText: (value) => {
@@ -65,7 +80,8 @@ export function mountEssayField(ta, { onError, maxHeight = 360, hideControlsWhen
         host.dispatchEvent(new Event("input", { bubbles: true })); // programmatic writes are silent
       },
       focus: () => rich.focus("end"),
-      onError,
+      onError: showInlineError,
+      onClearError: clearInlineError,
     });
     if (dictation.micBtn) rich.endSlot.appendChild(dictation.micBtn);
     rich.endSlot.appendChild(dictation.waveEl);
@@ -84,6 +100,7 @@ export function mountEssayField(ta, { onError, maxHeight = 360, hideControlsWhen
     rich.destroy = () => {
       lockWatch.disconnect();
       dictation.stop();
+      clearInlineError();
       dictation.firefoxWarningEl?.remove();
       destroy();
     };

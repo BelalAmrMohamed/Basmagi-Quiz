@@ -1,3 +1,4 @@
+@import "../../shared/typing-brain.css";
 /* =============================================================================
    public/src/components/ai-agent/ai-agent.css
    Scoped styles for the modular AI Helper widget. Fully self-contained: the
@@ -8396,7 +8397,6 @@ html[data-motion="reduced"] :is(.ai-plug-skeleton__dot, .ai-plug-skeleton__bar) 
 /* 3D activity indicator */
 .ai-agent-typing-icon.has-brain { width: 34px; height: 34px; border-radius: 0; background: transparent; animation: none; opacity: 1; transform: none; overflow: visible; }
 .ai-agent-typing--tool .ai-agent-typing-icon.has-brain { background: transparent; }
-.ai-agent-typing-brain { position: relative; display: block; width: 34px; height: 34px; }
 .ai-agent-typing:has(.has-brain) { overflow: visible; }
 .ai-agent-typing:has(.has-brain) .ai-agent-typing-dots { display: none; }
 
@@ -8427,10 +8427,7 @@ html[data-motion="reduced"] :is(.ai-plug-skeleton__dot, .ai-plug-skeleton__bar) 
 }
 
 /* 3D indicator: tap to spark, and the short closing moment (zero height, so it never shifts the chat) */
-.ai-agent-typing-brain[role="button"] { cursor: pointer; border-radius: 50%; -webkit-tap-highlight-color: transparent; }
-.ai-agent-typing-brain[role="button"]:focus-visible { outline: 2px solid #7c4dff; outline-offset: 2px; }
 .ai-agent-chat-messages>.ai-agent-brain-finish { position: relative; flex: none; height: 0; margin-top: -10px; overflow: visible; pointer-events: none; z-index: 1; }
-.ai-agent-brain-finish .ai-agent-typing-brain { position: absolute; bottom: 9px; inset-inline-start: 9px; }
 
 /* The composer "+" menu and its submenus answer instantly: no transitions or entrance animations */
 .ai-agent-dropdown-menu--more,

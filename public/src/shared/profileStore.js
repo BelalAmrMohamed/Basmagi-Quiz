@@ -844,6 +844,32 @@ export function createProfileStore(overrides = {}) {
     return { ok: true };
   }
 
+  /** Updates one attempt's score/points everywhere (local list, queue, server) after AI re-grading. */
+  async function updateAttemptScore(entry) {
+    if (!entry?.id) return { ok: false, deltaPoints: 0 };
+    const payload = toAttemptPayload(entry);
+    if (mode === "local") {
+      notify();
+      return { ok: true, deltaPoints: 0 };
+    }
+    if (entry.pending && deps.queue.updateById?.(payload.id, payload)) {
+      notify();
+      return { ok: true, queued: true, deltaPoints: 0 };
+    }
+    const res = mode === "student"
+      ? await call("student-update-attempt", { attempt: payload })
+      : await adminCall({ action: "update-attempt", attempt: payload });
+    if (!res.ok) {
+      setSync("failed", "تعذّر تحديث النتيجة على الخادم", true);
+      return { ok: false, deltaPoints: 0 };
+    }
+    const totals = mode === "student" ? res.data?.profile : res.data?.totals;
+    if (totals) applyTotals(totals);
+    else await refresh();
+    notify();
+    return { ok: true, deltaPoints: Number(res.data?.deltaPoints) || 0 };
+  }
+
   // ── streak, weekly goal, backup ───────────────────────────────────────────
   /** Heatmap of this account: the server's full-year map plus attempts the server has not counted yet. */
   function currentHeatmap() {
@@ -1132,7 +1158,7 @@ export function createProfileStore(overrides = {}) {
     init, refresh, getProfile, getTotals, getHistory, getHeatmap, subscribe,
     update, retry, resolveConflict, setPicture, removePicture, migrateLegacyMedia,
     getProgress, exportProgress, importProgress,
-    deleteAttempt, flush, signInStudent, signOutStudent,
+    updateAttemptScore, deleteAttempt, flush, signInStudent, signOutStudent,
     isSignedIn: () => mode !== "local",
     isStudent: () => mode === "student",
     getMode: () => mode,

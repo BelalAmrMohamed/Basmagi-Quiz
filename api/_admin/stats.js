@@ -2,7 +2,7 @@
 import { requireAdminLive, handleAuthError } from "../_middleware.js";
 import { makeClient } from "../_supabase.js";
 import { slugifyHandle, validateHandleFormat, claimHandle } from "../_handle.js";
-import { recordAttempts, listAttempts } from "../_attempts.js";
+import { recordAttempts, updateAttemptScore, listAttempts } from "../_attempts.js";
 import { creatorStats, topReportedQuestions } from "../_creatorStats.js";
 import { isRateLimitedAsync } from "../_rateLimit.js";
 import { storeImage, removeObject } from "../_media.js";
@@ -796,6 +796,12 @@ async function handleAdminProfileOps(req, res, payload, action) {
       const r = await recordAttempts(supabaseService, "admin", row.id, body.attempts, body.badgeIds);
       if (r.error) { console.error("[admin attempts]", r.error); return res.status(500).json({ error: "تعذر حفظ النتائج" }); }
       return res.status(200).json({ inserted: r.inserted, rejected: r.rejected, totals: r.totals });
+    }
+    if (action === "update-attempt") {
+      const r = await updateAttemptScore(supabaseService, "admin", row.id, body.attempt);
+      if (r.status) return res.status(r.status).json({ error: r.error });
+      if (r.error) { console.error("[admin update-attempt]", r.error); return res.status(500).json({ error: "تعذر تحديث النتيجة" }); }
+      return res.status(200).json({ updated: r.updated, deltaPoints: r.deltaPoints, totals: r.totals });
     }
     if (action === "delete-attempt") {
       const { data, error } = await supabaseService.rpc("delete_profile_attempt", { p_owner_type: "admin", p_owner_id: row.id, p_attempt_id: String(body.attemptId || "") });

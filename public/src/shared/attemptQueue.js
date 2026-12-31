@@ -258,6 +258,17 @@ export function createAttemptQueue({
     return inflight;
   }
 
+  /** Updates one not-yet-sent attempt in place (e.g. after AI re-grading on /result). */
+  function updateById(id, patch) {
+    const owner = getOwner();
+    const item = items.find((i) => i.id === id && (!owner || i.owner === owner));
+    if (!item) return false;
+    item.attempt = toAttemptPayload({ ...item.attempt, ...patch, id: item.id });
+    persist();
+    emit();
+    return true;
+  }
+
   return {
     enqueue,
     flush,
@@ -269,6 +280,8 @@ export function createAttemptQueue({
     /** Unsent attempts of one specific account (used to keep a cache whose session has expired). */
     pendingCountFor: (owner) => items.filter((i) => i.owner === owner).length,
     pendingIds: () => new Set(mine().map((i) => i.id)),
+    /** Updates one not-yet-sent attempt in place. */
+    updateById,
     /** Drops one not-yet-sent attempt (the student deleted it before it was counted). */
     removeById(id) { remove([id]); emit(); },
     /** Drops the items of one owner (account deleted / explicit reset). */
