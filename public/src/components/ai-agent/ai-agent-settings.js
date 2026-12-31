@@ -684,7 +684,13 @@ export function createSettingsPanel(options = {}) {
   }));
   memoryPane.appendChild(memoryGroup);
 
-  usagePane.appendChild(createToolStatsSettings());
+  const usageGroup = group(
+    `${id}-g-usage`,
+    pick({ ar: "الاستخدام وإحصاءات الأدوات", en: "Usage and tool statistics" }),
+    pick({ ar: "ملخّص استدعاءات الأدوات والأخطاء والرفض المسجّلة محليًا على هذا الجهاز فقط.", en: "Summary of tool calls, errors, and declines recorded locally on this device only." }),
+  );
+  usageGroup.appendChild(createToolStatsSettings());
+  usagePane.appendChild(usageGroup);
 
   // ══ 3) Phone / external apps ══
   const phoneGroup = group(`${id}-g-phone`, "الوصول من الهاتف والتطبيقات الخارجية");
