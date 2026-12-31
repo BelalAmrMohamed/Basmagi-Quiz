@@ -63,18 +63,30 @@ function parseTimestamp(value) {
 
 function getDisplayName(entry) {
   const item = entry.item;
-  return String(item?.name ?? item?.title ?? "").trim();
+  return String(item?.name ?? item?.title ?? item?.meta?.title ?? "").trim();
 }
 
 function getCreatedAtMs(entry) {
   const item = entry.item;
-  return parseTimestamp(item?.createdAt ?? item?.created_at ?? null);
+  return parseTimestamp(
+    item?.createdAt ?? item?.created_at ?? item?.meta?.createdAt ?? item?.meta?.created_at ?? null,
+  );
 }
 
 function getUpdatedAtMs(entry) {
   const item = entry.item;
   return parseTimestamp(
-    item?.updatedAt ?? item?.updated_at ?? item?.syncedAt ?? item?.synced_at ?? item?.createdAt ?? item?.created_at ?? null,
+    item?.updatedAt ??
+      item?.updated_at ??
+      item?.syncedAt ??
+      item?.synced_at ??
+      item?.meta?.updatedAt ??
+      item?.meta?.updated_at ??
+      item?.meta?.syncedAt ??
+      item?.createdAt ??
+      item?.created_at ??
+      item?.meta?.createdAt ??
+      null,
   );
 }
 

@@ -384,7 +384,10 @@ export async function updateContainerSort(item, sortBy, sortDir) {
   item.sort_by = res.sortBy || null;
   item.sort_dir = res.sortDir || null;
 
-  showNotification("تم حفظ الترتيب", "تم تحديث ترتيب العناصر داخل هذا المجلد.", "success");
+  const msg = itemType === "course"
+    ? "تم تحديث ترتيب العناصر داخل هذه المادة."
+    : "تم تحديث ترتيب العناصر داخل هذا المجلد.";
+  showNotification("تم حفظ الترتيب", msg, "success");
   await refreshSharedArea();
   return true;
 }

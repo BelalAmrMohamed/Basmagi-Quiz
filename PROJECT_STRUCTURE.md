@@ -136,7 +136,7 @@ Run `npm run map` to regenerate this file.
 │       ├── hub.html
 │       └── legal.html
 │
-├── public/ [229.2 MB, 218253 LOC]
+├── public/ [229.2 MB, 218379 LOC]
 │   ├── assets/ [220.65 MB, 5978 LOC]
 │   │   ├── document-pages/ [918.4 KB, 741 LOC]
 │   │   │   ├── chatGPT/ [370.92 KB, 313 LOC]
@@ -501,7 +501,7 @@ Run `npm run map` to regenerate this file.
 │   │   │
 │   │   └── ElevenLabs_Forced_Alignment.ipynb
 │   │
-│   ├── src/ [7.15 MB, 191379 LOC]
+│   ├── src/ [7.15 MB, 191505 LOC]
 │   │   ├── components/ [1.87 MB, 48846 LOC]
 │   │   │   ├── ai-agent/ [1.35 MB, 33295 LOC]
 │   │   │   │   ├── components/ [109.1 KB, 2555 LOC]
@@ -592,7 +592,7 @@ Run `npm run map` to regenerate this file.
 │   │   │       ├── tooltip.css
 │   │   │       └── tooltip.js
 │   │   │
-│   │   ├── features/ [4.23 MB, 116005 LOC]
+│   │   ├── features/ [4.24 MB, 116131 LOC]
 │   │   │   ├── about/ [82.81 KB, 1149 LOC]
 │   │   │   │   ├── about-build.css
 │   │   │   │   ├── about-chat.css
@@ -653,7 +653,7 @@ Run `npm run map` to regenerate this file.
 │   │   │   │   ├── export-to-quiz.js
 │   │   │   │   └── export-to-word.js
 │   │   │   │
-│   │   │   ├── home/ [1.44 MB, 36629 LOC]
+│   │   │   ├── home/ [1.44 MB, 36755 LOC]
 │   │   │   │   ├── admin-bulk-model.js
 │   │   │   │   ├── admin-bulk-move.js
 │   │   │   │   ├── admin-icons.js
@@ -1423,7 +1423,7 @@ Run `npm run map` to regenerate this file.
 │   │
 │   └── config.toml
 │
-└── tests/ [870.07 KB, 16814 LOC]
+└── tests/ [871.05 KB, 16827 LOC]
     ├── helpers/ [29.53 KB, 614 LOC]
     │   ├── dom-stub.js
     │   ├── fake-admin-server.js
@@ -1516,13 +1516,13 @@ Run `npm run map` to regenerate this file.
 
 | Directory | Lines of Code |
 |-----------|---------------|
-| `public` | 218253 |
+| `public` | 218379 |
 | `runtimes` | 25739 |
 | `api` | 24378 |
 | `supabase` | 20477 |
-| `tests` | 16814 |
+| `tests` | 16827 |
 | `scripts` | 10370 |
-| `(root)` | 3064 |
+| `(root)` | 3068 |
 | `docs-src` | 1811 |
 | `docs` | 1125 |
 
@@ -1545,7 +1545,7 @@ Run `npm run map` to regenerate this file.
 
 | Extension | Files | Lines of Code | Size |
 |-----------|-------|---------------|------------|
-| .js | 639 | 178953 | 12.38 MB |
+| .js | 639 | 179092 | 12.39 MB |
 | .ts | 108 | 31879 | 7.9 MB |
 | .sql | 77 | 4644 | 217.82 KB |
 | .css | 76 | 65273 | 2.05 MB |
@@ -1554,7 +1554,7 @@ Run `npm run map` to regenerate this file.
 | .json | 30 | 1311 | 1.67 MB |
 | .webp | 21 | 3275 | 822.16 KB |
 | .py | 18 | 1567 | 99.03 KB |
-| .md | 12 | 3813 | 205.99 KB |
+| .md | 12 | 3817 | 206.19 KB |
 | .sh | 5 | 176 | 12.96 KB |
 | .txt | 4 | 137 | 9.4 KB |
 | (no extension) | 2 | 66 | 3.25 KB |
@@ -1564,7 +1564,7 @@ Run `npm run map` to regenerate this file.
 | .m | 1 | 75 | 3.37 KB |
 | .toml | 1 | 438 | 16.09 KB |
 | .yml | 1 | 41 | 1.02 KB |
-| **Total** | **1096** | **322031** | **27.32 MB** |
+| **Total** | **1096** | **322174** | **27.33 MB** |
 
 ### Binary / Media Files (Physical Size)
 

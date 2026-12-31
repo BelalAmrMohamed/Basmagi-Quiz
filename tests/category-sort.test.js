@@ -131,3 +131,16 @@ test("missing timestamps sink to the end in both asc and desc", () => {
   assert.deepEqual(names(sortCategoryEntries(withMissing, "created_at", "desc")), ["Newer", "Older", "NoDate"]);
   assert.deepEqual(names(sortCategoryEntries(withMissing, "created_at", "asc")), ["Older", "Newer", "NoDate"]);
 });
+
+test("supports /my-content local item shape (item.meta.*)", () => {
+  const local = [
+    { kind: "folder", item: { meta: { title: "B Folder", createdAt: "2026-01-01T00:00:00Z" } } },
+    { kind: "folder", item: { meta: { title: "A Folder", createdAt: "2026-01-05T00:00:00Z" } } },
+    { kind: "quiz", item: { meta: { title: "Quiz 10", createdAt: "2026-02-01T00:00:00Z", updatedAt: "2026-02-02T00:00:00Z" } } },
+    { kind: "lesson", item: { meta: { title: "Lesson 2", createdAt: "2026-02-03T00:00:00Z", updatedAt: "2026-02-09T00:00:00Z" } } },
+  ];
+  const localNames = (list) => list.map((e) => e.item.meta.title);
+  assert.deepEqual(localNames(sortCategoryEntries(local, "name", "asc")), ["A Folder", "B Folder", "Lesson 2", "Quiz 10"]);
+  assert.deepEqual(localNames(sortCategoryEntries(local, "updated_at", "desc")), ["A Folder", "B Folder", "Lesson 2", "Quiz 10"]);
+  assert.deepEqual(localNames(sortCategoryEntries(local, "created_at", "asc")), ["B Folder", "A Folder", "Quiz 10", "Lesson 2"]);
+});

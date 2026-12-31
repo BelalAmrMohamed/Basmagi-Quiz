@@ -34,7 +34,9 @@ import {
   moveItemOutOfFolder,
   currentFolderId,
   uploadItemToPlatform,
+  setLocalContainerSort,
 } from "./user-content-folders.js";
+import { createSortSubmenuAction } from "./category-sort-menu.js";
 import { userProfile } from "../../shared/userProfile.js";
 import { LOCK_ICON_SVG, DOWNLOAD_ICON_SVG, EDIT_ICON_SVG, RENAME_ICON_SVG, TRASH_ICON_SVG, MOVE_TO_ICON_SVG } from "./icons.js";
 import {
@@ -513,6 +515,13 @@ export function showUserFolderActionsOverlay(row, triggerBtn) {
     appendSelectOption(menu, closeMenu, id);
     appendEditGroup(menu, closeMenu, reposition, [
       { label: "تغيير العنوان", icon: RENAME_ICON_SVG, onClick: () => renameItem(id, title) },
+      createSortSubmenuAction({
+        sortBy: row.meta?.sort_by,
+        sortDir: row.meta?.sort_dir,
+        closeDropdown: closeMenu,
+        reposition,
+        onChange: (nextSortBy, nextSortDir) => setLocalContainerSort(id, nextSortBy, nextSortDir),
+      }),
     ]);
 
     const contents = JSON.parse(getFromStorage(LIBRARY_KEY, "[]")).filter((r) => r.meta?.parentId === id);

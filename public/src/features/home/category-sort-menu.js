@@ -1,7 +1,7 @@
 // ============================================================================
 // public/src/features/home/category-sort-menu.js
 // Builds the Windows-style nested "الترتيب" submenu placed inside a course or
-// folder's "إدارة" dropdown submenu.
+// folder's "إدارة" (published) or "تعديل" (/my-content) dropdown submenu.
 //   - Fields: الاسم | تاريخ التعديل | تاريخ الإنشاء | النوع
 //   - Divider
 //   - Directions: تصاعدي | تنازلي
@@ -35,11 +35,11 @@ function createSortOptionButton({ label, active, onClick }) {
 }
 
 /**
- * Returns an action descriptor (`{ element }`) compatible with
- * `createActionGroupSubmenu()`'s `actions` array.
+ * Generic Windows-style nested "الترتيب" submenu action (`{ element }`)
+ * compatible with `createActionGroupSubmenu()`'s `actions` array.
  */
-export function createContainerSortSubmenuAction(item, closeDropdown, reposition) {
-  const current = normalizeSortPreference(item?.sort_by, item?.sort_dir);
+export function createSortSubmenuAction({ sortBy, sortDir, onChange, closeDropdown, reposition }) {
+  const current = normalizeSortPreference(sortBy, sortDir);
 
   const container = document.createElement("div");
   container.className = "submenu-container submenu-container--nested";
@@ -61,8 +61,8 @@ export function createContainerSortSubmenuAction(item, closeDropdown, reposition
         active,
         onClick: () => {
           const nextDir = current.sortDir || defaultDirectionForField(field.id);
-          closeDropdown();
-          void updateContainerSort(item, field.id, nextDir);
+          closeDropdown?.();
+          void onChange(field.id, nextDir);
         },
       }),
     );
@@ -80,8 +80,8 @@ export function createContainerSortSubmenuAction(item, closeDropdown, reposition
         active,
         onClick: () => {
           const nextField = current.sortBy || "name";
-          closeDropdown();
-          void updateContainerSort(item, nextField, dir.id);
+          closeDropdown?.();
+          void onChange(nextField, dir.id);
         },
       }),
     );
@@ -135,4 +135,17 @@ export function createContainerSortSubmenuAction(item, closeDropdown, reposition
   container.addEventListener("submenu-close", () => setOpen(false));
 
   return { element: container };
+}
+
+/**
+ * Published (Supabase-backed) course/folder wrapper around `createSortSubmenuAction`.
+ */
+export function createContainerSortSubmenuAction(item, closeDropdown, reposition) {
+  return createSortSubmenuAction({
+    sortBy: item?.sort_by,
+    sortDir: item?.sort_dir,
+    closeDropdown,
+    reposition,
+    onChange: (nextSortBy, nextSortDir) => updateContainerSort(item, nextSortBy, nextSortDir),
+  });
 }

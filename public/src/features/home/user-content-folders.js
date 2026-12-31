@@ -15,6 +15,58 @@ import { openMoveToDialogWithSource } from "./move-to-dialog.js";
 import { getTrashItemCount } from "./user-content-trash.js";
 import { closeAllItemDropdownMenus } from "./item-dropdown-menu.js";
 import { createUserCourseCard } from "./user-course-card.js";
+import {
+  SORT_FIELDS,
+  SORT_DIRECTIONS,
+  normalizeSortPreference,
+  defaultDirectionForField,
+} from "./category-sort.js";
+import { SORT_ICON_SVG, CHECK_ICON_SVG } from "./icons.js";
+
+export const MY_CONTENT_ROOT_SORT_KEY = "bq_my_content_root_sort";
+
+export function userItemSortKind(item) {
+  const t = item?.meta?.type;
+  if (t === "folder" || t === "course") return "folder";
+  if (t === "lesson") return "lesson";
+  if (t === "notebook") return "notebook";
+  if (t === "youtube_video" || t === "youtube_playlist") return "youtube";
+  return "quiz";
+}
+
+export function getLocalContainerSort(userContent, parentId) {
+  if (!parentId) {
+    try {
+      const raw = JSON.parse(getFromStorage(MY_CONTENT_ROOT_SORT_KEY, "null"));
+      return normalizeSortPreference(raw?.sortBy, raw?.sortDir);
+    } catch {
+      return { sortBy: null, sortDir: null };
+    }
+  }
+  const containerItem = (userContent || []).find((r) => (r.id || r.meta?.id) === parentId);
+  return normalizeSortPreference(containerItem?.meta?.sort_by, containerItem?.meta?.sort_dir);
+}
+
+export function setLocalContainerSort(parentId, sortBy, sortDir) {
+  const pref = normalizeSortPreference(sortBy, sortDir);
+  if (!parentId) {
+    setInStorage(MY_CONTENT_ROOT_SORT_KEY, JSON.stringify(pref));
+    showNotification("تم حفظ الترتيب", "تم تحديث ترتيب العناصر في محتواي.", "success");
+    renderUserContentView();
+    return true;
+  }
+  const items = readUserContent();
+  const target = items.find((r) => (r.id || r.meta?.id) === parentId);
+  if (!target) return false;
+  target.meta = { ...(target.meta || {}), sort_by: pref.sortBy, sort_dir: pref.sortDir };
+  if (!saveUserContent(items)) return false;
+  const msg = target.meta?.type === "course"
+    ? "تم تحديث ترتيب العناصر داخل هذه المادة."
+    : "تم تحديث ترتيب العناصر داخل هذا المجلد.";
+  showNotification("تم حفظ الترتيب", msg, "success");
+  renderUserContentView();
+  return true;
+}
 
 // Current navigation state
 export let currentFolderId = null;
@@ -920,6 +972,29 @@ function buildGlobalMenuItems() {
     ]),
   );
 
+  const currentSort = getLocalContainerSort(readUserContent(), currentFolderId);
+  contextMenuEl.appendChild(
+    createSubmenuItem(SORT_ICON_SVG, "الترتيب", [
+      ...SORT_FIELDS.map((field) => ({
+        icon: currentSort.sortBy === field.id ? CHECK_ICON_SVG : `<span style="display:inline-block;width:16px"></span>`,
+        label: field.label,
+        onClick: () => {
+          const nextDir = currentSort.sortDir || defaultDirectionForField(field.id);
+          setLocalContainerSort(currentFolderId, field.id, nextDir);
+        },
+      })),
+      { divider: true },
+      ...SORT_DIRECTIONS.map((dir) => ({
+        icon: currentSort.sortBy !== null && currentSort.sortDir === dir.id ? CHECK_ICON_SVG : `<span style="display:inline-block;width:16px"></span>`,
+        label: dir.label,
+        onClick: () => {
+          const nextField = currentSort.sortBy || "name";
+          setLocalContainerSort(currentFolderId, nextField, dir.id);
+        },
+      })),
+    ]),
+  );
+
   if (isAdminAuthenticated()) {
     contextMenuEl.appendChild(createMenuItem(UPLOAD_FOLDER_SVG, "استيراد مجلد من جهازك", () => uploadFolderForAdmins()));
   }
@@ -1040,6 +1115,12 @@ function createSubmenuItem(iconSvg, label, items) {
     min-width: 160px; flex-direction: column; z-index: 1;
   `;
   items.forEach((it) => {
+    if (it.divider) {
+      const sep = document.createElement("div");
+      sep.style.cssText = "border-top: 1px solid var(--color-border); margin: 4px 0;";
+      sub.appendChild(sep);
+      return;
+    }
     const row = createMenuItem(it.icon, it.label, it.onClick, !!it.isDanger, it.disabledReason || null);
     row.setAttribute("role", "menuitem");
     row.tabIndex = -1; // focusable from the trigger's ArrowLeft/Enter handler

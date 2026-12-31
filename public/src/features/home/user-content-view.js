@@ -48,7 +48,10 @@ import {
   expandSelectionWithDescendants,
   hasSameLevelCollision,
   uploadFolderForAdmins,
+  getLocalContainerSort,
+  userItemSortKind,
 } from "./user-content-folders.js";
+import { sortCategoryEntries } from "./category-sort.js";
 import { openSignInDialog } from "../../components/log-in/sign-in.js";
 import { container, title } from "./dom-refs.js";
 import { createEmptyState } from "./empty-state.js";
@@ -1137,8 +1140,13 @@ export function renderUserContentView() {
     quizzesContainer.addEventListener("dragleave", handleDragLeave);
     quizzesContainer.addEventListener("drop", (e) => handleDrop(e, currentFolderId));
 
-    // Filter userContent based on current folder
-    const currentChildren = getChildren(userContent, currentFolderId);
+    // Filter userContent based on current folder, then apply saved sort order.
+    const localSort = getLocalContainerSort(userContent, currentFolderId);
+    const currentChildren = sortCategoryEntries(
+      getChildren(userContent, currentFolderId).map((item) => ({ kind: userItemSortKind(item), item })),
+      localSort.sortBy,
+      localSort.sortDir,
+    ).map((entry) => entry.item);
 
     // 3. Quiz cards (or empty state) go into quizzesContainer, not container
     if (currentChildren.length === 0) {
