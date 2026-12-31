@@ -159,7 +159,6 @@ body {
 /* ── Body padding shifts with sidebar (RTL: sidebar is on the right) ────── */
 body {
   padding-right: calc(var(--sidebar-collapsed-width) + 16px);
-  transition: padding-right 250ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 body.sidebar-expanded {
@@ -180,7 +179,6 @@ body.sidebar-expanded {
   z-index: var(--z-overlay, 500);
   display: flex;
   flex-direction: column;
-  transition: width 250ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .sidebar.expanded {
@@ -234,11 +232,6 @@ body.sidebar-expanded {
   opacity: 0;
   overflow: hidden;
   pointer-events: none;
-  transition:
-    max-width 250ms cubic-bezier(0.4, 0, 0.2, 1),
-    opacity 150ms ease,
-    min-height 250ms cubic-bezier(0.4, 0, 0.2, 1),
-    padding 250ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .sidebar.expanded .sidebar-header {
@@ -252,11 +245,6 @@ body.sidebar-expanded {
      box; it just guards against ever collapsing shorter than 52px if the
      icon/padding values change later. */
   min-height: 52px;
-  transition:
-    max-width 250ms cubic-bezier(0.4, 0, 0.2, 1),
-    opacity 150ms ease 100ms,
-    min-height 250ms cubic-bezier(0.4, 0, 0.2, 1),
-    padding 250ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .sidebar-brand-link {
@@ -277,7 +265,6 @@ body.sidebar-expanded {
    depends on two different coordinate systems happening to agree. */
 .sidebar-brand-text {
   opacity: 0;
-  transition: opacity 150ms ease;
   font-family: Tajawal, Arial, sans-serif;
   font-size: 14px;
   font-weight: bold;
@@ -287,7 +274,6 @@ body.sidebar-expanded {
 
 .sidebar.expanded .sidebar-brand-text {
   opacity: 1;
-  transition: opacity 150ms ease 100ms;
 }
 
 .sidebar-logo {
@@ -546,9 +532,6 @@ body.sidebar-expanded {
   opacity: 0;
   max-width: 0;
   overflow: hidden;
-  transition:
-    opacity 0s,
-    max-width 0s;
   pointer-events: none;
   flex: 1;
 }
@@ -557,9 +540,6 @@ body.sidebar-expanded {
   opacity: 1;
   max-width: 180px;
   pointer-events: auto;
-  transition:
-    opacity 120ms ease 80ms,
-    max-width 250ms cubic-bezier(0.4, 0, 0.2, 1) 0ms;
 }
 
 .menu-item:hover {
@@ -684,9 +664,6 @@ body.sidebar-expanded {
   overflow: hidden;
   pointer-events: none;
   /* margin: 0; */
-  transition:
-    opacity 0s,
-    max-height 0s;
 }
 
 .sidebar.expanded .sidebar-expanded-only {
@@ -695,9 +672,6 @@ body.sidebar-expanded {
   overflow: visible;
   /* allow theme-selector-btn translateY(-2px) not to clip */
   pointer-events: auto;
-  transition:
-    opacity 150ms ease 100ms,
-    max-height 250ms cubic-bezier(0.4, 0, 0.2, 1) 0ms;
 }
 
 /* ── Items visible only when collapsed (inverse of the above) ───────────── */
@@ -3725,4 +3699,122 @@ html[data-motion="reduced"] .quiz-bulb-menu { animation: none; }
 @media (max-width: 600px) {
   .quiz-bulb { width: 68px; height: 68px; }
   .header-top { gap: 10px; }
+}
+
+/* ============================================================================
+   Sidebar Control Popup & Drag-to-Resize Handle (Desktop)
+   Mirrors the "Collapsible to Icon Rail Sidebar" component in RTL using the
+   platform's theme CSS variables. No transitions for instant response.
+   ============================================================================ */
+.sidebar[data-sidebar-mode="hover"].expanded {
+  box-shadow: -4px 0 20px rgba(0, 0, 0, 0.16);
+}
+
+.sidebar-control-menu {
+  position: fixed;
+  z-index: calc(var(--z-overlay, 500) + 50);
+  min-width: 147px;
+  width: max-content;
+  border-radius: 8px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: var(--shadow-lg, 0 8px 24px rgba(0, 0, 0, 0.22));
+  direction: rtl;
+  font-family: Tajawal, Arial, sans-serif;
+}
+
+.sidebar-control-menu[hidden] {
+  display: none;
+}
+
+.sidebar-control-menu-title {
+  margin: 0;
+  padding: 8px 11px;
+  border-bottom: 1px solid var(--color-border);
+  font-size: 12px;
+  line-height: 17px;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+
+.sidebar-control-menu-list {
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.sidebar-control-menu-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 4px 11px 4px 8px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 17px;
+  text-align: right;
+  white-space: nowrap;
+  cursor: pointer;
+  outline: none;
+}
+
+.sidebar-control-menu-item:hover,
+.sidebar-control-menu-item:focus-visible {
+  background: var(--color-background-secondary);
+}
+
+.sidebar-control-menu-indicator {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 18px;
+  flex-shrink: 0;
+}
+
+.sidebar-control-menu-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: transparent;
+}
+
+.sidebar-control-menu-item[aria-checked="true"] .sidebar-control-menu-dot {
+  background: var(--color-primary, currentColor);
+}
+
+.sidebar-resize-handle {
+  display: none;
+}
+
+@media (min-width: 769px) {
+  .sidebar[data-sidebar-mode="expanded"] .sidebar-resize-handle {
+    display: block;
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: -4px;
+    width: 7px;
+    cursor: col-resize;
+    touch-action: none;
+    outline: none;
+    z-index: 10;
+  }
+
+  .sidebar[data-sidebar-mode="expanded"] .sidebar-resize-handle:hover,
+  .sidebar[data-sidebar-mode="expanded"] .sidebar-resize-handle:focus-visible,
+  body.sidebar-resizing .sidebar-resize-handle {
+    background: color-mix(in srgb, var(--color-primary, #6366f1) 60%, transparent);
+  }
+}
+
+body.sidebar-resizing,
+body.sidebar-resizing * {
+  cursor: col-resize !important;
+  user-select: none !important;
 }

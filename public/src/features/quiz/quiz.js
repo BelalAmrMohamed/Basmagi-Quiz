@@ -14,6 +14,7 @@ initMenuIconDrawing();
 import { LIBRARY_KEY } from "../../shared/library-key.js";
 import { getManifest } from "../../shared/quizManifest.js";
 import { initMenuIconDrawing } from "../../components/side-menu/menu-icon-draw.js";
+import { initSidebarControl } from "../../components/side-menu/sidebar-control.js";
 import { gameEngine } from "../../shared/gameEngine.js";
 import { recordMistakes } from "../../shared/quiz-mistakes.js";
 import { updateReview } from "../../shared/review-schedule.js";
@@ -3315,9 +3316,9 @@ init();
   const animationToggle = document.getElementById("animationToggle");
 
   const MOBILE_BP = 768;
-  const STORAGE_KEY = "sidebar_expanded";
   const FOCUSABLE =
     'a[href], button:not([disabled]), input, [tabindex]:not([tabindex="-1"])';
+  let sidebarController = null;
 
   // ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -3325,8 +3326,16 @@ init();
     return window.innerWidth <= MOBILE_BP;
   }
 
-  /** Apply sidebar expanded/collapsed state on desktop */
+  /** Apply sidebar mode state on desktop via sidebar-control.js */
   function applyDesktopState(expanded) {
+    if (sidebarController) {
+      if (typeof expanded === "boolean") {
+        sidebarController.setMode(expanded ? "expanded" : "collapsed");
+      } else {
+        sidebarController.sync();
+      }
+      return;
+    }
     if (expanded) {
       sidebar.classList.add("expanded");
       document.body.classList.add("sidebar-expanded");
@@ -3461,15 +3470,20 @@ init();
   function init() {
     if (!sidebar) return;
 
+    // Mount desktop sidebar control popup, hover-expand & drag-resize controller.
+    sidebarController = initSidebarControl({
+      sidebar,
+      expandBtn,
+      collapseBtn,
+      isMobile,
+    });
+
     if (isMobile()) {
       // Mobile: sidebar starts hidden
       sidebar.setAttribute("aria-hidden", "true");
       document.body.style.overflow = "";
     } else {
-      // Desktop: restore saved preference
-      const saved = localStorage.getItem(STORAGE_KEY);
-      const expanded = saved === null ? false : saved === "true";
-      applyDesktopState(expanded);
+      // Desktop: sidebarController already synced saved mode & width.
       sidebar.setAttribute("aria-hidden", "false");
     }
 
@@ -3494,25 +3508,9 @@ init();
     setupHoverTooltips();
   }
 
-  // ── Desktop Expand/Collapse Toggles ────────────────────────────────────────
-
-  if (expandBtn) {
-    expandBtn.addEventListener("click", () => {
-      applyDesktopState(true);
-      try {
-        localStorage.setItem(STORAGE_KEY, "true");
-      } catch (_) { }
-    });
-  }
-
-  if (collapseBtn) {
-    collapseBtn.addEventListener("click", () => {
-      applyDesktopState(false);
-      try {
-        localStorage.setItem(STORAGE_KEY, "false");
-      } catch (_) { }
-    });
-  }
+  // ── Desktop Expand/Collapse Triggers ────────────────────────────────────────
+  // Wired by initSidebarControl() inside init() so clicking either
+  // #sidebarExpandBtn or #sidebarCollapseBtn opens the "Sidebar control" popup.
 
   // ── Mobile Hamburger ────────────────────────────────────────────────────────
 
@@ -3751,16 +3749,17 @@ init();
     lastMobile = nowMobile;
 
     if (!nowMobile) {
-      // Switched to desktop — restore preference, remove overlay artefacts
+      // Switched to desktop — restore saved mode, remove overlay artefacts
       backdrop.classList.remove("visible");
       document.body.style.overflow = "";
       sidebar.setAttribute("aria-hidden", "false");
-      const saved = localStorage.getItem(STORAGE_KEY);
-      applyDesktopState(saved === "true");
+      if (sidebarController) sidebarController.sync();
     } else {
       // Switched to mobile — close/reset
+      if (sidebarController) sidebarController.closeMenu({ restoreFocus: false });
       sidebar.classList.remove("expanded");
       document.body.classList.remove("sidebar-expanded");
+      sidebar.removeAttribute("data-sidebar-mode");
       backdrop.classList.remove("visible");
       sidebar.setAttribute("aria-hidden", "true");
       document.body.style.overflow = "";
@@ -3850,9 +3849,6 @@ init();
     themeSectionCollapsedIcon.addEventListener("click", () => {
       if (isMobile()) return; // not shown on mobile anyway (always expanded sheet)
       applyDesktopState(true);
-      try {
-        localStorage.setItem(STORAGE_KEY, "true");
-      } catch (_) { }
     });
   }
 
@@ -3914,9 +3910,6 @@ init();
     quizNavCollapsedIcon.addEventListener("click", () => {
       if (isMobile()) return; // not shown on mobile anyway (always expanded sheet)
       applyDesktopState(true);
-      try {
-        localStorage.setItem(STORAGE_KEY, "true");
-      } catch (_) { }
     });
   }
 

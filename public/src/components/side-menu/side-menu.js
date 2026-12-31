@@ -12,6 +12,7 @@ import { hasStudentHint } from "../../shared/studentAuth.js";
 const isStudentSession = () => hasStudentHint() && !getAdminRoleInfo();
 import { initMenuIconDrawing } from "./menu-icon-draw.js";
 import "./more-menu.js";
+import { initSidebarControl } from "./sidebar-control.js";
 // Admin notification center: un-hides the bell item in the sidebar and wires up the panel.
 import { initNotificationCenter } from "../notification-center/notification-center.js";
 
@@ -118,9 +119,9 @@ initNotificationCenter();
   const moreBtn = document.getElementById("bottomNavMoreBtn"); // mobile-only, opens the sheet
 
   const MOBILE_BP = 768;
-  const STORAGE_KEY = "sidebar_expanded";
   const FOCUSABLE =
     'a[href], button:not([disabled]), input, [tabindex]:not([tabindex="-1"])';
+  let sidebarController = null;
 
   // ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -128,8 +129,16 @@ initNotificationCenter();
     return window.innerWidth <= MOBILE_BP;
   }
 
-  /** Apply sidebar expanded/collapsed state on desktop */
+  /** Apply sidebar mode state on desktop via sidebar-control.js */
   function applyDesktopState(expanded) {
+    if (sidebarController) {
+      if (typeof expanded === "boolean") {
+        sidebarController.setMode(expanded ? "expanded" : "collapsed");
+      } else {
+        sidebarController.sync();
+      }
+      return;
+    }
     if (expanded) {
       sidebar.classList.add("expanded");
       document.body.classList.add("sidebar-expanded");
@@ -355,21 +364,21 @@ initNotificationCenter();
   function init() {
     if (!sidebar) return;
 
+    // Mount desktop sidebar control popup, hover-expand & drag-resize controller.
+    // Both #sidebarExpandBtn and #sidebarCollapseBtn open the "Sidebar control" menu.
+    sidebarController = initSidebarControl({
+      sidebar,
+      expandBtn,
+      collapseBtn,
+      isMobile,
+    });
+
     if (isMobile()) {
       // Mobile: sidebar starts hidden
       sidebar.setAttribute("aria-hidden", "true");
       document.body.style.overflow = "";
     } else {
-      // Desktop: restore saved preference. The expanded/collapsed class and
-      // body.sidebar-expanded were already applied synchronously by the
-      // inline anti-FOUC scripts in <head>/<body> before first paint — this
-      // just brings our own bookkeeping (aria-hidden) in sync with that
-      // already-applied state instead of re-deriving and re-toggling it.
-      const expanded =
-        typeof window.__sidebarExpandedInit === "boolean"
-          ? window.__sidebarExpandedInit
-          : localStorage.getItem(STORAGE_KEY) === "true";
-      applyDesktopState(expanded);
+      // Desktop: sidebarController already synced saved mode & width.
       sidebar.setAttribute("aria-hidden", "false");
     }
 
@@ -490,25 +499,9 @@ initNotificationCenter();
     }
   }
 
-  // ── Desktop Expand/Collapse Toggles ────────────────────────────────────────
-
-  if (expandBtn) {
-    expandBtn.addEventListener("click", () => {
-      applyDesktopState(true);
-      try {
-        localStorage.setItem(STORAGE_KEY, "true");
-      } catch (_) { }
-    });
-  }
-
-  if (collapseBtn) {
-    collapseBtn.addEventListener("click", () => {
-      applyDesktopState(false);
-      try {
-        localStorage.setItem(STORAGE_KEY, "false");
-      } catch (_) { }
-    });
-  }
+  // ── Desktop Expand/Collapse Triggers ────────────────────────────────────────
+  // Wired by initSidebarControl() inside init() so clicking either
+  // #sidebarExpandBtn or #sidebarCollapseBtn opens the "Sidebar control" popup.
 
   // ── Bottom Nav "المزيد" (More) Button ───────────────────────────────────────
   // Opens the same bottom-sheet drawer as the legacy hamburger, containing
@@ -751,20 +744,21 @@ initNotificationCenter();
     lastMobile = nowMobile;
 
     if (!nowMobile) {
-      // Switched to desktop — restore preference, remove overlay artefacts
+      // Switched to desktop — restore saved mode, remove overlay artefacts
       backdrop.classList.remove("visible");
       document.body.style.overflow = "";
       sidebar.setAttribute("aria-hidden", "false");
-      const saved = localStorage.getItem(STORAGE_KEY);
-      applyDesktopState(saved === "true");
+      if (sidebarController) sidebarController.sync();
       if (moreBtn) {
         moreBtn.setAttribute("aria-expanded", "false");
         moreBtn.classList.remove("active");
       }
     } else {
       // Switched to mobile — close/reset
+      if (sidebarController) sidebarController.closeMenu({ restoreFocus: false });
       sidebar.classList.remove("expanded");
       document.body.classList.remove("sidebar-expanded");
+      sidebar.removeAttribute("data-sidebar-mode");
       backdrop.classList.remove("visible");
       sidebar.setAttribute("aria-hidden", "true");
       document.body.style.overflow = "";
@@ -881,9 +875,6 @@ initNotificationCenter();
     themeSectionCollapsedIcon.addEventListener("click", () => {
       if (isMobile()) return; // not shown on mobile anyway (always expanded sheet)
       applyDesktopState(true);
-      try {
-        localStorage.setItem(STORAGE_KEY, "true");
-      } catch (_) { }
     });
   }
 

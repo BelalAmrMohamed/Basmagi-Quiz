@@ -19,8 +19,12 @@ const sidebarMarkup = `
         // specifically so it runs synchronously mid-parse.
         (function () {
             try {
+                var aside = document.currentScript.closest(".sidebar");
+                if (aside && window.__sidebarModeInit) {
+                    aside.dataset.sidebarMode = window.__sidebarModeInit;
+                }
                 if (window.__sidebarExpandedInit) {
-                    document.currentScript.closest(".sidebar").classList.add("expanded");
+                    aside.classList.add("expanded");
                 }
             } catch (e) {
                 console.error("Sidebar expand-state initialization error:", e);
@@ -37,9 +41,9 @@ const sidebarMarkup = `
 
     <!-- Sidebar Logo & Controls -->
     <!-- Collapsed (desktop, minimized rail): icon-only favicon button —
-         hovering reveals expand icon; clicking expands sidebar -->
-    <button class="sidebar-favicon" id="sidebarExpandBtn" type="button" title="توسيع القائمة"
-        aria-label="توسيع القائمة" data-tooltip="توسيع القائمة">
+         hovering reveals expand icon; clicking opens Sidebar control menu -->
+    <button class="sidebar-favicon" id="sidebarExpandBtn" type="button" title="التحكم في الشريط الجانبي"
+        aria-label="التحكم في الشريط الجانبي" aria-haspopup="menu" aria-expanded="false" data-tooltip="التحكم في الشريط الجانبي">
         <img src="./favicon.png" alt="منصة امتحانات بصمجي" class="sidebar-favicon-img">
         <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"
             stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
@@ -58,8 +62,8 @@ const sidebarMarkup = `
                 <span class="sidebar-brand-text">امتحانات بصمجي</span>
             </div>
         </div>
-        <button class="sidebar-collapse-btn" id="sidebarCollapseBtn" type="button" title="طي القائمة"
-            aria-label="طي القائمة" data-tooltip="طي القائمة">
+        <button class="sidebar-collapse-btn" id="sidebarCollapseBtn" type="button" title="التحكم في الشريط الجانبي"
+            aria-label="التحكم في الشريط الجانبي" aria-haspopup="menu" aria-expanded="false" data-tooltip="التحكم في الشريط الجانبي">
             <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none"
                 stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
                 class="lucide lucide-panel-left-icon icon-default" aria-hidden="true">
