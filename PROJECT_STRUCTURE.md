@@ -136,7 +136,7 @@ Run `npm run map` to regenerate this file.
 │       ├── hub.html
 │       └── legal.html
 │
-├── public/ [229.17 MB, 217568 LOC]
+├── public/ [229.17 MB, 217584 LOC]
 │   ├── assets/ [220.65 MB, 5855 LOC]
 │   │   ├── document-pages/ [918.4 KB, 741 LOC]
 │   │   │   ├── chatGPT/ [370.92 KB, 313 LOC]
@@ -499,8 +499,8 @@ Run `npm run map` to regenerate this file.
 │   │       ├── memfs.gz
 │   │       └── sysroot.tar.gz
 │   │
-│   ├── src/ [7.13 MB, 190869 LOC]
-│   │   ├── components/ [1.86 MB, 48787 LOC]
+│   ├── src/ [7.13 MB, 190885 LOC]
+│   │   ├── components/ [1.87 MB, 48803 LOC]
 │   │   │   ├── ai-agent/ [1.35 MB, 33295 LOC]
 │   │   │   │   ├── components/ [109.1 KB, 2555 LOC]
 │   │   │   │   │   └── ... (max depth reached)
@@ -574,7 +574,7 @@ Run `npm run map` to regenerate this file.
 │   │   │   │   ├── report-question.css
 │   │   │   │   └── report-question.js
 │   │   │   │
-│   │   │   ├── side-menu/ [165.33 KB, 5227 LOC]
+│   │   │   ├── side-menu/ [166.02 KB, 5243 LOC]
 │   │   │   │   ├── account-switcher-ui.js
 │   │   │   │   ├── menu-icon-draw.js
 │   │   │   │   ├── more-menu.js
@@ -1510,13 +1510,13 @@ Run `npm run map` to regenerate this file.
 
 | Directory | Lines of Code |
 |-----------|---------------|
-| `public` | 217568 |
+| `public` | 217584 |
 | `runtimes` | 25739 |
 | `api` | 24326 |
 | `supabase` | 20342 |
 | `tests` | 16680 |
 | `scripts` | 10370 |
-| `(root)` | 3056 |
+| `(root)` | 3061 |
 | `docs-src` | 1798 |
 | `docs` | 1132 |
 
@@ -1539,16 +1539,16 @@ Run `npm run map` to regenerate this file.
 
 | Extension | Files | Lines of Code | Size |
 |-----------|-------|---------------|------------|
-| .js | 636 | 178328 | 12.36 MB |
+| .js | 636 | 178340 | 12.36 MB |
 | .ts | 108 | 31796 | 7.9 MB |
-| .css | 76 | 65202 | 2.05 MB |
+| .css | 76 | 65206 | 2.05 MB |
 | .sql | 76 | 4592 | 216.06 KB |
 | .mjs | 55 | 7401 | 464 KB |
 | .html | 42 | 22758 | 1.49 MB |
 | .json | 30 | 1311 | 1.67 MB |
 | .webp | 21 | 3275 | 822.16 KB |
 | .py | 18 | 1567 | 99.03 KB |
-| .md | 12 | 3812 | 206.13 KB |
+| .md | 12 | 3817 | 206.33 KB |
 | .sh | 5 | 176 | 12.96 KB |
 | .txt | 4 | 137 | 9.4 KB |
 | (no extension) | 2 | 66 | 3.25 KB |
@@ -1557,7 +1557,7 @@ Run `npm run map` to regenerate this file.
 | .m | 1 | 75 | 3.37 KB |
 | .toml | 1 | 438 | 16.09 KB |
 | .yml | 1 | 41 | 1.02 KB |
-| **Total** | **1091** | **321011** | **27.28 MB** |
+| **Total** | **1091** | **321032** | **27.28 MB** |
 
 ### Binary / Media Files (Physical Size)
 
