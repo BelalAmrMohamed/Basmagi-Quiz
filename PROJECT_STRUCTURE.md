@@ -136,7 +136,7 @@ Run `npm run map` to regenerate this file.
 │       ├── hub.html
 │       └── legal.html
 │
-├── public/ [229.08 MB, 215542 LOC]
+├── public/ [229.09 MB, 215711 LOC]
 │   ├── assets/ [220.65 MB, 5855 LOC]
 │   │   ├── document-pages/ [918.4 KB, 741 LOC]
 │   │   │   ├── chatGPT/ [370.92 KB, 313 LOC]
@@ -499,10 +499,10 @@ Run `npm run map` to regenerate this file.
 │   │       ├── memfs.gz
 │   │       └── sysroot.tar.gz
 │   │
-│   ├── src/ [7.09 MB, 189634 LOC]
-│   │   ├── components/ [1.85 MB, 48618 LOC]
-│   │   │   ├── ai-agent/ [1.34 MB, 33126 LOC]
-│   │   │   │   ├── components/ [103.91 KB, 2436 LOC]
+│   ├── src/ [7.1 MB, 189803 LOC]
+│   │   ├── components/ [1.86 MB, 48787 LOC]
+│   │   │   ├── ai-agent/ [1.35 MB, 33295 LOC]
+│   │   │   │   ├── components/ [109.1 KB, 2555 LOC]
 │   │   │   │   │   └── ... (max depth reached)
 │   │   │   │   │
 │   │   │   │   ├── core/ [381.48 KB, 8367 LOC]
@@ -1505,7 +1505,7 @@ Run `npm run map` to regenerate this file.
 
 | Directory | Lines of Code |
 |-----------|---------------|
-| `public` | 215542 |
+| `public` | 215711 |
 | `runtimes` | 25739 |
 | `api` | 24326 |
 | `supabase` | 20342 |
@@ -1519,7 +1519,7 @@ Run `npm run map` to regenerate this file.
 
 | File | Lines of Code |
 |------|---------------|
-| `public/src/components/ai-agent/ai-agent.css` | 8422 |
+| `public/src/components/ai-agent/ai-agent.css` | 8466 |
 | `supabase/functions/ai-bot/index.ts` | 7146 |
 | `public/src/features/create-quiz/create-quiz.js` | 5976 |
 | `public/src/features/lesson/lesson.css` | 5087 |
@@ -1534,10 +1534,10 @@ Run `npm run map` to regenerate this file.
 
 | Extension | Files | Lines of Code | Size |
 |-----------|-------|---------------|------------|
-| .js | 635 | 177780 | 12.33 MB |
+| .js | 635 | 177905 | 12.34 MB |
 | .ts | 108 | 31796 | 7.9 MB |
 | .sql | 76 | 4592 | 216.06 KB |
-| .css | 75 | 64515 | 2.03 MB |
+| .css | 75 | 64559 | 2.04 MB |
 | .mjs | 55 | 7400 | 463.95 KB |
 | .html | 41 | 21962 | 1.44 MB |
 | .json | 30 | 1297 | 1.67 MB |
@@ -1552,7 +1552,7 @@ Run `npm run map` to regenerate this file.
 | .m | 1 | 75 | 3.37 KB |
 | .toml | 1 | 438 | 16.09 KB |
 | .yml | 1 | 41 | 1.02 KB |
-| **Total** | **1088** | **318965** | **27.19 MB** |
+| **Total** | **1088** | **319134** | **27.2 MB** |
 
 ### Binary / Media Files (Physical Size)
 
@@ -1573,4 +1573,4 @@ Run `npm run map` to regenerate this file.
 | **Total** | **261** | **213.91 MB** |
 
 **Grand Total Files:** 1349  
-**Total Repository Size:** 241.09 MB
+**Total Repository Size:** 241.1 MB
