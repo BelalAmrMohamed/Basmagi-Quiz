@@ -45,6 +45,7 @@ import {
   renameSharedItem,
   deleteSharedItem,
 } from "./admin-item-actions.js";
+import { createContainerSortSubmenuAction } from "./category-sort-menu.js";
 import {
   MORE_DOTS_ICON_SVG,
   MORE_DOTS_HORIZONTAL_ICON_SVG,
@@ -165,6 +166,7 @@ export function attachCourseActionsMenu(card, course, categoryTree, { showUnsubs
               icon: RENAME_ICON_SVG,
               onClick: () => renameSharedItem(course),
             },
+            createContainerSortSubmenuAction(course, closeMenu, reposition),
             {
               label: "حذف المادة",
               icon: TRASH_ICON_SVG,

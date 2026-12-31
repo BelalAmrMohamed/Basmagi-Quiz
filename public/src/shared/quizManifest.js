@@ -88,12 +88,14 @@ function saveManifestCache({ quizzes, lessons, notebooks, youtube, courses, fold
       // nested shape as well so this cache helper remains migration-safe.
       meta: q.data?.meta || q.meta,
       stats: q.data?.stats || q.stats,
+      created_at: q.created_at || null,
+      synced_at: q.synced_at || null,
     }));
     const payload = JSON.stringify({
       // Lessons were added to the catalog in v2. An older snapshot cannot
       // provide an honest course-level lesson-progress total, so let it miss
       // the cache and fetch a current catalog instead.
-      v: 6, // v5 had no channel avatars; v4 had no YouTube items; v3 snapshots contained quiz password hashes — never restore them
+      v: 7, // v6 had no sort_by/sort_dir or quiz timestamps; v5 had no channel avatars; v4 had no YouTube items
       project: SUPABASE_URL,
       savedAt: new Date().toISOString(),
       quizzes: slimQuizzes,
@@ -241,7 +243,7 @@ async function fetchDbManifest(timeoutMs = MANIFEST_FETCH_TIMEOUT_MS) {
       // Reads the quiz_public view: it carries `password_protected` (boolean)
       // and never the password itself (migration 20261114120000).
       (async () => {
-        const columns = "id, course_id, folder_id, title, meta:data->meta, stats:data->stats";
+        const columns = "id, course_id, folder_id, title, meta:data->meta, stats:data->stats, created_at, synced_at";
         const res = await supabase.from("quiz_public").select(`${columns}, password_protected`).order("created_at", { ascending: true });
         if (!res.error) return res;
         // Migration not applied yet: the old column is still readable. Reduce
@@ -262,14 +264,30 @@ async function fetchDbManifest(timeoutMs = MANIFEST_FETCH_TIMEOUT_MS) {
         if (!withCount.error) return withCount;
         return supabase.from("lesson_public").select(columns).order("created_at", { ascending: true });
       })(),
-      supabase
-        .from("courses")
-        .select("id, name, education_type, college, year, term, created_by, created_at, icon")
-        .order("name", { ascending: true }),
-      supabase
-        .from("folders")
-        .select("id, course_id, name, parent_folder_id, created_by, created_at, icon")
-        .order("name", { ascending: true }),
+      (async () => {
+        const base = "id, name, education_type, college, year, term, created_by, created_at, icon";
+        const withSort = await supabase
+          .from("courses")
+          .select(`${base}, updated_at, sort_by, sort_dir`)
+          .order("name", { ascending: true });
+        if (!withSort.error) return withSort;
+        return supabase
+          .from("courses")
+          .select(base)
+          .order("name", { ascending: true });
+      })(),
+      (async () => {
+        const base = "id, course_id, name, parent_folder_id, created_by, created_at, icon";
+        const withSort = await supabase
+          .from("folders")
+          .select(`${base}, updated_at, sort_by, sort_dir`)
+          .order("name", { ascending: true });
+        if (!withSort.error) return withSort;
+        return supabase
+          .from("folders")
+          .select(base)
+          .order("name", { ascending: true });
+      })(),
       // Metadata only (never `content`): the catalog just needs to list notebooks.
       supabase
         .from("notebook_public")
@@ -344,6 +362,9 @@ async function buildSubjects(quizzes, lessons, courses, folders, notebooks = [],
       education_type: course.education_type,
       created_by: course.created_by || null,
       created_at: course.created_at || null,
+      updated_at: course.updated_at || null,
+      sort_by: course.sort_by || null,
+      sort_dir: course.sort_dir || null,
       quizzes: [],
       lessons: [],
       notebooks: [],
@@ -400,7 +421,9 @@ async function buildSubjects(quizzes, lessons, courses, folders, notebooks = [],
     if (quizMeta.author_email) quizEntry.author_email = quizMeta.author_email;
     if (row.password_protected ?? row.passwordProtected) quizEntry.passwordProtected = true;
     if (quizMeta.source) quizEntry.source = quizMeta.source;
-    if (quizMeta.createdAt) quizEntry.createdAt = quizMeta.createdAt;
+    if (quizMeta.createdAt || row.created_at) quizEntry.createdAt = quizMeta.createdAt || row.created_at;
+    if (row.created_at) quizEntry.created_at = row.created_at;
+    if (row.synced_at) quizEntry.syncedAt = row.synced_at;
 
     subjectEntry.quizzes.push(quizEntry);
   }
@@ -631,6 +654,9 @@ function buildCompatStructures(subjects, folders) {
         source: subject.source,
         ...(subject.created_by && { created_by: subject.created_by }),
         ...(subject.created_at && { created_at: subject.created_at }),
+        ...(subject.updated_at && { updated_at: subject.updated_at }),
+        ...(subject.sort_by && { sort_by: subject.sort_by }),
+        ...(subject.sort_dir && { sort_dir: subject.sort_dir }),
         ...(subject.icon && { icon: subject.icon }),
       };
     }
@@ -665,6 +691,9 @@ function buildCompatStructures(subjects, folders) {
               ...(folderInfo?.parent_folder_id && { parent_folder_id: folderInfo.parent_folder_id }),
               ...(folderInfo?.created_by && { created_by: folderInfo.created_by }),
               ...(folderInfo?.created_at && { created_at: folderInfo.created_at }),
+              ...(folderInfo?.updated_at && { updated_at: folderInfo.updated_at }),
+              ...(folderInfo?.sort_by && { sort_by: folderInfo.sort_by }),
+              ...(folderInfo?.sort_dir && { sort_dir: folderInfo.sort_dir }),
               ...(folderInfo?.icon && { icon: folderInfo.icon }),
             };
             if (!categoryTree[currentParentKey].subcategories.includes(subKey)) {
@@ -682,6 +711,8 @@ function buildCompatStructures(subjects, folders) {
         title: quiz.title,
         education_type: quiz.education_type || subject.education_type,
         createdAt: quiz.createdAt,
+        ...(quiz.created_at && { created_at: quiz.created_at }),
+        ...(quiz.syncedAt && { syncedAt: quiz.syncedAt }),
         category: examCategoryKey,
         questionCount: quiz.questionCount,
         questionTypes: quiz.questionTypes,
@@ -718,6 +749,9 @@ function buildCompatStructures(subjects, folders) {
               ...(folderInfo?.parent_folder_id && { parent_folder_id: folderInfo.parent_folder_id }),
               ...(folderInfo?.created_by && { created_by: folderInfo.created_by }),
               ...(folderInfo?.created_at && { created_at: folderInfo.created_at }),
+              ...(folderInfo?.updated_at && { updated_at: folderInfo.updated_at }),
+              ...(folderInfo?.sort_by && { sort_by: folderInfo.sort_by }),
+              ...(folderInfo?.sort_dir && { sort_dir: folderInfo.sort_dir }),
               ...(folderInfo?.icon && { icon: folderInfo.icon }),
             };
             if (!categoryTree[currentParentKey].subcategories.includes(subKey)) {
@@ -777,6 +811,9 @@ function buildCompatStructures(subjects, folders) {
         parent_folder_id: folderRow.parent_folder_id,
         ...(folderRow.created_by && { created_by: folderRow.created_by }),
         ...(folderRow.created_at && { created_at: folderRow.created_at }),
+        ...(folderRow.updated_at && { updated_at: folderRow.updated_at }),
+        ...(folderRow.sort_by && { sort_by: folderRow.sort_by }),
+        ...(folderRow.sort_dir && { sort_dir: folderRow.sort_dir }),
         ...(folderRow.icon && { icon: folderRow.icon }),
       });
       parentKey = subKey;
