@@ -108,7 +108,7 @@ Run `npm run map` to regenerate this file.
 │   ├── upload-quiz.js
 │   └── user-profile.js
 │
-├── docs/ [51 KB, 1111 LOC]
+├── docs/ [51.99 KB, 1128 LOC]
 │   ├── plans/ [1.49 KB, 17 LOC]
 │   │   ├── ai-agent-on-quiz-page-prompt.md
 │   │   └── Cpp-runtime-PLAN_remaining.md
@@ -1504,9 +1504,9 @@ Run `npm run map` to regenerate this file.
 | `supabase` | 20342 |
 | `tests` | 16680 |
 | `scripts` | 10355 |
-| `(root)` | 3048 |
+| `(root)` | 3049 |
 | `docs-src` | 1793 |
-| `docs` | 1111 |
+| `docs` | 1128 |
 
 ### Top 10 Largest Code Files
 
@@ -1536,7 +1536,7 @@ Run `npm run map` to regenerate this file.
 | .json | 30 | 1297 | 1.67 MB |
 | .webp | 21 | 3275 | 822.16 KB |
 | .py | 18 | 1567 | 99.03 KB |
-| .md | 12 | 3783 | 204.55 KB |
+| .md | 12 | 3801 | 205.57 KB |
 | .sh | 5 | 176 | 12.96 KB |
 | .txt | 4 | 137 | 9.4 KB |
 | (no extension) | 2 | 66 | 3.25 KB |
@@ -1545,7 +1545,7 @@ Run `npm run map` to regenerate this file.
 | .m | 1 | 75 | 3.37 KB |
 | .toml | 1 | 438 | 16.09 KB |
 | .yml | 1 | 41 | 1.02 KB |
-| **Total** | **1088** | **318687** | **27.17 MB** |
+| **Total** | **1088** | **318705** | **27.17 MB** |
 
 ### Binary / Media Files (Physical Size)
 

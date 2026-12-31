@@ -158,7 +158,23 @@ fall back to Piston only when `PISTON_TOKEN` is configured (Rust uses Wandbox
 only). When `PISTON_TOKEN` is unset, `runProviders()` reports
 `Piston: not configured (set PISTON_TOKEN)`.
 
-To configure it in Supabase (PowerShell):
+Confirmed via `supabase secrets list`: `PISTON_TOKEN` is **not set** in
+production Supabase secrets. `IP_SALT`, `WANDBOX_COMPILER`, and
+`WANDBOX_RUST_COMPILER` are also not set (`cpp-run` falls back to
+`SUPABASE_SERVICE_ROLE_KEY`, which is set, and defaults to `gcc-head` /
+`rust-1.100.0`).
+
+To configure `PISTON_TOKEN` in Supabase (PowerShell):
 ```shell
 supabase secrets set PISTON_TOKEN="your-piston-token"
 ```
+
+## Deployed Supabase Edge Functions (confirmed via `supabase functions list`)
+
+All 10 deployed functions are `ACTIVE`:
+- `verify_jwt: true`: `cpp-run`
+- `verify_jwt: false`: `ai-bot`, `ai-chat`, `ai-usage`, `college-quiz`, `mcp`, `pulse`, `track`, `upload-quiz`, `youtube`
+
+Confirmed via `supabase secrets list`: for AI agent platform keys,
+`AI_AGENT_GOOGLE_KEYS` is set; `AI_AGENT_DEEPSEEK_KEYS` and
+`AI_AGENT_CLAUDE_KEYS` are not set in Supabase secrets.
