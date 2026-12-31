@@ -740,7 +740,21 @@ export function questionItems(b: any, lang: Lang): { r: RawItem; pause?: number 
 // ---------------------------------------------------------------- storyboard
 export type LessonRow = { id: string; slug?: string | null; title: string; description?: string | null; content: any; password_protected?: boolean };
 
-export function buildStoryboard(lesson: LessonRow, o: VideoOpts, parse: KatexParse): { error?: string; storyboard?: any; warnings?: string[] } {
+function buildLessonParts(lesson: LessonRow, o: VideoOpts, parse: KatexParse): {
+  error?: string;
+  parts?: Scene[][];
+  pagesAt?: number[];
+  scenes?: Scene[];
+  lang?: Lang;
+  mathLang?: Lang;
+  type?: string;
+  q?: any;
+  warnings?: string[];
+  voice?: string;
+  audio?: any;
+  youtube?: any;
+  skipped?: any[];
+} {
   if (lesson.password_protected) return { error: "protected" };
   const sections: any[] = Array.isArray(lesson.content?.sections) ? lesson.content.sections : [];
   if (!sections.length) return { error: "empty" };
@@ -828,9 +842,6 @@ export function buildStoryboard(lesson: LessonRow, o: VideoOpts, parse: KatexPar
     if (parts[parts.length - 1].length && pw + w > PART_WORDS_LANG) { parts.push([]); pw = 0; }
     parts[parts.length - 1].push(sc); pw += w;
   }
-  const part = Math.max(1, o.part || 1);
-  const pageBase = part > 1 && part <= parts.length ? pagesAt[scenes.indexOf(parts[part - 1][0])] || 0 : 0;
-  if (part > parts.length) return { error: `part ${part} does not exist; the lesson has ${parts.length} part(s)` };
   const q = QUALITIES[o.quality || "720p30"] || QUALITIES["720p30"];
   const warnings: string[] = [];
   let voice = "offline", audio: any = null;
@@ -857,22 +868,43 @@ export function buildStoryboard(lesson: LessonRow, o: VideoOpts, parse: KatexPar
       estimatedMinutes: Math.max(1, Math.round(totalWords * secPerWord(lang) / 60)),
     };
   }
-  const storyboard = {
+  return { parts, pagesAt, scenes, lang, mathLang, type, q, warnings, voice, audio, youtube, skipped };
+}
+
+function makePartStoryboard(built: ReturnType<typeof buildLessonParts>, lesson: LessonRow, o: VideoOpts, partIndex: number) {
+  const parts = built.parts!;
+  const pageBase = partIndex > 1 && partIndex <= parts.length ? built.pagesAt![built.scenes!.indexOf(parts[partIndex - 1][0])] || 0 : 0;
+  return {
     v: 2,
-    lesson: { id: lesson.id, title: lesson.title, lang, type, url: o.url || "" },
-    ...(youtube ? { youtube } : {}),
-    part: { i: part, n: parts.length, pageBase },
+    lesson: { id: lesson.id, title: lesson.title, lang: built.lang, type: built.type, url: o.url || "" },
+    ...(built.youtube ? { youtube: built.youtube } : {}),
+    part: { i: partIndex, n: parts.length, pageBase },
     bgImages: o.bgImages || {},
-    video: q,
+    video: built.q,
     backend: o.backend === "manim" ? "manim" : "chromium",
     writing: cleanWriting(o.writing),
-    voice,
-    mathLang,
-    scenes: parts[part - 1],
-    audio,
-    skipped,
+    voice: built.voice,
+    mathLang: built.mathLang,
+    scenes: parts[partIndex - 1],
+    audio: built.audio,
+    skipped: built.skipped,
   };
-  return { storyboard, warnings };
+}
+
+export function buildStoryboard(lesson: LessonRow, o: VideoOpts, parse: KatexParse): { error?: string; storyboard?: any; warnings?: string[] } {
+  const built = buildLessonParts(lesson, o, parse);
+  if (built.error) return { error: built.error };
+  const part = Math.max(1, o.part || 1);
+  if (part > built.parts!.length) return { error: `part ${part} does not exist; the lesson has ${built.parts!.length} part(s)` };
+  return { storyboard: makePartStoryboard(built, lesson, o, part), warnings: built.warnings };
+}
+
+/** Builds every part's storyboard in a SINGLE pass (avoids re-parsing KaTeX/markdown N times on long lessons). */
+export function buildAllStoryboards(lesson: LessonRow, o: VideoOpts, parse: KatexParse): { error?: string; storyboards?: any[]; warnings?: string[] } {
+  const built = buildLessonParts(lesson, o, parse);
+  if (built.error) return { error: built.error };
+  const storyboards = built.parts!.map((_, idx) => makePartStoryboard(built, lesson, o, idx + 1));
+  return { storyboards, warnings: built.warnings };
 }
 
 // ---------------------------------------------------------------- tool output (pure; the kit is passed in)

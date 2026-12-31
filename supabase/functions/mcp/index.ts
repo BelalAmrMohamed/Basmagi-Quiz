@@ -65,7 +65,7 @@ import {
   sanitizeAssetName, sniffImageMime, signUploadToken, verifyUploadToken, safeFetchUrl, driveDirectUrl,
 } from "./draft-assets-lib.ts";
 
-import { allPartsBlocker, buildStoryboard, cleanBgImages, cleanHandle, cleanPronounce, cleanYoutube, formatAllPartsResult, formatVideoResult, formatVoiceScript, voiceScriptBody, voiceSegments } from "./video-engine.ts";
+import { allPartsBlocker, buildAllStoryboards, buildStoryboard, cleanBgImages, cleanHandle, cleanPronounce, cleanYoutube, formatAllPartsResult, formatVideoResult, formatVoiceScript, voiceScriptBody, voiceSegments } from "./video-engine.ts";
 import { KIT_FILES, KIT_HASHES, KIT_VERSION } from "./video-kit.ts";
 import { formatPromptsText, getPrompt, listPrompts } from "./prompts.ts";
 import { parseYoutubeInput, YOUTUBE_LIMITS, isValidVideoId, parseIsoDuration } from "./youtube-rules.js";
@@ -1470,6 +1470,89 @@ async function publishStoryboards(files: Record<string, unknown>): Promise<{ map
   } catch (e) { return { why: `storyboard upload failed (${(e as any)?.message || e}); the storyboard is written inline instead.` }; }
 }
 
+function buildVoiceScriptsResponse(data: any, opts: any, format: "txt" | "segments", pronMap: Record<string, string>): Response {
+  const all = buildAllStoryboards(data, opts, (katex as any).__parse);
+  if (all.error === "empty") {
+    return new Response(JSON.stringify({ error: "empty", message: "لا توجد أقسام في هذا الدرس." }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+  }
+  if (all.error || !all.storyboards?.length) {
+    return new Response(JSON.stringify({ error: "build_failed", message: all.error || "Failed to build voice script." }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+  }
+  const sbs = all.storyboards;
+  const parts = sbs.map((sb) => {
+    const segs = voiceSegments(sb);
+    const totalSec = segs.reduce((a, s) => a + s.sec, 0);
+    return {
+      part: sb.part.i,
+      filename: `part${sb.part.i}.txt`,
+      segmentCount: segs.length,
+      estimatedMinutes: Math.round(totalSec / 6) / 10,
+      text: format === "segments" ? formatVoiceScript(sb, "segments") : voiceScriptBody(sb),
+      raw: formatVoiceScript(sb, format),
+    };
+  });
+  const totalMinutes = Math.round(parts.reduce((a, p) => a + p.estimatedMinutes, 0) * 10) / 10;
+  return new Response(
+    JSON.stringify({
+      lessonId: data.id || "",
+      slug: data.slug || null,
+      title: data.title,
+      language: sbs[0].lesson.lang,
+      mathLang: opts.mathLang,
+      partCount: parts.length,
+      totalMinutes,
+      pronounce: pronMap,
+      parts,
+    }),
+    { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } },
+  );
+}
+
+async function handleVoiceScriptsPostRequest(req: Request, clientIp: string): Promise<Response> {
+  const rl = checkRateLimit("voice-scripts", clientIp, 30, 60_000);
+  if (!rl.allowed) {
+    return new Response(
+      JSON.stringify({ error: "rate_limited", message: `Rate limit exceeded. Retry after ${rl.retryAfterSec}s.` }),
+      { status: 429, headers: { ...corsHeaders, "Retry-After": String(rl.retryAfterSec), "Content-Type": "application/json" } },
+    );
+  }
+  let body: any = null;
+  try { body = await req.json(); } catch { body = null; }
+  if (!body || !body.content || !Array.isArray(body.content.sections) || !body.content.sections.length) {
+    return new Response(
+      JSON.stringify({ error: "empty", message: "لا توجد أقسام في هذا الدرس." }),
+      { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+    );
+  }
+  const language = typeof body.language === "string" && body.language.trim() ? body.language.trim() : "auto";
+  const mathLang = body.mathLang === "ar" ? "ar" : "en";
+  const includeHidden = body.includeHidden !== false;
+  const format = body.format === "segments" ? "segments" : "txt";
+  const pron = cleanPronounce(body.pronounce);
+  const data = {
+    id: String(body.id || "user-lesson").slice(0, 120),
+    slug: null,
+    title: String(body.title || "درس بدون عنوان").slice(0, 300),
+    description: typeof body.description === "string" ? body.description.slice(0, 4000) : "",
+    content: body.content,
+    password_protected: false,
+  };
+  const opts = {
+    part: 1,
+    lessonType: "auto",
+    language,
+    mathLang,
+    includeHidden,
+    quality: "720p30",
+    backend: "chromium",
+    voice: "external",
+    pronounce: pron.map,
+    courseName: "",
+    url: "",
+  };
+  return buildVoiceScriptsResponse(data, opts, format, pron.map);
+}
+
 async function handleVoiceScriptsRequest(lessonIdRaw: string, url: URL, clientIp: string): Promise<Response> {
   const rl = checkRateLimit("voice-scripts", clientIp, 30, 60_000);
   if (!rl.allowed) {
@@ -1522,45 +1605,7 @@ async function handleVoiceScriptsRequest(lessonIdRaw: string, url: URL, clientIp
     courseName,
     url: `https://basmagi-quiz.vercel.app/lesson/${data.slug || data.id}`,
   };
-  const first = buildStoryboard(data, opts, (katex as any).__parse);
-  if (first.error === "empty") {
-    return new Response(JSON.stringify({ error: "empty", message: "لا توجد أقسام في هذا الدرس." }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
-  }
-  if (first.error || !first.storyboard) {
-    return new Response(JSON.stringify({ error: "build_failed", message: first.error || "Failed to build voice script." }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
-  }
-  const sbs = [first.storyboard];
-  for (let p = 2; p <= first.storyboard.part.n; p++) {
-    const rp = buildStoryboard(data, { ...opts, part: p }, (katex as any).__parse);
-    if (rp.storyboard) sbs.push(rp.storyboard);
-  }
-  const parts = sbs.map((sb) => {
-    const segs = voiceSegments(sb);
-    const totalSec = segs.reduce((a, s) => a + s.sec, 0);
-    return {
-      part: sb.part.i,
-      filename: `part${sb.part.i}.txt`,
-      segmentCount: segs.length,
-      estimatedMinutes: Math.round(totalSec / 6) / 10,
-      text: format === "segments" ? formatVoiceScript(sb, "segments") : voiceScriptBody(sb),
-      raw: formatVoiceScript(sb, format),
-    };
-  });
-  const totalMinutes = Math.round(parts.reduce((a, p) => a + p.estimatedMinutes, 0) * 10) / 10;
-  return new Response(
-    JSON.stringify({
-      lessonId: data.id,
-      slug: data.slug || null,
-      title: data.title,
-      language: first.storyboard.lesson.lang,
-      mathLang,
-      partCount: parts.length,
-      totalMinutes,
-      pronounce: pron.map,
-      parts,
-    }),
-    { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } },
-  );
+  return buildVoiceScriptsResponse(data, opts, format, pron.map);
 }
 
 async function handleCreateLessonVideo(args: any) {
@@ -1597,43 +1642,48 @@ async function handleCreateLessonVideo(args: any) {
     writing: args?.writing, pronounce: pron.map, voice: String(args?.voice || "offline"), audioBase: Deno.env.get("VIDEO_AUDIO_BASE") || "", audioExt: Deno.env.get("VIDEO_AUDIO_EXT") || "mp3",
     courseName, url, youtube,
   };
+  if (args?.voice_script === true && args?.all_parts === true) {
+    const fmt = args?.voice_script_format === "txt" ? "txt" : "segments";
+    const all = buildAllStoryboards(data, opts, (katex as any).__parse);
+    if (all.error === "empty") return `# ${data.title}\n\nلا توجد أقسام في هذا الدرس.\nرابط الدرس: ${url}`;
+    if (all.error || !all.storyboards?.length) return `تعذر إنشاء الفيديو: ${all.error || "empty"}`;
+    return all.storyboards.map((sb) => formatVoiceScript(sb, fmt)).join("\n\n---\n\n");
+  }
+  if (args?.all_parts === true && args?.voice_script !== true) {
+    const all = buildAllStoryboards(data, opts, (katex as any).__parse);
+    if (all.error === "empty") return `# ${data.title}\n\nلا توجد أقسام في هذا الدرس.\nرابط الدرس: ${url}`;
+    if (all.error || !all.storyboards?.length) return `تعذر إنشاء الفيديو: ${all.error || "empty"}`;
+    const sbs = all.storyboards;
+    const n = sbs.length;
+    const first = sbs[0];
+    if (n > 1) {
+      let why = allPartsBlocker(n, first.voice, sbs.reduce((a, sb) => a + JSON.stringify(sb).length, 0));
+      if (!why) {
+        const kit = args?.include_kit === false ? null : KIT_FILES;
+        const src = { base: Deno.env.get("VIDEO_KIT_BASE") || "", hashes: KIT_HASHES, version: KIT_VERSION, inline: args?.kit_inline === true };
+        const pub = args?.storyboard_inline === true ? {} : await publishStoryboards(Object.fromEntries(sbs.map((sb, k) => [`storyboard_${k + 1}.json`, sb])));
+        if (pub.why) warnings.push(pub.why);
+        return formatAllPartsResult(sbs, kit, [...warnings, ...(all.warnings || [])], { ...src, storyboards: pub.map });
+      }
+      warnings.push(why);
+    }
+    const reqPart = Math.max(1, Math.min(n, Number(args?.part) || 1));
+    const sb = sbs[reqPart - 1];
+    const kit = args?.include_kit === false ? null : KIT_FILES;
+    const src = { base: Deno.env.get("VIDEO_KIT_BASE") || "", hashes: KIT_HASHES, version: KIT_VERSION, inline: args?.kit_inline === true };
+    const pub1 = args?.storyboard_inline === true ? {} : await publishStoryboards({ "storyboard.json": sb });
+    if (pub1.why) warnings.push(pub1.why);
+    return formatVideoResult(sb, kit, [...warnings, ...(all.warnings || [])], { ...src, storyboards: pub1.map });
+  }
   const r = buildStoryboard(data, opts, (katex as any).__parse);
   if (r.error === "empty") return `# ${data.title}\n\nلا توجد أقسام في هذا الدرس.\nرابط الدرس: ${url}`;
   if (r.error) return `تعذر إنشاء الفيديو: ${r.error}`;
   if (args?.voice_script === true) {
     const fmt = args?.voice_script_format === "txt" ? "txt" : "segments";
-    const first = r.storyboard;
-    if (args?.all_parts !== true || first.part.n <= 1) return formatVoiceScript(first, fmt);
-    const out = [formatVoiceScript(first, fmt)];
-    for (let p = first.part.i === 1 ? 2 : 1; p <= first.part.n; p++) {
-      if (p === first.part.i) continue;
-      const rp = buildStoryboard(data, { ...opts, part: p }, (katex as any).__parse);
-      if (rp.storyboard) out.push(formatVoiceScript(rp.storyboard, fmt));
-    }
-    return out.join("\n\n---\n\n");
+    return formatVoiceScript(r.storyboard, fmt);
   }
   const kit = args?.include_kit === false ? null : KIT_FILES;
   const src = { base: Deno.env.get("VIDEO_KIT_BASE") || "", hashes: KIT_HASHES, version: KIT_VERSION, inline: args?.kit_inline === true };
-  if (args?.all_parts === true && r.storyboard.part.n > 1) {
-    // render mode for the whole lesson: every storyboard in one block + run_all.sh (offline voice only; the size limits keep the tool output small)
-    const n = r.storyboard.part.n;
-    let why = allPartsBlocker(n, r.storyboard.voice);
-    const sbs: any[] = [];
-    if (!why) {
-      for (let p = 1; p <= n; p++) {
-        const rp = p === r.storyboard.part.i ? r : buildStoryboard(data, { ...opts, part: p }, (katex as any).__parse);
-        if (!rp.storyboard) { why = `all_parts=true: part ${p} could not be built (${rp.error}); showing the requested part only.`; break; }
-        sbs.push(rp.storyboard);
-      }
-    }
-    if (!why) why = allPartsBlocker(n, r.storyboard.voice, sbs.reduce((a, sb) => a + JSON.stringify(sb).length, 0));
-    if (!why) {
-      const pub = args?.storyboard_inline === true ? {} : await publishStoryboards(Object.fromEntries(sbs.map((sb, k) => [`storyboard_${k + 1}.json`, sb])));
-      if (pub.why) warnings.push(pub.why);
-      return formatAllPartsResult(sbs, kit, [...warnings, ...(r.warnings || [])], { ...src, storyboards: pub.map });
-    }
-    warnings.push(why);
-  }
   const pub1 = args?.storyboard_inline === true ? {} : await publishStoryboards({ "storyboard.json": r.storyboard });
   if (pub1.why) warnings.push(pub1.why);
   return formatVideoResult(r.storyboard, kit, [...warnings, ...(r.warnings || [])], { ...src, storyboards: pub1.map });
@@ -2441,6 +2491,7 @@ Deno.serve(async (req: Request) => {
   {
     const u = new URL(req.url);
     if ((req.method === "PUT" || req.method === "POST") && /\/upload\/?$/.test(u.pathname)) return await handleUploadPut(req, clientIp);
+    if (req.method === "POST" && /\/voice-scripts\/?$/.test(u.pathname)) return await handleVoiceScriptsPostRequest(req, clientIp);
     if (req.method === "DELETE") {
       const dm = u.pathname.match(/\/draft\/([^/]+)\/?$/);
       if (dm) return await handleDraftDelete(dm[1]);
