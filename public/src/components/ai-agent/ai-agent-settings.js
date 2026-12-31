@@ -410,6 +410,8 @@ export function createSettingsPanel(options = {}) {
 
   function setStatus(node, text, kind = "") {
     node.className = `ai-set-status${kind ? ` ai-set-status--${kind}` : ""}`;
+    if (kind === "loading") node.setAttribute("aria-busy", "true");
+    else node.removeAttribute("aria-busy");
     node.textContent = text;
   }
   const currentProvider = () => providerRow.querySelector("input:checked")?.value || getSelectedProvider();
@@ -462,7 +464,7 @@ export function createSettingsPanel(options = {}) {
     const key = keyInput.value.trim();
     if (!key) { setStatus(keyStatus, "أدخل مفتاحًا أولًا", "error"); return; }
     testKeyBtn.disabled = true;
-    setStatus(keyStatus, "جارٍ اختبار المفتاح…");
+    setStatus(keyStatus, "جارٍ اختبار المفتاح…", "loading");
     try {
       const res = await fetch(apiUrl("/api/ai-agent/chat"), {
         method: "POST",
