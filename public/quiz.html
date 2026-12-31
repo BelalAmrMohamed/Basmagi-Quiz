@@ -167,7 +167,9 @@
             </svg>
         </button>
 
-        <div class="stats-content">
+        <button type="button" class="stats-content stats-dropdown-trigger" id="statsDropdownTrigger"
+            aria-haspopup="dialog" aria-expanded="false" aria-controls="statsDropdownPanel"
+            title="عرض تفاصيل الإحصائيات والتقدم">
             <div class="stat-item">
                 <span class="stat-icon"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"
                         viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
@@ -199,7 +201,7 @@
                     </svg></span>
                 <span class="stat-value" id="statStreak">0 day</span>
             </div>
-        </div>
+        </button>
     </div>
 
     <!-- Backdrop (mobile overlay) -->

@@ -182,9 +182,31 @@ export function initSidebarControl({
     resizeHandle.setAttribute("aria-valuenow", String(width));
   }
 
+  function hasExternalOpenPopup() {
+    const profileDropdown = document.getElementById("sideMenuProfileDropdown");
+    if (profileDropdown && profileDropdown.classList.contains("open")) {
+      return true;
+    }
+    const moreMenu = document.getElementById("sideMenuMore");
+    if (moreMenu && !moreMenu.hidden) {
+      return true;
+    }
+    const notificationPanel = document.getElementById("notificationCenterPanel");
+    if (notificationPanel && !notificationPanel.hidden) {
+      return true;
+    }
+    return false;
+  }
+
   function isOpen() {
-    // While the menu is open the sidebar keeps the size it had when the menu opened.
-    return mode === "expanded" || (mode === "hover" && (menuOpen ? frozen : hover));
+    // While the control menu is open the sidebar keeps the size it had when the menu opened.
+    // While any sidebar submenu/dropdown is open (profile, More, notifications), hold hover-expanded state.
+    if (mode === "expanded") return true;
+    if (mode === "hover") {
+      if (menuOpen) return frozen;
+      return hover || hasExternalOpenPopup();
+    }
+    return false;
   }
 
   function hideHoverTooltip() {
@@ -316,6 +338,7 @@ export function initSidebarControl({
 
   sidebar.addEventListener("pointerleave", () => {
     if (isMobile()) return;
+    watchKnownPopups();
     if (hover) {
       hover = false;
       if (mode === "hover" && !menuOpen) sync();
@@ -391,6 +414,36 @@ export function initSidebarControl({
       positionMenu(activeTrigger);
     }
   });
+
+  // ── Hold open while any external sidebar popup is open ───────────────────
+  const popupObserver = new MutationObserver(() => {
+    if (isMobile() || mode !== "hover" || menuOpen) return;
+    sync();
+  });
+
+  const observedPopups = new WeakSet();
+  function watchPopup(el) {
+    if (!el || observedPopups.has(el)) return;
+    observedPopups.add(el);
+    popupObserver.observe(el, {
+      attributes: true,
+      attributeFilter: ["class", "hidden"],
+    });
+  }
+
+  function watchKnownPopups() {
+    watchPopup(document.getElementById("sideMenuProfileDropdown"));
+    watchPopup(document.getElementById("sideMenuMore"));
+    watchPopup(document.getElementById("notificationCenterPanel"));
+  }
+
+  watchKnownPopups();
+
+  // Catch lazily created or body-reparented popups (notification panel, More menu).
+  const bodyObserver = new MutationObserver(() => {
+    watchKnownPopups();
+  });
+  bodyObserver.observe(document.body, { childList: true });
 
   // Initial paint sync
   sync();

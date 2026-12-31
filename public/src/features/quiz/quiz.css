@@ -4,6 +4,10 @@
    CSS variables at themes.css 
    ========================================================================== */
 
+:root {
+  --stats-bar-height: 50px; 
+}
+
 /* ─── 1. Global Resets & Foundations ────────────────────────────────────── */
 * {
   margin: 0;
@@ -31,24 +35,23 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   min-height: 100vh;
-  /*
-   * PROTECT GLOBAL SIDEBAR: DO NOT use padding shorthand here.
-   * It would override padding-right set by side-menu.css (80px for collapsed sidebar).
-   * Set only the three sides owned by this layout view.
-   */
-  padding-top: 40px;
-  padding-bottom: 40px;
-  padding-left: 24px;
+  padding-top: calc(var(--stats-bar-height) + 16px);
+  padding-right: calc(var(--sidebar-collapsed-width) + 16px);
+  padding-bottom: 16px;
+  padding-left: 16px;
   /* Physical left side opposite the sidebar */
   position: relative;
   overflow-x: hidden;
+}
+
+body.sidebar-expanded {
+  padding-right: calc(var(--sidebar-expanded-width) + 16px);
 }
 
 /* ─── 2. Container Layout ───────────────────────────────────────────────── */
 .container {
   max-width: 1000px;
   margin: 0 auto;
-  margin-top: 50px;
   position: relative;
   z-index: 1;
 }
@@ -59,7 +62,7 @@ body {
   top: 0;
   left: 0;
   right: 0;
-  height: 50px;
+  height: var(--stats-bar-height);
   border-bottom: 1px solid var(--color-border);
   display: flex;
   align-items: center;
@@ -156,15 +159,6 @@ body {
    sheet with backdrop. Layout/behavior is unchanged from the previous
    shared-sidebar implementation — only the source of these rules changed.
    ============================================================================ */
-/* ── Body padding shifts with sidebar (RTL: sidebar is on the right) ────── */
-body {
-  padding-right: calc(var(--sidebar-collapsed-width) + 16px);
-}
-
-body.sidebar-expanded {
-  padding-right: calc(var(--sidebar-expanded-width) + 16px);
-}
-
 /* ── Sidebar Panel ────────────────────────────────────────────────────────── */
 .sidebar {
   position: fixed;
@@ -3847,4 +3841,261 @@ body.sidebar-resizing * {
 body.sidebar-resizing .sidebar,
 body.sidebar-resizing .sidebar * {
   transition: none !important;
+}
+
+/* ============================================================================
+   Quiz Top Stats Dropdown (.stats-content)
+   Floating RTL card on desktop, compact bottom sheet on <=768px.
+   ============================================================================ */
+.stats-dropdown-trigger {
+  flex: 0 1 auto;
+  width: fit-content;
+  max-width: 100%;
+  margin-right: auto;
+  margin-left: 0;
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  padding: 6px 10px;
+  border-radius: 10px;
+  cursor: pointer;
+  text-align: inherit;
+  transition: background-color var(--hover-color) ease, border-color var(--hover-color) ease;
+}
+
+.stats-dropdown-trigger:hover,
+.stats-dropdown-trigger:focus-visible,
+.stats-dropdown-trigger[aria-expanded="true"] {
+  background: var(--color-background-secondary);
+  border-color: var(--color-border);
+  outline: none;
+}
+
+.stats-dropdown-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--z-overlay, 500) + 55);
+  background: rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(2px);
+}
+
+.stats-dropdown-backdrop[hidden],
+.stats-dropdown-panel[hidden] {
+  display: none;
+}
+
+.stats-dropdown-panel {
+  position: fixed;
+  z-index: calc(var(--z-overlay, 500) + 60);
+  width: min(310px, calc(100vw - 16px));
+  max-height: calc(100vh - 24px);
+  overflow-y: auto;
+  border-radius: 12px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: var(--shadow-lg, 0 12px 32px rgba(0, 0, 0, 0.25));
+  padding: 14px;
+  direction: rtl;
+  font-family: Tajawal, Arial, sans-serif;
+}
+
+.stats-dd-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.stats-dd-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.stats-dd-eyebrow {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--color-primary);
+}
+
+.stats-dd-title {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.stats-dd-close {
+  border: none;
+  background: transparent;
+  color: var(--color-text-secondary);
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  font-size: 1.25rem;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.stats-dd-close:hover,
+.stats-dd-close:focus-visible {
+  background: var(--color-background-secondary);
+  color: var(--color-text);
+  outline: none;
+}
+
+.stats-dd-xp {
+  margin-bottom: 12px;
+}
+
+.stats-dd-xp-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.76rem;
+  color: var(--color-text-secondary);
+  margin-bottom: 6px;
+}
+
+.stats-dd-xp-track {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--color-background-secondary);
+  overflow: hidden;
+}
+
+.stats-dd-xp-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-primary);
+}
+
+.stats-dd-xp-note {
+  margin: 6px 0 0;
+  font-size: 0.74rem;
+  color: var(--color-text-secondary);
+}
+
+.stats-dd-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.stats-dd-card {
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  padding: 8px 10px;
+  background: var(--color-background-secondary);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.stats-dd-card-label {
+  font-size: 0.7rem;
+  color: var(--color-text-secondary);
+}
+
+.stats-dd-card-value {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.stats-dd-card-sub {
+  font-size: 0.68rem;
+  color: var(--color-text-secondary);
+}
+
+.stats-dd-section {
+  border-top: 1px solid var(--color-border);
+  padding-top: 10px;
+  margin-top: 10px;
+}
+
+.stats-dd-section-title {
+  margin: 0 0 6px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--color-text-secondary);
+}
+
+.stats-dd-quiz-text {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--color-text);
+}
+
+.stats-dd-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.stats-dd-badge-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.74rem;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: var(--color-background-secondary);
+  border: 1px solid var(--color-border);
+  color: var(--color-text);
+}
+
+.stats-dd-footer {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--color-border);
+}
+
+.stats-dd-user {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.stats-dd-user-avatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+  border: 1px solid var(--color-border);
+}
+
+.stats-dd-user-avatar-fallback {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-background-secondary);
+  color: var(--color-text-secondary);
+}
+
+.stats-dd-user-name {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--color-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 768px) {
+  .stats-dropdown-panel {
+    inset: auto 0 0 0;
+    width: 100%;
+    max-height: 80vh;
+    border-radius: 16px 16px 0 0;
+    padding: 16px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+  }
 }

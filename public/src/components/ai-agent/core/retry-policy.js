@@ -41,8 +41,6 @@ export function autoRetryDelayMs(attempt, { retryAfterMs, random } = {}) {
 
 /** Arabic counted noun for seconds after «خلال»: 1, 2 (dual), 3–10 (plural), 11+ (singular). */
 export function arabicSeconds(n) {
-  if (n === 1) return "ثانية واحدة";
-  if (n === 2) return "ثانيتين";
   const rest = n % 100;
   return rest >= 3 && rest <= 10 ? `${n} ثوانٍ` : `${n} ثانية`;
 }

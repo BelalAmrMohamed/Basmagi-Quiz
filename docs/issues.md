@@ -22,7 +22,7 @@ The platform has an annoying issue, where hover has so much delay on so many UI 
 ## New Features
 
 ### Quiz 3D Bulb Placement
-The title of the quiz is displayed left or right based on the language RTL/LTR. So the 3D quiz bulb should be on the opposite side of it. If the title is long and takes one whole row (like on phones), then the bulb should be placed in the middle.
+The title of the quiz is displayed left or right based on the language RTL/LTR. So the 3D quiz bulb should be on the opposite side of it. If the title is long and takes one whole row (like on phones: ![docs/image.png](image.png)), then the bulb should be placed in the middle.
 
 Bulb File: `public\src\features\quiz\quiz-bulb.js`
 
@@ -43,13 +43,14 @@ Add a new feature in for questions: Where an essay question can allow grading wi
 * **The `/quiz/` Page**: 
     * The AI Agent isn't allowed, so it will only be the platform connecting to the AI model without any user input/prompt, so users don't get to prompt AI to cheat during the exam.
     * The AI only returns `rating` + `explanation`, displayed directly in the quiz page so the user can't prompt the AI.
+* **Thinking/Grading Animation**: It must get a special loading animation, use the same 3D brain animation the AI Agent uses `.ai-agent-typing-brain`.
 
 ### The AI Agent
 
 #### Done, Not Tested
 * **Improve Recommended Actions on Errors**: If the error contains "يمكنك أيضًا تجربة نموذج آخر", then "إعادة المحاولة" shouldn't appear since it will fail again (e.g. "وصل مفتاحك إلى حدّه اليومي (Google Gemini). حاول بعد حوالي 3 ساعات. يمكنك أيضًا تجربة نموذج آخر."). The recommended button should be to switch to a different model.
 * **Improve Auto Retry (related to the issue above)**: When the same error happens, auto retry runs again 3 times. Retrying on "وصل مفتاحك إلى حدّه اليومي" will not succeed. Auto Retry is important (especially for Gemini) and needs to be solid.
-* **Update The "Auto Retry" Label**: It may currently be inaccurate.
+* **Update The "Auto Retry" Label**: At first, it displays the remaining seconds as numbers:`النموذج غير متاح مؤقتًا، إعادة المحاولة خلال 5 ثوانٍ...`, then at the end it displays it as text: `النموذج غير متاح مؤقتًا، إعادة المحاولة خلال ثانيتين...`. It should be consistent: Numbers only.
 
 ### Notebook Page
 * HTML/JS notebook runtime idea.
