@@ -93,7 +93,10 @@ Before adding any new file under `api/`, make it Edge, put it in a Supabase Edge
   - `api/ai-agent/chat.js`
   - `api/ai-agent/_mcpProxy.js`
   - `api/_admin/stats.js`
-- Both `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` are currently empty in `.env.example`.
+- Confirmed via `vercel env ls production`: neither `UPSTASH_REDIS_REST_URL` nor
+  `UPSTASH_REDIS_REST_TOKEN` is currently set in Vercel production (so
+  production uses the per-instance in-memory fallback). Both are also empty in
+  `.env.example`.
 
 ## محتواي naming cleanup
 
@@ -119,12 +122,12 @@ The Arabic section name «امتحاناتك» became «محتواي» where it 
 - localStorage keys `user_quizzes`, `user_quizzes_trash`,
   `user_quizzes_trash_retention_days`. Every user's saved content lives there.
   Renaming them needs a one-time migration that copies old to new.
-- Legacy routes: `#my-quizzes` hashes still work (`navigation.js`), and
-  `public/src/components/log-in/sign-in-dialog.js` still sends magic-link/OAuth
-  redirects to `/#my-quizzes` (lines 304, 385, 485) so they match any pinned
-  Supabase redirect allow-list URL. Change both together.
 - `search-manager.js` and `user-content-view.js` still accept the old
   section name «امتحاناتك» when matching saved folder titles.
+- The legacy `#my-quizzes` route has been removed; use `/my-content` /
+  `/#my-content` everywhere (`sign-in-dialog.js` magic-link and OAuth redirects
+  now target `/#my-content` — make sure the Supabase Auth redirect allow-list
+  includes it).
 - Quiz-specific names (`buildUserQuizEntry`, `playUserQuiz`, `quiz.js`,
   `quiz-data-loader.js`, the `data-quiz-id` attribute) stay: those really are
   about quizzes.
@@ -175,6 +178,7 @@ All 10 deployed functions are `ACTIVE`:
 - `verify_jwt: true`: `cpp-run`
 - `verify_jwt: false`: `ai-bot`, `ai-chat`, `ai-usage`, `college-quiz`, `mcp`, `pulse`, `track`, `upload-quiz`, `youtube`
 
-Confirmed via `supabase secrets list`: for AI agent platform keys,
-`AI_AGENT_GOOGLE_KEYS` is set; `AI_AGENT_DEEPSEEK_KEYS` and
-`AI_AGENT_CLAUDE_KEYS` are not set in Supabase secrets.
+Confirmed via `supabase secrets list` and `vercel env ls production`: for AI
+agent platform keys, `AI_AGENT_GOOGLE_KEYS` is set in both Supabase and Vercel;
+`AI_AGENT_DEEPSEEK_KEYS`, `AI_AGENT_CLAUDE_KEYS`, and the `AI_AGENT_*_WEEKLY_LIMIT`
+overrides are not set in either (default weekly limit applies).

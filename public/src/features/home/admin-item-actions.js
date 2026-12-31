@@ -193,7 +193,7 @@ export async function postAdminAction(action, body = {}) {
 
 /**
  * Invalidates the in-memory manifest, re-fetches it, and re-renders the
- * current view (root / course / folder / my-quizzes) from the fresh tree.
+ * current view (root / course / folder / my-content) from the fresh tree.
  * Falls back to a hard reload if anything throws.
  *
  * navigation.js is imported dynamically so this module (which category-view.js
