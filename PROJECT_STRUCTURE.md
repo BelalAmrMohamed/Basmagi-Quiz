@@ -108,7 +108,7 @@ Run `npm run map` to regenerate this file.
 │   ├── upload-quiz.js
 │   └── user-profile.js
 │
-├── docs/ [120.36 KB, 1215 LOC]
+├── docs/ [120.03 KB, 1216 LOC]
 │   ├── plans/ [1.49 KB, 17 LOC]
 │   │   ├── ai-agent-on-quiz-page-prompt.md
 │   │   └── Cpp-runtime-PLAN_remaining.md
@@ -137,7 +137,7 @@ Run `npm run map` to regenerate this file.
 │       ├── hub.html
 │       └── legal.html
 │
-├── public/ [229.26 MB, 220230 LOC]
+├── public/ [229.26 MB, 220232 LOC]
 │   ├── assets/ [220.65 MB, 5978 LOC]
 │   │   ├── document-pages/ [918.4 KB, 741 LOC]
 │   │   │   ├── chatGPT/ [370.92 KB, 313 LOC]
@@ -502,8 +502,8 @@ Run `npm run map` to regenerate this file.
 │   │   │
 │   │   └── ElevenLabs_Forced_Alignment.ipynb
 │   │
-│   ├── src/ [7.21 MB, 193198 LOC]
-│   │   ├── components/ [1.88 MB, 49409 LOC]
+│   ├── src/ [7.21 MB, 193200 LOC]
+│   │   ├── components/ [1.88 MB, 49410 LOC]
 │   │   │   ├── ai-agent/ [1.35 MB, 33293 LOC]
 │   │   │   │   ├── components/ [109.1 KB, 2555 LOC]
 │   │   │   │   │   └── ... (max depth reached)
@@ -544,7 +544,7 @@ Run `npm run map` to regenerate this file.
 │   │   │   │   ├── ai-agent.css
 │   │   │   │   └── ai-agent.js
 │   │   │   │
-│   │   │   ├── download-quiz-modal/ [69 KB, 2116 LOC]
+│   │   │   ├── download-quiz-modal/ [69.06 KB, 2117 LOC]
 │   │   │   │   ├── download-quiz-modal.css
 │   │   │   │   ├── download-quiz-modal.js
 │   │   │   │   └── export-card.js
@@ -594,7 +594,7 @@ Run `npm run map` to regenerate this file.
 │   │   │       ├── tooltip.css
 │   │   │       └── tooltip.js
 │   │   │
-│   │   ├── features/ [4.28 MB, 117261 LOC]
+│   │   ├── features/ [4.28 MB, 117262 LOC]
 │   │   │   ├── about/ [82.81 KB, 1149 LOC]
 │   │   │   │   ├── about-build.css
 │   │   │   │   ├── about-chat.css
@@ -655,7 +655,7 @@ Run `npm run map` to regenerate this file.
 │   │   │   │   ├── export-to-quiz.js
 │   │   │   │   └── export-to-word.js
 │   │   │   │
-│   │   │   ├── home/ [1.46 MB, 37166 LOC]
+│   │   │   ├── home/ [1.46 MB, 37167 LOC]
 │   │   │   │   ├── admin-bulk-model.js
 │   │   │   │   ├── admin-bulk-move.js
 │   │   │   │   ├── admin-icons.js
@@ -1518,7 +1518,7 @@ Run `npm run map` to regenerate this file.
 
 | Directory | Lines of Code |
 |-----------|---------------|
-| `public` | 220230 |
+| `public` | 220232 |
 | `runtimes` | 25739 |
 | `api` | 24378 |
 | `supabase` | 20477 |
@@ -1526,7 +1526,7 @@ Run `npm run map` to regenerate this file.
 | `scripts` | 10382 |
 | `(root)` | 3070 |
 | `docs-src` | 1811 |
-| `docs` | 1215 |
+| `docs` | 1216 |
 
 ### Top 10 Largest Code Files
 
@@ -1547,7 +1547,7 @@ Run `npm run map` to regenerate this file.
 
 | Extension | Files | Lines of Code | Size |
 |-----------|-------|---------------|------------|
-| .js | 640 | 180188 | 12.43 MB |
+| .js | 640 | 180190 | 12.43 MB |
 | .ts | 108 | 31879 | 7.9 MB |
 | .sql | 77 | 4644 | 217.82 KB |
 | .css | 76 | 65870 | 2.06 MB |
@@ -1556,7 +1556,7 @@ Run `npm run map` to regenerate this file.
 | .json | 30 | 1311 | 1.67 MB |
 | .webp | 21 | 3275 | 822.16 KB |
 | .py | 18 | 1567 | 99.03 KB |
-| .md | 12 | 3909 | 209.37 KB |
+| .md | 12 | 3910 | 209.04 KB |
 | .sh | 5 | 176 | 12.96 KB |
 | .txt | 4 | 137 | 9.4 KB |
 | (no extension) | 2 | 66 | 3.25 KB |
@@ -1566,7 +1566,7 @@ Run `npm run map` to regenerate this file.
 | .m | 1 | 75 | 3.37 KB |
 | .toml | 1 | 438 | 16.09 KB |
 | .yml | 1 | 41 | 1.02 KB |
-| **Total** | **1097** | **324129** | **27.39 MB** |
+| **Total** | **1097** | **324132** | **27.39 MB** |
 
 ### Binary / Media Files (Physical Size)
 

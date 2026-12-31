@@ -1,3 +1,4 @@
+// public/src/features/home/lesson-download.js
 import { LIBRARY_KEY } from "../../shared/library-key.js";
 import { showNotification } from "../../components/notifications/notifications.js";
 import { isLessonProtected, requestLessonPassword, verifyLocalLessonPassword, unlockRemoteLesson } from "../lesson/lesson-access.js";
