@@ -1,0 +1,46 @@
+diff --git a/public/src/components/side-menu/side-menu.css b/public/src/components/side-menu/side-menu.css
+index d990cdb..ddec38f 100644
+--- a/public/src/components/side-menu/side-menu.css
++++ b/public/src/components/side-menu/side-menu.css
+@@ -2912,3 +2912,9 @@ html[data-motion="reduced"] .bq-acct-sheet[open] {
+   .more-docs-toggle[aria-expanded="true"] svg { transform: rotate(-90deg); }
+ }
+ @keyframes more-sheet-in { from { transform: translateY(24px); opacity: 0; } }
++
++/* Instant-feeling hover on sidebar buttons and links */
++.sidebar :is(button, a) {
++  transition-duration: 50ms !important;
++  transition-delay: 0s !important;
++}
+diff --git a/public/src/features/quiz/quiz.css b/public/src/features/quiz/quiz.css
+index 4c74ac3..4713c00 100644
+--- a/public/src/features/quiz/quiz.css
++++ b/public/src/features/quiz/quiz.css
+@@ -3651,7 +3651,7 @@ body.is-resizing-media .media-container.resizable-media {
+   font: inherit;
+   text-align: start;
+   cursor: pointer;
+-  transition: background-color .15s ease;
++  transition: none;
+ }
+ 
+ .quiz-bulb-menu button svg {
+@@ -3661,7 +3661,7 @@ body.is-resizing-media .media-container.resizable-media {
+   border-radius: 10px;
+   background: rgba(162, 67, 214, .13);
+   color: #a243d6;
+-  transition: background-color .15s ease, color .15s ease;
++  transition: none;
+ }
+ 
+ .quiz-bulb-menu button b { display: block; font-size: .86rem; font-weight: 700; line-height: 1.5; }
+@@ -3726,3 +3726,9 @@ html[data-motion="reduced"] .quiz-bulb-menu { animation: none; }
+   .quiz-bulb { width: 68px; height: 68px; }
+   .header-top { gap: 10px; }
+ }
++
++/* Instant-feeling hover on sidebar buttons and links */
++.sidebar :is(button, a) {
++  transition-duration: 50ms !important;
++  transition-delay: 0s !important;
++}

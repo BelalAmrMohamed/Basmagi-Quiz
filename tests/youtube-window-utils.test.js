@@ -6,7 +6,7 @@ test("clampSplit keeps >=320px video and >=180px list", () => {
   assert.equal(clampSplit(100, 900), 180);
   assert.equal(clampSplit(300, 900), 300);
   assert.equal(clampSplit(800, 900), 900 - 8 - 320);
-  assert.equal(clampSplit(NaN, 900), 300);
+  assert.equal(clampSplit(NaN, 900), SPLIT_DEFAULT_LIST);
   assert.equal(clampSplit(500, 400), 180); // window too narrow: list minimum wins
 });
 

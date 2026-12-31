@@ -162,6 +162,7 @@
       "src/styles/themes.css",
       "src/features/home/index.css",
       "src/features/home/youtube-video-modal.css",
+      "src/features/home/youtube-window.css",
       "src/styles/markdown.css",
       "src/components/side-menu/side-menu.css",
       "src/features/lesson/lesson.css",
@@ -244,6 +245,7 @@
       "src/shared/theme-controller.js",
       "src/shared/flow-field.js",
       "src/features/quiz/quiz.js",
+      "src/features/quiz/quiz-bulb.js",
       "src/pages/quiz-inline.js",
       "src/pages/pwa-init.js"
     ],

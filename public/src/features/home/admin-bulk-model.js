@@ -7,6 +7,8 @@
 //                             in batches, and shapes it for action=refresh-youtube-metadata
 // =============================================================================
 
+import { fetchWholePlaylist, fetchDurations } from "./youtube-playlist-fetch.js";
+
 export const BULK_MOVE_MAX = 50;
 export const REFRESH_POST_MAX = 200;
 export const YOUTUBE_BATCH = 50;
@@ -46,6 +48,7 @@ export function summarizeMoveResults(results) {
 export function summarizeRefresh(counts) {
   const c = { updated: 0, unavailable: 0, restored: 0, stillUnavailable: 0, failed: 0, ...counts };
   const parts = [`تم تحديث ${c.updated}`, `أصبح غير متاح ${c.unavailable}`, `أُعيد توفره ${c.restored}`, `فشل ${c.failed}`];
+  if (c.added) parts.unshift(`فيديوهات جديدة ${c.added}`);
   if (c.stillUnavailable) parts.push(`ما زال غير متاح ${c.stillUnavailable}`);
   return parts.join(" · ");
 }
@@ -91,17 +94,21 @@ export async function collectFreshYoutube(rows, getJson, { onProgress } = {}) {
   }
 
   for (const row of rows.filter((r) => r.kind === "playlist" && r.playlistId)) {
-    let res;
-    try {
-      res = await getJson({ action: "playlist", id: row.playlistId });
-    } catch {
-      res = { ok: false };
-    }
-    if (res.ok && res.body?.playlist) {
-      const p = res.body.playlist;
-      const firstThumb = (res.body.items || []).find((it) => it.thumbnailUrl)?.thumbnailUrl || "";
-      items.push({ id: row.id, state: "ok", meta: { title: p.title, channelTitle: p.channelTitle, channelThumbnailUrl: p.channelThumbnailUrl, thumbnailUrl: firstThumb } });
-    } else if (res.status === 404 && res.body?.code === "not_found") {
+    const res = await fetchWholePlaylist(getJson, row.playlistId);
+    if (res.ok) {
+      const p = res.playlist;
+      const durations = await fetchDurations(getJson, res.items.map((it) => it.videoId));
+      const list = res.items.map((it) => ({ ...it, durationSeconds: durations.get(it.videoId) ?? it.durationSeconds }));
+      items.push({
+        id: row.id,
+        state: "ok",
+        meta: {
+          title: p.title, channelTitle: p.channelTitle, channelThumbnailUrl: p.channelThumbnailUrl,
+          thumbnailUrl: res.thumbnailUrl,
+          itemCount: p.itemCount, partial: res.partial, items: list,
+        },
+      });
+    } else if (res.status === 404 && res.code === "not_found") {
       items.push({ id: row.id, state: "missing" });
     } else {
       failed.push(row.id);

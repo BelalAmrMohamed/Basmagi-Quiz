@@ -2,7 +2,7 @@
 
 export const SPLIT_MIN_MAIN = 320;
 export const SPLIT_MIN_LIST = 180;
-export const SPLIT_DEFAULT_LIST = 300;
+export const SPLIT_DEFAULT_LIST = 340;
 export const SPLIT_KEY = "bq-youtube-playlist-split";
 
 /** List width clamped so the video area keeps >= 320px and the list >= 180px. */

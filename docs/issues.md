@@ -9,13 +9,27 @@ Issues in here have to be studies and tested well, then turned into a plan, befo
 
 ## Patches
 
+### Tests
+Tests are too big, too much, and take too much processing power, they need to be optimized, merge related ones, delete unnecessary ones.
+
+### Lightening Fast Hover Effects
+
 ---
 
 ## New Features
 
-### Platform Icon & 3D shape
-* Update the platform icon to: `public\assets\images\lesson-icon.svg`.
-* Update the 3D element to look like the new icon: `public\src\features\home\bulb3d.js`.
+### Settings Page
+* Improve the settings page, redesign it, make it ordered into sections, make things brief but understandable.
+
+### User Data Page
+* A page dedicated for users to see what data is stored of them in our servers: No Data for unsigned users and minimal data of signed in users, admins, & developers.
+* I'm also thinking of making it show the data stored within the browser that doesn't leave their device, which might also be usefull in testing.
+
+### Grade Essay with "الباشــمبصمج"
+Add a new feature in the quiz page and lesson page, where an essay question could allow correcting with AI, so the AI reads the user text or input image (in case user solved in a notebook and screenshotted it) and rates the user answer:
+
+Where the quiz page and lesson page are different in this:
+* **Quiz Page**: The AI only returns `rating` + `explanation`, and they should be displayed in the quiz page directly, so the user can't prompt the AI. It's not the AI Agent 
 
 ### The AI Agent
 

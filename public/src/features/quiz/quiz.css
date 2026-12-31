@@ -3586,3 +3586,149 @@ body.is-resizing-media .media-container.resizable-media {
 .complete-blank.is-wrong + .complete-expected { display: inline-block; }
 .complete-score { display: none; margin: 10px 0; text-align: center; font-weight: 700; }
 .complete-score.show { display: block; }
+
+/* ─── 3D quiz bulb (quiz-bulb.js) ───────────────────────────────────────── */
+.quiz-bulb {
+  position: relative;
+  z-index: 2;
+  flex: 0 0 auto;
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+}
+
+.quiz-bulb[hidden] { display: none; }
+.quiz-bulb:active { cursor: grabbing; }
+.quiz-bulb:focus-visible { outline: 2px solid #a243d6; outline-offset: 4px; }
+.quiz-bulb > img { width: 100%; height: 100%; pointer-events: none; }
+
+.quiz-bulb-menu {
+  position: fixed;
+  z-index: 10000;
+  width: 264px;
+  max-width: calc(100vw - 16px);
+  padding: 6px;
+  border-radius: 18px;
+  border: 1px solid rgba(162, 67, 214, .28);
+  background: color-mix(in srgb, var(--color-surface) 88%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(18px) saturate(1.4);
+  box-shadow: 0 18px 44px -12px rgba(40, 8, 70, .45), 0 2px 8px rgba(0, 0, 0, .12);
+  outline: none;
+  animation: quiz-bulb-menu-in .18s cubic-bezier(.2, .9, .3, 1.2);
+}
+
+.quiz-bulb-menu-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px 10px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--color-border-light);
+  font-weight: 800;
+  font-size: .85rem;
+  color: var(--color-text-primary);
+}
+
+.quiz-bulb-menu-head img { width: 26px; height: 26px; }
+
+.quiz-bulb-menu button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--color-text-primary);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: none;
+}
+
+.quiz-bulb-menu button svg {
+  flex: 0 0 34px;
+  height: 34px;
+  padding: 7px;
+  border-radius: 10px;
+  background: rgba(162, 67, 214, .13);
+  color: #a243d6;
+  transition: none;
+}
+
+.quiz-bulb-menu button b { display: block; font-size: .86rem; font-weight: 700; line-height: 1.5; }
+.quiz-bulb-menu button small { display: block; font-size: .72rem; line-height: 1.5; color: var(--color-text-secondary); }
+.quiz-bulb-menu button:hover,
+.quiz-bulb-menu button:focus-visible { background: rgba(162, 67, 214, .11); outline: none; }
+.quiz-bulb-menu button:hover svg,
+.quiz-bulb-menu button:focus-visible svg { background: #7c22b8; color: #fff; }
+.quiz-bulb-menu button[data-mode="forever"] { margin-top: 4px; }
+.quiz-bulb-menu button[data-mode="forever"] svg { background: rgba(239, 68, 68, .13); color: #ef4444; }
+.quiz-bulb-menu button[data-mode="forever"]:hover svg,
+.quiz-bulb-menu button[data-mode="forever"]:focus-visible svg { background: #dc2626; color: #fff; }
+
+@keyframes quiz-bulb-menu-in { from { opacity: 0; scale: .9; } }
+
+/* phones: a bottom sheet over a dimmed page */
+@media (max-width: 600px) {
+  .quiz-bulb-menu {
+    left: 8px !important;
+    right: 8px;
+    top: auto !important;
+    bottom: calc(8px + env(safe-area-inset-bottom));
+    width: auto;
+    border-radius: 22px;
+    box-shadow: 0 0 0 100vmax rgba(10, 4, 20, .5);
+    animation-name: quiz-bulb-sheet-in;
+  }
+
+  .quiz-bulb-menu button { padding-block: 12px; }
+}
+
+@keyframes quiz-bulb-sheet-in { from { opacity: 0; translate: 0 40px; } }
+
+html[data-motion="reduced"] .quiz-bulb-menu { animation: none; }
+
+.quiz-bulb-combo {
+  position: absolute;
+  bottom: -4px;
+  inset-inline-start: 50%;
+  translate: 50% 0;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: #7c22b8;
+  color: #fff;
+  font-weight: 800;
+  font-size: .85rem;
+  direction: ltr;
+  pointer-events: none;
+  animation: quiz-bulb-pop .25s ease-out;
+}
+
+.quiz-bulb.is-overload { animation: quiz-bulb-quake .6s linear; }
+
+@keyframes quiz-bulb-pop { from { scale: 1.7; } }
+@keyframes quiz-bulb-quake {
+  10%, 50% { translate: -7px 3px; }
+  30%, 70% { translate: 7px -3px; }
+  90% { translate: -3px 0; }
+}
+
+@media (max-width: 600px) {
+  .quiz-bulb { width: 68px; height: 68px; }
+  .header-top { gap: 10px; }
+}
+
+/* Instant-feeling hover on sidebar buttons and links */
+.sidebar :is(button, a) {
+  transition-duration: 50ms !important;
+  transition-delay: 0s !important;
+}
