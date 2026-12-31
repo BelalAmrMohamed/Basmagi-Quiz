@@ -59,7 +59,6 @@ body {
     font-family: "IBM Plex Sans Arabic", "Noto Naskh Arabic", serif;
     line-height: 1.85;
     padding-right: calc(var(--sidebar-collapsed-width) + 16px);
-    transition: padding-right 250ms cubic-bezier(0.4, 0, 0.2, 1);
     -webkit-font-smoothing: antialiased;
 }
 
@@ -97,8 +96,6 @@ html[data-theme="dark-slate"] body {
     margin-right: calc(-1 * (var(--sidebar-collapsed-width) + 16px));
     background: var(--rule-heavy);
     overflow: hidden;
-    transition: width 250ms cubic-bezier(0.4, 0, 0.2, 1),
-        margin-right 250ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 body.sidebar-expanded .top-bar {
@@ -343,8 +340,6 @@ li strong {
        background. This padding restores the content's right boundary to
        the sidebar's edge while the background still bleeds under it. */
     padding-right: calc(var(--sidebar-collapsed-width, 64px) + 16px);
-    transition: margin-right 250ms cubic-bezier(0.4, 0, 0.2, 1),
-        padding-right 250ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 body.sidebar-expanded .site-footer {

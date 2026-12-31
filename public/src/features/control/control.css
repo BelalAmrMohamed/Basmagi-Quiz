@@ -40,7 +40,6 @@ body {
     /* Reserve room for the shared sidebar; side-menu.css/side-menu.js own the
        expanded state via body.sidebar-expanded. */
     padding-right: var(--sidebar-collapsed-width);
-    transition: padding-right 250ms cubic-bezier(0.4, 0, 0.2, 1);
     overflow-x: clip;
 }
 

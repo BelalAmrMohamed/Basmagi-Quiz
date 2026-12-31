@@ -21,10 +21,28 @@ The platform has an annoying issue, where hover has so much delay on so many UI 
 
 ## New Features
 
-### Grade Essay with "الباشــمبصمج"
-Add a new feature in the quiz page and lesson page where an essay question allows grading with AI, reading the user's text or an input image (in case the user solved in a notebook and took a screenshot) and rating the answer:
+### Quiz 3D Bulb Placement
+The title of the quiz is displayed left or right based on the language RTL/LTR. So the 3D quiz bulb should be on the opposite side of it. If the title is long and takes one whole row (like on phones), then the bulb should be placed in the middle.
 
-* **Quiz Page**: The AI only returns `rating` + `explanation`, displayed directly in the quiz page so the user can't prompt the AI (not the AI Agent).
+Bulb File: `public\src\features\quiz\quiz-bulb.js`
+
+### 3D Bulbs
+* Implement special behavior on spamming for both, each with its own special behavior and/or animation.
+* Implement long press behavior, too.
+* Allow the user to rotate them with mouse or touch.
+* The bulbs: `#headerBulb` and `.header-brain__model`
+
+Related Files: 
+* `public\src\features\home\header-brain.js`
+* `public\src\features\home\header-bulb.js`
+
+### Grade Essay with "الباشــمبصمج"
+Add a new feature in for questions: Where an essay question can allow grading with AI, reading the user's text or an input image, and rating the answer:
+* **The `/lesson/` Page**:
+    * Call the AI Agent, with the user answer and tell it to rate their answer, since the AI Agent is allowed on the Lesson page.
+* **The `/quiz/` Page**: 
+    * The AI Agent isn't allowed, so it will only be the platform connecting to the AI model without any user input/prompt, so users don't get to prompt AI to cheat during the exam.
+    * The AI only returns `rating` + `explanation`, displayed directly in the quiz page so the user can't prompt the AI.
 
 ### The AI Agent
 
