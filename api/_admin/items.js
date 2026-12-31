@@ -573,3 +573,51 @@ export async function handleGetQuiz(req, res, adminPayload, adminId, supabase) {
   });
 }
 
+const VALID_SORT_BY = new Set(["name", "updated_at", "created_at", "type"]);
+const VALID_SORT_DIR = new Set(["asc", "desc"]);
+
+export async function handleUpdateContainerSort(req, res, adminPayload, adminId, supabase) {
+  const { itemType, itemId, sortBy = null, sortDir = null } = req.body || {};
+  if ((itemType !== "course" && itemType !== "folder") || !itemId) {
+    return res.status(400).json({ error: "نوع أو معرف العنصر غير صالح." });
+  }
+
+  const nextSortBy = sortBy == null || sortBy === "" ? null : String(sortBy);
+  const nextSortDir = sortDir == null || sortDir === "" ? null : String(sortDir);
+
+  if (nextSortBy !== null && !VALID_SORT_BY.has(nextSortBy)) {
+    return res.status(400).json({ error: "خيار الترتيب غير صالح." });
+  }
+  if (nextSortDir !== null && !VALID_SORT_DIR.has(nextSortDir)) {
+    return res.status(400).json({ error: "اتجاه الترتيب غير صالح." });
+  }
+
+  const fetched = await fetchItemForAuth(supabase, itemType, itemId);
+  if (!fetched) return res.status(404).json({ error: "العنصر غير موجود." });
+
+  if (!isAuthorizedForItem(adminPayload, adminId, { creatorId: fetched.creatorId, educationType: fetched.educationType })) {
+    return res.status(403).json({ error: "ليس لديك صلاحية لتعديل ترتيب هذا العنصر." });
+  }
+
+  const table = itemType === "course" ? "courses" : "folders";
+  const updates = {
+    sort_by: nextSortBy,
+    sort_dir: nextSortBy ? (nextSortDir || (nextSortBy === "created_at" || nextSortBy === "updated_at" ? "desc" : "asc")) : null,
+  };
+
+  const { error } = await supabase.from(table).update(updates).eq("id", itemId);
+  if (error) {
+    console.error("[admin:update-container-sort] failed:", error.message);
+    return res.status(500).json({ error: "فشل حفظ إعدادات الترتيب." });
+  }
+
+  await auditAs(supabase, adminPayload, {
+    action: "update-container-sort",
+    itemType,
+    itemId,
+    summary: `Sort ${itemType} "${fetched.row.name || itemId}" → ${updates.sort_by || "default"} ${updates.sort_dir || ""}`.trim(),
+  }, adminId);
+
+  return res.status(200).json({ success: true, itemType, itemId, sortBy: updates.sort_by, sortDir: updates.sort_dir });
+}
+

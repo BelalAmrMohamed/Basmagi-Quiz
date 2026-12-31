@@ -32,6 +32,7 @@ import {
   handleMoveItem,
   handleMoveItems,
   handleRenameItem,
+  handleUpdateContainerSort,
   handleUpdateItemMetadata,
   handleUpdateQuiz,
   handleGetQuiz,
@@ -73,6 +74,7 @@ const ITEM_ACTIONS = new Set([
   "delete-course",
   "move-item",
   "rename-item",
+  "update-container-sort",
   "update-item-metadata",
   "update-quiz",
   "get-quiz",
@@ -154,6 +156,7 @@ async function handleItemActions(req, res) {
   if (action === "move-items") return handleMoveItems(req, res, payload, adminId, supabase);
   if (action === "refresh-youtube-metadata") return handleRefreshYoutubeMetadata(req, res, payload, adminId, supabase);
   if (action === "rename-item") return handleRenameItem(req, res, payload, adminId, supabase);
+  if (action === "update-container-sort") return handleUpdateContainerSort(req, res, payload, adminId, supabase);
   if (action === "update-item-metadata") return handleUpdateItemMetadata(req, res, payload, adminId, supabase);
   if (action === "update-quiz") return handleUpdateQuiz(req, res, payload, adminId, supabase);
   if (action === "get-quiz") return handleGetQuiz(req, res, payload, adminId, supabase);
@@ -190,6 +193,7 @@ export {
   handleMoveItem,
   handleMoveItems,
   handleRenameItem,
+  handleUpdateContainerSort,
   handleUpdateItemMetadata,
   handleRefreshYoutubeMetadata,
 };

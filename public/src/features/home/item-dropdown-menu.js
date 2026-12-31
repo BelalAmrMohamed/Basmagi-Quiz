@@ -304,7 +304,12 @@ export function createActionGroupSubmenu(actions, closeDropdown, reposition, tri
   const content = document.createElement("div");
   content.className = "submenu-content submenu-content--actions";
 
-  actions.forEach(({ label, icon, danger, onClick }) => {
+  actions.forEach((action) => {
+    if (action?.element) {
+      content.appendChild(action.element);
+      return;
+    }
+    const { label, icon, danger, onClick } = action;
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = danger

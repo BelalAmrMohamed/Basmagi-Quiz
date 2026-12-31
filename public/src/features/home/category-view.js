@@ -45,6 +45,8 @@ import {
   TRASH_ICON_SVG,
 } from "./icons.js";
 import { copyCategoryTreeToUserContent, withCopyButtonLoadingState } from "./copy-to-my-content.js";
+import { sortCategoryEntries } from "./category-sort.js";
+import { createContainerSortSubmenuAction } from "./category-sort-menu.js";
 import { showNotification } from "../../components/notifications/notifications.js";
 import {
   openAIAgentWithAttachment,
@@ -182,35 +184,37 @@ export function renderCategory(category) {
     const adminEntries = [];
     const trackCard = (card, item) => { adminEntries.push({ card, item }); return card; };
 
-    // Render subcategories
+    // Collect all entries inside this course/folder and apply any saved sort preference.
+    const rawEntries = [];
     (category.subcategories || []).forEach((subCatKey) => {
       const subCat = categoryTree[subCatKey];
-      if (subCat) {
+      if (subCat) rawEntries.push({ kind: "folder", item: subCat });
+    });
+    (category.exams || []).forEach((exam) => rawEntries.push({ kind: "quiz", item: exam }));
+    (category.lessons || []).forEach((lesson) => rawEntries.push({ kind: "lesson", item: lesson }));
+    (category.notebooks || []).forEach((notebook) => rawEntries.push({ kind: "notebook", item: notebook }));
+    (category.youtube || []).forEach((item) => rawEntries.push({ kind: "youtube", item }));
+
+    const sortedEntries = sortCategoryEntries(rawEntries, category.sort_by, category.sort_dir);
+
+    for (const entry of sortedEntries) {
+      if (entry.kind === "folder") {
+        const subCat = entry.item;
         const stats = getCategoryContentsStats(subCat);
         const itemCount = stats.quizCount;
         const card = createCategoryCard(subCat.name, itemCount, true, subCat, true, null, stats);
         card.onclick = () => renderCategory(subCat);
         fragment.appendChild(trackCard(card, subCat));
+      } else if (entry.kind === "quiz") {
+        fragment.appendChild(trackCard(createExamCard(entry.item), entry.item));
+      } else if (entry.kind === "lesson") {
+        fragment.appendChild(trackCard(createLessonCard(entry.item), entry.item));
+      } else if (entry.kind === "notebook") {
+        fragment.appendChild(trackCard(createNotebookCard(entry.item), entry.item));
+      } else if (entry.kind === "youtube") {
+        fragment.appendChild(trackCard(createPublishedYoutubeCard(entry.item), entry.item));
       }
-    });
-
-    // Render exams
-    (category.exams || []).forEach((exam) => {
-      const card = createExamCard(exam);
-      fragment.appendChild(trackCard(card, exam));
-    });
-
-    (category.lessons || []).forEach((lesson) => {
-      fragment.appendChild(trackCard(createLessonCard(lesson), lesson));
-    });
-
-    (category.notebooks || []).forEach((notebook) => {
-      fragment.appendChild(trackCard(createNotebookCard(notebook), notebook));
-    });
-
-    (category.youtube || []).forEach((item) => {
-      fragment.appendChild(trackCard(createPublishedYoutubeCard(item), item));
-    });
+    }
 
     const adminTools = createAdminCategoryToolbar(adminEntries, container);
     if (adminTools) {
@@ -406,6 +410,7 @@ function openFolderMenu(btn, courseData) {
             icon: MOVE_TO_ICON_SVG,
             onClick: () => openSharedMoveToDialog(courseData),
           },
+          createContainerSortSubmenuAction(courseData, closeMenu, reposition),
           {
             // حذف — soft-deletes the folder + its whole subtree to the
             // shared trash (one batch, fully restorable until purged).

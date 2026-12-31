@@ -356,6 +356,38 @@ export async function deleteSharedItem(item) {
   await refreshSharedArea();
   return true;
 }
+
+/**
+ * Persists the sort preference (field + direction) for a shared course or folder
+ * via action=update-container-sort and refreshes the view.
+ * @param {object} item - course or folder node
+ * @param {"name"|"updated_at"|"created_at"|"type"|null} sortBy
+ * @param {"asc"|"desc"|null} sortDir
+ * @returns {Promise<boolean>}
+ */
+export async function updateContainerSort(item, sortBy, sortDir) {
+  const itemType = resolveItemType(item);
+  const itemId = resolveItemId(item);
+  if ((itemType !== "course" && itemType !== "folder") || !itemId) {
+    showNotification("تعذّر الترتيب", "تعذّر تحديد المجلد أو المادة المطلوبة. حدّث الصفحة وحاول مرة أخرى.", "error");
+    return false;
+  }
+
+  const res = await postAdminAction("update-container-sort", {
+    itemType,
+    itemId,
+    sortBy,
+    sortDir,
+  });
+  if (!res) return false;
+
+  item.sort_by = res.sortBy || null;
+  item.sort_dir = res.sortDir || null;
+
+  showNotification("تم حفظ الترتيب", "تم تحديث ترتيب العناصر داخل هذا المجلد.", "success");
+  await refreshSharedArea();
+  return true;
+}
 // ── Move (shared MoveSource adapter) ──────────────────────────────────────────
 
 /**
