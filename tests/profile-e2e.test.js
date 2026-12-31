@@ -1,5 +1,6 @@
 // End-to-end style tests of the main profile flows against in-memory servers (no network, no DOM
 // beyond the shared stub). Each "device" is its own storage + queue + store, like a real browser.
+import "./helpers/unref-long-timers.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createMemoryStorage, createFakeStudentServer } from "./helpers/fake-student-server.js";

@@ -52,7 +52,20 @@ export function capProgress(store, max = PROGRESS_MAX) {
 export function recordProgress(store, videoId, { t, d }, now = Date.now(), max = PROGRESS_MAX) {
   if (!videoId || !num(t) || t < 0) return store;
   const dur = num(d) && d > 0 ? d : 0;
-  return capProgress({ ...store, [videoId]: { t: Math.min(t, dur || t), d: dur, at: now } }, max);
+  const marked = store[videoId]?.w ? { w: 1 } : {}; // a manual «تمت المشاهدة» survives rewatching
+  return capProgress({ ...store, [videoId]: { t: Math.min(t, dur || t), d: dur, at: now, ...marked } }, max);
+}
+
+/** Marks a video watched by hand, or forgets its progress (`on` = false). */
+export function setWatched(store, videoId, on, duration = 0, now = Date.now(), max = PROGRESS_MAX) {
+  if (!videoId) return store;
+  if (!on) {
+    const next = { ...store };
+    delete next[videoId];
+    return next;
+  }
+  const d = num(duration) && duration > 0 ? duration : store[videoId]?.d || 0;
+  return capProgress({ ...store, [videoId]: { t: d, d, at: now, w: 1 } }, max);
 }
 
 export const listKeyFor = (playlistId) => `${LIST_PREFIX}${playlistId}`;
@@ -78,9 +91,10 @@ export function resumeStart(entry) {
   return Math.floor(entry.t);
 }
 
-export const isWatched = (entry) => Boolean(entry) && entry.d > 0 && entry.t >= entry.d * WATCHED_RATIO;
+export const isWatched = (entry) => Boolean(entry) && (Boolean(entry.w) || (entry.d > 0 && entry.t >= entry.d * WATCHED_RATIO));
 
 export function progressPercent(entry) {
+  if (entry?.w) return 100;
   if (!entry || !(entry.d > 0)) return 0;
   return Math.round(Math.min(Math.max(entry.t / entry.d, 0), 1) * 100);
 }

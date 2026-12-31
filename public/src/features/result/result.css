@@ -299,7 +299,7 @@ body.sidebar-expanded {
   font-size: 1rem;
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: all var(--hover-color) cubic-bezier(0.4, 0, 0.2, 1), transform var(--hover-move) cubic-bezier(0.4, 0, 0.2, 1);
   box-shadow: var(--shadow-md);
   display: inline-block;
 }
@@ -443,10 +443,10 @@ body.sidebar-expanded {
   font-weight: 600;
   cursor: pointer;
   transition:
-    background 0.18s ease,
-    border-color 0.18s ease,
-    color 0.18s ease,
-    box-shadow 0.18s ease;
+    background var(--hover-color) ease,
+    border-color var(--hover-color) ease,
+    color var(--hover-color) ease,
+    box-shadow var(--hover-color) ease;
   white-space: nowrap;
 }
 
@@ -484,8 +484,8 @@ body.sidebar-expanded {
   border-left: 5px solid var(--color-border);
   direction: ltr;
   transition:
-    box-shadow 0.2s ease,
-    transform 0.2s ease;
+    box-shadow var(--hover-color) ease,
+    transform var(--hover-move) ease;
   background: var(--color-surfaces);
 }
 
@@ -592,7 +592,7 @@ body.sidebar-expanded {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: all 0.2s ease;
+  transition: all var(--hover-color) ease, transform var(--hover-move) ease;
   padding: 0;
 }
 
@@ -1055,8 +1055,8 @@ body.sidebar-expanded {
   align-items: center;
   justify-content: center;
   transition:
-    background-color 0.2s,
-    color 0.2s;
+    background-color var(--hover-color) ease,
+    color var(--hover-color) ease;
   flex-shrink: 0;
   margin: 0;
   padding: 0;
@@ -1513,7 +1513,7 @@ html[data-motion="normal"] {
   font-weight: 600;
   cursor: pointer;
   border: none;
-  transition: all 0.22s ease;
+  transition: all var(--hover-color) ease;
   font-family: inherit;
 }
 
@@ -1610,10 +1610,10 @@ html[data-motion="normal"] {
   color: var(--color-text-secondary, #6b7280);
   cursor: pointer;
   transition:
-    color 0.18s ease,
-    background 0.18s ease,
-    border-color 0.18s ease,
-    transform 0.15s ease;
+    color var(--hover-color) ease,
+    background var(--hover-color) ease,
+    border-color var(--hover-color) ease,
+    transform var(--hover-move) ease;
 }
 
 .quiz-info-btn:hover {
@@ -1768,9 +1768,9 @@ html[data-motion="reduced"] {
   cursor: pointer;
   flex-shrink: 0;
   transition:
-    background 0.15s ease,
-    color 0.15s ease,
-    transform 0.15s ease;
+    background var(--hover-color) ease,
+    color var(--hover-color) ease,
+    transform var(--hover-move) ease;
 }
 
 .quiz-info-dialog-close:hover {
@@ -1881,7 +1881,7 @@ html[data-motion="reduced"] {
   border-radius: 12px;
   border: 2px solid var(--color-border);
   cursor: pointer;
-  transition: all 0.3s ease;
+  transition: all var(--hover-color) ease;
   background: var(--color-surface);
   border-color: var(--color-border);
 }

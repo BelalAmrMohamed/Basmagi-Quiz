@@ -3,7 +3,7 @@
 // Pure model of the glass folder card (item-card.js → createFolderCard): turns
 // the per-folder counts into what the card draws — the files peeking from the
 // pocket, the compact count chips, the Arabic summary and the aria-label.
-// No DOM / storage imports: unit-tested in tests/folder-card-model.test.js.
+// No DOM / storage imports: unit-tested in tests/folders.test.js.
 // =============================================================================
 
 import { formatFolderAndQuizCount } from "./folder-counts.js";

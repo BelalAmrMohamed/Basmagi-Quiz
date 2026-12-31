@@ -17,9 +17,14 @@
 
   --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
-  --duration-fast: 120ms;
-  --duration-base: 240ms;
+  --duration-fast: 10ms;
+  --duration-base: 100ms;
   --duration-slow: 400ms;
+
+  /* Hover feedback. Colour, background, border and shadow: --hover-color; small transforms: --hover-move.
+     Never add a delay to a hover transition. Drawers, dialogs, widths and 3D keep their own timing. */
+  --hover-color: 80ms;
+  --hover-move: 120ms;
 
   --space-xs: 0.25rem;
   --space-sm: 0.5rem;
@@ -106,7 +111,7 @@ html[data-theme="light"] {
   --yt-scrim: rgba(8, 10, 18, 0.62);
   --yt-media-bg: #000;
   /* Solid (never transparent): sits on bright thumbnails, must keep 4.5:1 in every theme
-     (tests/youtube-badge-contrast.test.js). */
+     (tests/youtube-shared.test.js). */
   --yt-badge-bg: #14161c;
   --yt-badge-fg: #fff;
   --yt-flag-fg: #ff9e9e;
@@ -123,7 +128,7 @@ html[data-theme="light"] {
   --yt-snap-border: color-mix(in srgb, var(--color-primary) 75%, var(--color-surface));
 
   /* Glass folder cards (features/home/folder-card.css, model in folder-card-model.js).
-     Text and chips sit on the frosted front panel: tests/folder-card-contrast.test.js checks every
+     Text and chips sit on the frosted front panel: tests/config-policy.test.js checks every
      ink/background pair here at 4.5:1 (icons and the focus ring at 3:1) against the worst backdrop. */
   --fc-ink: #111827;
   --fc-ink-soft: #374151;
@@ -175,7 +180,8 @@ html[data-theme="light"] {
   --color-primary-hover: #4f46e5;
   --color-primary-light: #eef2ff;
   --color-primary-dark: #4338ca;
-  --color-on-primary: #ffffff; /* text/icons ON a --color-primary-dark fill */
+  --color-on-primary: #ffffff;
+  /* text/icons ON a --color-primary-dark fill */
   --color-accent: #6366f1;
   --color-primary-text: #4f46e5;
   /* text/icon-safe variant of primary; #6366f1 itself is 4.47:1 on white, just under AA */
@@ -267,7 +273,7 @@ html[data-theme="dark"] {
   color-scheme: dark;
 
   /* Glass folder cards (features/home/folder-card.css, model in folder-card-model.js).
-     Text and chips sit on the frosted front panel: tests/folder-card-contrast.test.js checks every
+     Text and chips sit on the frosted front panel: tests/config-policy.test.js checks every
      ink/background pair here at 4.5:1 (icons and the focus ring at 3:1) against the worst backdrop. */
   --fc-ink: #f3f4f6;
   --fc-ink-soft: #cbd0da;
@@ -320,7 +326,8 @@ html[data-theme="dark"] {
   --color-primary-hover: #2563eb;
   --color-primary-light: rgba(59, 130, 246, 0.15);
   --color-primary-dark: #1e40af;
-  --color-on-primary: #ffffff; /* text/icons ON a --color-primary-dark fill */
+  --color-on-primary: #ffffff;
+  /* text/icons ON a --color-primary-dark fill */
   --color-accent: #60a5fa;
 
   /* Semantic Colors */
@@ -403,7 +410,7 @@ html[data-theme="dark-slate"] {
   color-scheme: dark;
 
   /* Glass folder cards (features/home/folder-card.css, model in folder-card-model.js).
-     Text and chips sit on the frosted front panel: tests/folder-card-contrast.test.js checks every
+     Text and chips sit on the frosted front panel: tests/config-policy.test.js checks every
      ink/background pair here at 4.5:1 (icons and the focus ring at 3:1) against the worst backdrop. */
   --fc-ink: #f8fafc;
   --fc-ink-soft: #cbd5e1;
@@ -456,7 +463,8 @@ html[data-theme="dark-slate"] {
   --color-primary-hover: #4f46e5;
   --color-primary-light: rgba(99, 102, 241, 0.15);
   --color-primary-dark: #312e81;
-  --color-on-primary: #ffffff; /* text/icons ON a --color-primary-dark fill */
+  --color-on-primary: #ffffff;
+  /* text/icons ON a --color-primary-dark fill */
   --color-accent: #818cf8;
   --color-primary-text: #8083f4;
   /* text/icon-safe variant; #6366f1 is only 3.3:1 on surface, fails AA for text use */

@@ -35,7 +35,7 @@ async function getYoutubeJson(query) {
 /** Runs the manual refresh for published YouTube items. Resolves with the combined counts. */
 export async function refreshYoutubeMetadata(items, onProgress) {
   const rows = items.map((i) => ({ id: i.id, kind: i.kind, youtubeId: i.youtubeId, playlistId: i.playlistId }));
-  const counts = { updated: 0, unavailable: 0, restored: 0, stillUnavailable: 0, failed: 0 };
+  const counts = { updated: 0, unavailable: 0, restored: 0, stillUnavailable: 0, failed: 0, added: 0 };
   for (const group of chunk(rows, REFRESH_POST_MAX)) {
     const base = counts.updated + counts.unavailable + counts.restored + counts.stillUnavailable + counts.failed;
     const { items: fresh, failed } = await collectFreshYoutube(group, getYoutubeJson, {
@@ -45,7 +45,7 @@ export async function refreshYoutubeMetadata(items, onProgress) {
     if (!fresh.length) continue;
     const res = await postAdminAction("refresh-youtube-metadata", { items: fresh });
     if (!res) { counts.failed += fresh.length; continue; }
-    for (const k of ["updated", "unavailable", "restored", "stillUnavailable", "failed"]) counts[k] += Number(res[k]) || 0;
+    for (const k of ["updated", "unavailable", "restored", "stillUnavailable", "failed", "added"]) counts[k] += Number(res[k]) || 0;
   }
   return counts;
 }

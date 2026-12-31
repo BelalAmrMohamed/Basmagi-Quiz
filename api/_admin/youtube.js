@@ -92,7 +92,7 @@ export async function handleRefreshYoutubeMetadata(req, res, adminPayload, admin
   }
   const rowById = new Map((rows || []).map((r) => [r.id, r]));
   const nowIso = new Date().toISOString();
-  const counts = { updated: 0, unavailable: 0, restored: 0, stillUnavailable: 0, failed: 0 };
+  const counts = { updated: 0, unavailable: 0, restored: 0, stillUnavailable: 0, failed: 0, added: 0 };
   const results = [];
   const fail = (id, error) => { counts.failed++; results.push({ id, ok: false, error }); };
 
@@ -129,6 +129,10 @@ export async function handleRefreshYoutubeMetadata(req, res, adminPayload, admin
       continue;
     }
     counts[outcome]++;
+    if (row.kind === "playlist" && patch.items) {
+      const known = new Set((row.items || []).map((v) => v.videoId));
+      counts.added += patch.items.filter((v) => !known.has(v.videoId)).length;
+    }
     results.push({ id, ok: true, outcome });
   }
 

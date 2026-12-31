@@ -1111,6 +1111,7 @@ async function init() {
   // Mode is intentionally NOT in the URL (links stay mode-agnostic).
   // Each device/user gets its own mode from their profile / localStorage.
   quizMode = userProfile.getProfile().defaultQuizMode;
+  document.documentElement.dataset.quizMode = quizMode; // quiz-bulb.js calms down in exams
 
   const startTime = localStorage.getItem("quiz_start_time");
 
@@ -1371,6 +1372,7 @@ async function init() {
       metaData.mode === "timed_exam"
     ) {
       quizMode = metaData.mode;
+      document.documentElement.dataset.quizMode = quizMode; // quiz-bulb.js calms down in exams
     }
 
     if (quizStyle === "vertical") {

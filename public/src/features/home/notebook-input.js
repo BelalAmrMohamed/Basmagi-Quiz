@@ -1,6 +1,6 @@
 // Pure (DOM-free) helpers for the local "دفتر جديد" modal: the AI prompt, the
 // input parser (notebook JSON / raw .ipynb JSON / .ipynb / .m file) and the
-// shared-rules validator. Unit-tested in tests/notebook-input.test.js.
+// shared-rules validator. Unit-tested in tests/notebook.test.js.
 import { checkNotebook, normalizeNotebookContent } from "../../shared/content-rules.js";
 import { normalizeNotebookLang, detectNotebookLang } from "../../shared/notebook-lang.js";
 import { notebookFromFile, notebookFromIpynb } from "../../shared/notebook-convert.js";

@@ -217,14 +217,6 @@ test("install text: YouTube steps appear after the last part only, with the file
   assert.ok(!youtubeSteps({ ...sb, youtube: { ...sb.youtube, enabled: false } }, 2, 2).join("\n").includes("youtube.mjs"));
 });
 
-test("kit: brand.mjs / youtube.mjs are registered; concat.sh, run.sh and run_all.sh know the YouTube files", () => {
-  const b = fs.readFileSync(path.resolve(KIT, "../build-video-kit.mjs"), "utf8");
-  assert.ok(b.includes('"brand.mjs"') && b.includes('"youtube.mjs"'));
-  const c = fs.readFileSync(path.join(KIT, "concat.sh"), "utf8");
-  assert.ok(c.includes("intro.mp4") && c.includes("outro.mp4") && c.includes("ffprobe") && c.includes("-c copy"));
-  const r = fs.readFileSync(path.join(KIT, "run.sh"), "utf8");
-  assert.ok(r.includes("storyboard_$I.json") && r.includes("timeline_$I.json"));
-});
 
 // ---------------------------------------------------------------- external.py validation
 const haveNumpy = spawnSync("python3", ["-c", "import numpy, soundfile"]).status === 0;

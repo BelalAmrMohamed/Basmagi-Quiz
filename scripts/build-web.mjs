@@ -78,6 +78,7 @@ const HOME_CSS = [
   "src/components/side-menu/side-menu.css",
   "src/features/home/item-dropdown-menu.css",
   "src/features/home/youtube-video-modal.css",
+  "src/features/home/youtube-window.css",
   "src/components/tooltip/tooltip.css",
   "src/components/ai-agent/ai-agent-fab.css",
   "src/styles/markdown.css",

@@ -12,6 +12,7 @@
 // GET /api/youtube?action=video&ids=ID1,ID2,…            (≤ 50 IDs)
 // GET /api/youtube?action=playlist&id=PLAYLIST&pageToken=…
 // GET /api/youtube?action=channel&handle=@name           (title, avatar, banner, uploads playlist id; 3 quota units, cached)
+// GET /api/youtube?action=sync&id=ROW_UUID | action=sweep   (published playlists; see sync.js)
 // GET /api/youtube?action=transcript&id=VIDEO&lang=ar   (best effort; { available:false, reason } when none)
 //     add &debug=1 to get a `debug` object (which step failed: statuses, counts, byte lengths) in the response
 //
@@ -23,6 +24,7 @@
 
 import { isRateLimited } from "../../../api/_rateLimit.js";
 import { fetchTranscript } from "./transcript.js";
+import { createPlaylistStore, syncRow, sweep } from "./sync.js";
 import {
   YOUTUBE_LIMITS,
   isValidVideoId,
@@ -317,6 +319,38 @@ async function actionPlaylist(playlistId, pageToken) {
   };
 }
 
+const ROW_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const env = (name) => process.env[name] || globalThis.Deno?.env?.get?.(name) || "";
+
+/** videos.list durations for many ids (1 quota unit per 50). */
+async function loadDurations(ids) {
+  const map = new Map();
+  for (let i = 0; i < ids.length; i += YOUTUBE_LIMITS.detailBatchMax) {
+    const data = await callYoutube("videos", {
+      part: "contentDetails",
+      id: ids.slice(i, i + YOUTUBE_LIMITS.detailBatchMax).join(","),
+      fields: "items(id,contentDetails/duration)",
+    });
+    for (const it of data.items || []) map.set(it.id, parseIsoDuration(it.contentDetails?.duration));
+  }
+  return map;
+}
+
+function syncDeps() {
+  const url = env("SUPABASE_URL");
+  const key = env("SUPABASE_SERVICE_KEY") || env("SUPABASE_SERVICE_ROLE_KEY");
+  if (!url || !key) throw { code: "not_configured" };
+  return { store: createPlaylistStore({ url, key }), loadPage: actionPlaylist, loadDurations };
+}
+
+async function actionSync(id) {
+  if (!ROW_ID_RE.test(String(id || ""))) throw { code: "bad_request" };
+  const deps = syncDeps();
+  const row = await deps.store.get(id);
+  if (!row) throw { code: "not_found" };
+  return syncRow(row, deps);
+}
+
 const TRANSCRIPT_TTL_MS = 30 * 60_000;
 
 async function actionTranscript(id, lang, debug = false) {
@@ -350,11 +384,13 @@ export default async function handler(req, res) {
     else if (action === "playlist") body = await actionPlaylist(id, pageToken);
     else if (action === "channel") body = await actionChannel(handle);
     else if (action === "transcript") body = await actionTranscript(id, lang, debug === "1");
+    else if (action === "sync") body = await actionSync(id);
+    else if (action === "sweep") body = await sweep(syncDeps());
     else return fail(res, "bad_request");
 
     // Search/video/playlist and successful transcripts are read-only and shareable; debug runs and
     // "no transcript" answers stay uncached so a retry hits the source again.
-    const shareable = action !== "transcript" || (body?.available === true && debug !== "1");
+    const shareable = action === "transcript" ? body?.available === true && debug !== "1" : action !== "sync" && action !== "sweep";
     res.setHeader("Cache-Control", shareable ? CDN_CACHE_CONTROL : "private, no-store");
     return res.status(200).json(body);
   } catch (err) {

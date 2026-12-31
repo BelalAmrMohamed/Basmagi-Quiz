@@ -57,7 +57,7 @@ html[data-theme="dark"] {
           drop-shadow(0 1px 0 var(--stroke)) drop-shadow(0 -1px 0 var(--stroke))
           drop-shadow(0 0 var(--blur) var(--glow));
 }
-.item-card > .shape::before { content: ""; position: absolute; inset: 0; background: var(--face); transition: background-color .2s; }
+.item-card > .shape::before { content: ""; position: absolute; inset: 0; background: var(--face); transition: background-color var(--hover-color); }
 .item-card:dir(rtl) > .shape { transform: scaleX(-1); }
 
 .item-card[data-card-kind="quiz"] > .shape::before {
@@ -149,7 +149,7 @@ html[data-theme="dark"] {
   border: 1.5px solid color-mix(in srgb, var(--c) 55%, transparent);
   font: inherit; font-size: .85rem; font-weight: 600; line-height: 1;
   color: var(--c); background: transparent; cursor: pointer;
-  transition: background-color .2s;
+  transition: background-color var(--hover-color);
 }
 .ic-btn svg { width: 1.05em; height: 1.05em; flex: none; display: block; }
 .ic-btn--primary { flex: 1.6 1 0; background: var(--c); border-color: var(--c); color: var(--cv-on); }
@@ -167,7 +167,7 @@ html[data-theme="dark"] {
   width: 1.9rem; height: 1.9rem; padding: 0; border: 0; border-radius: 50%;
   display: grid; place-items: center;
   background: transparent; box-shadow: none; color: var(--hv-mute); cursor: pointer;
-  transition: background-color .2s, color .2s;
+  transition: background-color var(--hover-color) ease, color var(--hover-color) ease;
 }
 .item-card .exam-more-btn::before { content: ""; position: absolute; inset: -6px; }
 .item-card .exam-more-btn svg { width: 17px; height: 17px; }

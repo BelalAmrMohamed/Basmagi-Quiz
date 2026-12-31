@@ -14,6 +14,7 @@ import {
 import { showNotification } from "../../components/notifications/notifications.js";
 import { initDevicesCard } from "./devices.js";
 import { initResultVideoSettings } from "./result-video-settings.js";
+import { isBulbOffForever, setBulbEnabled } from "../../shared/quiz-bulb-prefs.js";
 
 const AUTOSAVE_DELAY = 800;
 
@@ -477,6 +478,15 @@ async function init() {
   bindOptionCards("defaultMode");
 
   setupAutoSave();
+
+  const bulbToggle = document.getElementById("quizBulbToggle");
+  if (bulbToggle) {
+    bulbToggle.checked = !isBulbOffForever();
+    bulbToggle.addEventListener("change", () => {
+      setBulbEnabled(bulbToggle.checked);
+      showNotification(bulbToggle.checked ? "تم إظهار اللمبة" : "تم إخفاء اللمبة", "", "success");
+    });
+  }
 
   // Reveal the real form and drop the skeleton only now that every field
   // above has actually been populated with the user's real saved values —

@@ -176,9 +176,9 @@
 .mlweb button {
   cursor: pointer;
   transition:
-    background 0.16s ease,
-    border-color 0.16s ease,
-    transform 0.16s ease;
+    background var(--hover-color, 80ms) ease,
+    border-color var(--hover-color, 80ms) ease,
+    transform var(--hover-move, 120ms) ease;
 }
 
 .mlweb button:hover:not(:disabled) {

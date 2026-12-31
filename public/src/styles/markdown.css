@@ -499,7 +499,7 @@ ul.md-list>li>ul.md-list>li>ul.md-list {
   position: absolute;
   z-index: 4;
   opacity: 0;
-  transition: opacity 0.15s ease;
+  transition: opacity var(--hover-color) ease;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -812,7 +812,7 @@ html[data-theme="dark-slate"] .code-block-wrapper {
   font-weight: 500;
   line-height: 1;
   cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease;
+  transition: background var(--hover-color) ease, color var(--hover-color) ease;
 }
 
 .code-block-wrapper > button.copy-code-btn .copy-label {
@@ -1081,8 +1081,8 @@ html[data-theme="dark-slate"] .code-block-wrapper {
 /* Row hover — lift the glass slightly */
 .md-table tbody tr {
   transition:
-    background 0.14s ease,
-    box-shadow 0.14s ease;
+    background var(--hover-color) ease,
+    box-shadow var(--hover-color) ease;
 }
 
 .md-table tbody tr:hover {

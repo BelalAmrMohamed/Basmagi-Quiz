@@ -3,7 +3,7 @@
 // Canonical YouTube video/playlist rules shared by the browser (import modal,
 // personal library) and the server (api/youtube.js). Pure: no DOM, no fetch,
 // no storage. A byte-identical copy lives in scripts/lib/youtube-rules.js
-// (api/ imports it) — tests/youtube-rules.test.js fails if they drift; run
+// (api/ imports it) — tests/youtube-shared.test.js fails if they drift; run
 // `npm run sync:mcp` after editing this file.
 //
 // Videos are references only: Basmagi stores IDs and metadata and plays through

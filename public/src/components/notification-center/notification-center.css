@@ -153,7 +153,7 @@
   color: var(--color-text-tertiary, #6b7485);
   cursor: pointer;
   opacity: 0;
-  transition: opacity 0.12s ease, background-color 0.12s ease;
+  transition: opacity var(--hover-color) ease, background-color var(--hover-color) ease;
 }
 .nc-item:hover .nc-kebab,
 .nc-item.nc-menu-open .nc-kebab,

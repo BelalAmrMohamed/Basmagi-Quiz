@@ -141,7 +141,7 @@ body {
   background: var(--color-background-secondary);
   font-size: 24px;
   cursor: pointer;
-  transition: .18s;
+  transition: all var(--hover-color) ease;
   display: grid;
   place-items: center;
 }
@@ -259,7 +259,7 @@ body {
   font-size: 13px;
   font-weight: 700;
   cursor: pointer;
-  transition: .18s;
+  transition: var(--hover-color);
 }
 
 .item-metadata-cancel {
@@ -375,7 +375,7 @@ body.sidebar-expanded {
   top: 24px;
   left: 16px;
   right: auto;
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: all var(--hover-color) cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 #breadcrumb:hover {
@@ -409,7 +409,7 @@ body.sidebar-expanded {
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: all 0.2s;
+  transition: all var(--hover-color) ease;
   z-index: 2;
   border-radius: 50%;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
@@ -504,7 +504,7 @@ body.sidebar-expanded {
   background: transparent;
   color: var(--color-text-secondary);
   cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease;
+  transition: background var(--hover-color) ease, color var(--hover-color) ease;
 }
 
 .info-overlay-close:hover,
@@ -744,7 +744,7 @@ body.sidebar-expanded {
   border-radius: 6px;
   margin: -4px -6px;
   padding: 4px 6px;
-  transition: background 0.15s ease;
+  transition: background var(--hover-color) ease;
 }
 
 .submenu-content .copyable-row:hover {
@@ -1218,7 +1218,7 @@ ANIMATIONS
   /* Hover lift */
   transition:
     transform 0.25s cubic-bezier(0.4, 0, 0.2, 1),
-    box-shadow 0.25s ease;
+    box-shadow var(--hover-color) ease;
 }
 
 [data-animations="enabled"] #Subjects-text {
@@ -1353,7 +1353,7 @@ ANIMATIONS
   font-weight: 600;
   font-size: inherit;
   cursor: pointer;
-  transition: color 0.15s ease, opacity 0.15s ease;
+  transition: color var(--hover-color) ease, opacity var(--hover-color) ease;
 }
 
 .title-breadcrumb-item--root {
@@ -1424,7 +1424,7 @@ ANIMATIONS
   line-height: 1;
   cursor: pointer;
   flex-shrink: 0;
-  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  transition: background var(--hover-color) ease, border-color var(--hover-color) ease, color var(--hover-color) ease;
 }
 
 .title-breadcrumb-ellipsis:hover,
@@ -1481,7 +1481,7 @@ ANIMATIONS
   color: var(--color-text-primary);
   cursor: pointer;
   white-space: nowrap;
-  transition: background 0.12s ease, color 0.12s ease;
+  transition: background var(--hover-color) ease, color var(--hover-color) ease;
   box-sizing: border-box;
 }
 
@@ -1757,7 +1757,7 @@ ANIMATIONS
   cursor: pointer;
   color: var(--color-text-secondary);
   border-radius: 8px;
-  transition: background-color 0.15s ease, color 0.15s ease;
+  transition: background-color var(--hover-color) ease, color var(--hover-color) ease;
 }
 
 .move-to-dialog-close:hover,
@@ -1832,7 +1832,7 @@ ANIMATIONS
   font-size: 0.88rem;
   text-align: right;
   cursor: pointer;
-  transition: background-color 0.12s ease;
+  transition: background-color var(--hover-color) ease;
   position: relative;
 }
 
@@ -2044,8 +2044,8 @@ html[dir="ltr"] .move-to-dialog-guide--elbow::after {
   align-items: center;
   justify-content: center;
   transition:
-    background-color 0.2s,
-    color 0.2s;
+    background-color var(--hover-color) ease,
+    color var(--hover-color) ease;
   flex-shrink: 0;
   margin: 0;
   padding: 0;
@@ -2292,7 +2292,7 @@ html[dir="ltr"] .move-to-dialog-guide--elbow::after {
   font-size: 0.95rem;
   font-family: inherit;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: all var(--hover-color) ease;
   box-shadow: 0 4px 12px rgba(220, 38, 38, 0.3);
 }
 
@@ -2413,7 +2413,7 @@ html[dir="ltr"] .move-to-dialog-guide--elbow::after {
   font-weight: 600;
   letter-spacing: 0.3px;
   text-transform: uppercase;
-  transition: all 0.2s ease;
+  transition: all var(--hover-color) ease;
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
 }
 
@@ -2602,7 +2602,7 @@ html[dir="ltr"] .move-to-dialog-guide--elbow::after {
   border-radius: 8px;
   font-weight: 600;
   font-size: 0.88rem;
-  transition: all 0.2s;
+  transition: all var(--hover-color) ease;
   margin-left: 10px;
 }
 
@@ -2628,7 +2628,7 @@ html[dir="ltr"] .move-to-dialog-guide--elbow::after {
   border-radius: 8px;
   font-weight: 600;
   font-size: 0.88rem;
-  transition: all 0.2s;
+  transition: all var(--hover-color) ease;
   margin-left: 10px;
 }
 
@@ -2661,7 +2661,7 @@ html[dir="ltr"] .move-to-dialog-guide--elbow::after {
   font-weight: 600;
   font-family: inherit;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: all var(--hover-color) ease;
 }
 
 .subscribe-btn--add {
@@ -2743,9 +2743,9 @@ html[dir="ltr"] .move-to-dialog-guide--elbow::after {
   font-weight: 700;
   cursor: pointer;
   transition:
-    background var(--transition-fast, 0.15s ease),
-    border-color var(--transition-fast, 0.15s ease),
-    box-shadow var(--transition-fast, 0.15s ease),
+    background var(--hover-color) ease,
+    border-color var(--hover-color) ease,
+    box-shadow var(--hover-color) ease,
     transform var(--transition-fast, 0.15s ease);
   white-space: nowrap;
 }
@@ -2893,7 +2893,7 @@ kbd {
   font-size: var(--font-size-sm);
   font-family: inherit;
   cursor: pointer;
-  transition: background var(--transition-fast);
+  transition: background var(--hover-color) ease;
 }
 
 .shortcuts-close:hover {
@@ -2951,7 +2951,7 @@ kbd {
   padding: 12px 24px;
   border-radius: 12px;
   cursor: pointer;
-  transition: all 0.2s;
+  transition: all var(--hover-color);
   font-weight: 600;
   font-size: 0.95rem;
   font-family: inherit;
@@ -3133,8 +3133,8 @@ kbd {
   color: var(--color-text-secondary);
   cursor: pointer;
   transition:
-    background-color 0.2s,
-    color 0.2s;
+    background-color var(--hover-color) ease,
+    color var(--hover-color) ease;
 }
 
 .create-quiz-modal__close-btn:hover {
@@ -3169,7 +3169,7 @@ kbd {
   align-items: center;
   gap: 6px;
   cursor: pointer;
-  transition: all 0.2s;
+  transition: all var(--hover-color) ease;
   font-family: inherit;
   font-weight: 600;
   /* Now a direct child of .create-quiz-modal__header (a row flex
@@ -3296,7 +3296,7 @@ kbd {
   font-size: 0.9rem;
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.2s;
+  transition: all var(--hover-color);
   min-width: 0;
   box-sizing: border-box;
 }
@@ -3414,9 +3414,9 @@ kbd {
   cursor: pointer;
   font-family: inherit;
   transition:
-    background-color 0.15s ease,
-    color 0.15s ease,
-    border-color 0.15s ease,
+    background-color var(--hover-color) ease,
+    color var(--hover-color) ease,
+    border-color var(--hover-color) ease,
     transform 0.1s ease;
 }
 
@@ -3501,10 +3501,10 @@ kbd {
   font-size: var(--font-size-sm, 0.875rem);
   cursor: pointer;
   transition:
-    background var(--transition-fast, 0.15s ease),
-    border-color var(--transition-fast, 0.15s ease),
-    color var(--transition-fast, 0.15s ease),
-    box-shadow var(--transition-fast, 0.15s ease),
+    background var(--hover-color) ease,
+    border-color var(--hover-color) ease,
+    color var(--hover-color) ease,
+    box-shadow var(--hover-color) ease,
     transform var(--transition-fast, 0.15s ease);
 }
 
@@ -3585,10 +3585,10 @@ kbd {
   background: var(--color-surface);
   box-shadow: var(--shadow-sm);
   transition:
-    background var(--transition-fast, 0.15s ease),
-    border-color var(--transition-fast, 0.15s ease),
-    box-shadow var(--transition-fast, 0.15s ease),
-    transform var(--transition-fast, 0.15s ease);
+    background var(--hover-color) ease,
+    border-color var(--hover-color) ease,
+    box-shadow var(--hover-color) ease,
+    transform var(--hover-move) ease;
 }
 
 .user-content-container.selection-mode-active .user-content-select-checkbox {
@@ -3672,8 +3672,8 @@ kbd {
   align-items: center;
   justify-content: center;
   transition:
-    background var(--transition-fast, 0.15s ease),
-    box-shadow var(--transition-fast, 0.15s ease),
+    background var(--hover-color) ease,
+    box-shadow var(--hover-color) ease,
     transform var(--transition-fast, 0.15s ease);
 }
 
@@ -4112,7 +4112,7 @@ kbd {
   opacity: 0;
   visibility: hidden;
   transform: translateY(6px);
-  transition: opacity var(--transition-fast), transform var(--transition-fast), visibility var(--transition-fast);
+  transition: opacity var(--hover-color) ease, transform var(--hover-move) ease, visibility var(--transition-fast);
 }
 
 .header-brain__open::before {

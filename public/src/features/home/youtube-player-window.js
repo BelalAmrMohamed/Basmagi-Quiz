@@ -6,13 +6,11 @@
 // double-click title to maximize, Aero-style snapping with a live preview.
 // Written separately from the agent window on purpose (no shared code): the
 // two will keep diverging, and the agent window hides the AI buttons while open.
-// Plays through YouTube's privacy-enhanced embed; text is set with textContent.
+// The body is the study pane (youtube-study-pane.js); text is set with textContent.
 // =============================================================================
 
 import { isValidVideoId } from "../../shared/youtube-rules.js";
-import { buildPlayerSrc } from "./youtube-embed.js";
-import { trackIframe, resumeFor } from "./youtube-player-bridge.js";
-import { attachSplit } from "./youtube-split.js";
+import { buildStudyPane } from "./youtube-study-pane.js";
 import { YOUTUBE_ICON_SVG } from "./icons.js";
 import {
   animateTo, clampToViewport, cornerFromPoint, lockPageScroll, motionDelay,
@@ -27,6 +25,8 @@ const isPhoneLayout = () => Boolean(globalThis.matchMedia?.("(max-width: 640px)"
 const PHONE_NAV_GAP = 74; // bottom nav (54) + breathing room: a new phone window never starts under it
 
 const MIN_W = 360;
+const DEFAULT_W = 1180;
+const DEFAULT_H = 760;
 const MIN_H = 320;
 // On a phone the window may be as narrow as the screen itself.
 const minW = () => Math.min(MIN_W, window.innerWidth);
@@ -105,7 +105,7 @@ export function aeroRect(zone, iw, ih) {
  * restores its previous size; a second maximize click restores size+position.
  * @returns {{el: HTMLElement, close: () => void}}
  */
-export function openYoutubeWindow({ title, content, onClose, key } = {}) {
+export function openYoutubeWindow({ title, subtitle, content, onClose, key } = {}) {
   const existing = key ? openWindows.get(key) : null;
   if (existing) {
     existing.reveal();
@@ -120,7 +120,7 @@ export function openYoutubeWindow({ title, content, onClose, key } = {}) {
   win.innerHTML = `
     <div class="ytw-titlebar">
       <span class="ytw-logo" aria-hidden="true">${YOUTUBE_ICON_SVG}</span>
-      <div class="ytw-title"></div>
+      <div class="ytw-title"><span class="ytw-title-text" dir="auto"></span><span class="ytw-title-sub" dir="auto"></span></div>
       <div class="ytw-controls">
         <button type="button" class="ytw-btn ytw-btn--min" aria-label="تصغير" title="تصغير">${ICON_MIN}</button>
         <button type="button" class="ytw-btn ytw-btn--max" aria-label="تكبير" title="تكبير">${ICON_MAX}</button>
@@ -136,7 +136,8 @@ export function openYoutubeWindow({ title, content, onClose, key } = {}) {
   sentinelStart.setAttribute("aria-hidden", "true");
   win.prepend(sentinelStart);
   const sentinelEnd = win.querySelector(".ytw-sentinel--end");
-  win.querySelector(".ytw-title").textContent = title || "";
+  win.querySelector(".ytw-title-text").textContent = title || "";
+  win.querySelector(".ytw-title-sub").textContent = subtitle || "";
   if (content) win.querySelector(".ytw-body").append(content);
 
   const vw = window.innerWidth;
@@ -148,8 +149,8 @@ export function openYoutubeWindow({ title, content, onClose, key } = {}) {
     Object.assign(win.style, { width: `${vw}px`, height: `${h}px`, left: "0px", top: `${8 + cascade}px` });
   } else {
     const cascade = (openWindows.size % 6) * 28; // keep a new window from covering the previous one exactly
-    const w = Math.max(MIN_W, Math.min(980, vw - 32));
-    const h = Math.max(MIN_H, Math.min(680, vh - 64));
+    const w = Math.max(MIN_W, Math.min(DEFAULT_W, vw - 48));
+    const h = Math.max(MIN_H, Math.min(DEFAULT_H, vh - 48));
     Object.assign(win.style, {
       width: `${w}px`,
       height: `${h}px`,
@@ -467,47 +468,6 @@ export function openYoutubeWindow({ title, content, onClose, key } = {}) {
   return api;
 }
 
-export const DESCRIPTION_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 11h16M4 16h10"/></svg>';
-export const BACK_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>';
-export const CLOSE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
-
-/** A toolbar button: icon + label. */
-export function iconButton(className, iconSvg, label) {
-  const b = el("button", className);
-  b.type = "button";
-  b.innerHTML = iconSvg;
-  b.append(el("span", "", label));
-  return b;
-}
-
-/**
- * The description side panel: header (icon, "الوصف", action button) + body.
- * `action` is {label, icon, onClick}: "العودة للقائمة" in the playlist window,
- * "إغلاق" in the video window. Returns the panel and a setter for its body.
- */
-export function buildDescriptionPanel(action) {
-  const panel = el("div", "ytw-desc-panel");
-  const head = el("div", "ytw-side-head");
-  const heading = iconButton("ytw-side-title", DESCRIPTION_ICON, "الوصف");
-  heading.disabled = true;
-  const act = iconButton("ytw-btn-ghost", action.icon, action.label);
-  act.addEventListener("click", action.onClick);
-  head.append(heading, act);
-  const body = el("div", "ytw-desc-body");
-  panel.append(head, body);
-  return { panel, body, actionBtn: act };
-}
-
-/** Published date + description. The title is in the window bar; the channel,
- *  duration and the YouTube link are shown by the embedded player itself. */
-export function buildInfo({ publishedAt, description }) {
-  const wrap = el("div", "ytw-info");
-  const date = formatPublished(publishedAt);
-  if (date) wrap.append(el("div", "ytw-facts", `تاريخ النشر: ${date}`));
-  wrap.append(el("div", "ytw-desc", String(description || "").trim() || "لا يوجد وصف لهذا الفيديو."));
-  return wrap;
-}
-
 /** Friendly message shown in place of the player when an item is flagged unavailable. */
 export function buildUnavailableNotice(text) {
   const box = el("div", "yt-unavailable-notice");
@@ -517,62 +477,34 @@ export function buildUnavailableNotice(text) {
 }
 
 function buildVideoPane(item, videoId) {
-  const pane = el("div", "ytw-playlist");
-  const main = el("div", "ytw-split-main");
-  if (item?.unavailable) {
-    main.append(buildUnavailableNotice("هذا الفيديو لم يعد متاحاً على يوتيوب. قد يكون أصبح خاصاً أو تم حذفه."));
-  } else if (isValidVideoId(videoId)) {
-    const frame = el("div", "yt-embed ytw-video");
-    const iframe = document.createElement("iframe");
-    const start = resumeFor(videoId);
-    iframe.src = buildPlayerSrc(videoId, { start, origin: window.location.origin });
-    pane.tracker = trackIframe(iframe);
-    pane.tracker.setVideo(videoId);
-    iframe.title = item?.meta?.title || "فيديو";
-    iframe.referrerPolicy = "strict-origin-when-cross-origin";
-    iframe.allow = "accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share";
-    iframe.allowFullscreen = true;
-    frame.append(iframe);
-    main.append(frame);
-  } else {
-    main.append(el("p", "yt-empty", "تعذّر تحديد الفيديو. قد يكون هذا العنصر تالفاً."));
+  if (!item?.unavailable && isValidVideoId(videoId)) {
+    return buildStudyPane({
+      items: [{
+        videoId,
+        title: item?.meta?.title || "فيديو",
+        durationSeconds: item?.video?.durationSeconds ?? item?.meta?.durationSeconds ?? null,
+        thumbnailUrl: item?.meta?.thumbnailUrl || "",
+      }],
+      info: { publishedAt: item?.meta?.publishedAt || "", description: item?.meta?.description || "" },
+    });
   }
-
-  const side = el("aside", "ytw-split-list");
-  side.setAttribute("aria-label", "الوصف");
-  const split = attachSplit(pane, main, side);
-  const descBtn = iconButton("ytw-tool-btn", DESCRIPTION_ICON, "الوصف");
-  descBtn.setAttribute("aria-expanded", "false");
-  const toolbar = el("div", "ytw-toolbar");
-  toolbar.append(descBtn);
-  main.append(toolbar);
-
-  const { panel, body } = buildDescriptionPanel({
-    label: "إغلاق",
-    icon: CLOSE_ICON,
-    onClick: () => setOpen(false),
-  });
-  body.append(buildInfo({ publishedAt: item?.meta?.publishedAt, description: item?.meta?.description }));
-  side.append(panel);
-
-  function setOpen(on) {
-    if (on) split.show(); else split.hide();
-    descBtn.setAttribute("aria-expanded", String(on));
-    descBtn.classList.toggle("is-active", on);
-    if (!on) descBtn.focus({ preventScroll: true });
-  }
-  descBtn.addEventListener("click", () => setOpen(!split.isShown()));
-  pane.append(main);
+  const pane = el("div", "ytw-pane");
+  pane.append(item?.unavailable
+    ? buildUnavailableNotice("هذا الفيديو لم يعد متاحاً على يوتيوب. قد يكون أصبح خاصاً أو تم حذفه.")
+    : el("p", "yt-empty", "تعذّر تحديد الفيديو. قد يكون هذا العنصر تالفاً."));
   return pane;
 }
 
 /**
  * Opens a saved personal video (meta.type "youtube_video") in the player window.
- * Plays through YouTube's privacy-enhanced embed and links to the canonical page.
+ * Plays through YouTube's privacy-enhanced embed.
  */
 export function openYoutubeVideoPlayer(item) {
   const videoId = item?.meta?.youtubeId || item?.video?.videoId;
   const title = item?.meta?.title || "فيديو";
   const pane = buildVideoPane(item, videoId);
-  openYoutubeWindow({ title, content: pane, key: `video:${item?.id || videoId}`, onClose: () => pane.tracker?.dispose() });
+  const win = openYoutubeWindow({ title, subtitle: item?.meta?.channelTitle || "", content: pane, key: `video:${item?.id || videoId}`, onClose: () => pane.dispose?.() });
+  if (!win.el.contains(pane)) pane.dispose?.();
+  else pane.attach?.(win.el);
+  return win;
 }

@@ -1,7 +1,7 @@
 // =============================================================================
 // public/src/features/notebook/notebook-data.js
 // Pure helpers for the /notebook/:slug-or-id page (unit-tested in
-// tests/notebook-page.test.js; no DOM, no network).
+// tests/notebook.test.js; no DOM, no network).
 // =============================================================================
 import { checkNotebook, NOTEBOOK_RUNTIMES, NOTEBOOK_SCHEMA_VERSION } from "../../shared/content-rules.js";
 

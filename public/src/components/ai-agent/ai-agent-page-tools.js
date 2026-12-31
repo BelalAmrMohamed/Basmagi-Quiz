@@ -3,7 +3,7 @@
 // The tool names each page offers to the AI Agent (the `toolNames` option of
 // createAIAgentFab). Kept in one dependency-free module so that
 //   1. every page mounts exactly the list defined here, and
-//   2. tests/ai-agent-prompts.test.js can check, in plain Node, that a page's
+//   2. tests/ai-agent-behaviour.test.js can check, in plain Node, that a page's
 //      system prompt never promises a tool the page does not offer.
 // The server only sends the tool schemas named in this list (api/ai-agent/chat.js),
 // so a tool that is mentioned in a prompt but missing here simply does not exist

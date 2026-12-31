@@ -15,6 +15,7 @@ function baseParams(overrides = {}) {
     provider: "google",
     signal: new AbortController().signal,
     apiUrl,
+    retrySleep: async () => {}, // no real backoff waits in tests
     executeToolCall: async () => "ok",
     ...overrides,
   };

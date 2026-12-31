@@ -15,12 +15,20 @@ import { ensureSharedSupabaseClient } from "../../shared/supabaseClientRegistry.
 import { openPublishedYoutubeMenu } from "./public-youtube-actions.js";
 import { showNotification } from "../../components/notifications/notifications.js";
 
-async function openPlaylist(item) {
+async function openPlaylist(item, card) {
   try {
     const supabase = await ensureSharedSupabaseClient();
     const { data, error } = await supabase.from("youtube_public").select("items").eq("id", item.id).maybeSingle();
     if (error) throw error;
-    openYoutubePlaylistWindow(toPlaylistEntry(item, Array.isArray(data?.items) ? data.items : []));
+    openYoutubePlaylistWindow(toPlaylistEntry(item, Array.isArray(data?.items) ? data.items : []), {
+      publicId: item.id,
+      // The window found new videos: keep this card's count in step without reloading the page.
+      onSync: ({ itemCount, totalCount, partial }) => {
+        Object.assign(item, { itemCount, totalCount, partial });
+        const badge = card?.querySelector(".ytc-badge span");
+        if (badge) badge.textContent = publishedCountLabel(item);
+      },
+    });
   } catch (err) {
     console.error("[youtube] could not load the playlist", err);
     showNotification("تعذّر فتح قائمة التشغيل", "حاول مرة أخرى بعد قليل.", "error");
@@ -29,7 +37,7 @@ async function openPlaylist(item) {
 
 export function createPublishedYoutubeCard(item) {
   const isPlaylist = item.kind === "playlist";
-  return createItemCard({
+  const card = createItemCard({
     kind: isPlaylist ? "playlist" : "video",
     compact: true,
     title: item.title || (isPlaylist ? "قائمة بدون عنوان" : "فيديو بدون عنوان"),
@@ -43,6 +51,7 @@ export function createPublishedYoutubeCard(item) {
       unavailable: Boolean(item.unavailableAt),
     },
     onMore: (btn) => openPublishedYoutubeMenu(item, btn),
-    onOpen: () => (isPlaylist ? openPlaylist(item) : openYoutubeVideoPlayer(toVideoEntry(item))),
+    onOpen: () => (isPlaylist ? openPlaylist(item, card) : openYoutubeVideoPlayer(toVideoEntry(item))),
   });
+  return card;
 }

@@ -101,8 +101,8 @@
   font-size: 1rem;
   box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
   transition:
-    transform 0.2s,
-    background 0.2s;
+    transform var(--hover-move) ease,
+    background var(--hover-color) ease;
   padding: 0;
 }
 
@@ -293,7 +293,7 @@
   font-weight: 600;
   cursor: pointer;
   font-size: 1rem;
-  transition: all 0.2s ease;
+  transition: all var(--hover-color) ease, transform var(--hover-move) ease;
 }
 
 .confirmation-btn.confirm {

@@ -78,7 +78,7 @@
   border-radius: 50%;
   background: rgba(0, 0, 0, 0.62);
   border: 2px solid rgba(255, 255, 255, 0.85);
-  transition: transform 160ms ease, background 160ms ease;
+  transition: transform var(--hover-move) ease, background var(--hover-color) ease;
 }
 
 .result-video__icon svg {

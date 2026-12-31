@@ -3,7 +3,7 @@
 // PURE (no network, no DOM, no storage). Turns YouTube Data API responses into
 // the payloads stored by MCP import links and the published catalog, and formats
 // the text MCP tools answer with. scripts/sync-mcp-rules.js copies this file and
-// youtube-rules.js into supabase/functions/mcp (Deno); tests/youtube-mcp-model.test.js
+// youtube-rules.js into supabase/functions/mcp (Deno); tests/youtube-shared.test.js
 // covers it.
 // =============================================================================
 

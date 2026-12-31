@@ -2,7 +2,7 @@
 // public/src/shared/result-video-pick.js
 // Pure logic for the result-page videos (no DOM, no network): themes, user preferences,
 // and which video an attempt gets. Shared by the result page, the settings page and
-// the /control panel; unit-tested in tests/result-video-pick.test.js.
+// the /control panel; unit-tested in tests/result-videos.test.js.
 // =============================================================================
 
 export const RESULT_VIDEO_BUCKET = "result-videos";

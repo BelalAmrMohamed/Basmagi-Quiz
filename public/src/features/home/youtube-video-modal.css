@@ -1,6 +1,6 @@
 /* =============================================================================
-   youtube-video-modal.css — «فيديو يوتيوب» import modal, in-app player, and the
-   video card thumbnail. Deliberately separate from the create-* modal shells.
+   youtube-video-modal.css — «فيديو يوتيوب» import modal and the video cards.
+   The player window has its own file: youtube-window.css. Deliberately separate from the create-* modal shells.
    Light/dark via the app's existing theme variables with safe fallbacks.
    ============================================================================= */
 
@@ -63,7 +63,7 @@
   font-size: 0.8rem;
   line-height: 1.4;
   cursor: pointer;
-  transition: background-color 140ms ease;
+  transition: background-color var(--hover-color) ease;
 }
 
 .yt-modal__back:hover {
@@ -96,7 +96,7 @@
   font-size: 1.4rem;
   line-height: 1;
   cursor: pointer;
-  transition: background-color 140ms ease, transform 140ms ease;
+  transition: background-color var(--hover-color) ease, transform var(--hover-move) ease;
 }
 
 .yt-modal__close:hover {
@@ -128,7 +128,7 @@
   cursor: pointer;
   border-bottom: 2px solid transparent;
   border-radius: 8px 8px 0 0;
-  transition: opacity 140ms ease, background-color 140ms ease, border-color 140ms ease;
+  transition: opacity var(--hover-color) ease, background-color var(--hover-color) ease, border-color var(--hover-color) ease;
 }
 
 .yt-tab:hover {
@@ -182,7 +182,7 @@
   background: var(--quiz-input-bg);
   color: inherit;
   font: inherit;
-  transition: border-color 140ms ease, box-shadow 140ms ease;
+  transition: border-color var(--hover-color) ease, box-shadow var(--hover-color) ease;
 }
 
 .yt-input:hover:not(:focus) {
@@ -198,7 +198,7 @@
   background: transparent;
   cursor: pointer;
   white-space: nowrap;
-  transition: background-color 140ms ease, border-color 140ms ease, opacity 140ms ease, transform 120ms ease;
+  transition: background-color var(--hover-color) ease, border-color var(--hover-color) ease, opacity 140ms ease, transform 120ms ease;
 }
 
 .yt-btn:hover:not(:disabled) {
@@ -408,7 +408,7 @@
   /* room for the playlist stack; same for every card so rows align */
   overflow: hidden;
   cursor: pointer;
-  transition: box-shadow var(--duration-base, .2s) ease, transform var(--duration-base, .2s) ease, border-color var(--duration-base, .2s) ease;
+  transition: box-shadow var(--hover-color) ease, transform var(--duration-base, .2s) ease, border-color var(--hover-color) ease;
 }
 
 .item-card.ytc:hover {
@@ -454,7 +454,7 @@
   justify-content: center;
   background: var(--yt-hover-scrim);
   opacity: 0;
-  transition: opacity var(--duration-base, .2s) ease;
+  transition: opacity var(--hover-color) ease;
   pointer-events: none;
 }
 
@@ -468,7 +468,7 @@
   background: var(--yt-badge-bg);
   color: var(--yt-badge-fg);
   transform: scale(.85);
-  transition: transform var(--duration-base, .2s) var(--ease-spring, ease);
+  transition: transform var(--hover-move) var(--ease-spring, ease);
 }
 
 .ytc-hover-icon svg {
@@ -669,766 +669,6 @@
 }
 
 
-/* ── Player window (youtube-player-window.js) ─────────────────────────────── */
-.ytw {
-  position: fixed;
-  z-index: var(--z-modal, 10000);
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  min-width: 360px;
-  min-height: 320px;
-  border-radius: var(--radius-lg, 14px);
-  background: var(--yt-window-bg);
-  color: var(--color-text-primary);
-  border: 1px solid var(--color-border);
-  box-shadow: var(--shadow-xl);
-  direction: rtl;
-  font-family: inherit;
-  animation: yt-fade-in 160ms ease-out;
-}
-
-.ytw.is-max {
-  left: 0 !important;
-  top: 0 !important;
-  width: 100vw !important;
-  height: 100dvh !important;
-  border-radius: 0;
-}
-
-/* Minimized: a pill that snaps to a screen corner (like the AI window). Position is set inline by JS. */
-.ytw.is-min {
-  width: min(300px, calc(100vw - 32px)) !important;
-  height: 48px !important;
-  min-width: 0;
-  min-height: 0;
-  max-height: 48px;
-  border-radius: 12px;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, .32);
-  overflow: hidden;
-  animation: none;
-}
-
-.ytw.is-min.is-dragging {
-  opacity: .92;
-  box-shadow: 0 16px 44px rgba(0, 0, 0, .45);
-  cursor: grabbing;
-}
-
-.ytw.is-min .ytw-body,
-.ytw.is-min .ytw-resizer,
-.ytw.is-min .ytw-btn--max {
-  display: none;
-}
-
-.ytw.is-min .ytw-titlebar {
-  cursor: pointer;
-  height: 100%;
-  padding: 0 12px;
-}
-
-.ytw.is-min.is-dragging .ytw-titlebar {
-  cursor: grabbing;
-}
-
-.ytw.is-snapping {
-  transition: left .22s ease-out, top .22s ease-out, width .22s ease-out, height .22s ease-out;
-}
-
-.ytw-logo {
-  flex: 0 0 auto;
-  display: inline-flex;
-  width: 20px;
-  height: 20px;
-  color: var(--yt-red, #e11d1d);
-}
-
-.ytw-logo svg {
-  width: 100%;
-  height: 100%;
-  display: block;
-}
-
-html.fw-scroll-locked,
-html.fw-scroll-locked body {
-  overflow: hidden !important;
-}
-
-html.fw-scroll-locked body {
-  padding-inline-end: var(--fw-sbw, 0px);
-}
-
-.ytw-titlebar {
-  direction: ltr;
-  /* title first, controls at the end (min, max, close) like the AI window */
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 9px 12px;
-  background: var(--yt-titlebar-bg);
-  border-bottom: 1px solid var(--color-border);
-  border-radius: var(--radius-lg, 14px) var(--radius-lg, 14px) 0 0;
-  cursor: grab;
-  user-select: none;
-  touch-action: none;
-}
-
-.ytw.is-min .ytw-titlebar {
-  border-bottom-color: transparent;
-  border-radius: 12px;
-}
-
-.ytw.is-max .ytw-titlebar {
-  border-radius: 0;
-  cursor: default;
-}
-
-.ytw-titlebar:active {
-  cursor: grabbing;
-}
-
-.ytw-title {
-  flex: 1 1 auto;
-  min-width: 0;
-  text-align: left;
-  font-size: .9rem;
-  font-weight: 700;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.ytw-controls {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: 0 0 auto;
-}
-
-.ytw-btn {
-  box-sizing: border-box;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 12px;
-  width: 12px;
-  height: 12px;
-  min-width: 0;
-  min-height: 0;
-  margin: 0;
-  padding: 0;
-  border-radius: 50%;
-  border: .5px solid color-mix(in srgb, var(--color-text-primary) 30%, transparent);
-  color: color-mix(in srgb, var(--color-text-primary) 70%, transparent);
-  cursor: pointer;
-  transition: filter .15s ease;
-}
-
-.ytw-btn--close {
-  background: var(--yt-ctrl-close);
-}
-
-.ytw-btn--min {
-  background: var(--yt-ctrl-min);
-}
-
-.ytw-btn--max {
-  background: var(--yt-ctrl-max);
-}
-
-.ytw-btn:hover {
-  filter: brightness(1.1);
-}
-
-.ytw-btn:active {
-  filter: brightness(.85);
-}
-
-.ytw-btn:focus-visible {
-  outline: 2px solid var(--color-focus-ring, var(--color-primary));
-  outline-offset: 2px;
-}
-
-.ytw-btn svg {
-  width: 8px;
-  height: 8px;
-  opacity: 0;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  pointer-events: none;
-  transition: opacity .12s ease;
-}
-
-.ytw-controls:hover .ytw-btn svg,
-.ytw-controls:focus-within .ytw-btn svg {
-  opacity: 1;
-}
-
-.ytw .ic-restore {
-  display: none;
-}
-
-.ytw.is-max .ic-max {
-  display: none;
-}
-
-.ytw.is-max .ic-restore {
-  display: block;
-}
-
-.ytw-body {
-  flex: 1 1 auto;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  padding: 12px;
-  overflow: hidden;
-  border-radius: 0 0 var(--radius-lg, 14px) var(--radius-lg, 14px);
-}
-
-.ytw.is-max .ytw-body {
-  border-radius: 0;
-}
-
-.ytw-pane {
-  flex: 1 1 auto;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.ytw-video {
-  flex: 1 1 auto;
-  min-height: 180px;
-  aspect-ratio: auto;
-  border-radius: var(--radius-md, 10px);
-  overflow: hidden;
-  background: var(--yt-media-bg);
-}
-
-.ytw-video iframe {
-  width: 100%;
-  height: 100%;
-  border: 0;
-  display: block;
-}
-
-.yt-embed {
-  position: relative;
-  background: var(--yt-media-bg);
-}
-
-/* Snap preview while dragging */
-.ytw-snap-preview {
-  position: fixed;
-  z-index: calc(var(--z-modal, 10000) + 1);
-  box-sizing: border-box;
-  pointer-events: none;
-  opacity: 0;
-  border-radius: 10px;
-  background: var(--yt-snap-bg);
-  border: 2px solid var(--yt-snap-border);
-  box-shadow: var(--shadow-lg);
-  transition: left .16s ease, top .16s ease, width .16s ease, height .16s ease, opacity .16s ease;
-}
-
-.ytw-snap-preview.is-visible {
-  opacity: 1;
-}
-
-/* Split layout: video | side (playlist list, or the description) */
-.ytw-playlist {
-  --ytw-list-w: 300px;
-  flex: 1 1 auto;
-  min-height: 0;
-  display: flex;
-  gap: 4px;
-}
-
-.ytw-split-main {
-  flex: 1 1 0;
-  min-width: 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding-inline-end: 4px;
-}
-
-.ytw-playlist:not(.has-side) .ytw-split-main {
-  padding-inline-end: 0;
-}
-
-.ytw-split-list {
-  flex: 0 0 var(--ytw-list-w);
-  min-width: 180px;
-  max-width: calc(100% - 328px);
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  overflow: hidden;
-}
-
-.ytw-divider {
-  flex: 0 0 8px;
-  align-self: stretch;
-  cursor: col-resize;
-  touch-action: none;
-  border-radius: 4px;
-  background: linear-gradient(var(--color-border), var(--color-border)) center / 2px 100% no-repeat;
-}
-
-.ytw-divider:hover,
-.ytw-divider:focus-visible,
-.ytw-playlist.is-splitting .ytw-divider {
-  background-color: color-mix(in srgb, var(--color-primary) 25%, transparent);
-  outline: 0;
-}
-
-.ytw-playlist.is-splitting {
-  user-select: none;
-}
-
-.ytw-playlist.is-splitting iframe {
-  pointer-events: none;
-}
-
-.ytw-list-view {
-  flex: 1 1 auto;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.ytw-list-head {
-  flex: 0 0 auto;
-}
-
-.ytw-list-title {
-  margin: 0;
-  font-weight: 700;
-}
-
-.ytw-facts {
-  opacity: .75;
-  font-size: .85rem;
-  margin: 0;
-}
-
-.ytw-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  overflow-y: auto;
-  flex: 1 1 auto;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.ytw-row {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px;
-  text-align: start;
-  cursor: pointer;
-  border: 1px solid transparent;
-  border-radius: var(--radius-md, 10px);
-  background: transparent;
-  color: inherit;
-  font: inherit;
-}
-
-.ytw-row:hover {
-  background: var(--color-hover-overlay);
-}
-
-.ytw-row[aria-current="true"] {
-  background: var(--color-selected-bg);
-  border-color: var(--color-primary);
-}
-
-.ytw-row:focus-visible {
-  outline: 2px solid var(--color-focus-ring, var(--color-primary));
-  outline-offset: 1px;
-}
-
-.ytw-row-num {
-  flex: 0 0 22px;
-  text-align: center;
-  font-size: .8rem;
-  opacity: .65;
-  font-variant-numeric: tabular-nums;
-}
-
-.ytw-row-thumb {
-  flex: 0 0 72px;
-  width: 72px;
-  aspect-ratio: 16 / 9;
-  object-fit: cover;
-  border-radius: 6px;
-  background: var(--yt-media-bg);
-}
-
-.ytw-row-info {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.ytw-row-title {
-  font-size: .85rem;
-  line-height: 1.35;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.ytw-row-meta {
-  font-size: .75rem;
-  opacity: .7;
-}
-
-.ytw-nav,
-.ytw-toolbar {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.ytw-nav .ytw-tool-btn {
-  margin-inline-start: auto;
-}
-
-.ytw-nav-btn,
-.ytw-tool-btn,
-.ytw-btn-ghost {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
-  white-space: nowrap;
-  border-radius: var(--radius-md, 10px);
-  border: 1px solid var(--color-border);
-  background: var(--color-background-secondary);
-  color: var(--color-text-primary);
-  font: inherit;
-  font-size: .85rem;
-  cursor: pointer;
-  transition: background var(--duration-fast, .15s) ease, border-color var(--duration-fast, .15s) ease;
-}
-
-.ytw-nav-btn:hover:not(:disabled),
-.ytw-tool-btn:hover,
-.ytw-btn-ghost:hover {
-  background: var(--color-hover-overlay);
-  border-color: var(--color-primary);
-}
-
-.ytw-nav-btn:disabled {
-  opacity: .45;
-  cursor: default;
-}
-
-.ytw-tool-btn svg,
-.ytw-btn-ghost svg,
-.ytw-side-title svg {
-  width: 16px;
-  height: 16px;
-  flex: 0 0 auto;
-}
-
-.ytw-tool-btn.is-active {
-  background: var(--color-selected-bg);
-  border-color: var(--color-primary);
-  color: var(--color-text-primary);
-}
-
-.ytw :is(.ytw-nav-btn, .ytw-tool-btn, .ytw-btn-ghost):focus-visible {
-  outline: 2px solid var(--color-focus-ring, var(--color-primary));
-  outline-offset: 2px;
-}
-
-.ytw-counter {
-  font-size: .85rem;
-  opacity: .75;
-  font-variant-numeric: tabular-nums;
-}
-
-.ytw-current {
-  flex: 0 0 auto;
-}
-
-.ytw-current-title {
-  margin: 0;
-  font-size: 1rem;
-  font-weight: 700;
-  text-align: start;
-}
-
-.ytw-desc-panel {
-  flex: 1 1 auto;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.ytw-side-head {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--color-border);
-}
-
-.ytw-side-title {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  border: 0;
-  background: transparent;
-  color: var(--color-text-primary);
-  font: inherit;
-  font-weight: 700;
-  padding: 0;
-  opacity: 1;
-}
-
-.ytw-desc-body {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-}
-
-.ytw-info {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.ytw-desc {
-  white-space: pre-wrap;
-  font-size: .9rem;
-  line-height: 1.7;
-  opacity: .92;
-  overflow-wrap: anywhere;
-}
-
-.ytw-resizer {
-  position: absolute;
-  z-index: 2;
-  touch-action: none;
-}
-
-.ytw-resizer[data-dir="n"],
-.ytw-resizer[data-dir="s"] {
-  left: 8px;
-  right: 8px;
-  height: 6px;
-  cursor: ns-resize;
-}
-
-.ytw-resizer[data-dir="n"] {
-  top: -3px;
-}
-
-.ytw-resizer[data-dir="s"] {
-  bottom: -3px;
-}
-
-.ytw-resizer[data-dir="e"],
-.ytw-resizer[data-dir="w"] {
-  top: 8px;
-  bottom: 8px;
-  width: 6px;
-  cursor: ew-resize;
-}
-
-.ytw-resizer[data-dir="e"] {
-  right: -3px;
-}
-
-.ytw-resizer[data-dir="w"] {
-  left: -3px;
-}
-
-.ytw-resizer[data-dir="ne"],
-.ytw-resizer[data-dir="nw"],
-.ytw-resizer[data-dir="se"],
-.ytw-resizer[data-dir="sw"] {
-  width: 14px;
-  height: 14px;
-}
-
-.ytw-resizer[data-dir="ne"] {
-  top: -4px;
-  right: -4px;
-  cursor: nesw-resize;
-}
-
-.ytw-resizer[data-dir="nw"] {
-  top: -4px;
-  left: -4px;
-  cursor: nwse-resize;
-}
-
-.ytw-resizer[data-dir="se"] {
-  bottom: -4px;
-  right: -4px;
-  cursor: nwse-resize;
-}
-
-.ytw-resizer[data-dir="sw"] {
-  bottom: -4px;
-  left: -4px;
-  cursor: nesw-resize;
-}
-
-.ytw.is-max .ytw-resizer {
-  display: none;
-}
-
-@media (max-width: 640px) {
-
-  /* Phone: an edge-to-edge window (JS sizes it to the screen width); it can still be dragged and
-     resized. Maximize = full screen. */
-  .ytw {
-    min-width: 0;
-    max-width: 100vw;
-  }
-
-  /* Rounded corners stay; overflow is clipped so the video and the in-window handles follow the curve. */
-  .ytw:not(.is-max):not(.is-min) {
-    overflow: hidden;
-  }
-
-  .ytw.is-max {
-    inset: 0 !important;
-    width: auto !important;
-    height: auto !important;
-    border-radius: 0;
-    border: 0;
-  }
-
-  .ytw.is-max .ytw-titlebar,
-  .ytw.is-max .ytw-body {
-    border-radius: 0;
-  }
-
-  /* Finger-sized resize handles, inside the window so the screen edge never hides them. */
-  /* No handles along the top: they would sit on top of the titlebar and swallow taps on its
-     close / minimize / maximize buttons (the titlebar itself drags the window). */
-  .ytw-resizer[data-dir="n"],
-  .ytw-resizer[data-dir="ne"],
-  .ytw-resizer[data-dir="nw"] {
-    display: none;
-  }
-
-  .ytw-resizer[data-dir="s"] {
-    left: 28px;
-    right: 28px;
-    height: 16px;
-  }
-
-  .ytw-resizer[data-dir="s"] { bottom: 0; }
-
-  .ytw-resizer[data-dir="e"],
-  .ytw-resizer[data-dir="w"] {
-    top: 56px;
-    bottom: 28px;
-    width: 12px;
-  }
-
-  .ytw-resizer[data-dir="e"] { right: 0; }
-  .ytw-resizer[data-dir="w"] { left: 0; }
-
-  .ytw-resizer[data-dir="ne"],
-  .ytw-resizer[data-dir="nw"],
-  .ytw-resizer[data-dir="se"],
-  .ytw-resizer[data-dir="sw"] {
-    width: 28px;
-    height: 28px;
-  }
-
-  .ytw-resizer[data-dir="se"] { bottom: 0; right: 0; }
-  .ytw-resizer[data-dir="sw"] { bottom: 0; left: 0; }
-
-  .ytw.is-min .ytw-resizer {
-    display: none;
-  }
-
-  /* The video fills the whole screen width: no side margins around it. Other content keeps its own padding. */
-  .ytw-body {
-    padding: 0 0 12px;
-  }
-
-  .ytw-pane,
-  .ytw-playlist {
-    gap: 8px;
-  }
-
-  .ytw-pane > .yt-empty {
-    padding: 12px;
-  }
-
-  .ytw-split-main {
-    padding-inline-end: 0;
-  }
-
-  .ytw-video {
-    width: 100%;
-    border-radius: 0;
-  }
-
-  .ytw-nav,
-  .ytw-toolbar,
-  .ytw-current,
-  .ytw-split-list {
-    padding-inline: 12px;
-  }
-
-  .ytw-playlist {
-    flex-direction: column;
-  }
-
-  .ytw-divider {
-    display: none;
-  }
-
-  .ytw-split-list {
-    flex: 1 1 auto;
-    max-width: none;
-    min-width: 0;
-    min-height: 140px;
-  }
-}
-
-html[data-motion="reduced"] .ytw.is-snapping,
-html[data-motion="reduced"] .ytw-snap-preview,
-html[data-motion="reduced"] .item-card.ytc,
-html[data-motion="reduced"] .ytc-hover,
-html[data-motion="reduced"] .ytc-hover-icon {
-  transition: none;
-}
-
 /* ── Icons in the admin upload wizard (admin-icons.js) ───────────────────── */
 .adm-ic {
   width: 1.1em;
@@ -1515,80 +755,6 @@ html[data-motion="reduced"] .ytw-snap-preview,
 html[data-motion="reduced"] .yt-modal-overlay {
   animation: none !important;
   transition: none !important;
-}
-
-/* Minimized pill slot comes from shared/floating-window.js (all pills laid out together). */
-html .ytw.is-min.fw-placed:not(.is-dragging) {
-  left: var(--fw-left) !important;
-  top: var(--fw-top) !important;
-  right: auto !important;
-  bottom: auto !important;
-  transition: left .22s ease, top .22s ease;
-}
-
-@media (max-width: 600px) {
-  .ytw.is-min {
-    width: min(300px, calc(100vw - 16px)) !important;
-  }
-}
-
-/* ── Phones / touch: always-visible, finger-sized window controls ────────── */
-@media (pointer: coarse),
-(max-width: 640px) {
-  .ytw-controls {
-    gap: 14px;
-  }
-
-  .ytw-btn {
-    /* flex-basis wins over width in a row: it must be resized too, or the dot becomes an oval */
-    flex: 0 0 18px;
-    width: 18px;
-    height: 18px;
-    aspect-ratio: 1;
-    border-radius: 50%;
-    position: relative;
-  }
-
-  .ytw-btn::after {
-    content: "";
-    position: absolute;
-    inset: -6px;
-  }
-
-  .ytw-btn svg {
-    opacity: 1;
-  }
-}
-
-@media (max-width: 640px) {
-
-  /* Playlist: stack video, controls and list in normal flow so nothing overlaps. */
-  .ytw-playlist {
-    overflow-y: auto;
-  }
-
-  .ytw-playlist .ytw-split-main {
-    flex: 0 0 auto;
-  }
-
-  .ytw-playlist .ytw-video {
-    flex: 0 0 auto;
-    aspect-ratio: 16 / 9;
-    min-height: 0;
-    height: auto;
-  }
-
-  .ytw-playlist .ytw-split-list {
-    flex: 0 0 auto;
-    overflow: visible;
-    min-height: 0;
-  }
-
-  .ytw-playlist .ytw-list {
-    flex: 0 0 auto;
-    overflow: visible;
-    max-height: none;
-  }
 }
 
 /* ── Published YouTube: «غير متاح» state ─────────────────────────────────── */
@@ -1772,44 +938,8 @@ html .ytw.is-min.fw-placed:not(.is-dragging) {
 }
 
 .ytc-progress[hidden],
-.ytc-watched[hidden],
-.ytw-list li[hidden],
-.ytw-search-none[hidden] {
+.ytc-watched[hidden] {
   display: none;
-}
-
-.ytw-sentinel {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.ytw-search {
-  width: 100%;
-  box-sizing: border-box;
-  margin-top: 6px;
-  padding: 6px 10px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md, 10px);
-  background: var(--color-surface);
-  color: inherit;
-  font: inherit;
-}
-
-.ytw-autoplay[aria-checked="true"] {
-  border-color: var(--color-primary);
-}
-
-.ytw-search:focus-visible,
-.ytw-autoplay:focus-visible,
-.ytw-tool-btn:focus-visible,
-.ytw-nav-btn:focus-visible,
-.ytw-btn-ghost:focus-visible {
-  outline: 2px solid var(--color-focus-ring, var(--color-primary));
-  outline-offset: 2px;
 }
 
 .admin-tool-btn--danger {
@@ -1819,16 +949,16 @@ html .ytw.is-min.fw-placed:not(.is-dragging) {
 
 
 /* "إضافة فيديو يوتيوب" (lesson-video-modal.js) */
-.lesson-video-modal .yt-row[role="button"] { cursor: pointer; transition: border-color 140ms ease, background 140ms ease; }
+.lesson-video-modal .yt-row[role="button"] { cursor: pointer; transition: border-color var(--hover-color) ease, background var(--hover-color) ease; }
 .lesson-video-modal .yt-row.is-selected { border-color: var(--color-primary); background: color-mix(in srgb, var(--color-primary) 8%, transparent); }
-.lesson-video-pick { align-self: center; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--color-border); font-size: .85rem; white-space: nowrap; transition: background 140ms ease, border-color 140ms ease, color 140ms ease; }
+.lesson-video-pick { align-self: center; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--color-border); font-size: .85rem; white-space: nowrap; transition: background var(--hover-color) ease, border-color var(--hover-color) ease, color var(--hover-color) ease; }
 .lesson-video-modal .is-selected .lesson-video-pick { background: var(--color-primary); border-color: var(--color-primary); color: var(--color-background); }
 .lesson-video-current { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--color-border); border-radius: 12px; background: color-mix(in srgb, var(--color-primary) 4%, transparent); }
 .lesson-video-current__label { font-weight: 700; color: var(--color-text-primary); }
 .lesson-video-places { margin: 0; padding: 10px 12px 12px; border: 1px solid var(--color-border); border-radius: 12px; }
 .lesson-video-places legend { padding: 0 6px; font-weight: 700; font-size: .9rem; }
 .lesson-video-places__grid { display: flex; flex-wrap: wrap; gap: 8px; }
-.lesson-video-check { display: inline-flex; align-items: center; gap: .5rem; min-height: 2.25rem; padding: 4px 12px; border-radius: 10px; border: 1px solid var(--color-border); background: transparent; cursor: pointer; transition: border-color 140ms ease, background 140ms ease; }
+.lesson-video-check { display: inline-flex; align-items: center; gap: .5rem; min-height: 2.25rem; padding: 4px 12px; border-radius: 10px; border: 1px solid var(--color-border); background: transparent; cursor: pointer; transition: border-color var(--hover-color) ease, background var(--hover-color) ease; }
 .lesson-video-check:hover { border-color: color-mix(in srgb, var(--color-primary) 55%, var(--color-border)); }
 .lesson-video-check.is-checked { border-color: var(--color-primary); background: color-mix(in srgb, var(--color-primary) 8%, transparent); }
 .lesson-video-check input { width: 1.05rem; height: 1.05rem; accent-color: var(--color-primary); }

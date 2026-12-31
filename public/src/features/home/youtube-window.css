@@ -1,0 +1,1097 @@
+/* =============================================================================
+   youtube-window.css — the YouTube study window (youtube-player-window.js frame,
+   youtube-study-pane.js body). It keeps one look in every site theme: a lit
+   screening room for lectures. Indigo walls, a highlighter yellow for "where you
+   are", mint for "done", and a glow taken from the current video's thumbnail.
+   The high-performance (no motion) rules live in youtube-video-modal.css.
+   ============================================================================= */
+
+.ytw {
+  --ytw-wall: #121736;
+  --ytw-deep: #0c1029;
+  --ytw-raise: #1b2249;
+  --ytw-raise-2: #262f62;
+  --ytw-line: rgba(176, 188, 255, .14);
+  --ytw-line-2: rgba(176, 188, 255, .26);
+  --ytw-text: #f2f3ff;
+  --ytw-soft: #aab3df;
+  --ytw-marker: #ffd45c;
+  --ytw-marker-ink: #241a00;
+  --ytw-done: #5be3b5;
+  /* shared pieces inside the window (.yt-link, notices) follow the same palette */
+  --color-text-primary: var(--ytw-text);
+  --color-text-secondary: var(--ytw-soft);
+  --color-background-secondary: var(--ytw-raise);
+  --color-surface: var(--ytw-raise);
+  --color-border: var(--ytw-line);
+  --color-primary: #a9bbff;
+  color-scheme: dark;
+
+  position: fixed;
+  z-index: var(--z-modal, 10000);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  min-width: 360px;
+  min-height: 320px;
+  border-radius: 18px;
+  background: var(--ytw-wall);
+  color: var(--ytw-text);
+  border: 1px solid var(--ytw-line-2);
+  box-shadow: 0 32px 90px rgba(4, 6, 24, .55), 0 6px 18px rgba(4, 6, 24, .35);
+  direction: rtl;
+  font-family: inherit;
+  animation: yt-fade-in 160ms ease-out;
+}
+
+/* The dialog itself takes focus on open: no ring around the whole window (its controls have their own). */
+html .ytw:focus,
+html .ytw:focus-visible {
+  outline: none;
+}
+
+.ytw [hidden] {
+  display: none !important;
+}
+
+.ytw :is(button, input, textarea) {
+  font: inherit;
+}
+
+.ytw :is(button, input, textarea, a, [role="slider"]):focus-visible {
+  outline: 2px solid var(--ytw-marker);
+  outline-offset: 2px;
+}
+
+/* These sit flush inside scrolling panels, which would clip a ring drawn outside them. */
+.ytw :is(.ytw-split-list input, .ytw-split-list textarea, .ytw-row):focus-visible {
+  outline-offset: -2px;
+}
+
+.ytw.is-max {
+  left: 0 !important;
+  top: 0 !important;
+  width: 100vw !important;
+  height: 100dvh !important;
+  border-radius: 0;
+}
+
+/* ── Title bar ────────────────────────────────────────────────────────────── */
+.ytw-titlebar {
+  direction: ltr;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 16px;
+  background: var(--ytw-deep);
+  border-bottom: 1px solid var(--ytw-line);
+  border-radius: 17px 17px 0 0;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.ytw-titlebar:active {
+  cursor: grabbing;
+}
+
+.ytw.is-max .ytw-titlebar {
+  border-radius: 0;
+  cursor: default;
+}
+
+.ytw-logo {
+  flex: 0 0 auto;
+  display: inline-flex;
+  width: 20px;
+  height: 20px;
+  color: var(--yt-red, #ff3d3d);
+}
+
+.ytw-logo svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.ytw-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.ytw-title-text,
+.ytw-title-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ytw-title-text {
+  font-size: .9rem;
+  font-weight: 700;
+}
+
+.ytw-title-sub {
+  flex: 0 100 auto;
+  font-size: .78rem;
+  color: var(--ytw-soft);
+}
+
+.ytw-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.ytw-btn {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 12px;
+  width: 12px;
+  height: 12px;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: rgba(0, 0, 0, .65);
+  cursor: pointer;
+  transition: filter var(--hover-color) ease;
+}
+
+.ytw-btn--close { background: #ff5f57; }
+.ytw-btn--min { background: #febc2e; }
+.ytw-btn--max { background: #28c840; }
+.ytw-btn:hover { filter: brightness(1.12); }
+.ytw-btn:active { filter: brightness(.85); }
+
+.ytw-btn svg {
+  width: 8px;
+  height: 8px;
+  opacity: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+  transition: opacity .12s ease;
+}
+
+.ytw-controls:hover .ytw-btn svg,
+.ytw-controls:focus-within .ytw-btn svg {
+  opacity: 1;
+}
+
+.ytw .ic-restore,
+.ytw.is-max .ic-max {
+  display: none;
+}
+
+.ytw.is-max .ic-restore {
+  display: block;
+}
+
+/* Invisible focus-trap ends (Tab cannot leave the window from inside the player). */
+.ytw-sentinel {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ── Minimized pill / snapping ────────────────────────────────────────────── */
+.ytw.is-min {
+  width: min(300px, calc(100vw - 32px)) !important;
+  height: 48px !important;
+  min-width: 0;
+  min-height: 0;
+  max-height: 48px;
+  border-radius: 14px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, .34);
+  overflow: hidden;
+  animation: none;
+}
+
+.ytw.is-min.is-dragging {
+  opacity: .92;
+  box-shadow: 0 16px 44px rgba(0, 0, 0, .45);
+  cursor: grabbing;
+}
+
+.ytw.is-min .ytw-body,
+.ytw.is-min .ytw-resizer,
+.ytw.is-min .ytw-btn--max,
+.ytw.is-min .ytw-title-sub {
+  display: none;
+}
+
+.ytw.is-min .ytw-titlebar {
+  cursor: pointer;
+  height: 100%;
+  padding: 0 14px;
+  border-bottom-color: transparent;
+  border-radius: 14px;
+}
+
+.ytw.is-min.is-dragging .ytw-titlebar {
+  cursor: grabbing;
+}
+
+.ytw.is-snapping {
+  transition: left .22s ease-out, top .22s ease-out, width .22s ease-out, height .22s ease-out;
+}
+
+/* Pill slot comes from shared/floating-window.js (all pills laid out together). */
+html .ytw.is-min.fw-placed:not(.is-dragging) {
+  left: var(--fw-left) !important;
+  top: var(--fw-top) !important;
+  right: auto !important;
+  bottom: auto !important;
+  transition: left .22s ease, top .22s ease;
+}
+
+html.fw-scroll-locked,
+html.fw-scroll-locked body {
+  overflow: hidden !important;
+}
+
+html.fw-scroll-locked body {
+  padding-inline-end: var(--fw-sbw, 0px);
+}
+
+.ytw-snap-preview {
+  position: fixed;
+  z-index: calc(var(--z-modal, 10000) + 1);
+  box-sizing: border-box;
+  pointer-events: none;
+  opacity: 0;
+  border-radius: 14px;
+  background: var(--yt-snap-bg);
+  border: 2px solid var(--yt-snap-border);
+  box-shadow: var(--shadow-lg);
+  transition: left .16s ease, top .16s ease, width .16s ease, height .16s ease, opacity .16s ease;
+}
+
+.ytw-snap-preview.is-visible {
+  opacity: 1;
+}
+
+/* ── Body and the two columns ─────────────────────────────────────────────── */
+.ytw-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 0 0 17px 17px;
+}
+
+.ytw.is-max .ytw-body {
+  border-radius: 0;
+}
+
+.ytw-pane {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+}
+
+.ytw-playlist {
+  --ytw-list-w: 340px;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+}
+
+.ytw-split-main {
+  container: ytw-main / inline-size;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 18px 14px;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.ytw-split-list {
+  flex: 0 0 var(--ytw-list-w);
+  min-width: 180px;
+  max-width: calc(100% - 328px);
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 12px;
+  background: var(--ytw-deep);
+  overflow: hidden;
+}
+
+.ytw-divider {
+  flex: 0 0 6px;
+  align-self: stretch;
+  cursor: col-resize;
+  touch-action: none;
+  background: var(--ytw-deep);
+  border-inline-start: 1px solid var(--ytw-line);
+}
+
+.ytw-divider:hover,
+.ytw-divider:focus-visible,
+.ytw-playlist.is-splitting .ytw-divider {
+  background: var(--ytw-raise-2);
+  outline: 0;
+}
+
+.ytw-playlist.is-splitting { user-select: none; }
+.ytw-playlist.is-splitting iframe { pointer-events: none; }
+
+/* ── Stage ────────────────────────────────────────────────────────────────── */
+.ytw-stage {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 210px;
+  container-type: size;
+  display: grid;
+  place-items: center;
+}
+
+.ytw-glow {
+  position: absolute;
+  inset: 4% 3%;
+  width: 94%;
+  height: 92%;
+  object-fit: cover;
+  filter: blur(46px) saturate(1.9);
+  opacity: .55;
+  pointer-events: none;
+}
+
+.ytw .ytw-video {
+  position: relative;
+  width: min(100cqw, 100cqh * 16 / 9);
+  aspect-ratio: 16 / 9;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--yt-media-bg, #000);
+  box-shadow: 0 0 0 1px var(--ytw-line-2), 0 18px 40px rgba(3, 5, 20, .45);
+}
+
+.ytw-video iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+}
+
+.ytw-upnext {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 20px;
+  text-align: center;
+  background: rgba(10, 13, 34, .92);
+}
+
+.ytw-upnext p { margin: 0; }
+.ytw-upnext-count { color: var(--ytw-marker); font-size: .9rem; font-variant-numeric: tabular-nums; }
+.ytw-upnext-title { max-width: 34ch; font-size: 1.25rem; font-weight: 800; line-height: 1.5; }
+.ytw-upnext-actions { display: flex; gap: 10px; margin-top: 8px; }
+
+/* ── Course ribbon ────────────────────────────────────────────────────────── */
+.ytw-ribbon {
+  position: relative;
+  flex: 0 0 auto;
+  border-radius: 6px;
+}
+
+.ytw-ribbon-track {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 22px;
+}
+
+.ytw-ribbon-track.is-dense { gap: 1px; }
+
+.ytw-seg {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 100%;
+  cursor: pointer;
+}
+
+/* The bar is thinner than the click target. */
+.ytw-seg::before,
+.ytw-seg::after {
+  content: "";
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  border-radius: 3px;
+  transition: top .15s ease, bottom .15s ease;
+}
+
+.ytw-seg::before { inset-inline: 0; background: var(--ytw-line-2); }
+.ytw-seg::after { inset-inline-start: 0; width: var(--p, 0%); background: var(--ytw-marker); }
+.ytw-seg.is-done::after { background: var(--ytw-done); }
+.ytw-seg.is-current::before { background: rgba(255, 212, 92, .42); }
+.ytw-seg.is-current::before,
+.ytw-seg.is-current::after { top: 4px; bottom: 4px; }
+.ytw-seg:hover::before,
+.ytw-seg:hover::after { top: 5px; bottom: 5px; }
+
+.ytw-ribbon-tip {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  z-index: 3;
+  max-width: min(340px, 90%);
+  transform: translateX(-50%);
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: var(--ytw-text);
+  color: var(--ytw-deep);
+  font-size: .78rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+/* ── Title ────────────────────────────────────────────────────────────────── */
+.ytw-current { flex: 0 0 auto; min-width: 0; }
+
+.ytw-current-title {
+  margin: 0;
+  font-family: "Tajawal", "IBM Plex Sans Arabic", sans-serif;
+  font-size: 1.35rem;
+  font-weight: 800;
+  line-height: 1.45;
+  text-align: start;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.ytw-current-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 18px;
+  margin: 2px 0 0;
+  color: var(--ytw-soft);
+  font-size: .82rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.ytw-counter { color: var(--ytw-marker); font-weight: 700; }
+
+/* ── Controls ─────────────────────────────────────────────────────────────── */
+.ytw-nav {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ytw :is(.ytw-action, .ytw-switch, .ytw-chipbtn, .ytw-btn-solid) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1px solid var(--ytw-line);
+  background: var(--ytw-raise);
+  color: var(--ytw-text);
+  font-size: .86rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--hover-color) ease, border-color var(--hover-color) ease, color var(--hover-color) ease;
+}
+
+.ytw :is(.ytw-action, .ytw-switch, .ytw-chipbtn):hover:not(:disabled) {
+  background: var(--ytw-raise-2);
+  border-color: var(--ytw-line-2);
+}
+
+.ytw :is(.ytw-action, .ytw-chipbtn, .ytw-btn-solid) svg {
+  width: 17px;
+  height: 17px;
+  flex: 0 0 auto;
+}
+
+.ytw .ytw-action:disabled { opacity: .38; cursor: default; }
+
+.ytw :is(.ytw-next, .ytw-btn-solid) {
+  background: var(--ytw-marker);
+  border-color: var(--ytw-marker);
+  color: var(--ytw-marker-ink);
+  font-weight: 700;
+}
+
+.ytw :is(.ytw-next, .ytw-btn-solid):hover:not(:disabled) {
+  background: #ffe08a;
+  border-color: #ffe08a;
+}
+
+.ytw .ytw-watched-btn.is-on {
+  background: rgba(91, 227, 181, .16);
+  border-color: rgba(91, 227, 181, .55);
+  color: var(--ytw-done);
+}
+
+.ytw .ytw-panel-toggle { margin-inline-start: auto; padding: 0 12px; }
+.ytw .ytw-panel-toggle .ytw-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+.ytw-switch-knob {
+  position: relative;
+  width: 30px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--ytw-line-2);
+}
+
+.ytw-switch-knob::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  inset-inline-start: 3px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--ytw-text);
+  transition: inset-inline-start .18s ease;
+}
+
+.ytw-switch[aria-checked="true"] .ytw-switch-knob { background: var(--ytw-marker); }
+.ytw-switch[aria-checked="true"] .ytw-switch-knob::after { inset-inline-start: 15px; background: var(--ytw-marker-ink); }
+
+@container ytw-main (max-width: 620px) {
+  .ytw .ytw-action:not(.ytw-next) .ytw-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+/* ── Chapters ─────────────────────────────────────────────────────────────── */
+.ytw-chapters {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  padding-bottom: 4px;
+}
+
+.ytw .ytw-chapter {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 260px;
+  min-height: 34px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--ytw-line);
+  background: transparent;
+  color: var(--ytw-soft);
+  font-size: .8rem;
+  cursor: pointer;
+}
+
+.ytw-chapter-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ytw .ytw-chapter:hover { border-color: var(--ytw-line-2); color: var(--ytw-text); }
+.ytw .ytw-chapter.is-active { background: var(--ytw-raise-2); border-color: rgba(255, 212, 92, .5); color: var(--ytw-text); }
+
+.ytw .ytw-time {
+  direction: ltr;
+  unicode-bidi: isolate;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ytw-marker);
+  font-size: .8rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+/* ── Side tabs ────────────────────────────────────────────────────────────── */
+.ytw-tabs {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ytw-tablist {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 14px;
+  background: var(--ytw-raise);
+}
+
+.ytw .ytw-tab {
+  flex: 1 1 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ytw-soft);
+  font-size: .84rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ytw .ytw-tab[aria-selected="true"] {
+  background: var(--ytw-text);
+  color: var(--ytw-deep);
+}
+
+.ytw-tab-count {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--ytw-marker);
+  color: var(--ytw-marker-ink);
+  font-size: .7rem;
+  line-height: 18px;
+}
+
+.ytw-panel {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ytw-hint { margin: 0; color: var(--ytw-soft); font-size: .8rem; line-height: 1.6; }
+.ytw-hint:empty { display: none; }
+.ytw-empty { margin: 0; padding: 18px 10px; color: var(--ytw-soft); font-size: .86rem; line-height: 1.8; text-align: center; list-style: none; }
+
+.ytw .ytw-iconbtn {
+  flex: 0 0 auto;
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ytw-soft);
+  cursor: pointer;
+}
+
+.ytw .ytw-iconbtn:hover:not(:disabled) { background: var(--ytw-raise-2); color: var(--ytw-text); }
+.ytw-iconbtn svg { width: 16px; height: 16px; }
+
+/* ── Lecture list ─────────────────────────────────────────────────────────── */
+.ytw-list-view { overflow: hidden; }
+
+.ytw-summary {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.ytw-ring {
+  --p: 0;
+  position: relative;
+  flex: 0 0 52px;
+  height: 52px;
+  display: grid;
+  place-items: center;
+  font-size: .74rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.ytw-ring::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(var(--ytw-marker) calc(var(--p) * 1%), var(--ytw-raise-2) 0);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4px));
+}
+
+.ytw-summary-text { min-width: 0; }
+.ytw-summary-main { margin: 0; font-weight: 800; font-size: .95rem; }
+
+.ytw-sync {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ytw-sync.is-busy svg { animation: ytw-spin 1s linear infinite; }
+
+.ytw-list-tools {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ytw .ytw-search,
+.ytw .ytw-note-input {
+  box-sizing: border-box;
+  width: 100%;
+  border: 1px solid var(--ytw-line);
+  border-radius: 12px;
+  background: var(--ytw-wall);
+  color: var(--ytw-text);
+  font-size: .86rem;
+}
+
+.ytw .ytw-search { min-height: 38px; padding: 0 12px; }
+
+.ytw-filters { display: flex; gap: 6px; }
+
+.ytw .ytw-filter {
+  min-height: 30px;
+  padding: 0 14px;
+  border: 1px solid var(--ytw-line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ytw-soft);
+  font-size: .78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ytw .ytw-filter[aria-pressed="true"] { background: var(--ytw-raise-2); border-color: var(--ytw-line-2); color: var(--ytw-text); }
+
+.ytw-list {
+  list-style: none;
+  margin: 0;
+  padding: 2px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ytw-raise-2) transparent;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ytw-list li { flex: 0 0 auto; }
+
+.ytw .ytw-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--ytw-text);
+  text-align: start;
+  cursor: pointer;
+}
+
+.ytw .ytw-row:hover { background: var(--ytw-raise); }
+.ytw .ytw-row[aria-current="true"] { background: var(--ytw-raise-2); border-color: rgba(255, 212, 92, .45); }
+
+.ytw-thumb {
+  position: relative;
+  flex: 0 0 112px;
+  aspect-ratio: 16 / 9;
+  border-radius: 9px;
+  overflow: hidden;
+  background: var(--ytw-raise);
+}
+
+.ytw-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+.ytw-duration {
+  position: absolute;
+  inset-inline-end: 4px;
+  bottom: 6px;
+  padding: 0 5px;
+  border-radius: 5px;
+  background: rgba(8, 10, 26, .88);
+  color: #fff;
+  font-size: .68rem;
+  font-weight: 700;
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+}
+
+.ytw-thumb-progress {
+  position: absolute;
+  inset-inline-start: 0;
+  bottom: 0;
+  width: var(--p, 0%);
+  height: 3px;
+  background: var(--ytw-marker);
+}
+
+.ytw-row.is-done .ytw-thumb-progress { background: var(--ytw-done); }
+
+/* "now playing" bars; they move only while the player is really playing */
+.ytw-eq {
+  position: absolute;
+  inset: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  background: rgba(8, 10, 26, .55);
+}
+
+.ytw-eq i { width: 4px; height: 16px; border-radius: 2px; background: var(--ytw-marker); transform: scaleY(.5); }
+.ytw-row[aria-current="true"] .ytw-eq { display: flex; }
+.ytw-playlist.is-playing .ytw-eq i { animation: ytw-eq .8s ease-in-out infinite alternate; }
+.ytw-playlist.is-playing .ytw-eq i:nth-child(2) { animation-delay: -.55s; }
+.ytw-playlist.is-playing .ytw-eq i:nth-child(3) { animation-delay: -.25s; }
+
+.ytw-row-info {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ytw-row-title {
+  font-size: .84rem;
+  font-weight: 600;
+  line-height: 1.5;
+  text-align: start;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.ytw-row-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ytw-soft);
+  font-size: .74rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.ytw-row.is-done .ytw-row-state { color: var(--ytw-done); font-weight: 700; }
+.ytw-row[aria-current="true"]:not(.is-done) .ytw-row-state { color: var(--ytw-marker); font-weight: 700; }
+.ytw .ytw-row.is-new .ytw-row-state { padding: 0 8px; border-radius: 999px; background: var(--ytw-marker); color: var(--ytw-marker-ink); font-weight: 800; }
+
+/* ── Notes and description ────────────────────────────────────────────────── */
+.ytw-notes { overflow: hidden; }
+
+.ytw-note-form {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ytw .ytw-note-input { padding: 10px 12px; line-height: 1.7; resize: vertical; min-height: 68px; max-height: 180px; }
+.ytw .ytw-btn-solid { font-variant-numeric: tabular-nums; }
+
+.ytw-note-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ytw-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--ytw-raise);
+}
+
+.ytw .ytw-note .ytw-time { flex: 0 0 auto; line-height: 1.9rem; }
+.ytw-note-text { flex: 1 1 auto; min-width: 0; margin: 0; font-size: .86rem; line-height: 1.9rem; white-space: pre-wrap; overflow-wrap: anywhere; text-align: start; }
+
+.ytw-desc-view { overflow-y: auto; }
+.ytw-desc { white-space: pre-wrap; font-size: .88rem; line-height: 1.9; color: var(--ytw-text); overflow-wrap: anywhere; text-align: start; }
+
+/* ── Resize handles ───────────────────────────────────────────────────────── */
+.ytw-resizer {
+  position: absolute;
+  z-index: 6;
+  touch-action: none;
+}
+
+.ytw-resizer[data-dir="n"],
+.ytw-resizer[data-dir="s"] { left: 8px; right: 8px; height: 6px; cursor: ns-resize; }
+.ytw-resizer[data-dir="n"] { top: -3px; }
+.ytw-resizer[data-dir="s"] { bottom: -3px; }
+.ytw-resizer[data-dir="e"],
+.ytw-resizer[data-dir="w"] { top: 8px; bottom: 8px; width: 6px; cursor: ew-resize; }
+.ytw-resizer[data-dir="e"] { right: -3px; }
+.ytw-resizer[data-dir="w"] { left: -3px; }
+.ytw-resizer[data-dir="ne"],
+.ytw-resizer[data-dir="nw"],
+.ytw-resizer[data-dir="se"],
+.ytw-resizer[data-dir="sw"] { width: 14px; height: 14px; }
+.ytw-resizer[data-dir="ne"] { top: -4px; right: -4px; cursor: nesw-resize; }
+.ytw-resizer[data-dir="nw"] { top: -4px; left: -4px; cursor: nwse-resize; }
+.ytw-resizer[data-dir="se"] { bottom: -4px; right: -4px; cursor: nwse-resize; }
+.ytw-resizer[data-dir="sw"] { bottom: -4px; left: -4px; cursor: nesw-resize; }
+.ytw.is-max .ytw-resizer { display: none; }
+
+@keyframes ytw-eq { from { transform: scaleY(.3); } to { transform: scaleY(1); } }
+@keyframes ytw-spin { to { transform: rotate(-360deg); } }
+
+/* ── Phones / touch ───────────────────────────────────────────────────────── */
+@media (pointer: coarse), (max-width: 640px) {
+  .ytw-controls { gap: 14px; }
+
+  .ytw-btn {
+    /* flex-basis wins over width in a row: it must be resized too, or the dot becomes an oval */
+    flex: 0 0 18px;
+    width: 18px;
+    height: 18px;
+    position: relative;
+  }
+
+  .ytw-btn::after { content: ""; position: absolute; inset: -6px; }
+  .ytw-btn svg { opacity: 1; }
+}
+
+@media (max-width: 640px) {
+  .ytw { min-width: 0; max-width: 100vw; }
+  .ytw-title-sub { display: none; }
+  .ytw:not(.is-max):not(.is-min) { overflow: hidden; }
+
+  .ytw.is-max {
+    inset: 0 !important;
+    width: auto !important;
+    height: auto !important;
+    border-radius: 0;
+    border: 0;
+  }
+
+  .ytw.is-max .ytw-titlebar,
+  .ytw.is-max .ytw-body { border-radius: 0; }
+
+  .ytw.is-min { width: min(300px, calc(100vw - 16px)) !important; }
+
+  /* One scrolling column; the video stays at the top while lectures and notes scroll under it. */
+  .ytw-playlist {
+    flex-direction: column;
+    gap: 12px;
+    overflow-y: auto;
+  }
+
+  .ytw-split-main { display: contents; }
+  .ytw-split-main > * { flex: 0 0 auto; margin-inline: 12px; }
+
+  .ytw .ytw-stage {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    margin: 0;
+    min-height: 0;
+    container-type: normal;
+    display: block;
+    background: var(--ytw-deep);
+  }
+
+  .ytw-glow { display: none; }
+  .ytw .ytw-video { width: 100%; border-radius: 0; box-shadow: none; }
+  .ytw-current-title { font-size: 1.15rem; }
+  .ytw .ytw-panel-toggle { display: none; }
+  .ytw .ytw-action:not(.ytw-next) .ytw-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .ytw .ytw-next { flex: 1 1 auto; }
+  .ytw :is(.ytw-action, .ytw-switch) { padding: 0 12px; }
+
+  .ytw-divider { display: none; }
+
+  .ytw-split-list {
+    flex: 0 0 auto;
+    max-width: none;
+    min-width: 0;
+    overflow: visible;
+    padding: 12px;
+    border-top: 1px solid var(--ytw-line);
+  }
+
+  .ytw-list-view,
+  .ytw-notes,
+  .ytw-desc-view { overflow: visible; }
+  .ytw-list,
+  .ytw-note-list { flex: 0 0 auto; overflow: visible; }
+
+  .ytw-upnext { gap: 4px; padding: 10px; }
+  .ytw-upnext-title { font-size: 1rem; }
+
+  /* Finger-sized resize handles, inside the window; none along the top (the title bar drags there). */
+  .ytw-resizer[data-dir="n"],
+  .ytw-resizer[data-dir="ne"],
+  .ytw-resizer[data-dir="nw"] { display: none; }
+  .ytw-resizer[data-dir="s"] { left: 28px; right: 28px; height: 14px; bottom: 0; }
+  .ytw-resizer[data-dir="e"],
+  .ytw-resizer[data-dir="w"] { top: 56px; bottom: 28px; width: 10px; }
+  .ytw-resizer[data-dir="e"] { right: 0; }
+  .ytw-resizer[data-dir="w"] { left: 0; }
+  .ytw-resizer[data-dir="se"],
+  .ytw-resizer[data-dir="sw"] { width: 28px; height: 28px; bottom: 0; }
+  .ytw-resizer[data-dir="se"] { right: 0; }
+  .ytw-resizer[data-dir="sw"] { left: 0; }
+}
