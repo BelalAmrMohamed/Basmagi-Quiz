@@ -29,13 +29,14 @@ Add a new feature in for questions: Where an essay question can allow grading wi
     * The AI Agent isn't allowed, so it will only be the platform connecting to the AI model without any user input/prompt, so users don't get to prompt AI to cheat during the exam.
     * The AI only returns `rating` + `explanation`, displayed directly in the quiz page so the user can't prompt the AI.
 * **Thinking/Grading Animation**: It must get a special loading animation, use the same 3D brain animation the AI Agent uses `.ai-agent-typing-brain`.
-
-### The AI Agent
-
-#### Done, Not Tested
-* **Improve Recommended Actions on Errors**: If the error contains "يمكنك أيضًا تجربة نموذج آخر", then "إعادة المحاولة" shouldn't appear since it will fail again (e.g. "وصل مفتاحك إلى حدّه اليومي (Google Gemini). حاول بعد حوالي 3 ساعات. يمكنك أيضًا تجربة نموذج آخر."). The recommended button should be to switch to a different model.
-* **Improve Auto Retry (related to the issue above)**: When the same error happens, auto retry runs again 3 times. Retrying on "وصل مفتاحك إلى حدّه اليومي" will not succeed. Auto Retry is important (especially for Gemini) and needs to be solid.
-* **Update The "Auto Retry" Label**: At first, it displays the remaining seconds as numbers:`النموذج غير متاح مؤقتًا، إعادة المحاولة خلال 5 ثوانٍ...`, then at the end it displays it as text: `النموذج غير متاح مؤقتًا، إعادة المحاولة خلال ثانيتين...`. It should be consistent: Numbers only.
+* **Downloaded Quiz & Lesson**: 
+    * Fallback to correcting essay questions the normal way in the downloaded interactive quiz and lesson, i.e., the `.html` downloads, check:
+        * `public\src\components\download-quiz-modal\download-quiz-modal.js`
+        * `public\src\features\home\lesson-download.js`
+    * Fallback to correcting essay questions the normal way in case of an error
+    * When you fallback to the normal way, keep allowing the user to upload image(s), and use OCR to extract the text. 
+    * OCR should be on all of essay, not just ones that have AI-grading enabled, so it's a new feature: The user should be able to edit the text after the OCR extracts it. 
+    * When the grading with AI and it's available, send it the image(s), AI is better than OCR. 
 
 ### Notebook Page
 * HTML/JS notebook runtime idea.
