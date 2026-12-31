@@ -108,7 +108,7 @@ Run `npm run map` to regenerate this file.
 │   ├── upload-quiz.js
 │   └── user-profile.js
 │
-├── docs/ [52.22 KB, 1132 LOC]
+├── docs/ [51.78 KB, 1125 LOC]
 │   ├── plans/ [1.49 KB, 17 LOC]
 │   │   ├── ai-agent-on-quiz-page-prompt.md
 │   │   └── Cpp-runtime-PLAN_remaining.md
@@ -119,7 +119,7 @@ Run `npm run map` to regenerate this file.
 │   ├── offline.md
 │   └── runtimes.md
 │
-├── docs-src/ [124.51 KB, 1798 LOC]
+├── docs-src/ [125.14 KB, 1811 LOC]
 │   ├── pages/ [105.47 KB, 1416 LOC]
 │   │   ├── docs.html
 │   │   ├── how-to-connect-mcp.html
@@ -129,14 +129,14 @@ Run `npm run map` to regenerate this file.
 │   │   ├── privacy-policy.html
 │   │   └── terms-of-service.html
 │   │
-│   └── shells/ [19.04 KB, 382 LOC]
+│   └── shells/ [19.67 KB, 395 LOC]
 │       ├── _head.html
 │       ├── _legal-footer.html
 │       ├── howto.html
 │       ├── hub.html
 │       └── legal.html
 │
-├── public/ [229.17 MB, 217584 LOC]
+├── public/ [229.17 MB, 217636 LOC]
 │   ├── assets/ [220.65 MB, 5855 LOC]
 │   │   ├── document-pages/ [918.4 KB, 741 LOC]
 │   │   │   ├── chatGPT/ [370.92 KB, 313 LOC]
@@ -1510,15 +1510,15 @@ Run `npm run map` to regenerate this file.
 
 | Directory | Lines of Code |
 |-----------|---------------|
-| `public` | 217584 |
+| `public` | 217636 |
 | `runtimes` | 25739 |
 | `api` | 24326 |
 | `supabase` | 20342 |
 | `tests` | 16680 |
 | `scripts` | 10370 |
 | `(root)` | 3061 |
-| `docs-src` | 1798 |
-| `docs` | 1132 |
+| `docs-src` | 1811 |
+| `docs` | 1125 |
 
 ### Top 10 Largest Code Files
 
@@ -1544,11 +1544,11 @@ Run `npm run map` to regenerate this file.
 | .css | 76 | 65206 | 2.05 MB |
 | .sql | 76 | 4592 | 216.06 KB |
 | .mjs | 55 | 7401 | 464 KB |
-| .html | 42 | 22758 | 1.49 MB |
+| .html | 42 | 22823 | 1.49 MB |
 | .json | 30 | 1311 | 1.67 MB |
 | .webp | 21 | 3275 | 822.16 KB |
 | .py | 18 | 1567 | 99.03 KB |
-| .md | 12 | 3817 | 206.33 KB |
+| .md | 12 | 3810 | 205.88 KB |
 | .sh | 5 | 176 | 12.96 KB |
 | .txt | 4 | 137 | 9.4 KB |
 | (no extension) | 2 | 66 | 3.25 KB |
@@ -1557,7 +1557,7 @@ Run `npm run map` to regenerate this file.
 | .m | 1 | 75 | 3.37 KB |
 | .toml | 1 | 438 | 16.09 KB |
 | .yml | 1 | 41 | 1.02 KB |
-| **Total** | **1091** | **321032** | **27.28 MB** |
+| **Total** | **1091** | **321090** | **27.28 MB** |
 
 ### Binary / Media Files (Physical Size)
 
