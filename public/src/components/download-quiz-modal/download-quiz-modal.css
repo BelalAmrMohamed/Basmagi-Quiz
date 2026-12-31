@@ -85,6 +85,7 @@
   font: inherit;
   font-size: 0.86rem;
   font-weight: 600;
+  text-decoration: none;
   cursor: pointer;
   transition: border-color var(--hover-color) ease, background var(--hover-color) ease, opacity 0.15s ease;
 }
@@ -143,6 +144,48 @@
   direction: ltr;
   unicode-bidi: isolate;
   font-size: 0.8em;
+}
+
+.lesson-dl-voice-colab {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface, var(--color-background, #fff));
+  text-align: start;
+}
+
+.lesson-dl-voice-colab__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.lesson-dl-voice-colab__title {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--color-text-primary);
+}
+
+.lesson-dl-voice-colab__notes {
+  margin: 0;
+  padding: 0 18px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.8rem;
+  line-height: 1.65;
+  color: var(--color-text-secondary);
+}
+
+.lesson-dl-voice-colab__notes code {
+  direction: ltr;
+  unicode-bidi: isolate;
+  font-size: 0.82em;
 }
 
 .lesson-dl-voice-meta {

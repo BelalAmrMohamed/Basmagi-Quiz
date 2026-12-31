@@ -10,6 +10,9 @@ import { ensureSharedSupabaseClient } from "../../shared/supabaseClientRegistry.
 import { buildExportCard, buildSourceActions, copyTextWithFallback } from "../../components/download-quiz-modal/export-card.js";
 import { JSON_FILE_ICON_SVG, HTML5_ICON_SVG, PDF_ICON_SVG, COPY_TEXT_ICON_SVG, DOWNLOAD_TXT_ICON_SVG, svgDataUrl } from "./icons.js";
 
+const FORCE_ALIGNMENT_NOTEBOOK_URL = "/assets/ElevenLabs_Forced_Alignment.ipynb";
+const FORCE_ALIGNMENT_NOTEBOOK_FILENAME = "ElevenLabs_Forced_Alignment.ipynb";
+
 const HTML_ICON_DATA_URL = svgDataUrl(HTML5_ICON_SVG);
 const PDF_ICON_DATA_URL = svgDataUrl(PDF_ICON_SVG);
 const JSON_ICON_DATA_URL = svgDataUrl(JSON_FILE_ICON_SVG);
@@ -54,28 +57,62 @@ export function parseVoiceScriptFallback(rawText, { lessonId = "", title = "", m
   return { lessonId, title: parsedTitle, language: "", mathLang, partCount: parts.length, totalMinutes, parts };
 }
 
+function normalizeVoiceScriptError(message, fallback = "تعذّر تجهيز سكريبت الفيديو لهذا الدرس.") {
+  const msg = String(message || "").trim();
+  if (/not having enough compute resources|WORKER_RESOURCE_LIMIT|out of memory|cpu time/i.test(msg)) {
+    return "الدرس طويل جداً وتجاوز موارد الخادم المؤقتة أثناء تجهيز السكريبت. حاول تقسيم الدرس أو إعادة المحاولة بعد قليل.";
+  }
+  return msg || fallback;
+}
+
 /**
  * Fetches ElevenLabs-ready voice scripts (`part1.txt`, `part2.txt`, ...) from the MCP server
  * so the downloaded files match `create_lesson_video(voice="external")` verbatim.
- * Uses `GET /api/mcp/voice-scripts/:lessonId` when available and falls back to the existing
- * `POST /api/mcp` `create_lesson_video(voice_script=true)` RPC if the edge function hasn't been deployed yet.
+ * - For user/local lessons: sends the lesson JSON via `POST /api/mcp/voice-scripts`.
+ * - For published lessons: uses `GET /api/mcp/voice-scripts/:lessonId` and falls back to the
+ *   existing `POST /api/mcp` `create_lesson_video(voice_script=true)` RPC if the edge function hasn't been deployed yet.
  */
 export async function fetchLessonVoiceScripts(lesson, { mathLang = "en", signal } = {}) {
+  const resolvedMathLang = mathLang === "ar" ? "ar" : "en";
+  if (isLocalLesson(lesson)) {
+    const row = localRowFromLesson(lesson);
+    const payload = lessonPayload(row);
+    if (!payload.content?.sections?.length) {
+      throw new Error("لا توجد أقسام في هذا الدرس لاستخراج سكريبت فيديو.");
+    }
+    const res = await fetch("/api/mcp/voice-scripts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({
+        id: payload.id || "user-lesson",
+        title: payload.title,
+        description: payload.description,
+        content: payload.content,
+        mathLang: resolvedMathLang,
+        format: "txt",
+      }),
+      signal,
+    });
+    let data = null;
+    try { data = await res.json(); } catch { data = null; }
+    if (!res.ok) {
+      throw new Error(normalizeVoiceScriptError(data?.message || data?.error));
+    }
+    if (data?.parts?.length) return data;
+    throw new Error("تعذّر تجهيز سكريبت الفيديو لهذا الدرس المحلي. تأكد من نشر تحديث دالة الخادم (mcp).");
+  }
+
   const idOrSlug = String(lesson?.id || lesson?.dbId || lesson?.slug || "").trim();
   if (!idOrSlug) throw new Error("تعذّر تحديد معرف الدرس.");
-  if (isLocalLesson(lesson)) {
-    throw new Error("سكريبت الفيديو متاح فقط للدروس المنشورة العامة (وليس مسودات «محتواي»).");
-  }
   if (isLessonProtected(lesson)) {
     throw new Error("هذا الدرس محمي بكلمة مرور ولا يمكن استخراج سكريبت فيديو منه.");
   }
-  const resolvedMathLang = mathLang === "ar" ? "ar" : "en";
   const params = new URLSearchParams({ mathLang: resolvedMathLang, format: "txt" });
   const res = await fetch(`/api/mcp/voice-scripts/${encodeURIComponent(idOrSlug)}?${params.toString()}`, { signal });
   let data = null;
   try { data = await res.json(); } catch { data = null; }
   if (!res.ok) {
-    throw new Error(data?.message || "تعذّر تجهيز سكريبت الفيديو لهذا الدرس.");
+    throw new Error(normalizeVoiceScriptError(data?.message || data?.error));
   }
   if (data?.parts?.length) return data;
 
@@ -103,11 +140,11 @@ export async function fetchLessonVoiceScripts(lesson, { mathLang = "en", signal 
     });
     const rpcData = await rpcRes.json().catch(() => null);
     if (!rpcRes.ok || rpcData?.error) {
-      throw new Error(rpcData?.error?.message || "تعذّر تجهيز سكريبت الفيديو لهذا الدرس.");
+      throw new Error(normalizeVoiceScriptError(rpcData?.error?.message));
     }
     const text = rpcData?.result?.content?.[0]?.text || "";
     if (rpcData?.result?.isError) {
-      throw new Error(text || "تعذّر تجهيز سكريبت الفيديو لهذا الدرس.");
+      throw new Error(normalizeVoiceScriptError(text));
     }
     return parseVoiceScriptFallback(text, { lessonId: idOrSlug, title: lesson?.title || "", mathLang: resolvedMathLang });
   }
@@ -639,9 +676,20 @@ function openLessonDownloadOptions(lesson, triggerBtn) {
         <ol class="lesson-dl-voice-steps">
           <li>نزّل ملفات السكريبت الجاهزة لتوليد الصوت بـ ElevenLabs.</li>
           <li>استخرج التوقيتات بـ Google Colab (Force Alignment).</li>
-          <li>ارفع ملفات الصوت والتوقيتات لـ Claude </li>
+          <li>ارفع ملفات الصوت والتوقيتات لـ Claude</li>
           <li>استخدم برومبت <code>lesson_video_with_voice</code> من الـ MCP.</li>
         </ol>
+        <div class="lesson-dl-voice-colab">
+          <div class="lesson-dl-voice-colab__head">
+            <div class="lesson-dl-voice-colab__title">نوتبوك Google Colab (Force Alignment)</div>
+            <a class="lesson-dl-voice-btn" href="${FORCE_ALIGNMENT_NOTEBOOK_URL}" download="${FORCE_ALIGNMENT_NOTEBOOK_FILENAME}" data-voice-dl-colab>${DOWNLOAD_TXT_ICON_SVG}<span>تحميل النوتبوك</span></a>
+          </div>
+          <ul class="lesson-dl-voice-colab__notes">
+            <li><strong>GPU:</strong> غير مطلوب — <strong>CPU يكفي</strong> (المعالجة تتم عبر ElevenLabs API).</li>
+            <li><strong>مفتاح API:</strong> من ElevenLabs ← <code>API Keys</code> ← <code>Create API Key</code>. لا تحتاج لإضافته في Secrets؛ الخلية الرابعة تطلب المفتاح مباشرة عبر حقل مخفي (<code>ElevenLabs API key:</code>).</li>
+            <li><strong>الاستخدام:</strong> افتح النوتبوك في Colab وشغّل الخلايا، ارفع ملفات الصوت (<code>.mp3/.wav/.mp4/.m4a</code>) مع ملفات السكريبت المطابقة (<code>part1.txt</code>...)، ثم ألصق مفتاح API — سيُنزَّل <code>timings.zip</code> ويحتوي على ملفات <code>.json</code> و<code>.srt</code>.</li>
+          </ul>
+        </div>
         <div class="lesson-dl-voice-content" data-voice-content>${loadingMarkup()}</div>`;
       voicePanel.querySelector("[data-voice-back]")?.addEventListener("click", showGrid);
       voicePanel.querySelector("[data-voice-math-lang]")?.addEventListener("change", (event) => {
