@@ -1171,6 +1171,7 @@ function initProfileDropdown() {
         openSignInDialog();
       },
       onOpenSheet: () => closeDropdown(),
+      onBack: () => openDropdown(),
       onBeforeSwitch: () => closeDropdown(),
       getAnchorRect: () => trigger.getBoundingClientRect(),
     });

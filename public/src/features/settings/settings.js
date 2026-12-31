@@ -15,6 +15,7 @@ import { showNotification } from "../../components/notifications/notifications.j
 import { initDevicesCard } from "./devices.js";
 import { initResultVideoSettings } from "./result-video-settings.js";
 import { isBulbOffForever, setBulbEnabled } from "../../shared/quiz-bulb-prefs.js";
+import { getAdminRoleInfo } from "../../shared/adminAuth.js";
 
 const AUTOSAVE_DELAY = 800;
 
@@ -449,6 +450,48 @@ window.toggleCourseSubscription = function (courseId) {
   }
 };
 
+function setupSectionTabs() {
+  const nav = document.getElementById("settingsNav");
+  if (!nav) return;
+  const buttons = [...nav.querySelectorAll("[data-section]")];
+  const sections = [...document.querySelectorAll(".settings-section")];
+
+  const activate = (id, { updateHash = false } = {}) => {
+    const targetBtn = buttons.find((b) => b.dataset.section === id && !b.hidden);
+    const chosen = targetBtn ? id : "academic";
+    for (const btn of buttons) {
+      const on = btn.dataset.section === chosen;
+      btn.classList.toggle("is-active", on);
+      btn.setAttribute("aria-selected", String(on));
+    }
+    for (const sec of sections) {
+      const on = sec.id === `section-${chosen}`;
+      sec.classList.toggle("is-active", on);
+      sec.hidden = !on;
+    }
+    if (updateHash && history.replaceState) {
+      history.replaceState(null, "", chosen === "academic" ? location.pathname : `#${chosen}`);
+    }
+  };
+
+  for (const btn of buttons) {
+    btn.addEventListener("click", () => activate(btn.dataset.section, { updateHash: true }));
+  }
+
+  const securityTab = document.getElementById("tab-security");
+  const isAdmin = !!getAdminRoleInfo();
+  if (securityTab) securityTab.hidden = !isAdmin;
+
+  const fromHash = () => {
+    const raw = location.hash.replace(/^#/, "");
+    if (raw === "devices" && isAdmin) return "security";
+    return buttons.some((b) => b.dataset.section === raw && !b.hidden) ? raw : "academic";
+  };
+
+  activate(fromHash());
+  window.addEventListener("hashchange", () => activate(fromHash()));
+}
+
 async function init() {
   try {
     const manifest = await getManifest();
@@ -496,8 +539,9 @@ async function init() {
   const content = document.getElementById("settingsForm");
   if (skeleton) skeleton.remove();
   if (content) content.classList.remove("is-loading");
-  initDevicesCard(content);
-  initResultVideoSettings(content);
+  initDevicesCard(document.getElementById("devicesSlot") || content);
+  initResultVideoSettings(document.getElementById("resultVideoSlot") || content);
+  setupSectionTabs();
 }
 
 init();

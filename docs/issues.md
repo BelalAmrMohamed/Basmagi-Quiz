@@ -21,13 +21,6 @@ The platform has an annoying issue, where hover has so much delay on so many UI 
 
 ## New Features
 
-### Settings Page
-* Improve the settings page, redesign it, order it into sections, and keep things brief and understandable.
-
-### User Data Page
-* A page dedicated for users to see what data is stored about them on our servers: no data for unsigned users, and minimal data for signed-in users, admins, and developers.
-* Also considering showing data stored inside the browser that doesn't leave their device, which might be useful for testing.
-
 ### Grade Essay with "الباشــمبصمج"
 Add a new feature in the quiz page and lesson page where an essay question allows grading with AI, reading the user's text or an input image (in case the user solved in a notebook and took a screenshot) and rating the answer:
 

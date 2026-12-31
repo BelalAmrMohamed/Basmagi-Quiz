@@ -2570,13 +2570,14 @@ html[data-motion="reduced"] .bq-acct-sheet[open] {
   color: var(--color-text-secondary);
 }
 
+.bq-acct-back,
 .bq-acct-close,
 .bq-acct-remove {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   flex-shrink: 0;
   border: 0;
   border-radius: 6px;
@@ -2585,12 +2586,15 @@ html[data-motion="reduced"] .bq-acct-sheet[open] {
   cursor: pointer;
 }
 
+.bq-acct-back svg,
 .bq-acct-close svg,
 .bq-acct-remove svg {
-  width: 12px;
-  height: 12px;
+  width: 14px;
+  height: 14px;
 }
 
+.bq-acct-back:hover,
+.bq-acct-back:focus-visible,
 .bq-acct-close:hover,
 .bq-acct-close:focus-visible {
   background: var(--color-hover-overlay);

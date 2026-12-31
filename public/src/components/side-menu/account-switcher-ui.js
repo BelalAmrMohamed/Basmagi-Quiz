@@ -24,6 +24,7 @@ const ICON = {
   add: '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg>',
   chevron: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>',
   check: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>',
+  back: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>',
   close: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>',
 };
 
@@ -126,18 +127,28 @@ function openAccountSheet(options, anchorRect, rerender) {
   dialog.setAttribute("aria-label", "الحسابات على هذا المتصفح");
   const card = el("div", "bq-acct-card");
 
-  // Header: title + how many accounts + close
+  // Header: title + how many accounts + back to profile dropdown
   const head = el("div", "bq-acct-head");
   const titles = el("div", "bq-acct-titles");
   const title = el("span", "bq-acct-title", "الحسابات");
   const subtitle = el("span", "bq-acct-subtitle");
   titles.append(title, subtitle);
-  const closeBtn = el("button", "bq-acct-close");
-  closeBtn.type = "button";
-  closeBtn.setAttribute("aria-label", "إغلاق");
-  closeBtn.innerHTML = ICON.close;
-  closeBtn.addEventListener("click", () => dialog.close());
-  head.append(titles, closeBtn);
+  const backBtn = el("button", "bq-acct-back");
+  backBtn.type = "button";
+  if (typeof options.onBack === "function") {
+    backBtn.setAttribute("aria-label", "رجوع إلى قائمة الحساب");
+    backBtn.title = "رجوع";
+    backBtn.innerHTML = ICON.back;
+    backBtn.addEventListener("click", () => {
+      dialog.close();
+      options.onBack();
+    });
+  } else {
+    backBtn.setAttribute("aria-label", "إغلاق");
+    backBtn.innerHTML = ICON.close;
+    backBtn.addEventListener("click", () => dialog.close());
+  }
+  head.append(titles, backBtn);
   card.append(head);
 
   // Current account: a hero block, never a button

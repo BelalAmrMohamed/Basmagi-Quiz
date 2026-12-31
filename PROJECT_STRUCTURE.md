@@ -108,7 +108,7 @@ Run `npm run map` to regenerate this file.
 │   ├── upload-quiz.js
 │   └── user-profile.js
 │
-├── docs/ [52.22 KB, 1132 LOC]
+├── docs/ [51.78 KB, 1125 LOC]
 │   ├── plans/ [1.49 KB, 17 LOC]
 │   │   ├── ai-agent-on-quiz-page-prompt.md
 │   │   └── Cpp-runtime-PLAN_remaining.md
@@ -119,8 +119,8 @@ Run `npm run map` to regenerate this file.
 │   ├── offline.md
 │   └── runtimes.md
 │
-├── docs-src/ [123.59 KB, 1793 LOC]
-│   ├── pages/ [104.54 KB, 1411 LOC]
+├── docs-src/ [125.14 KB, 1811 LOC]
+│   ├── pages/ [105.47 KB, 1416 LOC]
 │   │   ├── docs.html
 │   │   ├── how-to-connect-mcp.html
 │   │   ├── how-to-create-content.html
@@ -129,14 +129,14 @@ Run `npm run map` to regenerate this file.
 │   │   ├── privacy-policy.html
 │   │   └── terms-of-service.html
 │   │
-│   └── shells/ [19.04 KB, 382 LOC]
+│   └── shells/ [19.67 KB, 395 LOC]
 │       ├── _head.html
 │       ├── _legal-footer.html
 │       ├── howto.html
 │       ├── hub.html
 │       └── legal.html
 │
-├── public/ [229.09 MB, 215711 LOC]
+├── public/ [229.17 MB, 217636 LOC]
 │   ├── assets/ [220.65 MB, 5855 LOC]
 │   │   ├── document-pages/ [918.4 KB, 741 LOC]
 │   │   │   ├── chatGPT/ [370.92 KB, 313 LOC]
@@ -499,8 +499,8 @@ Run `npm run map` to regenerate this file.
 │   │       ├── memfs.gz
 │   │       └── sysroot.tar.gz
 │   │
-│   ├── src/ [7.1 MB, 189803 LOC]
-│   │   ├── components/ [1.86 MB, 48787 LOC]
+│   ├── src/ [7.13 MB, 190885 LOC]
+│   │   ├── components/ [1.87 MB, 48803 LOC]
 │   │   │   ├── ai-agent/ [1.35 MB, 33295 LOC]
 │   │   │   │   ├── components/ [109.1 KB, 2555 LOC]
 │   │   │   │   │   └── ... (max depth reached)
@@ -574,7 +574,7 @@ Run `npm run map` to regenerate this file.
 │   │   │   │   ├── report-question.css
 │   │   │   │   └── report-question.js
 │   │   │   │
-│   │   │   ├── side-menu/ [165.33 KB, 5227 LOC]
+│   │   │   ├── side-menu/ [166.02 KB, 5243 LOC]
 │   │   │   │   ├── account-switcher-ui.js
 │   │   │   │   ├── menu-icon-draw.js
 │   │   │   │   ├── more-menu.js
@@ -590,7 +590,7 @@ Run `npm run map` to regenerate this file.
 │   │   │       ├── tooltip.css
 │   │   │       └── tooltip.js
 │   │   │
-│   │   ├── features/ [4.19 MB, 114525 LOC]
+│   │   ├── features/ [4.22 MB, 115591 LOC]
 │   │   │   ├── about/ [82.81 KB, 1149 LOC]
 │   │   │   │   ├── about-build.css
 │   │   │   │   ├── about-chat.css
@@ -804,6 +804,10 @@ Run `npm run map` to regenerate this file.
 │   │   │   │   ├── lesson-view.js
 │   │   │   │   └── lesson.css
 │   │   │   │
+│   │   │   ├── my-data/ [23.02 KB, 811 LOC]
+│   │   │   │   ├── my-data.css
+│   │   │   │   └── my-data.js
+│   │   │   │
 │   │   │   ├── notebook/ [254.05 KB, 6137 LOC]
 │   │   │   │   ├── image-tool-window.css
 │   │   │   │   ├── image-tool-window.js
@@ -853,7 +857,7 @@ Run `npm run map` to regenerate this file.
 │   │   │   │   ├── result.css
 │   │   │   │   └── result.js
 │   │   │   │
-│   │   │   └── settings/ [56.82 KB, 2188 LOC]
+│   │   │   └── settings/ [62.9 KB, 2443 LOC]
 │   │   │       ├── devices.js
 │   │   │       ├── result-video-settings.js
 │   │   │       ├── settings.css
@@ -1013,6 +1017,7 @@ Run `npm run map` to regenerate this file.
 │   ├── llms.txt
 │   ├── manifest.json
 │   ├── mcp-oauth-callback.html
+│   ├── my-data.html
 │   ├── notebook.html
 │   ├── oauth-callback.html
 │   ├── offline.html
@@ -1185,7 +1190,7 @@ Run `npm run map` to regenerate this file.
 │   ├── package.json
 │   └── tsconfig.json
 │
-├── scripts/ [598.96 KB, 10355 LOC]
+├── scripts/ [599.42 KB, 10370 LOC]
 │   ├── lib/ [84.89 KB, 1788 LOC]
 │   │   ├── complete-question.js
 │   │   ├── content-rules.js
@@ -1505,15 +1510,15 @@ Run `npm run map` to regenerate this file.
 
 | Directory | Lines of Code |
 |-----------|---------------|
-| `public` | 215711 |
+| `public` | 217636 |
 | `runtimes` | 25739 |
 | `api` | 24326 |
 | `supabase` | 20342 |
 | `tests` | 16680 |
-| `scripts` | 10355 |
-| `(root)` | 3056 |
-| `docs-src` | 1793 |
-| `docs` | 1132 |
+| `scripts` | 10370 |
+| `(root)` | 3061 |
+| `docs-src` | 1811 |
+| `docs` | 1125 |
 
 ### Top 10 Largest Code Files
 
@@ -1534,16 +1539,16 @@ Run `npm run map` to regenerate this file.
 
 | Extension | Files | Lines of Code | Size |
 |-----------|-------|---------------|------------|
-| .js | 635 | 177905 | 12.34 MB |
+| .js | 636 | 178340 | 12.36 MB |
 | .ts | 108 | 31796 | 7.9 MB |
+| .css | 76 | 65206 | 2.05 MB |
 | .sql | 76 | 4592 | 216.06 KB |
-| .css | 75 | 64559 | 2.04 MB |
-| .mjs | 55 | 7400 | 463.95 KB |
-| .html | 41 | 21962 | 1.44 MB |
-| .json | 30 | 1297 | 1.67 MB |
+| .mjs | 55 | 7401 | 464 KB |
+| .html | 42 | 22823 | 1.49 MB |
+| .json | 30 | 1311 | 1.67 MB |
 | .webp | 21 | 3275 | 822.16 KB |
 | .py | 18 | 1567 | 99.03 KB |
-| .md | 12 | 3812 | 206.14 KB |
+| .md | 12 | 3810 | 205.88 KB |
 | .sh | 5 | 176 | 12.96 KB |
 | .txt | 4 | 137 | 9.4 KB |
 | (no extension) | 2 | 66 | 3.25 KB |
@@ -1552,7 +1557,7 @@ Run `npm run map` to regenerate this file.
 | .m | 1 | 75 | 3.37 KB |
 | .toml | 1 | 438 | 16.09 KB |
 | .yml | 1 | 41 | 1.02 KB |
-| **Total** | **1088** | **319134** | **27.2 MB** |
+| **Total** | **1091** | **321090** | **27.28 MB** |
 
 ### Binary / Media Files (Physical Size)
 
@@ -1572,5 +1577,5 @@ Run `npm run map` to regenerate this file.
 | .gif | 1 | 13.63 KB |
 | **Total** | **261** | **213.91 MB** |
 
-**Grand Total Files:** 1349  
-**Total Repository Size:** 241.1 MB
+**Grand Total Files:** 1352  
+**Total Repository Size:** 241.19 MB
