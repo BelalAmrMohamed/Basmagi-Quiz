@@ -38,13 +38,17 @@ const RAYS = [
 async function mount(host, opts = {}) {
   const T = await import(SRC);
   // float: touch screens have no cursor to follow, so the model turns by itself (CSS adds the levitation)
-  const s = { speed: 1, follow: true, light: false, yaw: 0, activity: null, since: null, float: matchMedia("(hover: none)").matches, ...opts };
+  const s = { speed: 1, follow: true, light: false, yaw: 0, activity: null, since: null, interactive: false, float: matchMedia("(hover: none)").matches, ...opts };
 
+  const canvasScale = s.interactive ? 2.6 : 1.5;
+  const canvasInset = `${-((canvasScale - 1) / 2) * 100}%`;
+  const canvasPct = `${canvasScale * 100}%`;
+  const camHalf = 198 * (canvasScale / 1.5);
   const R = new T.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "low-power" });
   R.setPixelRatio(Math.min(devicePixelRatio, 2));
-  R.domElement.style.cssText = "position:absolute;left:-25%;top:-25%;width:150%;height:150%;max-width:none;pointer-events:none";
+  R.domElement.style.cssText = `position:absolute;left:${canvasInset};top:${canvasInset};width:${canvasPct};height:${canvasPct};max-width:none;pointer-events:none`;
   const scene = new T.Scene();
-  const cam = new T.OrthographicCamera(-198, 198, 198, -198, 1, 2000);
+  const cam = new T.OrthographicCamera(-camHalf, camHalf, camHalf, -camHalf, 1, 2000);
   cam.position.z = 600;
 
   const rig = new T.Group(); // bob + wobble
@@ -244,10 +248,83 @@ async function mount(host, opts = {}) {
     }
   };
 
+  const OVERLOAD = 12, HOLD_MS = 520;
   let tx = 0, ty = 0, t = 0, last = 0, flash = 0, jelly = 0, spin = 0, spinGoal = 0, turnX = 0, turnY = 0;
+  let rx = 0, ry = 0, vx = 0, vy = 0, drag = null, dragStart = null, moved = 0, held = false, holding = false, holdTimer = 0, sparkDebt = 0;
+  let charge = 0, combo = 0, lastHit = 0, storm = 0, scan = 0;
   let raf = 0, seen = true, nextThought = 1.5, clock = 0, lastMove = "", activity = null, nextSpin = 8, alive = true;
   let shown = null, from = null, mix = 1; // last routine pose, and the blend away from it
   const clamp = T.MathUtils.clamp;
+  const badge = s.interactive ? document.createElement("span") : null;
+  if (badge) { badge.className = "header-brain-badge"; badge.hidden = true; host.appendChild(badge); }
+  const showBadge = (text) => {
+    if (!badge) return;
+    badge.hidden = false;
+    badge.textContent = text;
+    badge.style.animation = "none"; void badge.offsetWidth; badge.style.animation = "";
+  };
+
+  function fireSpark(fromPointer = false) {
+    const main = (Math.random() * COLORS.length) | 0;
+    const turn = Math.random() < 0.5 ? -1 : 1;
+    const now = performance.now();
+    if (s.interactive) {
+      combo = now - lastHit < 700 ? combo + 1 : 1;
+      lastHit = now;
+      charge = Math.min(1, charge + 0.095);
+      if (combo >= 3) showBadge(`×${combo}`);
+      navigator.vibrate?.(combo > 7 ? 20 : 10);
+      if (combo >= OVERLOAD) {
+        triggerStorm();
+        if (fromPointer) s.onTap?.();
+        return;
+      }
+      flash = Math.min(1.5, 0.85 + charge * 0.5);
+      jelly = Math.min(1.4, 0.85 + charge * 0.45);
+      vy += turn * (2 + combo * 0.7);
+      burst(main, turn);
+      const count = 10 + Math.min(combo * 2, 16);
+      for (let i = 0; i < count; i++) pulse(i % 2 ? main : (Math.random() * COLORS.length) | 0, i * 0.03);
+    } else {
+      flash = jelly = 1;
+      spinGoal += turn * Math.PI * 2;
+      burst(main, turn);
+      for (let i = 0; i < 12; i++) pulse(main, i * 0.04);
+    }
+    if (fromPointer) s.onTap?.();
+    sync();
+  }
+
+  function triggerStorm() {
+    storm = 2.6; combo = 0; charge = 1; flash = 1.6; jelly = 1.5;
+    showBadge("⚡");
+    spinGoal += Math.PI * 4;
+    vy = 18; vx = 4;
+    [0, 1, 2].forEach((c, i) => {
+      sprite(ringTex[c], rig, { kind: "ring", age: -i * 0.14, life: 0.85 }).position.set(0, 12, 130);
+    });
+    burst(0, 1);
+    burst(1, -1);
+    for (let i = 0; i < 36; i++) pulse(i % COLORS.length, i * 0.025);
+    host.classList.add("is-storm");
+    setTimeout(() => host.classList.remove("is-storm"), 700);
+    navigator.vibrate?.([20, 35, 20, 35, 40]);
+    s.onOverload?.();
+    sync();
+  }
+
+  function triggerLongPress() {
+    held = true; holding = false;
+    host.classList.remove("is-charging");
+    scan = 2.4; flash = 1.05;
+    spinGoal += Math.PI * 2;
+    sprite(ringTex[1], rig, { kind: "ring", age: 0, life: 0.95 }).position.set(0, 12, 130);
+    sprite(ringTex[3], rig, { kind: "ring", age: -0.2, life: 0.95 }).position.set(0, 12, 130);
+    for (let i = 0; i < 18; i++) pulse(i % 2 ? 1 : 3, i * 0.045);
+    navigator.vibrate?.(35);
+    s.onLongPress?.();
+    sync();
+  }
 
   function frame(now) {
     raf = requestAnimationFrame(frame);
@@ -257,21 +334,43 @@ async function mount(host, opts = {}) {
     t += dt * s.speed;
     flash = Math.max(0, flash - dt * 1.3);
     jelly = Math.max(0, jelly - dt * 1.1);
-    spin += (spinGoal - spin) * (1 - Math.exp(-dt * 4.5));
+    charge = Math.max(0, charge - dt * (now - lastHit > 700 ? 0.42 : 0.04));
+    storm = Math.max(0, storm - dt);
+    scan = Math.max(0, scan - dt);
+    if (badge && now - lastHit > 950 && storm <= 0) badge.hidden = true;
+    spin += (spinGoal - spin) * (1 - Math.exp(-dt * (storm > 0 ? 5.2 : 4.5)));
     if (Math.abs(spinGoal - spin) < 0.004) spin = spinGoal = 0; // whole turns: 0 looks the same
 
     const sway = s.float ? Math.sin(t * 0.7 + 2) * 0.55 + tx * 0.3 : s.follow ? tx * 0.45 : Math.sin(t * 0.6) * 0.25;
     const goalY = idle ? sway : 0;
-    if (idle && s.float && !s.activity && (nextSpin -= dt) <= 0) { spinGoal -= Math.PI * 2; nextSpin = 8; }
+    if (idle && s.float && !s.activity && !drag && (nextSpin -= dt) <= 0) { spinGoal -= Math.PI * 2; nextSpin = 8; }
     const goalX = idle && s.follow ? ty * 0.2 : 0;
     const ease = 1 - Math.exp(-dt * 6);
+    if (!drag) {
+      ry += vy * dt; rx = clamp(rx + vx * dt, -1.1, 1.1);
+      vy *= Math.exp(-dt * 1.5); vx *= Math.exp(-dt * 2.5);
+      if (Math.abs(vy) < 1.8) {
+        const front = Math.round(ry / (Math.PI * 2)) * Math.PI * 2;
+        ry += (front - ry) * ease;
+        rx += (0 - rx) * ease;
+      }
+    }
     turnY += (goalY - turnY) * ease;
     turnX += (goalX - turnX) * ease;
-    brain.rotation.set(turnX, turnY + spin + s.yaw, 0);
+    brain.rotation.set(turnX + rx, turnY + ry + spin + s.yaw, 0);
 
-    const wobble = Math.sin((1 - jelly) * 24) * jelly * jelly * 0.1;
-    rig.scale.set(1 + wobble, 1 - wobble, 1);
-    rig.position.y = Math.sin(t * 1.4 + 1.6) * 3;
+    // fast spin throws colorful synapse sparks around the brain
+    sparkDebt += Math.max(0, Math.abs(vy) - 4.5) * dt * 4;
+    for (; sparkDebt >= 1; sparkDebt--) {
+      sprite(star[(Math.random() * COLORS.length) | 0], scene, {
+        kind: "star", turn: vy >= 0 ? 1 : -1, age: 0, life: 0.55 + Math.random() * 0.25,
+        angle: Math.random() * Math.PI * 2, reach: 65 + Math.random() * 45, size: 18 + Math.random() * 16,
+      });
+    }
+
+    const wobble = Math.sin((1 - jelly) * 24) * jelly * jelly * 0.1 + (storm > 0 ? Math.sin(t * 28) * 0.05 : 0);
+    rig.scale.set(1 + wobble + (holding ? -0.05 : 0), 1 - wobble + (holding ? -0.05 : 0), 1);
+    rig.position.y = Math.sin(t * (1.4 + (storm > 0 ? 5 : 0)) + 1.6) * (storm > 0 ? 8 : 3) + (scan > 0 ? 6 : 0);
 
     // Working: the routine for this activity replaces the idle pose.
     if (idle && s.activity) {
@@ -288,7 +387,7 @@ async function mount(host, opts = {}) {
       clock += dt * s.speed * calmRate(calm, lastMove);
       mix = Math.min(1, mix + dt / 0.35);
       const pose = (shown = blendPose(from, brainPose(activity, clock), mix));
-      brain.rotation.set(pose.rx, pose.ry + spin + s.yaw, pose.rz);
+      brain.rotation.set(pose.rx + rx, pose.ry + ry + spin + s.yaw, pose.rz);
       rig.position.y = pose.y;
       rig.scale.set(1 + pose.squash, 1 - pose.squash, 1);
       if (pose.move !== lastMove) {
@@ -300,20 +399,20 @@ async function mount(host, opts = {}) {
     } else {
       activity = null;
     }
-    lift.value = flash;
+    lift.value = flash + (holding ? 0.35 : 0) + (storm > 0 ? 0.45 : 0);
 
     rays.forEach((m, i) => {
       const { home, dir } = m.userData;
-      const d = Math.sin(t * 3 + i * 1.1) * 4 + flash * 14;
+      const d = Math.sin(t * (3 + charge * 6) + i * 1.1) * (4 + charge * 5) + flash * 14 + (storm > 0 ? 18 : 0) + (scan > 0 ? 8 : 0);
       m.position.set(home.x + dir.x * d, home.y + dir.y * d, 0);
     });
-    halo.material.opacity = Math.min(0.9, (s.light ? 0.3 : 0.26) + flash * 0.4);
+    halo.material.opacity = Math.min(0.95, (s.light ? 0.3 : 0.26) + flash * 0.4 + charge * 0.25 + (storm > 0 ? 0.35 : 0) + (scan > 0 ? 0.2 : 0));
     halo.material.blending = s.light ? T.NormalBlending : T.AdditiveBlending;
-    halo.scale.setScalar(215 + flash * 60 + Math.sin(t * 2) * 5);
+    halo.scale.setScalar(215 + flash * 60 + charge * 40 + (storm > 0 ? 60 : 0) + Math.sin(t * (2 + charge * 5)) * 5);
 
     if (idle && (nextThought -= dt) <= 0) {
       pulse((Math.random() * COLORS.length) | 0);
-      nextThought = 1.2 + Math.random() * 1.6;
+      nextThought = storm > 0 ? 0.08 : holding ? 0.22 : (1.2 + Math.random() * 1.6) * (1 - charge * 0.65);
     }
 
     for (let i = parts.length - 1; i >= 0; i--) {
@@ -346,7 +445,7 @@ async function mount(host, opts = {}) {
     R.render(scene, cam);
 
     // Nothing moving (High Performance Mode, at rest): stop drawing until something wakes us.
-    if (!idle && !parts.length && !flash && !jelly && !spin && Math.abs(turnY) + Math.abs(turnX) < 0.002) {
+    if (!idle && !drag && !parts.length && !flash && !jelly && !spin && !storm && !scan && Math.abs(turnY) + Math.abs(turnX) + Math.abs(ry) + Math.abs(rx) + Math.abs(vy) + Math.abs(vx) < 0.005) {
       cancelAnimationFrame(raf);
       raf = 0;
     }
@@ -368,18 +467,58 @@ async function mount(host, opts = {}) {
     tx = clamp(e.gamma / 30, -1, 1);
     ty = clamp((e.beta - 45) / 40, -1, 1);
   };
+  const cancelHold = () => { clearTimeout(holdTimer); holdTimer = 0; holding = false; host.classList.remove("is-charging"); };
+  const onPointerDown = (e) => {
+    if (e.button !== 0) return;
+    drag = { x: e.clientX, y: e.clientY };
+    dragStart = { x: e.clientX, y: e.clientY };
+    moved = 0; held = false; vx = vy = 0;
+    host.setPointerCapture?.(e.pointerId);
+    cancelHold();
+    holding = true;
+    host.classList.add("is-charging");
+    holdTimer = setTimeout(triggerLongPress, HOLD_MS);
+    sync();
+  };
+  const onPointerMove = (e) => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    drag = { x: e.clientX, y: e.clientY };
+    moved += Math.abs(dx) + Math.abs(dy);
+    if (dragStart && Math.hypot(e.clientX - dragStart.x, e.clientY - dragStart.y) > 8) cancelHold();
+    ry += dx * 0.028; rx = clamp(rx + dy * 0.02, -1.1, 1.1);
+    vy = dx * 0.9; vx = dy * 0.45;
+    sync();
+  };
+  const onPointerUp = (e) => {
+    if (!drag) return;
+    const wasHeld = held;
+    cancelHold();
+    drag = null; dragStart = null;
+    if (e.type === "pointerup" && moved < 6 && !wasHeld) fireSpark(true);
+  };
+  const onContext = (e) => { if (s.interactive) e.preventDefault(); };
 
   host.appendChild(R.domElement);
   addEventListener("pointermove", move, { passive: true });
   addEventListener("deviceorientation", tilt);
+  if (s.interactive) {
+    host.addEventListener("pointerdown", onPointerDown);
+    host.addEventListener("pointermove", onPointerMove);
+    host.addEventListener("pointerup", onPointerUp);
+    host.addEventListener("pointercancel", onPointerUp);
+    host.addEventListener("contextmenu", onContext);
+  }
   document.addEventListener("visibilitychange", sync);
   const io = new IntersectionObserver((e) => { seen = e[0].isIntersecting; sync(); });
   io.observe(host);
   const ro = new ResizeObserver(() => {
-    const w = host.clientWidth * 1.5 || 1, h = host.clientHeight * 1.5 || 1;
+    const w = host.clientWidth * canvasScale || 1, h = host.clientHeight * canvasScale || 1;
     R.setSize(w, h, false);
-    cam.left = -198 * w / h;
-    cam.right = 198 * w / h;
+    cam.top = camHalf;
+    cam.bottom = -camHalf;
+    cam.left = -camHalf * w / h;
+    cam.right = camHalf * w / h;
     cam.updateProjectionMatrix();
     sync();
   });
@@ -396,21 +535,23 @@ async function mount(host, opts = {}) {
     },
     /** Click effect: spin + jelly wobble, thought pulses on the folds, orbiting sparkles. Stacks on repeat clicks. */
     spark() {
-      const main = (Math.random() * COLORS.length) | 0;
-      const turn = Math.random() < 0.5 ? -1 : 1;
-      flash = jelly = 1;
-      spinGoal += turn * Math.PI * 2;
-      burst(main, turn);
-      for (let i = 0; i < 12; i++) pulse(main, i * 0.04);
-      sync();
+      fireSpark(false);
     },
     destroy() {
+      cancelHold();
       alive = false;
       sync();
       io.disconnect();
       ro.disconnect();
       removeEventListener("pointermove", move);
       removeEventListener("deviceorientation", tilt);
+      host.removeEventListener("pointerdown", onPointerDown);
+      host.removeEventListener("pointermove", onPointerMove);
+      host.removeEventListener("pointerup", onPointerUp);
+      host.removeEventListener("pointercancel", onPointerUp);
+      host.removeEventListener("contextmenu", onContext);
+      host.classList.remove("is-charging", "is-storm");
+      badge?.remove();
       document.removeEventListener("visibilitychange", sync);
       R.dispose();
       R.domElement.remove();

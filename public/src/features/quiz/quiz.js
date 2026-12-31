@@ -15,7 +15,8 @@ import { LIBRARY_KEY } from "../../shared/library-key.js";
 import { getManifest } from "../../shared/quizManifest.js";
 import { initMenuIconDrawing } from "../../components/side-menu/menu-icon-draw.js";
 import { initSidebarControl } from "../../components/side-menu/sidebar-control.js";
-import { gameEngine } from "../../shared/gameEngine.js";
+import { gameEngine, BADGES } from "../../shared/gameEngine.js";
+import { avatarEngine } from "../../shared/avatarEngine.js";
 import { recordMistakes } from "../../shared/quiz-mistakes.js";
 import { updateReview } from "../../shared/review-schedule.js";
 import {
@@ -900,15 +901,267 @@ const initMediaResize = (root = document) => {
 
 function updateGamificationStats() {
   const userData = gameEngine.getUserData();
-  const levelInfo = gameEngine.calculateLevel(userData.totalPoints);
+  const totalPoints = gameEngine.computeTotalPoints(userData);
+  const levelInfo = gameEngine.calculateLevel(totalPoints);
 
   if (els.statLevel) els.statLevel.textContent = `Lv ${levelInfo.level || 0}`;
   if (els.statPoints)
-    els.statPoints.textContent = `${userData.totalPoints || 0} pts`;
+    els.statPoints.textContent = `${totalPoints || 0} pts`;
   if (els.statStreak) {
     const streak = userData.streaks?.currentDaily || 0;
     els.statStreak.textContent = `${streak} day${streak !== 1 ? "s" : ""}`;
   }
+
+  initStatsDropdown();
+}
+
+let statsDropdownInitialized = false;
+function initStatsDropdown() {
+  if (statsDropdownInitialized) return;
+  const trigger = document.getElementById("statsDropdownTrigger");
+  if (!trigger) return;
+  statsDropdownInitialized = true;
+
+  const isMobileSheet = () => window.innerWidth <= 768;
+
+  const backdrop = document.createElement("div");
+  backdrop.className = "stats-dropdown-backdrop";
+  backdrop.hidden = true;
+
+  const panel = document.createElement("div");
+  panel.id = "statsDropdownPanel";
+  panel.className = "stats-dropdown-panel";
+  panel.setAttribute("role", "dialog");
+  panel.setAttribute("aria-label", "تفاصيل الإحصائيات والتقدم");
+  panel.setAttribute("dir", "rtl");
+  panel.hidden = true;
+
+  document.body.append(backdrop, panel);
+
+  function renderPanel() {
+    const userData = gameEngine.getUserData();
+    const totalPoints = gameEngine.computeTotalPoints(userData);
+    const levelInfo = gameEngine.calculateLevel(totalPoints);
+    const progressPct = Math.round(levelInfo.progressPercent || 0);
+    const remainingPoints = Math.max(
+      0,
+      (levelInfo.nextLevelPoints || 0) - totalPoints,
+    );
+    const streak = userData.streaks?.currentDaily || 0;
+    const longestStreak = userData.streaks?.longestStreak || 0;
+    const earnedIds = Array.isArray(userData.badges) ? userData.badges : [];
+    const earnedBadges = earnedIds
+      .map((id) => BADGES.find((b) => b.id === id))
+      .filter(Boolean);
+    const recentBadges = earnedBadges.slice(-3).reverse();
+    const quizProgress =
+      examId && userData.categoryProgress && userData.categoryProgress[examId]
+        ? userData.categoryProgress[examId]
+        : null;
+    const totalAttempts = Array.isArray(userData.history)
+      ? userData.history.length
+      : 0;
+
+    panel.replaceChildren();
+
+    const header = document.createElement("div");
+    header.className = "stats-dd-header";
+    header.innerHTML = `
+      <div class="stats-dd-title-group">
+        <span class="stats-dd-eyebrow">المستوى ${levelInfo.level}</span>
+        <strong class="stats-dd-title"></strong>
+      </div>
+      <button type="button" class="stats-dd-close" aria-label="إغلاق">×</button>
+    `;
+    header.querySelector(".stats-dd-title").textContent =
+      levelInfo.title || "متعلم";
+    header.querySelector(".stats-dd-close").addEventListener("click", () => {
+      closeDropdown({ restoreFocus: true });
+    });
+    panel.appendChild(header);
+
+    // XP Progress bar
+    const xpSection = document.createElement("div");
+    xpSection.className = "stats-dd-xp";
+    xpSection.innerHTML = `
+      <div class="stats-dd-xp-meta">
+        <span><span dir="ltr">${levelInfo.pointsInCurrentLevel} / ${levelInfo.pointsNeededForNext}</span> نقطة</span>
+        <span>${progressPct}%</span>
+      </div>
+      <div class="stats-dd-xp-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${progressPct}">
+        <span class="stats-dd-xp-fill" style="width:${progressPct}%"></span>
+      </div>
+      <p class="stats-dd-xp-note">متبقي ${remainingPoints} نقطة للوصول للمستوى ${levelInfo.level + 1}</p>
+    `;
+    panel.appendChild(xpSection);
+
+    // Key metrics grid
+    const grid = document.createElement("div");
+    grid.className = "stats-dd-grid";
+    grid.innerHTML = `
+      <div class="stats-dd-card">
+        <span class="stats-dd-card-label">إجمالي النقاط</span>
+        <strong class="stats-dd-card-value">${totalPoints}</strong>
+      </div>
+      <div class="stats-dd-card">
+        <span class="stats-dd-card-label">السلسلة اليومية</span>
+        <strong class="stats-dd-card-value">${streak} يوم</strong>
+        <span class="stats-dd-card-sub">الأطول: ${longestStreak} يوم</span>
+      </div>
+      <div class="stats-dd-card">
+        <span class="stats-dd-card-label">الأوسمة</span>
+        <strong class="stats-dd-card-value" dir="ltr">${earnedBadges.length} / ${BADGES.length}</strong>
+      </div>
+      <div class="stats-dd-card">
+        <span class="stats-dd-card-label">إجمالي المحاولات</span>
+        <strong class="stats-dd-card-value">${totalAttempts}</strong>
+      </div>
+    `;
+    panel.appendChild(grid);
+
+    // This quiz progress
+    const quizBox = document.createElement("div");
+    quizBox.className = "stats-dd-section";
+    const quizTitle = document.createElement("p");
+    quizTitle.className = "stats-dd-section-title";
+    quizTitle.textContent = "هذا الامتحان";
+    quizBox.appendChild(quizTitle);
+    const quizText = document.createElement("p");
+    quizText.className = "stats-dd-quiz-text";
+    if (quizProgress && quizProgress.attempts > 0) {
+      quizText.textContent = `أفضل نتيجة: ${Math.round(quizProgress.bestScore || 0)}% • عدد المحاولات: ${quizProgress.attempts}`;
+    } else {
+      quizText.textContent = "أول محاولة لك في هذا الامتحان — بالتوفيق!";
+    }
+    quizBox.appendChild(quizText);
+    panel.appendChild(quizBox);
+
+    // Recent badges
+    if (recentBadges.length > 0) {
+      const badgesBox = document.createElement("div");
+      badgesBox.className = "stats-dd-section";
+      const badgesTitle = document.createElement("p");
+      badgesTitle.className = "stats-dd-section-title";
+      badgesTitle.textContent = "أحدث الأوسمة";
+      badgesBox.appendChild(badgesTitle);
+
+      const list = document.createElement("div");
+      list.className = "stats-dd-badges";
+      recentBadges.forEach((b) => {
+        const chip = document.createElement("span");
+        chip.className = "stats-dd-badge-chip";
+        chip.title = b.desc || "";
+        chip.textContent = `${b.icon} ${b.title}`;
+        list.appendChild(chip);
+      });
+      badgesBox.appendChild(list);
+      panel.appendChild(badgesBox);
+    }
+
+    // User identity footer (no external links)
+    const footer = document.createElement("div");
+    footer.className = "stats-dd-footer";
+    const userRow = document.createElement("div");
+    userRow.className = "stats-dd-user";
+
+    let displayName = "مستخدم";
+    try {
+      displayName =
+        userProfile?.getProfile?.()?.username ||
+        localStorage.getItem("username") ||
+        "مستخدم";
+    } catch (_) { }
+
+    let avatarSrc = "";
+    try {
+      avatarSrc =
+        avatarEngine.getAvatar() ||
+        avatarEngine.generateDefaultAvatarDataUrl(displayName) ||
+        "";
+    } catch (_) { }
+
+    if (avatarSrc) {
+      const avatar = document.createElement("img");
+      avatar.className = "stats-dd-user-avatar";
+      avatar.src = avatarSrc;
+      avatar.alt = "";
+      userRow.appendChild(avatar);
+    } else {
+      const fallback = document.createElement("span");
+      fallback.className = "stats-dd-user-avatar stats-dd-user-avatar-fallback";
+      fallback.setAttribute("aria-hidden", "true");
+      fallback.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`;
+      userRow.appendChild(fallback);
+    }
+
+    const userName = document.createElement("span");
+    userName.className = "stats-dd-user-name";
+    userName.textContent = displayName;
+    userRow.appendChild(userName);
+
+    footer.appendChild(userRow);
+    panel.appendChild(footer);
+  }
+
+  function positionPanel() {
+    if (isMobileSheet()) {
+      panel.style.top = "";
+      panel.style.left = "";
+      panel.style.right = "";
+      return;
+    }
+    const rect = trigger.getBoundingClientRect();
+    const panelWidth = Math.min(310, window.innerWidth - 16);
+    const left = Math.max(
+      8,
+      Math.min(rect.left, window.innerWidth - panelWidth - 8),
+    );
+    panel.style.top = `${Math.min(rect.bottom + 8, window.innerHeight - 120)}px`;
+    panel.style.left = `${left}px`;
+    panel.style.right = "auto";
+  }
+
+  function openDropdown() {
+    renderPanel();
+    panel.hidden = false;
+    backdrop.hidden = !isMobileSheet();
+    trigger.setAttribute("aria-expanded", "true");
+    positionPanel();
+  }
+
+  function closeDropdown({ restoreFocus = false } = {}) {
+    if (panel.hidden) return;
+    panel.hidden = true;
+    backdrop.hidden = true;
+    trigger.setAttribute("aria-expanded", "false");
+    if (restoreFocus) trigger.focus({ preventScroll: true });
+  }
+
+  trigger.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (panel.hidden) openDropdown();
+    else closeDropdown({ restoreFocus: true });
+  });
+
+  backdrop.addEventListener("click", () => closeDropdown());
+
+  document.addEventListener("pointerdown", (e) => {
+    if (panel.hidden) return;
+    if (panel.contains(e.target) || trigger.contains(e.target)) return;
+    closeDropdown();
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !panel.hidden) {
+      closeDropdown({ restoreFocus: true });
+    }
+  });
+
+  window.addEventListener("resize", () => {
+    if (panel.hidden) return;
+    backdrop.hidden = !isMobileSheet();
+    positionPanel();
+  });
 }
 
 // === View Toggle ===
