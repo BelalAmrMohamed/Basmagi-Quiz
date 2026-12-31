@@ -18,6 +18,7 @@
   z-index: var(--z-overlay, 500);
   display: flex;
   flex-direction: column;
+  transition: width 150ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .sidebar.expanded {
@@ -178,9 +179,10 @@
 .sidebar.expanded .sidebar-header {
   max-width: 100%;
   opacity: 1;
-  overflow: visible;
+  overflow: hidden;
   pointer-events: auto;
-  padding: 14px 10px 8px 14px;
+  justify-content: flex-start;
+  padding: 14px 13.5px 8px 10px;
   min-height: 52px;
 }
 
@@ -196,7 +198,7 @@
   gap: 10px;
   text-decoration: none;
   color: inherit;
-  min-width: 0;
+  flex-shrink: 0;
 }
 
 .sidebar-brand-text {
@@ -234,6 +236,7 @@
   justify-content: center;
   width: 34px;
   height: 34px;
+  margin-inline-start: auto;
   padding: 0;
   border: none;
   background: transparent;
@@ -287,13 +290,16 @@
   display: none;
 }
 
+/* Pin horizontally at right: 9.5px (+ 4px button centering = 13.5px image offset,
+   exact match to expanded .sidebar-header) instead of `margin: auto`, so the
+   favicon never slides across the still-wide sidebar during collapse. */
 .sidebar:not(.expanded) .sidebar-favicon {
   display: flex;
   align-items: center;
   justify-content: center;
   width: 44px;
   height: 44px;
-  margin: 10px auto 4px;
+  margin: 10px 9.5px 4px 0;
   padding: 0;
   border: none;
   background: transparent;
@@ -721,7 +727,7 @@
   align-items: center;
   gap: 10px;
   width: 100%;
-  padding: 10px;
+  padding: 10px 12.5px;
   text-decoration: none;
   border-radius: 10px;
   margin-bottom: 2px;
@@ -822,14 +828,13 @@
   }
 }
 
-/* Collapsed: center icons perfectly.
- * CRITICAL — gap must be 0 here: the .menu-label still exists in the DOM with
- * max-width: 0, but the flex gap (10px) between icon and label still pushes
- * the icon ~5px off-center. Setting gap: 0 when collapsed ensures pixel-perfect
- * centering of every icon within the 64px rail. */
+/* Keep the exact same inline-start padding and flex-start alignment in both
+ * collapsed and expanded modes so icons never shift horizontally.
+ * Math (box-sizing: border-box): 64px rail - 1px border-left = 63px inner,
+ * minus 16px nav padding = 47px row. 12.5px + 22px icon + 12.5px = 47px. */
 .sidebar:not(.expanded) .menu-item {
-  justify-content: center;
-  padding: 10px 0;
+  justify-content: flex-start;
+  padding: 10px 12.5px;
   gap: 0;
 }
 
@@ -1062,15 +1067,15 @@
   outline-offset: -2px;
 }
 
-/* Match the sizing of the surrounding collapsed-rail .menu-item icons:
-   same vertical padding (10px, not the expanded state's 8px) and an
-   explicit full width so this button's hit area/footprint lines up with
-   every other icon in the 64px rail instead of sizing to its own content. */
+/* Match the collapsed-rail 18px icon offset (63px - 18px) / 2 = 22.5px from
+   the right edge (14.5px inside <nav>) so the icon stays on the exact same
+   vertical center line (31.5px) as every 22px icon and never jumps. */
 .sidebar:not(.expanded) .theme-section-header {
-  justify-content: center;
+  direction: rtl;
+  justify-content: flex-start;
   align-items: center;
   width: 100%;
-  padding: 10px 0;
+  padding: 10px 14.5px;
   gap: 0;
 }
 
@@ -1090,6 +1095,12 @@
   pointer-events: auto;
 }
 
+/* Override .sidebar-expanded-only's overflow: visible so the wordmark text and
+   collapse button clip cleanly inside the sidebar edge while expanding/collapsing. */
+.sidebar.expanded .sidebar-header.sidebar-expanded-only {
+  overflow: hidden;
+}
+
 /* ── Items visible only when collapsed (inverse of the above) ───────────── */
 .sidebar-collapsed-only {
   display: none;
@@ -1105,7 +1116,7 @@
   align-items: center;
   justify-content: space-between;
   width: 100%;
-  padding: 8px;
+  padding: 8px 14.5px 8px 10px;
   background: none;
   border: none;
   border-radius: 8px;
@@ -1135,6 +1146,7 @@
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.6px;
+  white-space: nowrap;
 }
 
 .theme-controls-toggle-label .menu-label {
@@ -1176,6 +1188,7 @@
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 8px;
+  min-width: 175px;
   margin-block: 4px 6px;
   margin-inline: 4px;
   padding-top: 4px;
@@ -1411,6 +1424,7 @@
   color: var(--color-text-primary);
   text-align: center;
   padding-top: 5px;
+  white-space: nowrap;
 }
 
 .theme-selector-btn:focus-visible {
@@ -1423,6 +1437,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  min-width: 175px;
   border: 1.5px solid var(--color-border);
   border-radius: 10px;
   padding: 9px 12px;
@@ -1444,6 +1459,7 @@
   font-size: 0.85rem;
   font-weight: 600;
   color: var(--color-text);
+  white-space: nowrap;
 }
 
 .toggle-input {
@@ -1979,6 +1995,7 @@ html[data-motion="reduced"] body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  width: 22px;
   flex-shrink: 0;
   line-height: 0;
 }
@@ -3161,4 +3178,9 @@ body.sidebar-resizing,
 body.sidebar-resizing * {
   cursor: col-resize !important;
   user-select: none !important;
+}
+
+body.sidebar-resizing .sidebar,
+body.sidebar-resizing .sidebar * {
+  transition: none !important;
 }
