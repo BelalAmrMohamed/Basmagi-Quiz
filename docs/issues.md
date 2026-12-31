@@ -81,3 +81,4 @@ Think of a new way to download quizzes and lessons, maybe through canva.
 
 ## Code Quality
 **Split large monolith files**: Gradually break down `create-quiz.js`, `create-lesson.js`, `ai-agent.css`, `ai-agent-chat.js`, `export-to-quiz.js`, and `quiz.js` into focused modules.
+- **Extract AI model picker out of `rich-input.js`**: `public/src/shared/rich-input/rich-input.js` is over 1,000 lines and owns both the TipTap/ProseMirror editor and the model/provider/effort/usage menu UI. Move the menu into `public/src/shared/rich-input/model-menu.js` so `rich-input.js` stays focused and easier to test.

@@ -18,7 +18,7 @@ import { TOOL_ERROR_HEADER } from "./model-context.js";
 import { getToolStatusLabel, DESTRUCTIVE_TOOLS } from "./tool-meta.js";
 import { installWireDebugActions, isWireDebugEnabled, wireRecorder } from "./wire-debug.js";
 import { pick } from "./ui-strings.js";
-import { canAutoRetryError, autoRetryDelayMs, retryCountdownLabel, startRetryCountdown } from "./retry-policy.js";
+import { canAutoRetryError, autoRetryDelayMs, retryCountdownLabel, retryingNowLabel, startRetryCountdown } from "./retry-policy.js";
 import {
   GEMINI_MAX_RETRIES,
   parseRetryAfterHeaderMs,
@@ -48,6 +48,7 @@ export const PARALLEL_SAFE_TOOLS = new Set([
   "digest_source",
   "run_subagent",
   "view_image",
+  "ocr_image",
   "check_usage",
   "list_trash",
   "get_creator_info",
@@ -313,7 +314,9 @@ export async function runAgentLoop(params) {
         onStepChange?.({ label: retryCountdownLabel(seconds), kind: "retrying", step: `${attempt + 1}/${GEMINI_MAX_RETRIES}` });
       });
       try { await retrySleep(delayMs, signal); } catch { return false; } finally { stopCountdown(); }
-      return !signal?.aborted;
+      if (signal?.aborted) return false;
+      onStepChange?.({ label: retryingNowLabel(), kind: "retrying", step: `${attempt + 1}/${GEMINI_MAX_RETRIES}` });
+      return true;
     };
 
     let response;

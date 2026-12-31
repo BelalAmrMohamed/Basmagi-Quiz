@@ -1,7 +1,7 @@
 // =============================================================================
 // public/src/components/log-in/sign-in-dialog.js
 //
-// Self-contained admin sign-in dialog for index.html.
+// Self-contained sign-in dialog (students and admins).
 //
 // KEY DESIGN DECISIONS:
 //   • All DOM queries are scoped to #adminSignInDialog to avoid collisions

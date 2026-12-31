@@ -215,7 +215,7 @@ async function callGoogleAIStudio(apiKey, messages, systemPrompt, tools, request
   return result;
 }
 
-async function callDeepSeek(apiKey, messages, systemPrompt, tools, requestedModel, _effort, streamOptions = {}) {
+async function callDeepSeek(apiKey, messages, systemPrompt, tools, requestedModel, effort, streamOptions = {}) {
   const chatMessages = messages.map((m) => {
     if (m.role === "tool") {
       const rawContent = typeof m.content === "string" ? m.content : JSON.stringify(m.content);
@@ -249,9 +249,12 @@ async function callDeepSeek(apiKey, messages, systemPrompt, tools, requestedMode
     chatMessages.unshift({ role: "system", content: systemPrompt });
   }
 
+  const dsModel = resolveModel("deepseek", requestedModel);
+  const dsLevel = resolveEffort("deepseek", dsModel, effort);
   const body = {
-    model: resolveModel("deepseek", requestedModel),
+    model: dsModel,
     messages: chatMessages,
+    ...(dsLevel ? { reasoning_effort: dsLevel } : {}),
     ...(streamOptions.onEvent ? { stream: true, stream_options: { include_usage: true } } : {}),
   };
 
@@ -362,7 +365,7 @@ function parseToolJsonOrThrow(rawJson, toolName, stopReason, provider = "Claude"
   }
 }
 
-async function callClaude(apiKey, messages, systemPrompt, tools, requestedModel, _effort, streamOptions = {}) {
+async function callClaude(apiKey, messages, systemPrompt, tools, requestedModel, effort, streamOptions = {}) {
   const claudeMessages = [];
   for (let i = 0; i < messages.length; i++) {
     const m = messages[i];
@@ -421,10 +424,13 @@ async function callClaude(apiKey, messages, systemPrompt, tools, requestedModel,
     claudeMessages.push({ role: m.role, content: blocks });
   }
 
+  const claudeModel = resolveModel("claude", requestedModel);
+  const claudeLevel = resolveEffort("claude", claudeModel, effort);
   const body = {
-    model: resolveModel("claude", requestedModel),
+    model: claudeModel,
     max_tokens: CLAUDE_MAX_TOKENS,
     messages: claudeMessages,
+    ...(claudeLevel ? { output_config: { effort: claudeLevel === "xhigh" ? "max" : claudeLevel } } : {}),
     ...(streamOptions.onEvent ? { stream: true } : {}),
   };
 

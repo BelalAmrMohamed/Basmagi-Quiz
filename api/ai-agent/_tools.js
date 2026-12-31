@@ -1136,6 +1136,24 @@ export const VIEW_IMAGE_TOOL = {
   },
 };
 
+export const OCR_IMAGE_TOOL = {
+  name: "ocr_image",
+  description:
+    "Extract text from an image (Arabic + English OCR) inside a lesson, quiz, notebook, PDF page, or an image attached in this chat. Use this when reading text from screenshots, handwritten/printed notes, or images on text-only models (like DeepSeek).",
+  input_schema: {
+    type: "object",
+    properties: {
+      source: { type: "string", enum: ["attachment", "lesson", "quiz", "notebook_markdown", "notebook_output", "pdf"] },
+      name: { type: "string", description: "Attachment or PDF file name in this chat (optional; defaults to latest)." },
+      id: { type: "string", description: "Lesson or quiz id." },
+      cell: { type: "integer", description: "1-based notebook cell number." },
+      index: { type: "integer", description: "1-based image number inside that item or cell (default 1)." },
+      lang: { type: "string", description: "OCR languages (default \"ara+eng\")." },
+    },
+    required: ["source"],
+  },
+};
+
 export const GET_QUIZ_HISTORY_TOOL = {
   name: "get_quiz_history",
   description:

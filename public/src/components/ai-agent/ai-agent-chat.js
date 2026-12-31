@@ -13,7 +13,10 @@ import {
 } from "../../shared/tts/reader.js";
 import { renderMarkdown, detectDirection } from "../../shared/markdown.js";
 import { MARKDOWN_CSS } from "../../shared/markdown-css.js";
-import { getSelectedProvider, getSelectedModel, getModelsForProvider, setSelectedModel, getOwnKey, getSystemPrompt, getExportThinking, getReplyLanguage, isAiHelperAvailable, EFFORT_LEVELS, getSelectedEffort, setSelectedEffort } from "./ai-agent-settings.js";
+import { getSystemPrompt, getExportThinking, getReplyLanguage, isAiHelperAvailable } from "./ai-agent-settings.js";
+import { getActiveRequestConfig, setKeySource } from "./core/chat-settings.js";
+import { getCachedPlatformProviders } from "./ai-agent-usage.js";
+import { extractTextFromImage, findChatImageAttachment } from "./core/ocr-tool.js";
 import { getUserToken } from "../../shared/userLevel.js";
 import { createRichInput } from "../../shared/rich-input/rich-input.js";
 import { createDictation } from "../../shared/rich-input/dictation.js";
@@ -39,7 +42,6 @@ import { handleAttachedQuizToolCall, handleAttachedLessonToolCall, collectItemIm
 // export menu (ai-agent.js) — one dropdown-menu visual style for the
 // whole widget rather than a bespoke one per popover.
 import { openAgentDropdown, closeAllAgentDropdowns, positionAgentDropdown } from "./ai-agent-dropdown.js";
-import { fetchPlatformUsage, formatReset } from "./ai-agent-usage.js";
 import { createMentionMenu, getQuickAccessMentionDefinitions } from "./ai-agent-mention-menu.js";
 import { createTelegramBotCard } from "../telegram-bot-card/telegram-bot-card.js";
 import { getPageActions, createSlashMenu } from "./ai-agent-actions.js";
@@ -1528,13 +1530,13 @@ export function createChatPanel(options = {}) {
   // Set by «تغيير النموذج»: picking another model re-runs the failed turn from that error bubble.
   let pendingModelRetry = null;
   function openModelPicker(errorEl) {
-    pendingModelRetry = { errorEl, model: getSelectedModel() };
+    pendingModelRetry = { errorEl, model: getActiveRequestConfig().model };
     if (rich.openModelMenu()) return;
     options.onOpenSettings?.();
   }
   function retryWithNewModel() {
     const pending = pendingModelRetry;
-    if (!pending || isGenerating || getSelectedModel() === pending.model) return;
+    if (!pending || isGenerating || getActiveRequestConfig().model === pending.model) return;
     pendingModelRetry = null;
     if (!pending.errorEl.isConnected) return; // another chat is on screen
     pending.errorEl.remove();
@@ -1557,12 +1559,41 @@ export function createChatPanel(options = {}) {
     errorEl.appendChild(retryBtn);
   }
 
+  const isQuotaOrRateLimitError = (msg) =>
+    /الحد اليومي|حدّه اليومي|حدّ الاستهلاك|رصيد|معدل الطلبات|quota|rate.?limit|no.?credit|429/i.test(String(msg || ""));
+
+  function attachKeyFailover(errorEl, message) {
+    if (!isQuotaOrRateLimitError(message) || errorEl.querySelector(".ai-agent-msg-error-failover")) return;
+    const cfg = getActiveRequestConfig();
+    const canSwitchToPlatform = cfg.source === "own" && getCachedPlatformProviders().includes(cfg.provider);
+    const canSwitchToOwn = cfg.source === "platform" && cfg.hasSavedKey;
+    if (!canSwitchToPlatform && !canSwitchToOwn) return;
+
+    const target = canSwitchToPlatform ? "platform" : "own";
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "ai-agent-msg-error-copy ai-agent-msg-error-failover";
+    btn.textContent = canSwitchToPlatform
+      ? "التبديل إلى مفتاح المنصة وإعادة الإرسال"
+      : "التبديل إلى مفتاحك الخاص وإعادة الإرسال";
+    btn.addEventListener("click", () => {
+      if (isGenerating) return;
+      setKeySource(cfg.provider, target);
+      refreshModelBarOptions();
+      errorEl.remove();
+      resetErrorDedup();
+      retryLastTurn();
+    });
+    errorEl.appendChild(btn);
+  }
+
   function appendError(message, debug, onRetry, onChangeModel) {
     if (lastErrorEl && lastErrorMessage === message && lastErrorEl.isConnected) {
       lastErrorCount += 1;
       renderErrorCount();
       attachRetry(lastErrorEl, onRetry);
       attachChangeModel(lastErrorEl, onChangeModel);
+      attachKeyFailover(lastErrorEl, message);
       messagesEl.scrollTop = messagesEl.scrollHeight;
       return;
     }
@@ -1591,6 +1622,7 @@ export function createChatPanel(options = {}) {
     }
     attachRetry(el, onRetry);
     attachChangeModel(el, onChangeModel);
+    attachKeyFailover(el, message);
     messagesEl.appendChild(el);
     messagesEl.scrollTop = messagesEl.scrollHeight;
 
@@ -1969,8 +2001,7 @@ export function createChatPanel(options = {}) {
     };
     const finishThinkingStep = (dir, text) => thinkingFlow.finish(dir, text);
 
-    const { key: ownKey, hasKey: hasOwnKey } = getOwnKey();
-    const provider = getSelectedProvider();
+    const { provider, model: activeModel, effort: activeEffort, ownKey, hasOwnKey } = getActiveRequestConfig();
 
     const mcpSchemas = getEnabledMcpToolSchemas();
     const toolOptions = () => ({
@@ -2003,8 +2034,8 @@ export function createChatPanel(options = {}) {
       pendingUndoNotes,
       settings: {
         provider,
-        model: getSelectedModel(),
-        effort: getSelectedEffort(provider) || undefined,
+        model: activeModel,
+        effort: activeEffort,
         ownKey,
         hasOwnKey,
         systemPrompt: getSystemPrompt(pageKey, defaultSystemPrompt),
@@ -2056,7 +2087,7 @@ export function createChatPanel(options = {}) {
             const { text, record } = await runSubagent(toolCall.input, {
               loopParams: {
                 provider,
-                model: getSelectedModel(),
+                model: getActiveRequestConfig().model,
                 useOwnKey,
                 ownKey: useOwnKey ? ownKey : undefined,
                 authToken: isAdminAuthenticated() ? getAdminToken() : getUserToken?.(),
@@ -2107,6 +2138,29 @@ export function createChatPanel(options = {}) {
             : await pickImage(input, await collectItemImages(input, ctx));
           ctx.setImage(view);
           return text;
+        }
+        if (toolCall?.name === "ocr_image") {
+          const input = toolCall.input || {};
+          const lang = input.lang || "ara+eng";
+          let targetSrc = "";
+          let targetLabel = "";
+          if (input.source === "attachment") {
+            const att = findChatImageAttachment(history, input.name);
+            if (!att) return "لم يتم العثور على صورة مرفقة في هذه المحادثة.";
+            targetSrc = att.src;
+            targetLabel = att.label;
+          } else if (input.source === "pdf") {
+            const { view } = await pickPdfPage(input, [...listChatPdfs(history), ...(ctx?.attachments || [])]);
+            targetSrc = view.src;
+            targetLabel = view.label || "PDF";
+          } else {
+            const { view } = await pickImage(input, await collectItemImages(input, ctx));
+            targetSrc = view.src;
+            targetLabel = view.label || input.source;
+          }
+          const { text, confidence } = await extractTextFromImage(targetSrc, { lang });
+          if (!text) return `لم يتم اكتشاف نص مقروء داخل الصورة "${targetLabel}".`;
+          return `النص المستخرج (OCR — الدقة التقريبية ${Math.round(confidence)}%) من "${targetLabel}":\n\n${text}`;
         }
         if (CODE_TOOLS[toolCall?.name]) {
           const [plugin, run] = CODE_TOOLS[toolCall.name];

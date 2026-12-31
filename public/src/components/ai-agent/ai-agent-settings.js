@@ -27,6 +27,7 @@ import { getModels, getModelMeta, getEffortLevels, DEFAULT_MODELS, OWN_KEY_DEFAU
 
 const PROVIDER_STORAGE_KEY = "ai_agent_provider";
 const KEY_STORAGE_PREFIX = "ai_agent_key__"; // + provider
+const KEY_SOURCE_STORAGE_PREFIX = "ai_agent_key_source__"; // + provider ("own" | "platform")
 const SYSTEM_PROMPT_STORAGE_PREFIX = "ai_agent_system_prompt__"; // + pageKey
 const MODEL_STORAGE_PREFIX = "ai_agent_model__"; // + provider
 const EFFORT_STORAGE_PREFIX = "ai_agent_effort__"; // + provider
@@ -47,7 +48,7 @@ export function getEffortLevelsForModel(provider, model) {
   return EFFORT_LEVELS.filter((e) => e.value === "auto" ? allowed.length > 0 : allowed.includes(e.value));
 }
 
-const PROVIDERS = [
+export const PROVIDERS = [
   { value: "google", label: "Gemini", sub: "Google AI Studio", keyHint: "AIza…" },
   { value: "deepseek", label: "DeepSeek", sub: "DeepSeek", keyHint: "sk-…" },
   { value: "claude", label: "Claude", sub: "Anthropic", keyHint: "sk-ant-…" },
@@ -57,26 +58,49 @@ export function getSelectedProvider() {
   return getFromStorage(PROVIDER_STORAGE_KEY, "google");
 }
 
-function setSelectedProvider(provider) {
+export function setSelectedProvider(provider) {
   setInStorage(PROVIDER_STORAGE_KEY, provider);
 }
 
+/** Whether the user has saved their own key for `provider` (regardless of active source toggle). */
+export function hasStoredOwnKey(provider = getSelectedProvider()) {
+  return !!getFromStorage(`${KEY_STORAGE_PREFIX}${provider}`, "");
+}
+
+/** Active key source for `provider`: "own" or "platform". Falls back to "platform" if no own key is saved. */
+export function getKeySource(provider = getSelectedProvider()) {
+  const hasSaved = hasStoredOwnKey(provider);
+  if (!hasSaved) return "platform";
+  const pref = getFromStorage(`${KEY_SOURCE_STORAGE_PREFIX}${provider}`, "own");
+  return pref === "platform" ? "platform" : "own";
+}
+
+export function setKeySource(provider, source) {
+  const next = source === "platform" ? "platform" : "own";
+  setInStorage(`${KEY_SOURCE_STORAGE_PREFIX}${provider}`, next);
+}
+
 /**
- * @returns {{ key: string, hasKey: boolean }} the stored key for the
- *   currently-selected provider, if any.
+ * @returns {{ key: string, savedKey: string, hasKey: boolean, hasSavedKey: boolean, source: "own"|"platform" }}
+ *   `key` and `hasKey` reflect the ACTIVE key sent on requests (empty/false when switched to platform).
+ *   `savedKey` and `hasSavedKey` reflect what is stored in localStorage so settings & toggles keep it visible.
  */
-export function getOwnKey() {
-  const provider = getSelectedProvider();
-  const key = getFromStorage(`${KEY_STORAGE_PREFIX}${provider}`, "");
-  return { key, hasKey: !!key };
+export function getOwnKey(provider = getSelectedProvider()) {
+  const savedKey = getFromStorage(`${KEY_STORAGE_PREFIX}${provider}`, "");
+  const hasSavedKey = !!savedKey;
+  const source = getKeySource(provider);
+  const useOwn = hasSavedKey && source === "own";
+  return { key: useOwn ? savedKey : "", savedKey, hasKey: useOwn, hasSavedKey, source };
 }
 
 function setOwnKey(provider, key) {
   setInStorage(`${KEY_STORAGE_PREFIX}${provider}`, key);
+  setKeySource(provider, "own");
 }
 
 function clearOwnKey(provider) {
   setInStorage(`${KEY_STORAGE_PREFIX}${provider}`, "");
+  setKeySource(provider, "platform");
 }
 
 /**
@@ -86,8 +110,26 @@ function clearOwnKey(provider) {
  */
 export function getModelsForProvider(provider) {
   return getModels(provider).map((m) => ({
-    value: m.id, label: m.label, description: m.description, badge: m.badge, platformFree: m.platformFree,
+    value: m.id,
+    label: m.label,
+    description: m.description,
+    badge: m.badge,
+    platformFree: m.platformFree,
+    vision: m.vision !== false,
+    hasThinking: Array.isArray(m.effort) && m.effort.length > 0,
   }));
+}
+
+/**
+ * Single snapshot of the active AI request configuration so callers never mix
+ * up `hasKey` (active key sent on wire) with `hasSavedKey` (stored key).
+ */
+export function getActiveRequestConfig() {
+  const provider = getSelectedProvider();
+  const { key: ownKey, savedKey, hasKey: hasOwnKey, hasSavedKey, source } = getOwnKey(provider);
+  const model = getSelectedModel();
+  const effort = getSelectedEffort(provider) || undefined;
+  return { provider, model, effort, ownKey, savedKey, hasOwnKey, hasSavedKey, source };
 }
 
 /**
@@ -352,9 +394,11 @@ export function createSettingsPanel(options = {}) {
   const keyActions = el("div", "ai-set-actions");
   const saveBtn = el("button", "ai-set-btn ai-set-btn--primary", "حفظ المفتاح");
   saveBtn.type = "button";
+  const testKeyBtn = el("button", "ai-set-btn", "اختبار المفتاح");
+  testKeyBtn.type = "button";
   const clearBtn = el("button", "ai-set-btn ai-set-btn--danger", "مسح المفتاح");
   clearBtn.type = "button";
-  keyActions.append(saveBtn, clearBtn);
+  keyActions.append(saveBtn, testKeyBtn, clearBtn);
   connectCard.appendChild(keyActions);
   const keyStatus = el("div", "ai-set-status");
   keyStatus.id = `${id}-key-status`;
@@ -388,15 +432,16 @@ export function createSettingsPanel(options = {}) {
   //   nothing saved, nothing typed → both hidden · typing → Save · saved and untouched → Clear ·
   //   saved value edited → both.
   function refreshKeyActions() {
-    const { key: savedKey, hasKey } = getOwnKey();
+    const { savedKey, hasSavedKey } = getOwnKey();
     const typed = keyInput.value.trim();
-    saveBtn.hidden = !(typed !== "" && (typed !== savedKey || !hasKey));
-    clearBtn.hidden = !hasKey;
-    keyActions.hidden = saveBtn.hidden && clearBtn.hidden;
+    saveBtn.hidden = !(typed !== "" && (typed !== savedKey || !hasSavedKey));
+    testKeyBtn.hidden = typed === "";
+    clearBtn.hidden = !hasSavedKey;
+    keyActions.hidden = saveBtn.hidden && testKeyBtn.hidden && clearBtn.hidden;
   }
 
   function loadKeyForProvider() {
-    keyInput.value = getOwnKey().key;
+    keyInput.value = getOwnKey().savedKey;
     keyInput.placeholder = PROVIDERS.find((p) => p.value === currentProvider())?.keyHint || "";
   }
 
@@ -412,6 +457,29 @@ export function createSettingsPanel(options = {}) {
   keyInput.addEventListener("input", () => { setStatus(keyStatus, ""); refreshKeyActions(); });
   keyInput.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !saveBtn.hidden) { e.preventDefault(); saveBtn.click(); }
+  });
+  testKeyBtn.addEventListener("click", async () => {
+    const key = keyInput.value.trim();
+    if (!key) { setStatus(keyStatus, "أدخل مفتاحًا أولًا", "error"); return; }
+    testKeyBtn.disabled = true;
+    setStatus(keyStatus, "جارٍ اختبار المفتاح…");
+    try {
+      const res = await fetch(apiUrl("/api/ai-agent/chat"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "test-key", provider: currentProvider(), apiKey: key, model: getSelectedModel() }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data?.ok) {
+        setStatus(keyStatus, "المفتاح يعمل بنجاح ✓", "saved");
+      } else {
+        setStatus(keyStatus, data?.error || "تعذّر التحقق من المفتاح.", "error");
+      }
+    } catch (_) {
+      setStatus(keyStatus, "تعذّر الاتصال بالخادم لاختبار المفتاح.", "error");
+    } finally {
+      testKeyBtn.disabled = false;
+    }
   });
   saveBtn.addEventListener("click", () => {
     const key = keyInput.value.trim();

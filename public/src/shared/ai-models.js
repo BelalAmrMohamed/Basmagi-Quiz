@@ -17,20 +17,20 @@ export const EFFORT_VALUES = ["low", "medium", "high", "xhigh"];
 
 export const AI_MODELS = {
   google: [
-    { id: "gemini-flash-lite-latest", label: "Gemini Flash-Lite", description: "الأخف وزناً وسريع", platformFree: true, badge: "مجاني", effort: [] },
-    { id: "gemini-helium", label: "Gemini Helium", description: "أحدث جيل، ذكي وسريع", platformFree: true, badge: "مجاني", effort: ["low", "medium", "high", "xhigh"] },
-    { id: "gemini-4-argon", label: "Gemini 4 Argon", description: "الأقوى: تفكير وبرمجة ورياضيات", platformFree: false, badge: "مدفوع", effort: ["low", "medium", "high"] },
+    { id: "gemini-flash-lite-latest", label: "Gemini Flash-Lite", description: "الأخف وزناً وسريع", platformFree: true, badge: "مجاني", vision: true, effort: [] },
+    { id: "gemini-helium", label: "Gemini Helium", description: "أحدث جيل، ذكي وسريع", platformFree: true, badge: "مجاني", vision: true, effort: ["low", "medium", "high", "xhigh"] },
+    { id: "gemini-4-argon", label: "Gemini 4 Argon", description: "الأقوى: تفكير وبرمجة ورياضيات", platformFree: false, badge: "مدفوع", vision: true, effort: ["low", "medium", "high"] },
   ],
   deepseek: [
-    { id: "deepseek-flash", label: "DeepSeek V4.1 Flash", description: "سريع للمحادثة والمهام العامة", platformFree: false, effort: [] },
-    { id: "deepseek-v4-pro", label: "DeepSeek V4 Pro", description: "تفكير منطقي وحل معضلات", platformFree: false, effort: [] },
+    { id: "deepseek-flash", label: "DeepSeek V4.1 Flash", description: "سريع للمحادثة والمهام العامة", platformFree: false, vision: false, effort: [] },
+    { id: "deepseek-v4-pro", label: "DeepSeek V4 Pro", description: "تفكير منطقي وحل معضلات", platformFree: false, vision: false, effort: ["low", "medium", "high"] },
   ],
   // Anthropic publishes no "-latest" aliases for the 5.x generation.
   claude: [
-    { id: "claude-haiku-5-5", label: "Claude Haiku 5.5", description: "سريع وخفيف", platformFree: false, effort: [] },
-    { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", description: "توازن ذكي", platformFree: false, effort: [] },
-    { id: "claude-opus-5-5", label: "Claude Opus 5.5", description: "أداء عالٍ للمهام المعقدة", platformFree: false, effort: [] },
-    { id: "claude-fable-5-2", label: "Claude Fable 5.2", description: "الأعلى أداءً", platformFree: false, effort: [] },
+    { id: "claude-haiku-5-5", label: "Claude Haiku 5.5", description: "سريع وخفيف", platformFree: false, vision: true, effort: [] },
+    { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", description: "توازن ذكي", platformFree: false, vision: true, effort: ["low", "medium", "high", "xhigh"] },
+    { id: "claude-opus-5-5", label: "Claude Opus 5.5", description: "أداء عالٍ للمهام المعقدة", platformFree: false, vision: true, effort: ["low", "medium", "high", "xhigh"] },
+    { id: "claude-fable-5-2", label: "Claude Fable 5.2", description: "الأعلى أداءً", platformFree: false, vision: true, effort: ["low", "medium", "high", "xhigh"] },
   ],
 };
 

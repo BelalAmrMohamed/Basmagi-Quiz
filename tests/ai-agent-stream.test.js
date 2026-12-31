@@ -321,7 +321,8 @@ test("Gemini retries transient 503, 429, and network failures using the same tur
     assert.equal(new Set(turnIds).size, 1);
     assert.deepEqual(delays, [2000, 4000, 8000]);
     const retrySteps = steps.filter((s) => s.kind === "retrying");
-    assert.deepEqual(retrySteps.map((s) => s.step), ["1/3", "2/3", "3/3"]);
+    assert.deepEqual(retrySteps.map((s) => s.step), ["1/3", "1/3", "2/3", "2/3", "3/3", "3/3"]);
+    assert.equal(retrySteps[1].label, "جارٍ إعادة المحاولة...");
   } finally {
     globalThis.fetch = original;
   }

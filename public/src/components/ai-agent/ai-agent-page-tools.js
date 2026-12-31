@@ -25,7 +25,7 @@ export const FILE_TOOL_NAMES = ["create_file", "create_pdf", "edit_pdf"];
 export const SKILL_TOOL_NAMES = ["load_skill", "read_skill_resource", "create_skill", "edit_skill", "ask_user", "update_plan", "save_memory", "delete_memory"];
 
 /** Sub-agents and on-demand image reading (handled centrally in ai-agent-chat.js). */
-export const AGENT_TOOL_NAMES = ["run_subagent", "view_image"];
+export const AGENT_TOOL_NAMES = ["run_subagent", "view_image", "ocr_image"];
 
 /** Tools every page with an agent offers (all handled centrally). */
 export const CORE_TOOL_NAMES = Object.keys(TOOL_CATALOG).filter((name) => TOOL_CATALOG[name].pages === AGENT_PAGES);
