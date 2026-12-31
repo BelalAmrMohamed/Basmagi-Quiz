@@ -215,7 +215,7 @@ async function callGoogleAIStudio(apiKey, messages, systemPrompt, tools, request
   return result;
 }
 
-async function callDeepSeek(apiKey, messages, systemPrompt, tools, requestedModel, effort, streamOptions = {}) {
+async function callOpenAICompatible(provider, endpoint, label, apiKey, messages, systemPrompt, tools, requestedModel, effort, streamOptions = {}, { supportsAttachments = false, extraHeaders = {}, useReasoningObject = false } = {}) {
   const chatMessages = messages.map((m) => {
     if (m.role === "tool") {
       const rawContent = typeof m.content === "string" ? m.content : JSON.stringify(m.content);
@@ -242,6 +242,27 @@ async function callDeepSeek(apiKey, messages, systemPrompt, tools, requestedMode
       }
       return msg;
     }
+    if (supportsAttachments && Array.isArray(m.attachments) && m.attachments.length) {
+      const parts = [{ type: "text", text: m.content || "" }];
+      for (const att of m.attachments) {
+        if (!att?.base64 || !att?.mimeType) continue;
+        if (IMAGE_MIME_TYPES.has(att.mimeType)) {
+          parts.push({
+            type: "image_url",
+            image_url: { url: `data:${att.mimeType};base64,${att.base64}` },
+          });
+        } else if (att.mimeType === "application/pdf") {
+          parts.push({
+            type: "file",
+            file: {
+              filename: att.name || "document.pdf",
+              file_data: `data:application/pdf;base64,${att.base64}`,
+            },
+          });
+        }
+      }
+      return { role: m.role, content: parts };
+    }
     return { role: m.role, content: m.content || "" };
   });
 
@@ -249,12 +270,15 @@ async function callDeepSeek(apiKey, messages, systemPrompt, tools, requestedMode
     chatMessages.unshift({ role: "system", content: systemPrompt });
   }
 
-  const dsModel = resolveModel("deepseek", requestedModel);
-  const dsLevel = resolveEffort("deepseek", dsModel, effort);
+  const model = resolveModel(provider, requestedModel);
+  const level = resolveEffort(provider, model, effort);
+  const reasoningField = level
+    ? (useReasoningObject ? { reasoning: { effort: level } } : { reasoning_effort: level })
+    : {};
   const body = {
-    model: dsModel,
+    model,
     messages: chatMessages,
-    ...(dsLevel ? { reasoning_effort: dsLevel } : {}),
+    ...reasoningField,
     ...(streamOptions.onEvent ? { stream: true, stream_options: { include_usage: true } } : {}),
   };
 
@@ -269,11 +293,12 @@ async function callDeepSeek(apiKey, messages, systemPrompt, tools, requestedMode
     }));
   }
 
-  const res = await fetch("https://api.deepseek.com/chat/completions", {
+  const res = await fetch(endpoint, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${apiKey}`,
+      ...extraHeaders,
     },
     body: JSON.stringify(body),
     signal: streamOptions.signal,
@@ -281,7 +306,7 @@ async function callDeepSeek(apiKey, messages, systemPrompt, tools, requestedMode
 
   if (!res.ok) {
     const errBody = await res.text().catch(() => "");
-    const err = new Error(`DeepSeek error (${res.status}): ${errBody}`);
+    const err = new Error(`${label} error (${res.status}): ${errBody}`);
     err.upstreamStatus = res.status;
     throw err;
   }
@@ -299,9 +324,10 @@ async function callDeepSeek(apiKey, messages, systemPrompt, tools, requestedMode
       usage = openAiUsage(payload) || usage;
       finishReason = payload?.choices?.[0]?.finish_reason || finishReason;
       const delta = payload?.choices?.[0]?.delta || {};
-      if (delta.reasoning_content) {
-        thinking += delta.reasoning_content;
-        streamOptions.onEvent({ type: "thinking", delta: delta.reasoning_content });
+      const reasoningDelta = delta.reasoning_content || delta.reasoning;
+      if (reasoningDelta) {
+        thinking += reasoningDelta;
+        streamOptions.onEvent({ type: "thinking", delta: reasoningDelta });
       }
       if (delta.content) { text += delta.content; streamOptions.onEvent({ type: "text", delta: delta.content }); }
       for (const frag of delta.tool_calls || []) {
@@ -314,7 +340,7 @@ async function callDeepSeek(apiKey, messages, systemPrompt, tools, requestedMode
       }
     }});
     const toolCalls = [...calls.values()].filter((call) => call.name).map((call, index) => {
-      const input = parseToolJsonOrThrow(call.arguments, call.name, finishReason, "DeepSeek", null);
+      const input = parseToolJsonOrThrow(call.arguments, call.name, finishReason, label, null);
       return { id: call.id || `call_${Date.now()}_${index}`, name: call.name, input };
     });
     for (const toolCall of toolCalls) streamOptions.onEvent({ type: "toolCall", toolCall });
@@ -324,7 +350,10 @@ async function callDeepSeek(apiKey, messages, systemPrompt, tools, requestedMode
   const data = await res.json();
   const message = data?.choices?.[0]?.message;
   const text = message?.content || "";
-  const thinking = typeof message?.reasoning_content === "string" ? message.reasoning_content.trim() : "";
+  const rawThinking = typeof message?.reasoning_content === "string"
+    ? message.reasoning_content
+    : (typeof message?.reasoning === "string" ? message.reasoning : "");
+  const thinking = rawThinking.trim();
   const result = { text };
   if (thinking) result.thinking = thinking;
   if (openAiUsage(data)) result.usage = openAiUsage(data);
@@ -332,7 +361,7 @@ async function callDeepSeek(apiKey, messages, systemPrompt, tools, requestedMode
   const parsedCalls = toolCalls
     .filter((tc) => tc?.function)
     .map((tc) => {
-      const input = parseToolJsonOrThrow(tc.function.arguments, tc.function.name, data?.choices?.[0]?.finish_reason, "DeepSeek", null);
+      const input = parseToolJsonOrThrow(tc.function.arguments, tc.function.name, data?.choices?.[0]?.finish_reason, label, null);
       return { id: tc.id, name: tc.function.name, input };
     });
   if (parsedCalls.length) {
@@ -341,12 +370,69 @@ async function callDeepSeek(apiKey, messages, systemPrompt, tools, requestedMode
   return result;
 }
 
-const CLAUDE_IMAGE_MIME_TYPES = new Set([
+const IMAGE_MIME_TYPES = new Set([
   "image/jpeg",
   "image/png",
   "image/gif",
   "image/webp",
 ]);
+
+function callDeepSeek(apiKey, messages, systemPrompt, tools, requestedModel, effort, streamOptions = {}) {
+  return callOpenAICompatible(
+    "deepseek",
+    "https://api.deepseek.com/chat/completions",
+    "DeepSeek",
+    apiKey,
+    messages,
+    systemPrompt,
+    tools,
+    requestedModel,
+    effort,
+    streamOptions,
+    { supportsAttachments: false },
+  );
+}
+
+function callOpenAI(apiKey, messages, systemPrompt, tools, requestedModel, effort, streamOptions = {}) {
+  return callOpenAICompatible(
+    "openai",
+    "https://api.openai.com/v1/chat/completions",
+    "OpenAI",
+    apiKey,
+    messages,
+    systemPrompt,
+    tools,
+    requestedModel,
+    effort,
+    streamOptions,
+    { supportsAttachments: true },
+  );
+}
+
+function callOpenRouter(apiKey, messages, systemPrompt, tools, requestedModel, effort, streamOptions = {}) {
+  return callOpenAICompatible(
+    "openrouter",
+    "https://openrouter.ai/api/v1/chat/completions",
+    "OpenRouter",
+    apiKey,
+    messages,
+    systemPrompt,
+    tools,
+    requestedModel,
+    effort,
+    streamOptions,
+    {
+      supportsAttachments: true,
+      useReasoningObject: true,
+      extraHeaders: {
+        "HTTP-Referer": "https://basmagi-quiz.vercel.app",
+        "X-Title": "Basamgi Exams Platform",
+      },
+    },
+  );
+}
+
+const CLAUDE_IMAGE_MIME_TYPES = IMAGE_MIME_TYPES;
 
 const CLAUDE_MAX_TOKENS = 8192;
 
@@ -529,10 +615,12 @@ const PROVIDERS = {
   google: callGoogleAIStudio,
   deepseek: callDeepSeek,
   claude: callClaude,
+  openai: callOpenAI,
+  openrouter: callOpenRouter,
 };
 
 /**
- * @param {"google"|"deepseek"|"claude"} provider
+ * @param {"google"|"deepseek"|"claude"|"openai"|"openrouter"} provider
  * @param {string} apiKey
  * @param {Array<{role:string, content:string, toolCalls?:Array<object>, toolCallId?:string, toolName?:string, isError?:boolean}>} messages
  * @param {string} [systemPrompt]

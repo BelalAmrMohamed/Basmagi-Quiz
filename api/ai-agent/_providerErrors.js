@@ -5,12 +5,13 @@
 import { getModelMeta, AI_MODELS } from "../../public/src/shared/ai-models.js";
 import { isDailyQuotaText, isPaidPlanLimitZeroText, parseRetryAfterMs } from "../../public/src/shared/gemini-retry.js";
 
-const PROVIDER_NAMES = { google: "Google Gemini", deepseek: "DeepSeek", claude: "Claude (Anthropic)" };
+const PROVIDER_NAMES = { google: "Google Gemini", deepseek: "DeepSeek", claude: "Claude (Anthropic)", openai: "OpenAI (ChatGPT)", openrouter: "OpenRouter" };
 
 function redact(text) {
   return String(text || "")
     .replace(/AIza[0-9A-Za-z_-]{20,}/g, "AIza***")
     .replace(/sk-ant-[0-9A-Za-z_-]{10,}/g, "sk-ant-***")
+    .replace(/sk-or-[0-9A-Za-z_-]{10,}/g, "sk-or-***")
     .replace(/\bsk-[0-9A-Za-z_-]{16,}/g, "sk-***");
 }
 

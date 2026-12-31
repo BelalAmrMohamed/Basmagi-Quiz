@@ -640,7 +640,7 @@ function openLessonDownloadOptions(lesson, triggerBtn) {
           <li>نزّل ملفات السكريبت الجاهزة لتوليد الصوت بـ ElevenLabs.</li>
           <li>استخرج التوقيتات بـ Google Colab (Force Alignment).</li>
           <li>ارفع ملفات الصوت والتوقيتات لـ Claude </li>
-          <li>استخدم برومبت <code>lesson_video_with_voice</code>.</li>
+          <li>استخدم برومبت <code>lesson_video_with_voice</code> من الـ MCP.</li>
         </ol>
         <div class="lesson-dl-voice-content" data-voice-content>${loadingMarkup()}</div>`;
       voicePanel.querySelector("[data-voice-back]")?.addEventListener("click", showGrid);

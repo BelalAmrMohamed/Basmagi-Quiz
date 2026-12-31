@@ -20,7 +20,7 @@ Run `npm run map` to regenerate this file.
 ├── README.en.md
 ├── README.md
 ├── vercel.json
-├── api/ [1.05 MB, 24231 LOC]
+├── api/ [1.05 MB, 24326 LOC]
 │   ├── _admin/ [140.39 KB, 3327 LOC]
 │   │   ├── control.js
 │   │   ├── items.js
@@ -41,7 +41,7 @@ Run `npm run map` to regenerate this file.
 │   │   ├── quiz.js
 │   │   └── version.js
 │   │
-│   ├── ai-agent/ [293.54 KB, 6646 LOC]
+│   ├── ai-agent/ [296.71 KB, 6741 LOC]
 │   │   ├── _botGenerators.js
 │   │   ├── _botLoop.js
 │   │   ├── _botTools.js
@@ -136,8 +136,8 @@ Run `npm run map` to regenerate this file.
 │       ├── hub.html
 │       └── legal.html
 │
-├── public/ [229.05 MB, 215379 LOC]
-│   ├── assets/ [220.62 MB, 5855 LOC]
+├── public/ [229.07 MB, 215403 LOC]
+│   ├── assets/ [220.65 MB, 5855 LOC]
 │   │   ├── document-pages/ [918.4 KB, 741 LOC]
 │   │   │   ├── chatGPT/ [370.92 KB, 313 LOC]
 │   │   │   │   ├── step-1.jpeg
@@ -171,7 +171,7 @@ Run `npm run map` to regenerate this file.
 │   │   │   ├── Tajawal-Bold.ttf
 │   │   │   └── Tajawal-Regular.ttf
 │   │   │
-│   │   ├── images/ [6.43 MB, 2534 LOC]
+│   │   ├── images/ [6.46 MB, 2534 LOC]
 │   │   │   ├── about/ [508.88 KB, 2044 LOC]
 │   │   │   │   ├── founder.webp
 │   │   │   │   ├── lesson-dark.webp
@@ -182,6 +182,13 @@ Run `npm run map` to regenerate this file.
 │   │   │   │   ├── quiz-light.webp
 │   │   │   │   ├── results-dark.webp
 │   │   │   │   └── results-light.webp
+│   │   │   │
+│   │   │   ├── providers/ [21.76 KB, 0 LOC]
+│   │   │   │   ├── chatgpt-icon.svg
+│   │   │   │   ├── claude-icon.svg
+│   │   │   │   ├── deepseek-icon.svg
+│   │   │   │   ├── google-gemini-icon.svg
+│   │   │   │   └── openrouter-icon.svg
 │   │   │   │
 │   │   │   ├── thumbnails/ [5.18 MB, 0 LOC]
 │   │   │   │   ├── ai-agent-thumbnail-2.png
@@ -492,9 +499,9 @@ Run `npm run map` to regenerate this file.
 │   │       ├── memfs.gz
 │   │       └── sysroot.tar.gz
 │   │
-│   ├── src/ [7.08 MB, 189471 LOC]
-│   │   ├── components/ [1.85 MB, 48477 LOC]
-│   │   │   ├── ai-agent/ [1.33 MB, 32985 LOC]
+│   ├── src/ [7.09 MB, 189495 LOC]
+│   │   ├── components/ [1.85 MB, 48479 LOC]
+│   │   │   ├── ai-agent/ [1.33 MB, 32987 LOC]
 │   │   │   │   ├── components/ [103.91 KB, 2436 LOC]
 │   │   │   │   │   └── ... (max depth reached)
 │   │   │   │   │
@@ -861,7 +868,7 @@ Run `npm run map` to regenerate this file.
 │   │   │   ├── pwa-init.js
 │   │   │   └── quiz-inline.js
 │   │   │
-│   │   ├── shared/ [1001 KB, 24324 LOC]
+│   │   ├── shared/ [1002.99 KB, 24346 LOC]
 │   │   │   ├── rich-input/ [133.02 KB, 3009 LOC]
 │   │   │   │   ├── code-block-view.js
 │   │   │   │   ├── dictation.js
@@ -1498,9 +1505,9 @@ Run `npm run map` to regenerate this file.
 
 | Directory | Lines of Code |
 |-----------|---------------|
-| `public` | 215379 |
+| `public` | 215403 |
 | `runtimes` | 25739 |
-| `api` | 24231 |
+| `api` | 24326 |
 | `supabase` | 20342 |
 | `tests` | 16680 |
 | `scripts` | 10355 |
@@ -1527,7 +1534,7 @@ Run `npm run map` to regenerate this file.
 
 | Extension | Files | Lines of Code | Size |
 |-----------|-------|---------------|------------|
-| .js | 635 | 177624 | 12.33 MB |
+| .js | 635 | 177743 | 12.33 MB |
 | .ts | 108 | 31796 | 7.9 MB |
 | .sql | 76 | 4592 | 216.06 KB |
 | .css | 75 | 64413 | 2.03 MB |
@@ -1545,7 +1552,7 @@ Run `npm run map` to regenerate this file.
 | .m | 1 | 75 | 3.37 KB |
 | .toml | 1 | 438 | 16.09 KB |
 | .yml | 1 | 41 | 1.02 KB |
-| **Total** | **1088** | **318700** | **27.17 MB** |
+| **Total** | **1088** | **318819** | **27.18 MB** |
 
 ### Binary / Media Files (Physical Size)
 
@@ -1556,14 +1563,14 @@ Run `npm run map` to regenerate this file.
 | .png | 49 | 6.56 MB |
 | .mp3 | 17 | 103.72 MB |
 | .mp4 | 16 | 72.89 MB |
+| .svg | 12 | 63.27 KB |
 | .jpeg | 8 | 539.83 KB |
-| .svg | 7 | 41.51 KB |
 | .pdf | 7 | 6.92 MB |
 | .gz | 4 | 18.17 MB |
 | .ttf | 2 | 117.53 KB |
 | .ico | 1 | 4.19 KB |
 | .gif | 1 | 13.63 KB |
-| **Total** | **256** | **213.89 MB** |
+| **Total** | **261** | **213.91 MB** |
 
-**Grand Total Files:** 1344  
-**Total Repository Size:** 241.06 MB
+**Grand Total Files:** 1349  
+**Total Repository Size:** 241.09 MB

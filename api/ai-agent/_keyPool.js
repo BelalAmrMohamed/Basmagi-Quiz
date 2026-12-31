@@ -3,9 +3,11 @@
 // Round-robin selection over platform-provided free-tier API keys.
 //
 // Keys are configured via comma-separated env vars, one pool per provider:
-//   AI_AGENT_GOOGLE_KEYS  = "key1,key2,key3"
-//   AI_AGENT_DEEPSEEK_KEYS = "key1,key2"
-//   AI_AGENT_CLAUDE_KEYS   = "key1"
+//   AI_AGENT_GOOGLE_KEYS     = "key1,key2,key3"
+//   AI_AGENT_DEEPSEEK_KEYS   = "key1,key2"
+//   AI_AGENT_CLAUDE_KEYS     = "key1"
+//   AI_AGENT_OPENAI_KEYS     = "key1"
+//   AI_AGENT_OPENROUTER_KEYS = "key1"
 //
 // Rotation strategy: Vercel serverless functions are stateless between
 // invocations (no shared memory), so a simple in-process counter would
@@ -28,6 +30,8 @@ function getPool(provider) {
     google: "AI_AGENT_GOOGLE_KEYS",
     deepseek: "AI_AGENT_DEEPSEEK_KEYS",
     claude: "AI_AGENT_CLAUDE_KEYS",
+    openai: "AI_AGENT_OPENAI_KEYS",
+    openrouter: "AI_AGENT_OPENROUTER_KEYS",
   }[provider];
 
   if (!envKey) return [];
@@ -41,7 +45,7 @@ function getPool(provider) {
 
 /**
  * Returns the next platform key to use for a given provider, round-robin.
- * @param {"google"|"deepseek"|"claude"} provider
+ * @param {"google"|"deepseek"|"claude"|"openai"|"openrouter"} provider
  * @param {number} [offset=0] - optional step offset so immediate retries rotate keys
  * @returns {{ key: string, poolSize: number } | null} null if no keys configured
  */

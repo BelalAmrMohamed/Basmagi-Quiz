@@ -50,8 +50,10 @@ export function getEffortLevelsForModel(provider, model) {
 
 export const PROVIDERS = [
   { value: "google", label: "Gemini", sub: "Google AI Studio", keyHint: "AIza…" },
+  { value: "openai", label: "ChatGPT", sub: "OpenAI", keyHint: "sk-…" },
   { value: "deepseek", label: "DeepSeek", sub: "DeepSeek", keyHint: "sk-…" },
   { value: "claude", label: "Claude", sub: "Anthropic", keyHint: "sk-ant-…" },
+  { value: "openrouter", label: "OpenRouter", sub: "Qwen / GLM / Kimi / MiniMax", keyHint: "sk-or-…" },
 ];
 
 export function getSelectedProvider() {

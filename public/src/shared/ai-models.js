@@ -32,6 +32,19 @@ export const AI_MODELS = {
     { id: "claude-opus-5-5", label: "Claude Opus 5.5", description: "أداء عالٍ للمهام المعقدة", platformFree: false, vision: true, effort: ["low", "medium", "high", "xhigh"] },
     { id: "claude-fable-5-2", label: "Claude Fable 5.2", description: "الأعلى أداءً", platformFree: false, vision: true, effort: ["low", "medium", "high", "xhigh"] },
   ],
+  openai: [
+    { id: "gpt-5-mini", label: "GPT-5 Mini", description: "سريع واقتصادي للمهام اليومية", platformFree: false, vision: true, effort: ["low", "medium", "high"] },
+    { id: "gpt-5.4", label: "GPT-5.4", description: "توازن ممتاز للكتابة والشرح", platformFree: false, vision: true, effort: ["low", "medium", "high"] },
+    { id: "gpt-5.5", label: "GPT-5.5", description: "متقدم للاستدلال والبرمجة", platformFree: false, vision: true, effort: ["low", "medium", "high", "xhigh"] },
+    { id: "gpt-6.2-sol", label: "GPT-6.2 Sol", description: "الأقوى والأحدث من OpenAI", platformFree: false, vision: true, effort: ["low", "medium", "high", "xhigh"] },
+  ],
+  openrouter: [
+    { id: "qwen/qwen3.7-flash", label: "Qwen 3.7 Flash", description: "سريع، متعدد الوسائط، وسياق 1M", platformFree: false, vision: true, effort: ["low", "medium", "high"] },
+    { id: "qwen/qwen4-max", label: "Qwen 4 Max", description: "أقوى نموذج من Alibaba للعربية والعلوم", platformFree: false, vision: true, effort: ["low", "medium", "high", "xhigh"] },
+    { id: "z-ai/glm-5-turbo", label: "GLM-5 Turbo", description: "سريع وقوي للمهام الوكيلة والأدوات", platformFree: false, vision: false, effort: ["low", "medium", "high"] },
+    { id: "moonshotai/kimi-k2.6", label: "Kimi K2.6", description: "تحليل عميق وملفات طويلة (Moonshot)", platformFree: false, vision: true, effort: ["low", "medium", "high"] },
+    { id: "minimax/minimax-m4", label: "MiniMax M4", description: "متعدد الوسائط بسياق 1M واقتصادي", platformFree: false, vision: true, effort: ["low", "medium", "high"] },
+  ],
 };
 
 // Used with the platform's shared keys when nothing (or something not allowed) is requested.
@@ -39,6 +52,8 @@ export const DEFAULT_MODELS = {
   google: "gemini-flash-lite-latest",
   deepseek: "deepseek-flash",
   claude: "claude-haiku-5-5",
+  openai: "gpt-5-mini",
+  openrouter: "qwen/qwen3.7-flash",
 };
 
 // Used when the user brings their own key and has not picked a model yet.
@@ -59,6 +74,13 @@ export const LEGACY_MODEL_MAP = {
   "claude-haiku-4-5-20251001": "claude-haiku-5-5",
   "claude-sonnet-4-6": "claude-sonnet-5-5",
   "claude-opus-4-6": "claude-opus-5-5",
+  "gpt-4o": "gpt-5-mini",
+  "gpt-4o-mini": "gpt-5-mini",
+  "gpt-4.1": "gpt-5.4",
+  "gpt-4.1-mini": "gpt-5-mini",
+  "gpt-5": "gpt-5.4",
+  "o3": "gpt-5.5",
+  "o4-mini": "gpt-5-mini",
 };
 
 export function getModels(provider) {
