@@ -4,7 +4,7 @@
 // provider-agnostic here; each provider adapter in _providerClients.js
 // translates this into its own native tool/function-calling shape.
 // =============================================================================
-import { QUESTION_ITEM_SCHEMA, LESSON_BLOCK_SCHEMA, LESSON_SECTION_SCHEMA } from "./_schemas.js";
+import { AI_GRADING_GUIDE, QUESTION_ITEM_SCHEMA, LESSON_BLOCK_SCHEMA, LESSON_SECTION_SCHEMA } from "./_schemas.js";
 
 // Mirrors the JSON shape parseQuizJson()/buildUserQuizEntry() (in
 // public/src/shared/quiz-json.js and public/src/features/home/quiz-schema.js)
@@ -338,6 +338,7 @@ export const ADD_LESSON_QUESTION_TOOL = {
       multiSelect: { type: "boolean" },
       modelAnswer: { type: "string" },
       strictMatch: { type: "boolean" },
+      aiGrading: { type: "boolean", description: AI_GRADING_GUIDE },
       explanation: { type: "string" },
     },
     required: ["prompt"],

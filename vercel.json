@@ -240,6 +240,10 @@
       "destination": "/api/college-quiz"
     },
     {
+      "source": "/api/grade-essay",
+      "destination": "https://esdfdzhtavraczrhxnmp.supabase.co/functions/v1/grade-essay"
+    },
+    {
       "source": "/api/youtube",
       "destination": "https://esdfdzhtavraczrhxnmp.supabase.co/functions/v1/youtube"
     },

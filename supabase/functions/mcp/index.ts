@@ -71,6 +71,9 @@ import { formatPromptsText, getPrompt, listPrompts } from "./prompts.ts";
 import { parseYoutubeInput, YOUTUBE_LIMITS, isValidVideoId, parseIsoDuration } from "./youtube-rules.js";
 import { formatPublishedDetail, formatPublishedList, pickThumbnail, playlistImportPayload, videoImportPayload } from "./youtube-mcp-model.js";
 
+const AI_GRADING_GUIDE =
+  "Optional boolean (default false), valid only on essay questions. Set aiGrading: true only when deterministic gradeEssay() grading will perform poorly. gradeEssay() compares stripped plain text/basic normalized math using token overlap (F1 score mapped to 0-5, capped at 2 if numbers mismatch or negation differs): it has no semantic understanding and cannot evaluate paraphrasing, proofs, multi-step derivations, diagrams, code reasoning or handwritten photo answers. Use aiGrading: true for open-ended explanations, reasoning/analysis, math proofs, Arabic essays with synonyms, or questions students are likely to answer via handwritten photo. Leave it unset for short factual/keyword-recall essays where gradeEssay() is accurate and instant.";
+
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
 const SUPABASE_KEY =
   Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ||
@@ -299,6 +302,7 @@ const TOOLS = [
               answer: { type: "string", description: "Model answer for open-ended / essay question (REQUIRED for essays; omit options)" },
               questionKind: { type: "string", enum: ["complete"], description: "Set to 'complete' for fill-in-the-blank: write each blank inline in q as {{answer|alt}}; omit options/correctIndex/answer" },
               strictMatch: { type: "boolean", description: "complete questions only: true = case/diacritics-sensitive matching (default lenient)" },
+              aiGrading: { type: "boolean", description: AI_GRADING_GUIDE },
               explanation: { type: "string", description: "Educational explanation of the correct answer" },
             },
             required: ["q"],
@@ -345,6 +349,7 @@ const TOOLS = [
                     courseId: { type: "string", description: "UUID, for course-reference blocks" },
                     questionKind: { type: "string", enum: ["mcq", "essay", "complete"] },
                     strictMatch: { type: "boolean" },
+                    aiGrading: { type: "boolean", description: AI_GRADING_GUIDE },
                     prompt: { type: "string" },
                     options: { type: "array", items: { type: "string" } },
                     correctIndex: { type: "integer" },

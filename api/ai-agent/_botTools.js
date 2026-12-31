@@ -12,7 +12,7 @@
 // build in-memory buffers and send them via the Telegram Bot API.
 // =============================================================================
 
-import { QUESTION_ITEM_SCHEMA, LESSON_BLOCK_SCHEMA } from "./_schemas.js";
+import { AI_GRADING_GUIDE, QUESTION_ITEM_SCHEMA, LESSON_BLOCK_SCHEMA } from "./_schemas.js";
 import { authoringRulesText } from "../../public/src/shared/ai-agent-authoring.js";
 import {
   generateStandaloneQuizHtml,
@@ -243,6 +243,7 @@ export const BOT_TOOLS = [
                     multiSelect: { type: "boolean" },
                     answer: { type: "string" },
                     modelAnswer: { type: "string" },
+                    aiGrading: { type: "boolean", description: AI_GRADING_GUIDE },
                     explanation: { type: "string" },
                   },
                 },
@@ -464,6 +465,7 @@ async function handleFetchQuiz(args, supabase) {
       correct: q.correct,
       multiSelect: q.multiSelect,
       answer: q.answer,
+      aiGrading: q.aiGrading,
       explanation: q.explanation,
     })),
     url: `https://basmagi-quiz.vercel.app/quiz/${metaId}`,

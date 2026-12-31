@@ -435,3 +435,6 @@ verify_jwt = false
 # Handler authenticates nothing itself (public catalog search), and Vercel's /api/youtube
 # rewrite forwards requests without an Authorization header, so JWT checks must be off.
 verify_jwt = false
+
+[functions.grade-essay]
+verify_jwt = false

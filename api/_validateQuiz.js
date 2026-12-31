@@ -40,6 +40,7 @@ const ALLOWED_QUESTION_KEYS = new Set([
   // "complete" = fill-in-the-blank (blanks are written inline as {{answer|alt}} in `q`).
   "questionKind",
   "strictMatch",
+  "aiGrading",
 ]);
 
 // Base32-style 8-character ID: uppercase A-Z plus digits 2-7
@@ -177,6 +178,9 @@ export function validateQuizPayload(raw) {
     }
     if (q.multiSelect !== undefined && typeof q.multiSelect !== "boolean") {
       throw new Error(`INVALID_QUESTION[${i}]: multiSelect must be a boolean`);
+    }
+    if (q.aiGrading !== undefined && typeof q.aiGrading !== "boolean") {
+      throw new Error(`INVALID_QUESTION[${i}]: aiGrading must be a boolean`);
     }
     if (q.strictMatch !== undefined && typeof q.strictMatch !== "boolean") {
       throw new Error(`INVALID_QUESTION[${i}]: strictMatch must be a boolean`);

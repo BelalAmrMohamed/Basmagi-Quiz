@@ -11,8 +11,9 @@ For verified technical reference notes, see [`docs/NOTES.md`](NOTES.md). For not
 
 ## Patches
 
-### Tests
-Tests are too big, too much, and take too much processing power; they need to be optimized, merged where related, and unnecessary ones removed.
+## GitHub Actions
+* GitHub has been failing to push for a while. 
+* See the full long logs at: `D:\Downloads\basmagi-github-logs\`
 
 ### Lightening Fast Hover
 The platform has an annoying issue, where hover has so much delay on so many UI elements and buttons. That makes the platform feel extremely slow. The HIGH PERFORMANCE MODE solved this if the user enables it manually, but the mode also disables most animations, and slow hover remains a problem from the source CSS itself, so it needs to be solved from the CSS itself, not by overriding, but by fixing the CSS code codebase wise, specially the home page (i.e., `index.html`).
@@ -20,23 +21,6 @@ The platform has an annoying issue, where hover has so much delay on so many UI 
 ---
 
 ## New Features
-
-### Grade Essay with "الباشــمبصمج"
-Add a new feature in for questions: Where an essay question can allow grading with AI, reading the user's text or an input image, and rating the answer:
-* **The `/lesson/` Page**:
-    * Call the AI Agent, with the user answer and tell it to rate their answer, since the AI Agent is allowed on the Lesson page.
-* **The `/quiz/` Page**: 
-    * The AI Agent isn't allowed, so it will only be the platform connecting to the AI model without any user input/prompt, so users don't get to prompt AI to cheat during the exam.
-    * The AI only returns `rating` + `explanation`, displayed directly in the quiz page so the user can't prompt the AI.
-* **Thinking/Grading Animation**: It must get a special loading animation, use the same 3D brain animation the AI Agent uses `.ai-agent-typing-brain`.
-* **Downloaded Quiz & Lesson**: 
-    * Fallback to correcting essay questions the normal way in the downloaded interactive quiz and lesson, i.e., the `.html` downloads, check:
-        * `public\src\components\download-quiz-modal\download-quiz-modal.js`
-        * `public\src\features\home\lesson-download.js`
-    * Fallback to correcting essay questions the normal way in case of an error
-    * When you fallback to the normal way, keep allowing the user to upload image(s), and use OCR to extract the text. 
-    * OCR should be on all of essay, not just ones that have AI-grading enabled, so it's a new feature: The user should be able to edit the text after the OCR extracts it. 
-    * When the grading with AI and it's available, send it the image(s), AI is better than OCR. 
 
 ### Notebook Page
 * HTML/JS notebook runtime idea.

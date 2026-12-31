@@ -3,7 +3,7 @@
 import { handleAuthError } from "./_middleware.js";
 import { isRateLimitedAsync } from "./_rateLimit.js";
 import { requireStudent, ensureStudent, ownerShape, publicShape, applyStudentUpdate, uploadStudentImage, STUDENT_COLS } from "./_student.js";
-import { recordAttempts, listAttempts } from "./_attempts.js";
+import { recordAttempts, updateAttemptScore, listAttempts } from "./_attempts.js";
 import { FOLLOW_ACTIONS, handleFollowAction, followCountsFor } from "./_follows.js";
 
 // Per IP per minute, per action. Generous on purpose: a whole campus can share one IP, and the
@@ -14,7 +14,7 @@ const fail = (res, e) => (e?.status ? res.status(e.status).json({ error: e.messa
 
 export const PUBLIC_ACTIONS = new Set(["student-public", "leaderboard", "student-attempts-public", "follow-counts", "achievements-public"]);
 export const STUDENT_ACTIONS = new Set([
-    "student-me", "student-update", "student-upload", "student-attempts", "student-delete-attempt", "student-delete-account",
+    "student-me", "student-update", "student-upload", "student-attempts", "student-update-attempt", "student-delete-attempt", "student-delete-account",
     ...FOLLOW_ACTIONS,
 ]);
 
@@ -66,6 +66,13 @@ export async function handleStudentAction(action, req, res, supabase) {
             if (body.claim) await supabase.from("student_profiles").update({ claimed_local_at: new Date().toISOString() }).eq("id", user.id);
             const { data: fresh } = await supabase.from("student_profiles").select(STUDENT_COLS).eq("id", user.id).maybeSingle();
             return res.status(200).json({ profile: ownerShape(fresh), inserted: r.inserted, rejected: r.rejected });
+        }
+        if (action === "student-update-attempt") {
+            const r = await updateAttemptScore(supabase, "student", user.id, body.attempt);
+            if (r.status) return res.status(r.status).json({ error: r.error });
+            if (r.error) { console.error("[student-update-attempt]", r.error); return res.status(500).json({ error: "تعذر تحديث النتيجة" }); }
+            const { data: fresh } = await supabase.from("student_profiles").select(STUDENT_COLS).eq("id", user.id).maybeSingle();
+            return res.status(200).json({ updated: r.updated, deltaPoints: r.deltaPoints, profile: ownerShape(fresh) });
         }
         if (action === "student-delete-attempt") {
             const { data, error } = await supabase.rpc("delete_profile_attempt", { p_owner_type: "student", p_owner_id: user.id, p_attempt_id: String(body.attemptId || "") });

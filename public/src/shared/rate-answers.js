@@ -346,7 +346,7 @@ export function gradeEssay(userInput, modelAnswer) {
 //   • Essay-only quiz  → percentage = (essayScoreTotal / essayMaxTotal) * 100
 //   • Mixed / MCQ-only → percentage = (mcqCorrect / mcqTotal) * 100
 //     (essay score is intentionally excluded from the percentage in mixed quizzes)
-export function calculateQuizMetrics(questions, userAnswers) {
+export function calculateQuizMetrics(questions, userAnswers, aiGrades = null) {
   let mcqCorrect = 0,
     mcqWrong = 0,
     mcqSkipped = 0,
@@ -373,7 +373,10 @@ export function calculateQuizMetrics(questions, userAnswers) {
       else completePartial++;
     } else if (isEssayQuestion(q)) {
       essayCount++;
-      essayScoreTotal += gradeEssay(ua, q.answer ?? "");
+      const rating = aiGrades?.[i]?.rating;
+      essayScoreTotal += Number.isInteger(rating) && rating >= 0 && rating <= 5
+        ? rating
+        : gradeEssay(ua, q.answer ?? "");
       essayMaxTotal += 5;
     } else {
       mcqTotal++;

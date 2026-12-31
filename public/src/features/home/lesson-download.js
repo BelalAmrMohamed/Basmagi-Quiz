@@ -6,6 +6,7 @@ import { renderBlock } from "../lesson/lesson-blocks.js";
 import { normalizeLessonContent } from "../lesson/lesson-schema.js";
 import { escapeHtml } from "./escape-html.js";
 import { gradeEssay } from "../../shared/rate-answers.js";
+import { essayOcrTags } from "../../shared/essay-ocr-standalone.js";
 import { gradeComplete } from "../../shared/complete-question.js";
 import { ensureSharedSupabaseClient } from "../../shared/supabaseClientRegistry.js";
 import { buildExportCard, buildSourceActions, copyTextWithFallback } from "../../components/download-quiz-modal/export-card.js";
@@ -511,7 +512,7 @@ a.lesson-ref-card__action{text-decoration:none}
 @media print{body{max-width:none;padding:0}.lesson-section[hidden]{display:block!important}.lesson-question__option{color:#111}.lesson-question__check-btn,.lesson-question__essay-check-btn{display:none}.lesson-question__feedback[hidden]{display:block!important}.lesson-question__formal-answer[hidden]{display:flex!important}.lesson-question__formal-score:empty{display:none}}</style>
 </head><body><main class="lesson-view"><header class="lesson-view__header"><h1 class="lesson-view__title">${title}</h1>${descriptionHtml}<button type="button" class="lesson-export-info-btn" data-lesson-info-open>معلومات الدرس</button></header><div class="lesson-view__body">${sections}</div></main>
 ${infoDialogHtml}
-<script>${LESSON_INTERACTION_SCRIPT}</script></body></html>`;
+<script>${LESSON_INTERACTION_SCRIPT}</script>${essayOcrTags(normalized.sections.some((s) => s.blocks.some((b) => b.questionKind === "essay")))}</body></html>`;
 }
 
 function readStylesheet(response) {

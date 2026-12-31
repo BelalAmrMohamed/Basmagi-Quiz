@@ -1,0 +1,209 @@
+// DOM pieces of essay grading: photo attachments, the thinking brain and the AI feedback note.
+import { compressImagesToWebP, payloadBytes, MAX_TOTAL_PAYLOAD_BYTES } from "./essay-image-utils.js";
+import { runEssayOcr, FALLBACK_NOTICE } from "./essay-grader.js";
+import { createTypingBrain } from "../components/ai-agent/core/typing-brain.js";
+import { renderMarkdown } from "./markdown.js";
+
+// Photos live in memory only (too big for localStorage).
+const store = new Map();
+export const getImages = (key) => store.get(key) || [];
+export const clearImages = (key) => (key === undefined ? store.clear() : store.delete(key));
+
+const el = (tag, className, text) => {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text) node.textContent = text;
+  return node;
+};
+
+export const aiIcon = () => {
+  const img = el("img", "essay-ai-note__icon");
+  img.src = "/assets/images/ai-agent.png";
+  img.alt = "";
+  img.width = 16;
+  img.height = 16;
+  img.setAttribute("aria-hidden", "true");
+  return img;
+};
+
+/**
+ * Adds (or refreshes) the photo control right after `anchor`.
+ * `ai()` true = photos go to the AI as they are; false = OCR into the answer through `onText`.
+ */
+export function mountEssayAttachments({ anchor, key, ai, locked, onToggleAi, onText, onChange, pasteTarget }) {
+  if (!anchor) return;
+  let box = anchor.nextElementSibling;
+  if (!box?.classList.contains("essay-attach") || box.dataset.key !== key) {
+    if (box?.classList.contains("essay-attach")) box.remove();
+    box = el("div", "essay-attach");
+    box.dataset.key = key;
+    const input = el("input");
+    input.type = "file";
+    input.accept = "image/*";
+    input.multiple = true;
+    input.hidden = true;
+    const button = el("button", "essay-attach__btn", "📷 إرفاق صور الإجابة");
+    button.type = "button";
+    const modePill = el(onToggleAi ? "button" : "span", "essay-mode-pill");
+    if (onToggleAi) modePill.type = "button";
+    const thumbs = el("div", "essay-attach__thumbs");
+    const status = el("div", "essay-attach__status");
+    status.setAttribute("role", "status");
+    box.append(input, button, modePill, thumbs, status);
+    anchor.after(box);
+
+    const draw = () => {
+      thumbs.replaceChildren(...getImages(key).map((image, i) => {
+        const wrap = el("span", "essay-attach__thumb");
+        const img = el("img");
+        img.src = image.previewUrl;
+        img.alt = `صورة ${i + 1}`;
+        const remove = el("button", "", "×");
+        remove.type = "button";
+        remove.setAttribute("aria-label", "حذف الصورة");
+        remove.disabled = box.dataset.locked === "true";
+        remove.onclick = () => {
+          store.set(key, getImages(key).filter((x) => x !== image));
+          draw();
+          onChange?.();
+        };
+        wrap.append(img, remove);
+        return wrap;
+      }));
+    };
+    const add = async (files) => {
+      if (box.dataset.locked === "true" || !files.length) return;
+      let images;
+      try { images = await compressImagesToWebP(files); }
+      catch { status.textContent = "تعذّر قراءة الصورة"; return; }
+      if (!images.length) return;
+      if (payloadBytes([...getImages(key), ...images]) > MAX_TOTAL_PAYLOAD_BYTES) {
+        status.textContent = "حجم الصور أكبر من المسموح (20 ميجا) — احذف بعضها";
+        return;
+      }
+      store.set(key, [...getImages(key), ...images]);
+      draw();
+      onChange?.();
+      if (ai() && navigator.onLine !== false) { status.textContent = ""; return; }
+      status.textContent = "جاري استخراج النص…";
+      try {
+        const text = await runEssayOcr(images, { onProgress: (p) => { status.textContent = `جاري استخراج النص… ${Math.round(p * 100)}%`; } });
+        if (box.dataset.locked === "true") return;
+        if (text) onText?.(text);
+        status.textContent = text ? "راجع النص المستخرج قبل التصحيح" : "لم يُستخرج نص — اكتب إجابتك يدوياً";
+      } catch {
+        status.textContent = "تعذّر استخراج النص (تأكد من الاتصال) — اكتب إجابتك يدوياً";
+      }
+    };
+    button.onclick = () => input.click();
+    input.onchange = () => { add([...input.files]); input.value = ""; };
+    box.addEventListener("dragover", (e) => e.preventDefault());
+    box.addEventListener("drop", (e) => { e.preventDefault(); add([...e.dataTransfer.files]); });
+    box.addFiles = add;
+    box.draw = draw;
+  }
+  // One paste listener per answer field, kept current across re-renders.
+  if (pasteTarget) {
+    pasteTarget.essayBox = box;
+    if (!pasteTarget.essayPaste) {
+      pasteTarget.essayPaste = true;
+      pasteTarget.addEventListener("paste", (e) => {
+        const files = [...(e.clipboardData?.files || [])].filter((f) => f.type.startsWith("image/"));
+        if (!files.length) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        pasteTarget.essayBox.addFiles(files);
+      }, true);
+    }
+  }
+  box.dataset.locked = String(!!locked);
+  box.querySelector(".essay-attach__btn").hidden = !!locked;
+  const modePill = box.querySelector(".essay-mode-pill");
+  if (modePill) {
+    const usesAi = Boolean(ai?.());
+    const toggleable = typeof onToggleAi === "function" && !locked;
+    modePill.hidden = !!locked;
+    modePill.className = `essay-mode-pill${toggleable ? " essay-mode-pill--toggle" : ""}${usesAi ? " essay-mode-pill--ai" : ""}`;
+    if (toggleable) {
+      modePill.setAttribute("aria-pressed", String(usesAi));
+      modePill.onclick = () => {
+        if (box.dataset.locked === "true") return;
+        onToggleAi();
+      };
+    } else {
+      modePill.onclick = null;
+    }
+    if (usesAi) {
+      modePill.replaceChildren(aiIcon(), "سيُصحّح بالباشــمبصمج (AI)");
+      modePill.title = toggleable
+        ? "إجابتك (نص أو صور) ستُصحّح بالذكاء الاصطناعي — اضغط للتبديل إلى التصحيح العادي"
+        : "إجابتك (نص أو صور) ستُصحّح بالذكاء الاصطناعي";
+    } else {
+      modePill.replaceChildren("تصحيح تلقائي عادي");
+      modePill.title = toggleable
+        ? "مقارنة نصية تلقائية مع الإجابة النموذجية — اضغط للتبديل إلى التصحيح بالباشــمبصمج (AI)"
+        : "مقارنة نصية تلقائية مع الإجابة النموذجية (الصور تُقرأ عبر OCR)";
+    }
+  }
+  box.draw();
+}
+
+let brain = null;
+/** Shows the thinking indicator in `slot`; returns a function that ends it. */
+export function showThinking(slot, label = "الباشمبصمج يصحّح إجابتك…") {
+  brain ||= createTypingBrain();
+  const holder = el("span", "essay-thinking__brain", "🧠");
+  const wrap = el("span", "essay-thinking");
+  wrap.append(holder, el("span", "", label));
+  slot.replaceChildren(wrap);
+  brain.attach(holder, "thinking");
+  return (container, ok = true) => {
+    wrap.remove();
+    if (container?.isConnected) brain.finish(container, ok ? "done" : "error");
+  };
+}
+
+/** AI explanation or the fallback notice (with Retry) at the end of `container`. */
+export function renderGradeNote(container, grade, { onRetry, mediaBaseUrl } = {}) {
+  if (!container) return;
+  container.querySelector(":scope > .essay-ai-note")?.remove();
+  if (!grade) return;
+  const note = el("div", `essay-ai-note essay-ai-note--${grade.gradedBy}`);
+  const pill = el("span", "essay-ai-note__pill");
+  if (grade.gradedBy === "ai") {
+    pill.append(aiIcon(), "الباشــمبصمج");
+  } else {
+    pill.textContent = "تصحيح تلقائي";
+  }
+  note.append(pill);
+  if (grade.gradedBy === "ai") {
+    if (grade.fallbackFrom === "own") {
+      const metaText = grade.ownKeyError
+        ? `تعذّر استخدام مفتاح API الخاص بك (${grade.ownKeyError}) — تم التصحيح بمفتاح المنصة.`
+        : "تعذّر استخدام مفتاح API الخاص بك — تم التصحيح بمفتاح المنصة.";
+      note.append(el("div", "essay-ai-note__meta", metaText));
+    }
+    const body = el("div", "essay-ai-note__text md-content");
+    body.innerHTML = renderMarkdown(grade.explanation, { mediaBaseUrl });
+    note.append(body);
+  } else {
+    note.append(el("div", "essay-ai-note__text", grade.error ? `${FALLBACK_NOTICE} (${grade.error})` : FALLBACK_NOTICE));
+    if (onRetry) {
+      const retry = el("button", "essay-ai-note__retry", "إعادة المحاولة");
+      retry.type = "button";
+      retry.onclick = () => { retry.disabled = true; onRetry(); };
+      note.append(retry);
+    }
+  }
+  container.append(note);
+}
+
+export function showGradingOverlay() {
+  const overlay = el("div", "essay-grading-overlay");
+  overlay.setAttribute("role", "alert");
+  const card = el("div", "essay-grading-overlay__card");
+  overlay.append(card);
+  document.body.append(overlay);
+  const stop = showThinking(card, "جاري تصحيح الأسئلة المقالية…");
+  return () => { stop(); overlay.remove(); };
+}

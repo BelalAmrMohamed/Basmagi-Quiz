@@ -60,6 +60,8 @@ import { createAIAgentFab } from "../../components/ai-agent/ai-agent-lazy.js";
 import { buildResultSystemPrompt } from "../../components/ai-agent/ai-agent-default-prompts.js";
 import { buildResultSuggestedPrompts } from "../../components/ai-agent/ai-agent-suggested-prompts.js";
 import { mountResultVideo } from "./result-video.js";
+import { gradeEssaysWithAI } from "../../shared/essay-grader.js";
+import { renderGradeNote, showThinking, aiIcon } from "../../shared/essay-ui.js";
 
 // Helpers
 const userName = localStorage.getItem("username") || "User";
@@ -70,6 +72,90 @@ let resolvedQuizDbId = result?.quizDbId || null;
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 const getEssayAnswer = (q) => q.answer ?? "";
+
+// AI feedback under each graded essay; fallback OR non-AI essays can be (re-)graded with AI online,
+// recalculating the quiz score and syncing any extra points to /profile.
+function mountEssayGrades(container, questions) {
+  container.querySelectorAll(".essay-card[data-q-index]").forEach((card) => {
+    const i = Number(card.dataset.qIndex);
+    const q = questions[i];
+    const grade = result.aiGrades?.[i];
+    const studentAnswer = String(result.userAnswers?.[i] ?? "").trim();
+    const canCallAi = navigator.onLine !== false;
+
+    const runRegrade = async (btn) => {
+      if (btn) btn.disabled = true;
+      const slot = document.createElement("div");
+      card.append(slot);
+      const stop = showThinking(slot);
+      try {
+        const out = await gradeEssaysWithAI([{
+          id: `q-${i}`,
+          question: q.q,
+          modelAnswer: getEssayAnswer(q),
+          explanation: q.explanation || "",
+          studentAnswer: String(result.userAnswers?.[i] ?? ""),
+        }]);
+        result.aiGrades = { ...(result.aiGrades || {}), [i]: out[`q-${i}`] };
+
+        // Recompute quiz score & points using the exact same formulas as quiz.js / gameEngine.
+        const metrics = calculateQuizMetrics(questions, result.userAnswers, result.aiGrades);
+        const objectiveEarned = metrics.mcqCorrect + metrics.completeEarned;
+        const objectiveTotal = metrics.mcqTotal + metrics.completeCount;
+        const newScore = objectiveEarned + metrics.essayScoreTotal;
+        const newTotal = objectiveTotal + metrics.essayMaxTotal;
+        result.score = newScore;
+        result.total = newTotal;
+        result.essayScore = metrics.essayScoreTotal;
+        result.essayMaxScore = metrics.essayMaxTotal;
+
+        const update = gameEngine.applyAttemptScoreUpdate({
+          attemptId: result.attemptId || result.gamification?.attemptId,
+          examId: result.examId,
+          newScore,
+          newTotal,
+          timeElapsed: result.timeElapsed,
+          mode: result.quizMode || result.mode,
+          title: result.examTitle,
+        });
+        if (result.gamification) {
+          result.gamification.pointsEarned = update.newPointsEarned;
+          if (update.extraPoints > 0) {
+            result.gamification.totalPoints = (Number(result.gamification.totalPoints) || 0) + update.extraPoints;
+            result.gamification.level = gameEngine.calculateLevel(result.gamification.totalPoints);
+          }
+        }
+        localStorage.setItem("last_quiz_result", JSON.stringify(result));
+        if (update.updatedEntry) {
+          await profileStore.updateAttemptScore(update.updatedEntry);
+        }
+        window.location.reload(); // totals, badges, level gauge and filters all derive from saved state
+      } catch (err) {
+        stop();
+        slot.remove();
+        if (btn) btn.disabled = false;
+        const msg = err?.message || "تعذّر التصحيح بالذكاء الاصطناعي";
+        if (grade) {
+          renderGradeNote(card, { ...grade, error: msg }, { onRetry: () => runRegrade() });
+        } else {
+          renderGradeNote(card, { gradedBy: "fallback", error: msg }, { onRetry: () => runRegrade() });
+        }
+      }
+    };
+
+    if (grade) {
+      renderGradeNote(card, grade, { onRetry: canCallAi ? () => runRegrade() : undefined });
+    } else if (studentAnswer && canCallAi) {
+      card.querySelector(":scope > .essay-regrade-btn")?.remove();
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "essay-regrade-btn";
+      btn.append(aiIcon(), "إعادة التصحيح بالباشــمبصمج (AI)");
+      btn.onclick = () => runRegrade(btn);
+      card.append(btn);
+    }
+  });
+}
 
 // === Helper: HTML Escaping ===
 const escapeHtml = (unsafe) => {
@@ -314,7 +400,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     isEssayOnly,
     percentage,
     actualPercentage,
-  } = calculateQuizMetrics(questions, result.userAnswers);
+  } = calculateQuizMetrics(questions, result.userAnswers, result.aiGrades);
   // "Complete" questions are objective: fully correct = correct, nothing typed = skipped,
   // partly correct = partial (shown separately), all wrong = wrong.
   // Partial credit is already inside `percentage`; the integer counts here stay consistent.
@@ -412,6 +498,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   // countUp rewrite textContent from 0→displayScore while fading back in.
 
   renderReview(container, questions, result.userAnswers);
+  mountEssayGrades(container, questions);
 
   // Remove loading skeletons now that real content is rendered
   document.getElementById("scoreHeaderSkeleton")?.remove();
@@ -475,7 +562,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         ? q.answer
         : answerToText(q.correct ?? q.answer, options);
       const wasCorrect = essay
-        ? gradeEssay(ua, q.answer ?? "") >= 4 // treat a near-full essay grade as "correct" for filtering
+        ? (result.aiGrades?.[i]?.rating ?? gradeEssay(ua, q.answer ?? "")) >= 4 // treat a near-full essay grade as "correct" for filtering
         : isAnswerCorrect(ua, q.correct ?? q.answer);
       return {
         question: q.q || q.question,
@@ -930,7 +1017,7 @@ function renderReview(container, questions, userAnswers) {
     }
 
     if (isEssay) {
-      const score = gradeEssay(userAns, getEssayAnswer(q));
+      const score = result.aiGrades?.[index]?.rating ?? gradeEssay(userAns, getEssayAnswer(q));
       const stars = starRating(score);
       const scoreLabel =
         score >= 4
@@ -963,7 +1050,7 @@ function renderReview(container, questions, userAnswers) {
         : "";
 
       html += `
-        <div class="review-card essay-card">
+        <div class="review-card essay-card" data-q-index="${index}">
           <div class="review-header">
             <span class="q-num" title="This is question number ${index + 1}">#${index + 1}</span>
             <div class="review-header-right">

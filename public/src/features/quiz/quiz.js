@@ -27,6 +27,8 @@ import {
 import { userProfile } from "../../shared/userProfile.js";
 import { ensureSharedSupabaseClient } from "../../shared/supabaseClientRegistry.js";
 import { initKeyboardNav } from "./keyboard-nav.js";
+import { gradeWithFallback, mergeText } from "../../shared/essay-grader.js";
+import { getImages, clearImages, mountEssayAttachments, showThinking, showGradingOverlay, renderGradeNote } from "../../shared/essay-ui.js";
 import {
   gradeEssay,
   isEssayQuestion,
@@ -88,6 +90,11 @@ let questions = [];
 let metaData = {};
 let currentIdx = 0;
 let userAnswers = {};
+let aiGrades = {}; // idx -> { rating, explanation, gradedBy, error? }
+let aiOverrides = {}; // idx -> boolean (student's per-question AI grading toggle)
+const usesAiFor = (idx) => (idx in aiOverrides ? Boolean(aiOverrides[idx]) : questions[idx]?.aiGrading === true);
+const pendingGrades = new Map(); // idx -> promise
+let isFinishing = false;
 let lockedQuestions = {};
 let timeElapsed = 0;
 let timerInterval = null;
@@ -343,7 +350,7 @@ window.checkAnswerForQuestion = (qIdx) => {
     if (!hasCompleteAnswer(qIdx)) return;
   } else if (isEssay) {
     const textarea = document.getElementById(`essayInput-${qIdx}`);
-    if (!textarea || !textarea.value.trim()) return;
+    if (!textarea || !hasEssayContent(qIdx)) return;
   } else {
     const userAnswer = userAnswers[qIdx];
     if (userAnswer === undefined) return;
@@ -352,6 +359,7 @@ window.checkAnswerForQuestion = (qIdx) => {
   }
   lastChangedIdx = qIdx; // Bug 2 Fix: only rebuild this card
   lockedQuestions[qIdx] = true;
+  if (isEssay && usesAiFor(qIdx) && !isExamMode()) gradeNow(qIdx);
   saveStateDebounced();
   renderQuestion();
   renderMenuNavigationDebounced();
@@ -364,6 +372,7 @@ window.handleEssayInputForQuestion = (qIdx) => {
   const textarea = document.getElementById(`essayInput-${qIdx}`);
   if (textarea) {
     userAnswers[qIdx] = textarea.markdown; // markdown: formatting survives reloads; gradeEssay() strips it
+    delete aiGrades[qIdx];
     saveStateDebounced();
     const checkBtn = textarea
       .closest(".question-card")
@@ -446,6 +455,127 @@ const escapeHtml = (unsafe) => {
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#039;");
 };
+
+// === AI essay grading ===
+const isExamMode = () => quizMode === "exam" || quizMode === "timed_exam";
+const essayKey = (idx) => `quiz-${idx}`;
+const essayScoreFor = (idx) => aiGrades[idx]?.rating ?? gradeEssay(userAnswers[idx], getEssayAnswer(questions[idx]));
+const hasEssayContent = (idx) =>
+  String(userAnswers[idx] ?? "").trim() !== "" || getImages(essayKey(idx)).length > 0;
+
+const gradeItem = (idx) => ({
+  id: `q-${idx}`,
+  question: questions[idx].q,
+  modelAnswer: getEssayAnswer(questions[idx]),
+  explanation: questions[idx].explanation || "",
+  studentAnswer: String(userAnswers[idx] ?? ""),
+  images: getImages(essayKey(idx)),
+});
+
+function applyGrade(idx, { studentAnswer, ...grade }) {
+  aiGrades[idx] = grade;
+  // A fallback that OCR'd the photos writes the text back into the answer.
+  if (studentAnswer !== undefined) userAnswers[idx] = studentAnswer;
+}
+
+function essayCardFor(idx) {
+  const field = document.getElementById(`essayInput-${idx}`)
+    || (idx === currentIdx ? document.getElementById("essayInput") : null);
+  return field ? { field, card: field.closest(".question-card") || els.questionContainer } : null;
+}
+
+function gradeNow(idx) {
+  if (pendingGrades.has(idx)) return;
+  const examAtStart = examId;
+  const item = gradeItem(idx);
+  delete aiGrades[idx];
+  const job = gradeWithFallback([item]).then((out) => {
+    if (pendingGrades.get(idx) !== job || examAtStart !== examId) return; // restarted meanwhile
+    pendingGrades.delete(idx);
+    applyGrade(idx, out[item.id]);
+    const found = essayCardFor(idx);
+    if (found) {
+      found.field.markdown = userAnswers[idx] || "";
+    }
+    decorateEssay(idx);
+    saveStateDebounced();
+    renderMenuNavigationDebounced();
+  });
+  pendingGrades.set(idx, job);
+  decorateEssay(idx);
+}
+
+// Photo control, thinking brain, AI feedback. Safe to call after every render.
+function decorateEssay(idx) {
+  const q = questions[idx];
+  if (!q || !isEssayQuestion(q)) return;
+  const found = essayCardFor(idx);
+  if (!found) return;
+  const { field, card } = found;
+  const locked = !!lockedQuestions[idx];
+  const syncCheck = () => {
+    const btn = card.querySelector(".check-answer-btn");
+    if (btn) btn.disabled = !hasEssayContent(idx);
+  };
+  mountEssayAttachments({
+    anchor: field.closest(".essay-container"),
+    key: essayKey(idx),
+    ai: () => usesAiFor(idx),
+    locked,
+    onToggleAi: () => {
+      aiOverrides[idx] = !usesAiFor(idx);
+      saveStateDebounced();
+      decorateEssay(idx);
+    },
+    pasteTarget: field.closest(".essay-container"),
+    onText: (text) => {
+      userAnswers[idx] = mergeText(userAnswers[idx], text);
+      const live = essayCardFor(idx)?.field;
+      if (live) live.markdown = userAnswers[idx];
+      syncCheck();
+      saveStateDebounced();
+    },
+    onChange: () => {
+      userAnswers[idx] ??= "";
+      syncCheck();
+    },
+  });
+  syncCheck();
+
+  const formal = card.querySelector(".formal-answer");
+  if (!formal) return;
+  if (!locked) return renderGradeNote(formal, null);
+  const scoreEl = formal.querySelector(".formal-answer-score");
+  if (pendingGrades.has(idx)) {
+    if (scoreEl && !scoreEl.querySelector(".essay-thinking")) showThinking(scoreEl);
+    return renderGradeNote(formal, null);
+  }
+  const score = essayScoreFor(idx);
+  if (scoreEl) scoreEl.textContent = `(${score}/5) ${"★".repeat(score)}${"☆".repeat(5 - score)}`;
+  renderGradeNote(formal, aiGrades[idx], { onRetry: () => gradeNow(idx), mediaBaseUrl: quizBaseUrl });
+}
+
+const decorateEssays = () => questions.forEach((q, i) => decorateEssay(i));
+
+// Waits for running grades, then grades the remaining AI essays in one request.
+async function gradeRemainingEssays() {
+  const todo = () => questions
+    .map((q, i) => (usesAiFor(i) && isEssayQuestion(q) && !aiGrades[i] && hasEssayContent(i) ? i : -1))
+    .filter((i) => i >= 0);
+  // Offline too: gradeWithFallback() OCRs photo-only answers before gradeEssay().
+  if (!pendingGrades.size && !todo().length) return;
+  const close = showGradingOverlay();
+  try {
+    await Promise.all(pendingGrades.values());
+    const rest = todo();
+    if (rest.length) {
+      const out = await gradeWithFallback(rest.map(gradeItem));
+      rest.forEach((i) => applyGrade(i, out[`q-${i}`]));
+    }
+  } finally {
+    close();
+  }
+}
 
 // === Helper: Get the model answer for an essay question ===
 const getEssayAnswer = (q) => q.answer ?? "";
@@ -1500,6 +1630,7 @@ async function init() {
           if (q.correct !== undefined) out.correct = q.correct;
           if (q.multiSelect !== undefined) out.multiSelect = q.multiSelect;
         }
+        if (out.answer !== undefined && q.aiGrading === true) out.aiGrading = true;
         return out;
       });
 
@@ -1745,6 +1876,8 @@ async function init() {
         if (await _confirm("استئناف الامتحان؟")) {
           currentIdx = state.currentIdx || 0;
           userAnswers = state.userAnswers || {};
+          aiGrades = state.aiGrades || {};
+          aiOverrides = state.aiOverrides || {};
           lockedQuestions = state.lockedQuestions || {};
           timeElapsed = state.timeElapsed || 0;
           // Bug 3 Fix: store media timestamps to be applied after the first render
@@ -2121,7 +2254,7 @@ function createGridItem(q, idx) {
       isCorrect = gradeCompleteQuestion(q, userAnswers[idx]).allCorrect;
     } else if (isEssayQuestion(q)) {
       // Bug 1 Fix: grade essay by score (≥3/5), not by exact string match
-      const essayScore = gradeEssay(userAnswers[idx], getEssayAnswer(q));
+      const essayScore = essayScoreFor(idx);
       isCorrect = essayScore >= 3;
     } else {
       const correctIdx = q.correct ?? q.answer;
@@ -2211,7 +2344,7 @@ function createListItem(q, idx) {
       isCorrect = gradeCompleteQuestion(q, userAnswers[idx]).allCorrect;
     } else if (isEssayQuestion(q)) {
       // Bug 1 Fix: grade essay by score (≥3/5), not by exact string match
-      const essayScore = gradeEssay(userAnswers[idx], getEssayAnswer(q));
+      const essayScore = essayScoreFor(idx);
       isCorrect = essayScore >= 3;
     } else {
       const correctIdx = q.correct ?? q.answer;
@@ -2353,7 +2486,7 @@ function buildVerticalQuestionBodyHTML(q, idx) {
   }
 
   if (isEssay) {
-    const essayScore = gradeEssay(userSelected, getEssayAnswer(q));
+    const essayScore = essayScoreFor(idx);
     const stars = "★".repeat(essayScore) + "☆".repeat(5 - essayScore);
     // Formal-answer block is likewise always rendered (hidden via CSS
     // until locked) — see the .formal-answer/.show rule added to
@@ -2480,7 +2613,7 @@ function patchQuestionAnswerState(cardEl, q, idx) {
     // update only the score when the essay is checked.
     const formalAnswerEl = cardEl.querySelector(".formal-answer");
     if (isLocked) {
-      const essayScore = gradeEssay(userSelected, getEssayAnswer(q));
+      const essayScore = essayScoreFor(idx);
       const stars = "★".repeat(essayScore) + "☆".repeat(5 - essayScore);
       const scoreEl = formalAnswerEl?.querySelector(".formal-answer-score");
       if (scoreEl) scoreEl.textContent = `(${essayScore}/5) ${stars}`;
@@ -2552,6 +2685,8 @@ function patchQuestionAnswerState(cardEl, q, idx) {
     feedbackEl.classList.toggle("essay-feedback", isEssay);
     feedbackEl.classList.toggle("show", isLocked);
   }
+
+  if (isEssay) decorateEssay(idx);
 
   // Bookmark/flag/report buttons in the header can change independently
   // (e.g. via the side menu) — keep them in sync too, cheaply.
@@ -2634,6 +2769,7 @@ function setQuestionHTML(html) {
   // Apply text direction classes synchronously before MutationObserver fires.
   scanDirections(els.questionContainer);
   mountEssayFields(els.questionContainer);
+  decorateEssays();
 
   // Restore playback position for this question if we navigated back to it.
   // paginationMediaCache is populated by snapshotPaginationMedia() just before
@@ -2708,6 +2844,7 @@ function renderAllQuestionsVertical(opts) {
       initMediaSkeletons(newCard);
       scanDirections(newCard);
       mountEssayFields(newCard);
+      queueMicrotask(decorateEssays); // after the card is in the DOM
     }
     return;
   }
@@ -2725,6 +2862,7 @@ function renderAllQuestionsVertical(opts) {
   // are set before the browser paints — no per-card flicker.
   scanDirections(els.questionContainer);
   mountEssayFields(els.questionContainer);
+  decorateEssays();
 
   // After a page reload with restored progress, scroll the user back to
   // the question they were on without forcing them to scroll manually.
@@ -2836,7 +2974,7 @@ function buildQuestionBodyHTML(q, idx) {
   }
 
   if (isEssay) {
-    const essayScore = gradeEssay(userSelected, getEssayAnswer(q));
+    const essayScore = essayScoreFor(idx);
     const stars = "★".repeat(essayScore) + "☆".repeat(5 - essayScore);
     return {
       largeClass,
@@ -3054,6 +3192,7 @@ function handleEssayInput() {
   const textarea = document.getElementById("essayInput");
   if (textarea) {
     userAnswers[currentIdx] = textarea.markdown; // markdown: formatting survives reloads; gradeEssay() strips it
+    delete aiGrades[currentIdx];
     saveStateDebounced();
     const checkBtn = document.getElementById("checkBtn");
     if (checkBtn) {
@@ -3138,8 +3277,11 @@ async function finish(skipconfirmationNotification) {
   if (!skipconfirmationNotification && !(await _confirm("هل تريد أن تسلم؟")))
     return;
 
+  if (isFinishing) return;
+  isFinishing = true;
   stopTimer();
   recordQuizAttempt();
+  await gradeRemainingEssays();
 
   let correctCount = 0; // MCQ points
   let essayScore = 0; // Essay points earned
@@ -3154,7 +3296,7 @@ async function finish(skipconfirmationNotification) {
       completeEarned += gradeCompleteQuestion(q, userAnswers[i]).earned;
     } else if (isEssayQuestion(q)) {
       essayQuestions.push(i);
-      const score = gradeEssay(userAnswers[i], getEssayAnswer(q));
+      const score = essayScoreFor(i);
       essayScore += score;
       essayMaxScore += 5;
     } else {
@@ -3190,6 +3332,7 @@ async function finish(skipconfirmationNotification) {
     totalQuestions: questions.length,
     essayQuestions: essayQuestions,
     userAnswers,
+    aiGrades,
     timeElapsed:
       quizMode === "timed" || quizMode === "timed_exam"
         ? questions.length * 30 - timeRemaining
@@ -3225,6 +3368,7 @@ async function finish(skipconfirmationNotification) {
 
   const finalOutput = {
     ...rawResult,
+    attemptId: gamifiedResult.attemptId,
     gamification: gamifiedResult,
   };
 
@@ -3274,6 +3418,10 @@ async function restart(skipconfirmationNotification) {
   // 5. Reset Memory State
   currentIdx = 0;
   userAnswers = {};
+  aiGrades = {};
+  aiOverrides = {};
+  pendingGrades.clear();
+  clearImages();
   lockedQuestions = {};
   timeElapsed = 0;
 
@@ -3327,7 +3475,7 @@ function checkAnswer() {
     if (!hasCompleteAnswer(currentIdx)) return;
   } else if (isEssay) {
     const textarea = document.getElementById("essayInput");
-    if (!textarea || !textarea.value.trim()) return;
+    if (!textarea || !hasEssayContent(currentIdx)) return;
   } else {
     const userAnswer = userAnswers[currentIdx];
     if (userAnswer === undefined) return;
@@ -3336,6 +3484,7 @@ function checkAnswer() {
   }
 
   lockedQuestions[currentIdx] = true;
+  if (isEssay && usesAiFor(currentIdx) && !isExamMode()) gradeNow(currentIdx);
   saveStateDebounced();
   renderQuestion();
   renderMenuNavigationDebounced();
@@ -3403,6 +3552,8 @@ function saveStateDebounced() {
     const state = {
       currentIdx,
       userAnswers,
+      aiGrades,
+      aiOverrides,
       timeElapsed,
       lockedQuestions,
       mediaTimestamps,
@@ -3545,6 +3696,11 @@ function resetQuizState() {
   metaData = {};
   currentIdx = 0;
   userAnswers = {};
+  aiGrades = {};
+  aiOverrides = {};
+  pendingGrades.clear();
+  clearImages();
+  isFinishing = false;
   lockedQuestions = {};
   timeElapsed = 0;
   timeRemaining = 0;

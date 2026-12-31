@@ -1121,7 +1121,7 @@ function addLessonQuestionFromAgent(toolCall) {
     }
     pushHistorySnapshot();
     target.blocks.push(isEssay
-        ? { type: "question", id: newLocalId("q"), _localId: newLocalId("b"), questionKind: "essay", prompt, modelAnswer: String(input.modelAnswer).trim(), explanation: String(input.explanation || "") }
+        ? { type: "question", id: newLocalId("q"), _localId: newLocalId("b"), questionKind: "essay", prompt, modelAnswer: String(input.modelAnswer).trim(), explanation: String(input.explanation || ""), ...(input.aiGrading === true ? { aiGrading: true } : {}) }
         : { type: "question", id: newLocalId("q"), _localId: newLocalId("b"), questionKind: "mcq", prompt, options, correctIndex: correctIndexes[0], multiSelect: Boolean(input.multiSelect), correctIndexes, explanation: String(input.explanation || "") });
     renderSections();
     autosave();
@@ -3374,6 +3374,15 @@ window.setLessonCompleteStrict = function (sectionId, localId, checked) {
     autosave();
 };
 
+window.setLessonEssayAiGrading = function (sectionId, localId, checked) {
+    const block = findBlock(sectionId, localId);
+    if (!block) return;
+    pushHistorySnapshot();
+    if (checked) block.aiGrading = true;
+    else delete block.aiGrading;
+    autosave();
+};
+
 function questionBlockInnerHtml(sectionId, block) {
     const sid = escapeHtml(sectionId);
     const bid = escapeHtml(block._localId);
@@ -3391,6 +3400,10 @@ function questionBlockInnerHtml(sectionId, block) {
           ${block.modelAnswer?.trim() ? "" : `<span class="essay-answer-missing">(مطلوبة)</span>`}
         </div>
         ${mdEditorHtml(`q-model-${block._localId}`, block.modelAnswer || "", "اكتب الإجابة النموذجية هنا...", 4)}
+        <label class="essay-ai-toggle">
+          <input type="checkbox" ${block.aiGrading === true ? "checked" : ""} onchange="setLessonEssayAiGrading('${sid}', '${bid}', this.checked)">
+          تصحيح بالذكاء الاصطناعي (الباشــمبصمج)
+        </label>
       </div>`
             : block.options
                 .map(
@@ -3661,6 +3674,8 @@ window.convertQuestionKind = async function (sectionId, localId, kind) {
         showNotification("تم التحويل", "تم تحويل سؤال الإكمال", "success");
         return;
     }
+
+    if (kind !== "essay") delete block.aiGrading;
 
     if (kind === "complete") {
         pushHistorySnapshot();
