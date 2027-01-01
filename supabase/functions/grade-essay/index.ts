@@ -43,12 +43,15 @@ function limited(ip: string) {
   return ++slot.n > 20;
 }
 
-function platformKeys(): string[] {
-  const pool = (Deno.env.get("AI_AGENT_GOOGLE_KEYS") || "").split(",").map((k) => k.trim()).filter(Boolean);
+function rotatedKeys(envName: string, limit = 3): string[] {
+  const pool = (Deno.env.get(envName) || "").split(",").map((k) => k.trim()).filter(Boolean);
   if (!pool.length) return [];
   const start = Math.floor(Date.now() / 3000) % pool.length;
-  return [...pool.slice(start), ...pool.slice(0, start)].slice(0, 3);
+  return [...pool.slice(start), ...pool.slice(0, start)].slice(0, limit);
 }
+
+const platformKeys = () => rotatedKeys("AI_AGENT_GOOGLE_KEYS", 3);
+const ocrKeys = () => rotatedKeys("OCR_SPACE_API_KEY", 3);
 
 // Student text cannot close or spoof delimiter tags, even via nested fragments
 // like "</student<student_answer>_answer>" that a single replace pass would rebuild.
@@ -232,20 +235,33 @@ async function grade(body: Record<string, unknown>) {
 
 async function ocr(body: Record<string, unknown>) {
   const unavailable = () => json({ fallback: "client", code: "OCR_UNAVAILABLE" }, 503);
-  const key = Deno.env.get("OCR_SPACE_API_KEY");
+  const keys = ocrKeys();
   const images = cleanImages(body.images);
-  if (!key || !images.length || images.length > 10) return unavailable();
+  if (!keys.length || !images.length || images.length > 10) return unavailable();
+  const engine = Deno.env.get("OCR_SPACE_ENGINE") || "1"; // engine 1 lists Arabic
   try {
     const texts: string[] = [];
     for (const img of images) {
-      const form = new FormData();
-      form.set("base64Image", `data:${img.mimeType};base64,${img.base64}`);
-      form.set("language", "ara");
-      form.set("OCREngine", Deno.env.get("OCR_SPACE_ENGINE") || "1"); // engine 1 lists Arabic
-      const res = await fetch("https://api.ocr.space/parse/image", { method: "POST", headers: { apikey: key }, body: form, signal: AbortSignal.timeout(30_000) });
-      const data = await res.json();
-      if (!res.ok || data.IsErroredOnProcessing) return unavailable();
-      texts.push((data.ParsedResults || []).map((r: { ParsedText?: string }) => r.ParsedText || "").join("\n").trim());
+      let parsed: string | null = null;
+      for (const key of keys) {
+        try {
+          const form = new FormData();
+          form.set("base64Image", `data:${img.mimeType};base64,${img.base64}`);
+          form.set("language", "ara");
+          form.set("OCREngine", engine);
+          const res = await fetch("https://api.ocr.space/parse/image", { method: "POST", headers: { apikey: key }, body: form, signal: AbortSignal.timeout(30_000) });
+          const data = await res.json();
+          if (res.ok && !data.IsErroredOnProcessing) {
+            parsed = (data.ParsedResults || []).map((r: { ParsedText?: string }) => r.ParsedText || "").join("\n").trim();
+            break;
+          }
+          console.warn(`[grade-essay] ocr-space failed: ${res.status}`); // never log keys
+        } catch (error) {
+          console.warn(`[grade-essay] ocr-space error: ${(error as Error).name}`);
+        }
+      }
+      if (parsed === null) return unavailable();
+      texts.push(parsed);
     }
     return json({ text: texts.filter(Boolean).join("\n\n"), provider: "ocr-space" });
   } catch {

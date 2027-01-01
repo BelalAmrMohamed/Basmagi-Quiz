@@ -182,3 +182,19 @@ Confirmed via `supabase secrets list` and `vercel env ls production`: for AI
 agent platform keys, `AI_AGENT_GOOGLE_KEYS` is set in both Supabase and Vercel;
 `AI_AGENT_DEEPSEEK_KEYS`, `AI_AGENT_CLAUDE_KEYS`, and the `AI_AGENT_*_WEEKLY_LIMIT`
 overrides are not set in either (default weekly limit applies).
+
+## OCR Space API Keys
+
+1. Required (optional — falls back to client-side `tesseract.js` if unset)
+  - **Secret name:** `OCR_SPACE_API_KEY`
+  - **Where to get it (free):** https://ocr.space/ocrapi/freekey
+    - Enter your email and they send a free API key immediately (no credit card required).
+
+2. Optional
+  - **`OCR_SPACE_ENGINE`**: Defaults to `"1"` (OCR.space Engine 1, which supports Arabic `ara`). You don't need to set this unless you want to switch engines.
+
+```bash
+supabase secrets set OCR_SPACE_API_KEY=key_1,key_2,key_3
+```
+
+If `OCR_SPACE_API_KEY` is not set (or hits its free-tier rate limit / errors), the server returns `503` and the frontend automatically falls back to client-side `tesseract.js` (`ara+eng`) via CDN with no extra setup needed.
