@@ -1108,3 +1108,87 @@ html[data-motion="reduced"] .doc-back-hub__arrow {
 .doc-helpful button[aria-pressed="true"] { color: var(--color-primary); }
 .doc-helpful button[aria-pressed="true"] svg { fill: currentColor; fill-opacity: .9; }
 @media print { .doc-helpful { display: none; } }
+
+/* ─────────────────────────────────────────
+    LINKS, NOTICES & CONTACT LIST (legal & doc pages)
+───────────────────────────────────────── */
+.section a:not(.doc-download-btn):not(.doc-contact-link) {
+    color: var(--color-primary, var(--accent));
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+}
+
+.section a:not(.doc-download-btn):not(.doc-contact-link):hover,
+.section a:not(.doc-download-btn):not(.doc-contact-link):focus-visible {
+    color: var(--color-primary-hover, var(--accent-mid));
+}
+
+.doc-notice {
+    margin: 16px 0 20px;
+    padding: 16px 20px;
+    border-right: 3px solid var(--accent);
+    border-top: 1px solid var(--rule);
+    border-left: 1px solid var(--rule);
+    border-bottom: 1px solid var(--rule);
+    border-radius: var(--radius) 0 0 var(--radius);
+    background: var(--bg-wash);
+    color: var(--ink-soft);
+    font-size: 0.94rem;
+    line-height: 1.85;
+}
+
+.doc-notice strong {
+    color: var(--ink);
+    font-weight: 600;
+}
+
+.doc-contact-list {
+    list-style: none;
+    margin: 16px 0 20px;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.doc-contact-list li {
+    padding: 0;
+}
+
+.doc-contact-list li::marker {
+    display: none;
+    content: "";
+}
+
+.doc-contact-link {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    padding: 11px 16px;
+    border: 1px solid var(--rule-heavy);
+    border-radius: var(--radius);
+    background: var(--bg-wash);
+    color: var(--ink);
+    text-decoration: none;
+    font-size: 0.93rem;
+    transition: border-color var(--hover-color) ease, background var(--hover-color) ease;
+}
+
+.doc-contact-link strong {
+    color: var(--ink);
+    font-weight: 600;
+}
+
+.doc-contact-link bdi {
+    color: var(--color-primary, var(--accent));
+    direction: ltr;
+    unicode-bidi: isolate;
+}
+
+.doc-contact-link:hover,
+.doc-contact-link:focus-visible {
+    border-color: var(--color-primary, var(--accent));
+    background: var(--bg-tint);
+}
