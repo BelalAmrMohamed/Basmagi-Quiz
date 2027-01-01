@@ -19,7 +19,18 @@ export async function compressImagesToWebP(files, { maxWidth = 1600, quality = 0
     // Browsers without WebP encoding return PNG: keep the real type.
     const mimeType = dataUrl.slice(5, dataUrl.indexOf(";"));
     const base64 = dataUrl.slice(dataUrl.indexOf(",") + 1);
-    out.push({ mimeType, base64, byteLength: base64.length, previewUrl: dataUrl });
+    const decodedBytes = Math.round((base64.length * 3) / 4);
+    out.push({
+      name: file.name || "image.webp",
+      mimeType,
+      base64,
+      byteLength: base64.length,
+      decodedBytes,
+      originalBytes: Number(file.size) || 0,
+      width: canvas.width,
+      height: canvas.height,
+      previewUrl: dataUrl,
+    });
   }
   return out;
 }

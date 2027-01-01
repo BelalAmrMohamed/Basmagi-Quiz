@@ -108,6 +108,8 @@ export function mountEssayField(ta, { onError, maxHeight = 240, hideControlsWhen
       const shouldExpand = () => {
         if (host.disabled) return false;
         if (toolbarSlot && !toolbarSlot.hidden) return true;
+        const thumbs = shell?.querySelector(":scope > .essay-attach__thumbs");
+        if (thumbs && thumbs.children.length > 0) return true;
         const pm = rich.el.querySelector(".ProseMirror");
         if (!pm) return false;
         // Multiple block nodes (including empty Enter lines, lists, headings, code blocks) always expand.
@@ -168,6 +170,7 @@ export function mountEssayField(ta, { onError, maxHeight = 240, hideControlsWhen
 
       const onInput = () => scheduleSync(true);
       host.addEventListener("input", onInput);
+      shell?.addEventListener("essay-thumbs-change", onInput);
       const attrWatch = new MutationObserver(() => scheduleSync(true));
       if (toolbarSlot) attrWatch.observe(toolbarSlot, { attributes: true, attributeFilter: ["hidden"] });
       attrWatch.observe(rich.el, { attributes: true, attributeFilter: ["class"] });
@@ -180,6 +183,7 @@ export function mountEssayField(ta, { onError, maxHeight = 240, hideControlsWhen
         if (rafId) cancelAnimationFrame(rafId);
         activeAnim?.cancel();
         host.removeEventListener("input", onInput);
+        shell?.removeEventListener("essay-thumbs-change", onInput);
         attrWatch.disconnect();
         ro?.disconnect();
       };

@@ -3,6 +3,53 @@ import { compressImagesToWebP, payloadBytes, MAX_TOTAL_PAYLOAD_BYTES } from "./e
 import { runEssayOcr, FALLBACK_NOTICE } from "./essay-grader.js";
 import { createTypingBrain } from "../components/ai-agent/core/typing-brain.js";
 import { renderMarkdown } from "./markdown.js";
+import { showNotification } from "../components/notifications/notifications.js";
+
+const formatBytes = (bytes) => {
+  const n = Number(bytes) || 0;
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(2)} MB`;
+};
+
+const notify = (title, message, type = "info") => {
+  try { showNotification(title, message, type); } catch { /* silent outside DOM */ }
+};
+
+function openImagePreview(image) {
+  document.querySelector(".essay-img-preview")?.remove();
+  const dialog = el("dialog", "essay-img-preview");
+  const img = el("img", "essay-img-preview__img");
+  img.src = image.previewUrl;
+  img.alt = image.name || "معاينة الصورة";
+  const meta = el("div", "essay-img-preview__meta");
+  const name = el("span", "essay-img-preview__name", image.name || "image");
+  const sizeBytes = image.decodedBytes || Math.round(((image.byteLength || 0) * 3) / 4);
+  const sizeText = image.originalBytes > 0
+    ? `${formatBytes(sizeBytes)} (الأصل: ${formatBytes(image.originalBytes)})`
+    : formatBytes(sizeBytes);
+  const dims = image.width && image.height ? ` · ${image.width}×${image.height}` : "";
+  const info = el("span", "", `${image.mimeType || "image"} · ${sizeText}${dims}`);
+  const close = el("button", "essay-img-preview__close", "إغلاق");
+  close.type = "button";
+  close.onclick = () => dialog.close();
+  meta.append(name, info, close);
+  dialog.append(img, meta);
+  dialog.addEventListener("click", (e) => { if (e.target === dialog) dialog.close(); });
+  dialog.addEventListener("close", () => dialog.remove());
+  document.body.append(dialog);
+  dialog.showModal();
+}
+
+const quizIcon = () => {
+  const img = el("img", "essay-ai-note__icon");
+  img.src = "/assets/images/quiz-icon.svg";
+  img.alt = "";
+  img.width = 16;
+  img.height = 16;
+  img.setAttribute("aria-hidden", "true");
+  return img;
+};
 
 // Photos live in memory only (too big for localStorage).
 const store = new Map();
@@ -35,9 +82,10 @@ const ATTACH_ICON_SVG =
 
 export function mountEssayAttachments({ anchor, key, ai, locked, onToggleAi, onText, onChange, pasteTarget }) {
   if (!anchor) return;
+  const editorShell = anchor.querySelector(".rmci-root--essay .rmci-editor");
   const barStart = anchor.querySelector(".rmci-root--essay .rmci-bar-start");
   const barEnd = anchor.querySelector(".rmci-root--essay .rmci-bar-end");
-  const inBar = Boolean(barStart && barEnd);
+  const inBar = Boolean(editorShell && barStart && barEnd);
   let box = anchor.nextElementSibling;
   if (!box?.classList.contains("essay-attach") || box.dataset.key !== key) {
     if (box?.classList.contains("essay-attach")) box.remove();
@@ -57,29 +105,33 @@ export function mountEssayAttachments({ anchor, key, ai, locked, onToggleAi, onT
     const modePill = el(onToggleAi ? "button" : "span", "essay-mode-pill");
     if (onToggleAi) modePill.type = "button";
     const thumbs = el("div", "essay-attach__thumbs");
-    const status = el("div", "essay-attach__status");
-    status.setAttribute("role", "status");
-    box.append(input, thumbs, status);
+    box.append(input);
     if (inBar) {
+      editorShell.prepend(thumbs);
       barStart.appendChild(button);
       barEnd.insertBefore(modePill, barEnd.firstChild);
     } else {
-      box.prepend(button, modePill);
+      box.append(button, modePill, thumbs);
     }
     anchor.after(box);
     box._attachBtn = button;
     box._modePill = modePill;
+    box._thumbs = thumbs;
 
     const draw = () => {
+      const isLocked = box.dataset.locked === "true";
       thumbs.replaceChildren(...getImages(key).map((image, i) => {
         const wrap = el("span", "essay-attach__thumb");
         const img = el("img");
         img.src = image.previewUrl;
-        img.alt = `صورة ${i + 1}`;
+        img.alt = image.name || `صورة ${i + 1}`;
+        img.title = "اضغط لمعاينة الصورة وتفاصيلها";
+        img.onclick = () => openImagePreview(image);
         const remove = el("button", "", "×");
         remove.type = "button";
         remove.setAttribute("aria-label", "حذف الصورة");
-        remove.disabled = box.dataset.locked === "true";
+        remove.hidden = isLocked;
+        remove.disabled = isLocked;
         remove.onclick = () => {
           store.set(key, getImages(key).filter((x) => x !== image));
           draw();
@@ -88,29 +140,34 @@ export function mountEssayAttachments({ anchor, key, ai, locked, onToggleAi, onT
         wrap.append(img, remove);
         return wrap;
       }));
+      editorShell?.dispatchEvent(new CustomEvent("essay-thumbs-change"));
     };
     const add = async (files) => {
       if (box.dataset.locked === "true" || !files.length) return;
       let images;
       try { images = await compressImagesToWebP(files); }
-      catch { status.textContent = "تعذّر قراءة الصورة"; return; }
+      catch { notify("تعذّر قراءة الصورة", "تأكد أن الملف صورة صالحة وحاول مجدداً.", "error"); return; }
       if (!images.length) return;
       if (payloadBytes([...getImages(key), ...images]) > MAX_TOTAL_PAYLOAD_BYTES) {
-        status.textContent = "حجم الصور أكبر من المسموح (20 ميجا) — احذف بعضها";
+        notify("حجم الصور كبير", "حجم الصور أكبر من المسموح (20 ميجا) — احذف بعضها.", "warning");
         return;
       }
       store.set(key, [...getImages(key), ...images]);
       draw();
       onChange?.();
-      if (ai() && navigator.onLine !== false) { status.textContent = ""; return; }
-      status.textContent = "جاري استخراج النص…";
+      if (ai() && navigator.onLine !== false) return;
+      notify("جاري استخراج النص", "يتم قراءة النص من الصور المرفقة…", "info");
       try {
-        const text = await runEssayOcr(images, { onProgress: (p) => { status.textContent = `جاري استخراج النص… ${Math.round(p * 100)}%`; } });
+        const text = await runEssayOcr(images);
         if (box.dataset.locked === "true") return;
-        if (text) onText?.(text);
-        status.textContent = text ? "راجع النص المستخرج قبل التصحيح" : "لم يُستخرج نص — اكتب إجابتك يدوياً";
+        if (text) {
+          onText?.(text);
+          notify("تم استخراج النص", "راجع النص المستخرج قبل التصحيح.", "success");
+        } else {
+          notify("لم يُستخرج نص", "يمكنك كتابة إجابتك يدوياً.", "warning");
+        }
       } catch {
-        status.textContent = "تعذّر استخراج النص (تأكد من الاتصال) — اكتب إجابتك يدوياً";
+        notify("تعذّر استخراج النص", "تأكد من الاتصال أو اكتب إجابتك يدوياً.", "error");
       }
     };
     button.onclick = () => input.click();
@@ -141,7 +198,14 @@ export function mountEssayAttachments({ anchor, key, ai, locked, onToggleAi, onT
     barStart.appendChild(attachBtn);
     box.classList.add("essay-attach--in-bar");
   }
-  if (attachBtn) attachBtn.hidden = !!locked;
+  if (attachBtn) {
+    attachBtn.hidden = false;
+    attachBtn.disabled = !!locked;
+  }
+  const thumbsEl = box._thumbs;
+  if (inBar && thumbsEl && !thumbsEl.isConnected) {
+    editorShell.prepend(thumbsEl);
+  }
   const modePill = box._modePill || box.querySelector(".essay-mode-pill");
   if (inBar && modePill && !modePill.isConnected) {
     barEnd.insertBefore(modePill, barEnd.firstChild);
@@ -149,7 +213,8 @@ export function mountEssayAttachments({ anchor, key, ai, locked, onToggleAi, onT
   if (modePill) {
     const usesAi = Boolean(ai?.());
     const toggleable = typeof onToggleAi === "function" && !locked;
-    modePill.hidden = !!locked;
+    modePill.hidden = false;
+    modePill.disabled = !!locked;
     modePill.className = `essay-mode-pill${toggleable ? " essay-mode-pill--toggle" : ""}${usesAi ? " essay-mode-pill--ai" : ""}`;
     if (toggleable) {
       modePill.setAttribute("aria-pressed", String(usesAi));
@@ -166,7 +231,7 @@ export function mountEssayAttachments({ anchor, key, ai, locked, onToggleAi, onT
         ? "إجابتك (نص أو صور) ستُصحّح بالذكاء الاصطناعي — اضغط للتبديل إلى التصحيح العادي"
         : "إجابتك (نص أو صور) ستُصحّح بالذكاء الاصطناعي";
     } else {
-      modePill.replaceChildren(...(inBar ? [aiIcon(), "تلقائي"] : ["تصحيح تلقائي عادي"]));
+      modePill.replaceChildren(...(inBar ? [quizIcon(), "تلقائي"] : ["تصحيح تلقائي عادي"]));
       modePill.title = toggleable
         ? "مقارنة نصية تلقائية مع الإجابة النموذجية — اضغط للتبديل إلى التصحيح بالباشــمبصمج (AI)"
         : "مقارنة نصية تلقائية مع الإجابة النموذجية (الصور تُقرأ عبر OCR)";

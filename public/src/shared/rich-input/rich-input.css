@@ -489,11 +489,15 @@ html[data-motion="reduced"] .rmci-codeblock-pre { animation: none; transition: n
 }
 
 /* ── Locked (read-only) variant: essay answers after "check" ──
-   Content stays rendered; toolbar toggle, mic and bottom bar disappear. */
-.rmci-root--lockable.is-disabled .rmci-toolbar-slot,
-.rmci-root--lockable.is-disabled .rmci-bar { display: none; }
+   For essay fields keep the bar buttons visible but visually disabled (so
+   photo-only submissions never look empty); other lockable inputs hide them. */
+.rmci-root--lockable:not(.rmci-root--essay).is-disabled .rmci-toolbar-slot,
+.rmci-root--lockable:not(.rmci-root--essay).is-disabled .rmci-bar { display: none; }
+.rmci-root--essay.is-disabled .rmci-toolbar-slot { display: none; }
+.rmci-root--essay.is-disabled .rmci-bar { opacity: .45; pointer-events: none; }
 .rmci-root--lockable.is-disabled .rmci-editor { opacity: 1; box-shadow: none; }
-.rmci-root--lockable.is-disabled .rmci-scroll { padding-bottom: 14px; cursor: default; }
+.rmci-root--lockable:not(.rmci-root--essay).is-disabled .rmci-scroll { padding-bottom: 14px; cursor: default; }
+.rmci-root--essay.is-disabled .rmci-scroll { cursor: default; }
 
 /* ── Essay answer field (quiz + lesson):
    Starts as a single-line pill ([T] [input] [mic]); once the answer wraps
