@@ -108,7 +108,7 @@ Run `npm run map` to regenerate this file.
 │   ├── upload-quiz.js
 │   └── user-profile.js
 │
-├── docs/ [52.92 KB, 1200 LOC]
+├── docs/ [53.68 KB, 1215 LOC]
 │   ├── plans/ [1.49 KB, 17 LOC]
 │   │   ├── ai-agent-on-quiz-page-prompt.md
 │   │   └── Cpp-runtime-PLAN_remaining.md
@@ -1298,8 +1298,8 @@ Run `npm run map` to regenerate this file.
 │   ├── video-engine.test.mjs
 │   └── video-make-install.mjs
 │
-├── supabase/ [7.15 MB, 20678 LOC]
-│   ├── functions/ [6.92 MB, 15514 LOC]
+├── supabase/ [7.15 MB, 20694 LOC]
+│   ├── functions/ [6.92 MB, 15530 LOC]
 │   │   ├── _shared/ [5.17 KB, 137 LOC]
 │   │   │   ├── env-shim.ts
 │   │   │   └── node-adapter.ts
@@ -1324,7 +1324,7 @@ Run `npm run map` to regenerate this file.
 │   │   │   ├── ratelimit.ts
 │   │   │   └── rust.js
 │   │   │
-│   │   ├── grade-essay/ [12.8 KB, 273 LOC]
+│   │   ├── grade-essay/ [13.38 KB, 289 LOC]
 │   │   │   └── index.ts
 │   │   │
 │   │   ├── mcp/ [565.68 KB, 6191 LOC]
@@ -1530,12 +1530,12 @@ Run `npm run map` to regenerate this file.
 | `public` | 221492 |
 | `runtimes` | 25739 |
 | `api` | 24438 |
-| `supabase` | 20678 |
+| `supabase` | 20694 |
 | `tests` | 16827 |
 | `scripts` | 10391 |
 | `(root)` | 3083 |
 | `docs-src` | 1811 |
-| `docs` | 1200 |
+| `docs` | 1215 |
 
 ### Top 10 Largest Code Files
 
@@ -1557,7 +1557,7 @@ Run `npm run map` to regenerate this file.
 | Extension | Files | Lines of Code | Size |
 |-----------|-------|---------------|------------|
 | .js | 644 | 181410 | 12.48 MB |
-| .ts | 109 | 31989 | 7.85 MB |
+| .ts | 109 | 32005 | 7.86 MB |
 | .css | 78 | 65988 | 2.07 MB |
 | .sql | 78 | 4723 | 220.97 KB |
 | .mjs | 55 | 7401 | 464 KB |
@@ -1565,7 +1565,7 @@ Run `npm run map` to regenerate this file.
 | .json | 30 | 1315 | 1.67 MB |
 | .webp | 21 | 3275 | 822.16 KB |
 | .py | 18 | 1567 | 99.03 KB |
-| .md | 12 | 3903 | 207.84 KB |
+| .md | 12 | 3918 | 208.6 KB |
 | .sh | 5 | 176 | 12.96 KB |
 | .txt | 4 | 137 | 9.4 KB |
 | (no extension) | 2 | 66 | 3.25 KB |
@@ -1575,7 +1575,7 @@ Run `npm run map` to regenerate this file.
 | .m | 1 | 75 | 3.37 KB |
 | .toml | 1 | 441 | 16.13 KB |
 | .yml | 1 | 41 | 1.02 KB |
-| **Total** | **1105** | **325659** | **27.41 MB** |
+| **Total** | **1105** | **325690** | **27.41 MB** |
 
 ### Binary / Media Files (Physical Size)
 

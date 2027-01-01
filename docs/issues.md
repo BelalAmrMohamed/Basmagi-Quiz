@@ -11,7 +11,7 @@ For verified technical reference notes, see [`docs/NOTES.md`](NOTES.md). For not
 
 ## Patches
 
-## GitHub Actions
+### GitHub Actions
 * GitHub has been failing to push for a while. 
 * See the full long logs at: `D:\Downloads\basmagi-github-logs\`
 
