@@ -142,13 +142,14 @@ export function mountEssayField(ta, { onError, maxHeight = 240, hideControlsWhen
 
       const applyExpanded = (next, animate = true) => {
         if (next === expanded) return;
-        const beforeH = animate && shell && !reducedMotion() ? shell.getBoundingClientRect().height : 0;
+        const canAnimate = animate && shell && !reducedMotion() && typeof shell.animate === "function";
+        const beforeH = canAnimate ? shell.getBoundingClientRect().height : 0;
         expanded = next;
         rich.el.classList.toggle("is-expanded", expanded);
-        if (beforeH > 0 && shell) {
-          const afterH = shell.getBoundingClientRect().height;
-          if (Math.abs(afterH - beforeH) > 2 && typeof shell.animate === "function") {
-            activeAnim?.cancel();
+        if (canAnimate && beforeH > 0) {
+          activeAnim?.cancel();
+          const afterH = shell.scrollHeight;
+          if (Math.abs(afterH - beforeH) > 2) {
             activeAnim = shell.animate(
               [{ height: `${beforeH}px`, overflow: "hidden" }, { height: `${afterH}px`, overflow: "hidden" }],
               { duration: 220, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
