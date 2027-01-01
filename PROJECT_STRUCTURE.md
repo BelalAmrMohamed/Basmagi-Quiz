@@ -137,7 +137,7 @@ Run `npm run map` to regenerate this file.
 │       ├── hub.html
 │       └── legal.html
 │
-├── public/ [229.31 MB, 221190 LOC]
+├── public/ [229.32 MB, 221386 LOC]
 │   ├── assets/ [220.65 MB, 5978 LOC]
 │   │   ├── document-pages/ [918.4 KB, 741 LOC]
 │   │   │   ├── chatGPT/ [370.92 KB, 313 LOC]
@@ -502,7 +502,7 @@ Run `npm run map` to regenerate this file.
 │   │   │
 │   │   └── ElevenLabs_Forced_Alignment.ipynb
 │   │
-│   ├── src/ [7.25 MB, 194158 LOC]
+│   ├── src/ [7.26 MB, 194354 LOC]
 │   │   ├── components/ [1.88 MB, 49407 LOC]
 │   │   │   ├── ai-agent/ [1.35 MB, 33290 LOC]
 │   │   │   │   ├── components/ [109.1 KB, 2555 LOC]
@@ -878,8 +878,8 @@ Run `npm run map` to regenerate this file.
 │   │   │   ├── pwa-init.js
 │   │   │   └── quiz-inline.js
 │   │   │
-│   │   ├── shared/ [1.01 MB, 24976 LOC]
-│   │   │   ├── rich-input/ [135.23 KB, 3045 LOC]
+│   │   ├── shared/ [1.02 MB, 25172 LOC]
+│   │   │   ├── rich-input/ [141.28 KB, 3177 LOC]
 │   │   │   │   ├── code-block-view.js
 │   │   │   │   ├── dictation.js
 │   │   │   │   ├── essay-field.js
@@ -1528,13 +1528,13 @@ Run `npm run map` to regenerate this file.
 
 | Directory | Lines of Code |
 |-----------|---------------|
-| `public` | 221190 |
+| `public` | 221386 |
 | `runtimes` | 25739 |
 | `api` | 24438 |
 | `supabase` | 20678 |
 | `tests` | 16827 |
 | `scripts` | 10391 |
-| `(root)` | 3074 |
+| `(root)` | 3084 |
 | `docs-src` | 1811 |
 | `docs` | 1200 |
 
@@ -1557,16 +1557,16 @@ Run `npm run map` to regenerate this file.
 
 | Extension | Files | Lines of Code | Size |
 |-----------|-------|---------------|------------|
-| .js | 644 | 181187 | 12.47 MB |
+| .js | 644 | 181315 | 12.48 MB |
 | .ts | 109 | 31989 | 7.85 MB |
-| .css | 78 | 65909 | 2.07 MB |
+| .css | 78 | 65977 | 2.07 MB |
 | .sql | 78 | 4723 | 220.97 KB |
 | .mjs | 55 | 7401 | 464 KB |
 | .html | 42 | 22993 | 1.51 MB |
 | .json | 30 | 1315 | 1.67 MB |
 | .webp | 21 | 3275 | 822.16 KB |
 | .py | 18 | 1567 | 99.03 KB |
-| .md | 12 | 3894 | 207.42 KB |
+| .md | 12 | 3904 | 207.86 KB |
 | .sh | 5 | 176 | 12.96 KB |
 | .txt | 4 | 137 | 9.4 KB |
 | (no extension) | 2 | 66 | 3.25 KB |
@@ -1576,7 +1576,7 @@ Run `npm run map` to regenerate this file.
 | .m | 1 | 75 | 3.37 KB |
 | .toml | 1 | 441 | 16.13 KB |
 | .yml | 1 | 41 | 1.02 KB |
-| **Total** | **1105** | **325348** | **27.4 MB** |
+| **Total** | **1105** | **325554** | **27.41 MB** |
 
 ### Binary / Media Files (Physical Size)
 
@@ -1597,4 +1597,4 @@ Run `npm run map` to regenerate this file.
 | **Total** | **262** | **213.97 MB** |
 
 **Grand Total Files:** 1367  
-**Total Repository Size:** 241.37 MB
+**Total Repository Size:** 241.38 MB

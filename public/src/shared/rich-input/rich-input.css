@@ -495,10 +495,48 @@ html[data-motion="reduced"] .rmci-codeblock-pre { animation: none; transition: n
 .rmci-root--lockable.is-disabled .rmci-editor { opacity: 1; box-shadow: none; }
 .rmci-root--lockable.is-disabled .rmci-scroll { padding-bottom: 14px; cursor: default; }
 
-/* ── Essay answer field (quiz + lesson): lighter than the chat input ── */
-.rmci-root--essay .rmci-editor { border-radius: 14px; box-shadow: none; }
-.rmci-root--essay .rmci-scroll { min-height: 120px; }
-.rmci-root--essay .ProseMirror { min-height: 96px; }
+/* ── Essay answer field (quiz + lesson):
+   Starts as a single-line pill ([T] [input] [mic]); once the answer wraps
+   past one line (or the toolbar opens), smoothly morphs into the stacked card. ── */
+.rmci-root--essay .rmci-editor {
+  border-radius: 18px;
+  box-shadow: none;
+  transition: border-color .2s ease, box-shadow .2s ease, border-radius .24s cubic-bezier(.22, 1, .36, 1), opacity .2s ease;
+}
+.rmci-root--essay .rmci-scroll { min-height: 0; padding: 12px 16px 2px; overscroll-behavior: auto; }
+.rmci-root--essay .ProseMirror { min-height: 1.55em; line-height: 1.55; }
+.rmci-root--essay .ProseMirror p { margin: 0; }
+.rmci-root--essay .ProseMirror p + p { margin-top: 0.4em; }
+.rmci-root--essay .rmci-bar { padding: 4px 10px 8px; }
+
+/* Compact single-line pill state (empty / 1 line / toolbar closed / unlocked) */
+.rmci-root--essay:not(.is-expanded):not(.is-disabled) .rmci-editor {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: "start scroll end";
+  align-items: center;
+  gap: 6px;
+  min-height: 46px;
+  padding: 5px 8px;
+  border-radius: 24px;
+}
+.rmci-root--essay:not(.is-expanded):not(.is-disabled) .rmci-toolbar-slot { display: none; }
+.rmci-root--essay:not(.is-expanded):not(.is-disabled) .rmci-bar { display: contents; }
+.rmci-root--essay:not(.is-expanded):not(.is-disabled) .rmci-bar-start { grid-area: start; }
+.rmci-root--essay:not(.is-expanded):not(.is-disabled) .rmci-bar-end { grid-area: end; }
+.rmci-root--essay:not(.is-expanded):not(.is-disabled) .rmci-scroll {
+  grid-area: scroll;
+  padding: 4px 6px;
+  min-height: 0;
+}
+.rmci-root--essay:not(.is-expanded):not(.is-disabled) .rmci-host .ProseMirror {
+  min-height: 1.5em;
+  line-height: 1.5;
+}
+.rmci-root--essay:not(.is-expanded):not(.is-disabled) .rmci-host .ProseMirror p.is-editor-empty:first-child::before {
+  white-space: nowrap;
+}
+html[data-motion="reduced"] .rmci-root--essay .rmci-editor { transition: none; }
 
 /* ── Dictation (mic + live wave) ──
    Buttons and wave are the AI Agent's own (.ai-agent-mic-btn /
@@ -536,7 +574,7 @@ html[data-motion="reduced"] .rmci-codeblock-pre { animation: none; transition: n
 .rmci-root--source .rmci-editor:focus-within {
   border: 0; border-radius: 0; background: transparent; box-shadow: none; color: inherit;
 }
-.rmci-root--source .rmci-scroll { padding: 0; cursor: text; }
+.rmci-root--source .rmci-scroll { padding: 0; cursor: text; overscroll-behavior: auto; }
 .rmci-root--source .rmci-host { border: 0; } /* padding/background come from the page's .wp-textarea class */
 .rmci-root--source .rmci-host .ProseMirror { min-height: 1.6em; font-size: inherit; line-height: inherit; color: inherit; }
 .rmci-root--source .rmci-host .ProseMirror p { margin: 0; }

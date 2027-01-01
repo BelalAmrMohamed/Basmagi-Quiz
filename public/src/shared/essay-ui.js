@@ -30,27 +30,45 @@ export const aiIcon = () => {
  * Adds (or refreshes) the photo control right after `anchor`.
  * `ai()` true = photos go to the AI as they are; false = OCR into the answer through `onText`.
  */
+const ATTACH_ICON_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="3" ry="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>';
+
 export function mountEssayAttachments({ anchor, key, ai, locked, onToggleAi, onText, onChange, pasteTarget }) {
   if (!anchor) return;
+  const barStart = anchor.querySelector(".rmci-root--essay .rmci-bar-start");
+  const barEnd = anchor.querySelector(".rmci-root--essay .rmci-bar-end");
+  const inBar = Boolean(barStart && barEnd);
   let box = anchor.nextElementSibling;
   if (!box?.classList.contains("essay-attach") || box.dataset.key !== key) {
     if (box?.classList.contains("essay-attach")) box.remove();
-    box = el("div", "essay-attach");
+    box = el("div", `essay-attach${inBar ? " essay-attach--in-bar" : ""}`);
     box.dataset.key = key;
     const input = el("input");
     input.type = "file";
     input.accept = "image/*";
     input.multiple = true;
     input.hidden = true;
-    const button = el("button", "essay-attach__btn", "📷 إرفاق صور الإجابة");
+    const button = el("button", "essay-attach__btn");
     button.type = "button";
+    button.setAttribute("aria-label", "إرفاق صور الإجابة");
+    button.title = "إرفاق صور الإجابة";
+    if (inBar) button.innerHTML = ATTACH_ICON_SVG;
+    else button.textContent = "📷 إرفاق صور الإجابة";
     const modePill = el(onToggleAi ? "button" : "span", "essay-mode-pill");
     if (onToggleAi) modePill.type = "button";
     const thumbs = el("div", "essay-attach__thumbs");
     const status = el("div", "essay-attach__status");
     status.setAttribute("role", "status");
-    box.append(input, button, modePill, thumbs, status);
+    box.append(input, thumbs, status);
+    if (inBar) {
+      barStart.appendChild(button);
+      barEnd.insertBefore(modePill, barEnd.firstChild);
+    } else {
+      box.prepend(button, modePill);
+    }
     anchor.after(box);
+    box._attachBtn = button;
+    box._modePill = modePill;
 
     const draw = () => {
       thumbs.replaceChildren(...getImages(key).map((image, i) => {
@@ -117,8 +135,17 @@ export function mountEssayAttachments({ anchor, key, ai, locked, onToggleAi, onT
     }
   }
   box.dataset.locked = String(!!locked);
-  box.querySelector(".essay-attach__btn").hidden = !!locked;
-  const modePill = box.querySelector(".essay-mode-pill");
+  const attachBtn = box._attachBtn || box.querySelector(".essay-attach__btn");
+  if (inBar && attachBtn && !attachBtn.isConnected) {
+    attachBtn.innerHTML = ATTACH_ICON_SVG;
+    barStart.appendChild(attachBtn);
+    box.classList.add("essay-attach--in-bar");
+  }
+  if (attachBtn) attachBtn.hidden = !!locked;
+  const modePill = box._modePill || box.querySelector(".essay-mode-pill");
+  if (inBar && modePill && !modePill.isConnected) {
+    barEnd.insertBefore(modePill, barEnd.firstChild);
+  }
   if (modePill) {
     const usesAi = Boolean(ai?.());
     const toggleable = typeof onToggleAi === "function" && !locked;
@@ -134,12 +161,12 @@ export function mountEssayAttachments({ anchor, key, ai, locked, onToggleAi, onT
       modePill.onclick = null;
     }
     if (usesAi) {
-      modePill.replaceChildren(aiIcon(), "سيُصحّح بالباشــمبصمج (AI)");
+      modePill.replaceChildren(aiIcon(), inBar ? "الباشــمبصمج" : "سيُصحّح بالباشــمبصمج (AI)");
       modePill.title = toggleable
         ? "إجابتك (نص أو صور) ستُصحّح بالذكاء الاصطناعي — اضغط للتبديل إلى التصحيح العادي"
         : "إجابتك (نص أو صور) ستُصحّح بالذكاء الاصطناعي";
     } else {
-      modePill.replaceChildren("تصحيح تلقائي عادي");
+      modePill.replaceChildren(...(inBar ? [aiIcon(), "تلقائي"] : ["تصحيح تلقائي عادي"]));
       modePill.title = toggleable
         ? "مقارنة نصية تلقائية مع الإجابة النموذجية — اضغط للتبديل إلى التصحيح بالباشــمبصمج (AI)"
         : "مقارنة نصية تلقائية مع الإجابة النموذجية (الصور تُقرأ عبر OCR)";
@@ -152,7 +179,14 @@ let brain = null;
 /** Shows the thinking indicator in `slot`; returns a function that ends it. */
 export function showThinking(slot, label = "الباشمبصمج يصحّح إجابتك…") {
   brain ||= createTypingBrain();
-  const holder = el("span", "essay-thinking__brain", "🧠");
+  const holder = el("span", "essay-thinking__brain");
+  const fallbackIcon = el("img", "essay-thinking__fallback");
+  fallbackIcon.src = "/assets/images/ai-agent.svg";
+  fallbackIcon.alt = "";
+  fallbackIcon.width = 24;
+  fallbackIcon.height = 24;
+  fallbackIcon.setAttribute("aria-hidden", "true");
+  holder.append(fallbackIcon);
   const wrap = el("span", "essay-thinking");
   wrap.append(holder, el("span", "", label));
   slot.replaceChildren(wrap);
