@@ -108,13 +108,12 @@ Run `npm run map` to regenerate this file.
 │   ├── upload-quiz.js
 │   └── user-profile.js
 │
-├── docs/ [118.41 KB, 1200 LOC]
+├── docs/ [52.92 KB, 1200 LOC]
 │   ├── plans/ [1.49 KB, 17 LOC]
 │   │   ├── ai-agent-on-quiz-page-prompt.md
 │   │   └── Cpp-runtime-PLAN_remaining.md
 │   │
 │   ├── Database-Schema-Context.md
-│   ├── image.png
 │   ├── issues.md
 │   ├── NOTES.md
 │   ├── offline.md
@@ -1566,7 +1565,7 @@ Run `npm run map` to regenerate this file.
 | .json | 30 | 1315 | 1.67 MB |
 | .webp | 21 | 3275 | 822.16 KB |
 | .py | 18 | 1567 | 99.03 KB |
-| .md | 12 | 3904 | 207.86 KB |
+| .md | 12 | 3904 | 207.87 KB |
 | .sh | 5 | 176 | 12.96 KB |
 | .txt | 4 | 137 | 9.4 KB |
 | (no extension) | 2 | 66 | 3.25 KB |
@@ -1584,7 +1583,7 @@ Run `npm run map` to regenerate this file.
 |-----------|-------|------------|
 | .woff2 | 80 | 1014.81 KB |
 | .jpg | 64 | 3.93 MB |
-| .png | 50 | 6.62 MB |
+| .png | 49 | 6.56 MB |
 | .mp3 | 17 | 103.72 MB |
 | .mp4 | 16 | 72.89 MB |
 | .svg | 12 | 63.27 KB |
@@ -1594,7 +1593,7 @@ Run `npm run map` to regenerate this file.
 | .ttf | 2 | 117.53 KB |
 | .ico | 1 | 4.19 KB |
 | .gif | 1 | 13.63 KB |
-| **Total** | **262** | **213.97 MB** |
+| **Total** | **261** | **213.91 MB** |
 
-**Grand Total Files:** 1367  
-**Total Repository Size:** 241.38 MB
+**Grand Total Files:** 1366  
+**Total Repository Size:** 241.31 MB
