@@ -80,7 +80,7 @@
 ## 🤖 ذاكر وأنشئ محتوى بالذكاء الاصطناعي
 
 <a href="https://basmagi-quiz.vercel.app/how-to-use-ai-agent">
-  <img src="public/assets/images/thumbnails/ai-agent-thumbnail.png" alt="مساعد بصمجي الذكي (الباشمبصمج)" width="100%" />
+  <img src="public/assets/images/thumbnails/ai-agent-thumbnail.png" alt="مساعد بصمجي الذكي (الباشــمبصمج)" width="100%" />
 </a>
 
 - **المساعد الذكي (الباشــمبصمج)**: يدعم **Gemini** و**DeepSeek** و**Claude** مع إمكانية إضافة مفتاح API خاص بك (BYOK) والتبديل بين مفتاحك ومفتاح المنصة، والتحكم في مستوى التفكير (للنماذج الداعمة)، واستخراج النصوص من الصور (OCR عربي وإنجليزي عبر Tesseract.js)، ومهارات وذاكرة ووكلاء فرعيين وإنشاء/تعديل PDF.

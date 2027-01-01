@@ -694,7 +694,7 @@ function addDiscussButton(questionEl, modelAnswer, onExplainWrong) {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "essay-discuss-btn";
-  button.textContent = "ناقش الإجابة مع الباشمبصمج";
+  button.textContent = "ناقش الإجابة مع الباشــمبصمج";
   button.onclick = () => onExplainWrong({
     kind: "essay",
     question: questionEl.querySelector(".lesson-question__prompt")?.textContent?.trim() || "",

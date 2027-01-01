@@ -108,13 +108,12 @@ Run `npm run map` to regenerate this file.
 │   ├── upload-quiz.js
 │   └── user-profile.js
 │
-├── docs/ [118.41 KB, 1200 LOC]
+├── docs/ [52.92 KB, 1200 LOC]
 │   ├── plans/ [1.49 KB, 17 LOC]
 │   │   ├── ai-agent-on-quiz-page-prompt.md
 │   │   └── Cpp-runtime-PLAN_remaining.md
 │   │
 │   ├── Database-Schema-Context.md
-│   ├── image.png
 │   ├── issues.md
 │   ├── NOTES.md
 │   ├── offline.md
@@ -137,7 +136,7 @@ Run `npm run map` to regenerate this file.
 │       ├── hub.html
 │       └── legal.html
 │
-├── public/ [229.31 MB, 221190 LOC]
+├── public/ [229.32 MB, 221492 LOC]
 │   ├── assets/ [220.65 MB, 5978 LOC]
 │   │   ├── document-pages/ [918.4 KB, 741 LOC]
 │   │   │   ├── chatGPT/ [370.92 KB, 313 LOC]
@@ -502,7 +501,7 @@ Run `npm run map` to regenerate this file.
 │   │   │
 │   │   └── ElevenLabs_Forced_Alignment.ipynb
 │   │
-│   ├── src/ [7.25 MB, 194158 LOC]
+│   ├── src/ [7.27 MB, 194460 LOC]
 │   │   ├── components/ [1.88 MB, 49407 LOC]
 │   │   │   ├── ai-agent/ [1.35 MB, 33290 LOC]
 │   │   │   │   ├── components/ [109.1 KB, 2555 LOC]
@@ -878,8 +877,8 @@ Run `npm run map` to regenerate this file.
 │   │   │   ├── pwa-init.js
 │   │   │   └── quiz-inline.js
 │   │   │
-│   │   ├── shared/ [1.01 MB, 24976 LOC]
-│   │   │   ├── rich-input/ [135.23 KB, 3045 LOC]
+│   │   ├── shared/ [1.02 MB, 25278 LOC]
+│   │   │   ├── rich-input/ [141.91 KB, 3185 LOC]
 │   │   │   │   ├── code-block-view.js
 │   │   │   │   ├── dictation.js
 │   │   │   │   ├── essay-field.js
@@ -1528,13 +1527,13 @@ Run `npm run map` to regenerate this file.
 
 | Directory | Lines of Code |
 |-----------|---------------|
-| `public` | 221190 |
+| `public` | 221492 |
 | `runtimes` | 25739 |
 | `api` | 24438 |
 | `supabase` | 20678 |
 | `tests` | 16827 |
 | `scripts` | 10391 |
-| `(root)` | 3074 |
+| `(root)` | 3083 |
 | `docs-src` | 1811 |
 | `docs` | 1200 |
 
@@ -1557,16 +1556,16 @@ Run `npm run map` to regenerate this file.
 
 | Extension | Files | Lines of Code | Size |
 |-----------|-------|---------------|------------|
-| .js | 644 | 181187 | 12.47 MB |
+| .js | 644 | 181410 | 12.48 MB |
 | .ts | 109 | 31989 | 7.85 MB |
-| .css | 78 | 65909 | 2.07 MB |
+| .css | 78 | 65988 | 2.07 MB |
 | .sql | 78 | 4723 | 220.97 KB |
 | .mjs | 55 | 7401 | 464 KB |
 | .html | 42 | 22993 | 1.51 MB |
 | .json | 30 | 1315 | 1.67 MB |
 | .webp | 21 | 3275 | 822.16 KB |
 | .py | 18 | 1567 | 99.03 KB |
-| .md | 12 | 3894 | 207.42 KB |
+| .md | 12 | 3903 | 207.84 KB |
 | .sh | 5 | 176 | 12.96 KB |
 | .txt | 4 | 137 | 9.4 KB |
 | (no extension) | 2 | 66 | 3.25 KB |
@@ -1576,7 +1575,7 @@ Run `npm run map` to regenerate this file.
 | .m | 1 | 75 | 3.37 KB |
 | .toml | 1 | 441 | 16.13 KB |
 | .yml | 1 | 41 | 1.02 KB |
-| **Total** | **1105** | **325348** | **27.4 MB** |
+| **Total** | **1105** | **325659** | **27.41 MB** |
 
 ### Binary / Media Files (Physical Size)
 
@@ -1584,7 +1583,7 @@ Run `npm run map` to regenerate this file.
 |-----------|-------|------------|
 | .woff2 | 80 | 1014.81 KB |
 | .jpg | 64 | 3.93 MB |
-| .png | 50 | 6.62 MB |
+| .png | 49 | 6.56 MB |
 | .mp3 | 17 | 103.72 MB |
 | .mp4 | 16 | 72.89 MB |
 | .svg | 12 | 63.27 KB |
@@ -1594,7 +1593,7 @@ Run `npm run map` to regenerate this file.
 | .ttf | 2 | 117.53 KB |
 | .ico | 1 | 4.19 KB |
 | .gif | 1 | 13.63 KB |
-| **Total** | **262** | **213.97 MB** |
+| **Total** | **261** | **213.91 MB** |
 
-**Grand Total Files:** 1367  
-**Total Repository Size:** 241.37 MB
+**Grand Total Files:** 1366  
+**Total Repository Size:** 241.32 MB
