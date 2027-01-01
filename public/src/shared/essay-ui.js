@@ -42,11 +42,11 @@ function openImagePreview(image) {
 }
 
 const quizIcon = () => {
-  const img = el("img", "essay-ai-note__icon");
+  const img = el("img", "essay-ai-note__icon essay-quiz-icon");
   img.src = "/assets/images/quiz-icon.svg";
   img.alt = "";
-  img.width = 16;
-  img.height = 16;
+  img.width = 19;
+  img.height = 19;
   img.setAttribute("aria-hidden", "true");
   return img;
 };
@@ -142,20 +142,9 @@ export function mountEssayAttachments({ anchor, key, ai, locked, onToggleAi, onT
       }));
       editorShell?.dispatchEvent(new CustomEvent("essay-thumbs-change"));
     };
-    const add = async (files) => {
-      if (box.dataset.locked === "true" || !files.length) return;
-      let images;
-      try { images = await compressImagesToWebP(files); }
-      catch { notify("تعذّر قراءة الصورة", "تأكد أن الملف صورة صالحة وحاول مجدداً.", "error"); return; }
+    const extractToField = async (images) => {
       if (!images.length) return;
-      if (payloadBytes([...getImages(key), ...images]) > MAX_TOTAL_PAYLOAD_BYTES) {
-        notify("حجم الصور كبير", "حجم الصور أكبر من المسموح (20 ميجا) — احذف بعضها.", "warning");
-        return;
-      }
-      store.set(key, [...getImages(key), ...images]);
-      draw();
-      onChange?.();
-      if (ai() && navigator.onLine !== false) return;
+      images.forEach((img) => { img._ocrDone = true; });
       notify("جاري استخراج النص", "يتم قراءة النص من الصور المرفقة…", "info");
       try {
         const text = await runEssayOcr(images);
@@ -170,11 +159,28 @@ export function mountEssayAttachments({ anchor, key, ai, locked, onToggleAi, onT
         notify("تعذّر استخراج النص", "تأكد من الاتصال أو اكتب إجابتك يدوياً.", "error");
       }
     };
+    const add = async (files) => {
+      if (box.dataset.locked === "true" || !files.length) return;
+      let images;
+      try { images = await compressImagesToWebP(files); }
+      catch { notify("تعذّر قراءة الصورة", "تأكد أن الملف صورة صالحة وحاول مجدداً.", "error"); return; }
+      if (!images.length) return;
+      if (payloadBytes([...getImages(key), ...images]) > MAX_TOTAL_PAYLOAD_BYTES) {
+        notify("حجم الصور كبير", "حجم الصور أكبر من المسموح (20 ميجا) — احذف بعضها.", "warning");
+        return;
+      }
+      store.set(key, [...getImages(key), ...images]);
+      draw();
+      onChange?.();
+      if (ai() && navigator.onLine !== false) return;
+      await extractToField(images);
+    };
     button.onclick = () => input.click();
     input.onchange = () => { add([...input.files]); input.value = ""; };
     box.addEventListener("dragover", (e) => e.preventDefault());
     box.addEventListener("drop", (e) => { e.preventDefault(); add([...e.dataTransfer.files]); });
     box.addFiles = add;
+    box.extractToField = extractToField;
     box.draw = draw;
   }
   // One paste listener per answer field, kept current across re-renders.
@@ -220,7 +226,16 @@ export function mountEssayAttachments({ anchor, key, ai, locked, onToggleAi, onT
       modePill.setAttribute("aria-pressed", String(usesAi));
       modePill.onclick = () => {
         if (box.dataset.locked === "true") return;
+        const wasAi = Boolean(ai?.());
         onToggleAi();
+        // Images uploaded in AI mode skipped OCR; extract them now when switching to auto mode.
+        if (wasAi && !ai?.()) {
+          const pending = getImages(key).filter((img) => !img._ocrDone);
+          if (pending.length) {
+            pending.forEach((img) => { img._ocrDone = true; });
+            box.extractToField?.(pending);
+          }
+        }
       };
     } else {
       modePill.onclick = null;
@@ -242,7 +257,7 @@ export function mountEssayAttachments({ anchor, key, ai, locked, onToggleAi, onT
 
 let brain = null;
 /** Shows the thinking indicator in `slot`; returns a function that ends it. */
-export function showThinking(slot, label = "الباشمبصمج يصحّح إجابتك…") {
+export function showThinking(slot, label = "الباشــمبصمج يصحّح إجابتك…") {
   brain ||= createTypingBrain();
   const holder = el("span", "essay-thinking__brain");
   const fallbackIcon = el("img", "essay-thinking__fallback");

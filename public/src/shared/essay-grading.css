@@ -19,6 +19,7 @@
 .rmci-bar .essay-mode-pill:hover:not(:disabled) { background: var(--rmci-hover); color: var(--rmci-fg); opacity: 1; }
 .rmci-bar .essay-mode-pill:disabled { cursor: default; }
 .rmci-bar .essay-mode-pill .essay-ai-note__icon { width: 15px; height: 15px; }
+.rmci-bar .essay-mode-pill .essay-quiz-icon { width: 19px; height: 19px; margin: -2px; }
 .rmci-bar .essay-mode-pill--ai {
   border-color: rgb(124 77 255 / .38);
   background: rgb(124 77 255 / .14);
