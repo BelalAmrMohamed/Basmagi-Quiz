@@ -34,7 +34,7 @@
 .essay-attach__thumb img { width: 64px; height: 64px; object-fit: cover; border-radius: 10px; cursor: zoom-in; display: block; border: 1px solid rgb(255 255 255 / .12); }
 .essay-attach__thumb button { position: absolute; top: -6px; inset-inline-end: -6px; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: #c0392b; color: #fff; font-size: 13px; line-height: 1; cursor: pointer; display: grid; place-items: center; }
 .essay-attach__thumb button[hidden] { display: none !important; }
-.essay-img-preview { border: 1px solid rgb(255 255 255 / .14); border-radius: 16px; padding: 16px; background: #14172b; color: #fff; max-width: min(92vw, 720px); max-height: 90vh; }
+.essay-img-preview { position: fixed; inset: 0; margin: auto; border: 1px solid rgb(255 255 255 / .14); border-radius: 16px; padding: 16px; background: #14172b; color: #fff; max-width: min(92vw, 720px); max-height: 90vh; }
 .essay-img-preview::backdrop { background: rgb(0 0 0 / .72); }
 html[data-theme="light"] .essay-img-preview { background: #fff; color: #1d2433; border-color: rgb(0 0 0 / .12); }
 .essay-img-preview__img { display: block; max-width: 100%; max-height: 68vh; border-radius: 10px; margin: 0 auto 12px; object-fit: contain; }

@@ -503,12 +503,16 @@ html[data-motion="reduced"] .rmci-codeblock-pre { animation: none; transition: n
    Starts as a single-line pill ([T] [input] [mic]); once the answer wraps
    past one line (or the toolbar opens), smoothly morphs into the stacked card. ── */
 .rmci-root--essay .rmci-editor {
+  display: block;
+  height: auto;
+  min-height: 0;
   border-radius: 18px;
   box-shadow: none;
   transition: border-color .2s ease, box-shadow .2s ease, border-radius .24s cubic-bezier(.22, 1, .36, 1), opacity .2s ease;
 }
-.rmci-root--essay .rmci-scroll { min-height: 0; padding: 12px 16px 2px; overscroll-behavior: auto; }
-.rmci-root--essay .ProseMirror { min-height: 1.55em; line-height: 1.55; }
+.rmci-root--essay .rmci-scroll { height: auto; min-height: 0; padding: 12px 16px 2px; overscroll-behavior: auto; }
+.rmci-root--essay .rmci-host { height: auto; min-height: 0; }
+.rmci-root--essay .ProseMirror { height: auto; min-height: 1.55em; line-height: 1.55; }
 .rmci-root--essay .ProseMirror p { margin: 0; }
 .rmci-root--essay .ProseMirror p + p { margin-top: 0.4em; }
 .rmci-root--essay .rmci-bar { padding: 4px 10px 8px; }
