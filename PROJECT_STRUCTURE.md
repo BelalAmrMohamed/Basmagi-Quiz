@@ -108,7 +108,7 @@ Run `npm run map` to regenerate this file.
 │   ├── upload-quiz.js
 │   └── user-profile.js
 │
-├── docs/ [53.68 KB, 1215 LOC]
+├── docs/ [59.55 KB, 1256 LOC]
 │   ├── plans/ [1.49 KB, 17 LOC]
 │   │   ├── ai-agent-on-quiz-page-prompt.md
 │   │   └── Cpp-runtime-PLAN_remaining.md
@@ -117,10 +117,11 @@ Run `npm run map` to regenerate this file.
 │   ├── issues.md
 │   ├── NOTES.md
 │   ├── offline.md
-│   └── runtimes.md
+│   ├── runtimes.md
+│   └── مهم-حقوق-الملكية.md
 │
-├── docs-src/ [125.14 KB, 1811 LOC]
-│   ├── pages/ [105.47 KB, 1416 LOC]
+├── docs-src/ [132.46 KB, 1849 LOC]
+│   ├── pages/ [112.79 KB, 1454 LOC]
 │   │   ├── docs.html
 │   │   ├── how-to-connect-mcp.html
 │   │   ├── how-to-create-content.html
@@ -136,7 +137,7 @@ Run `npm run map` to regenerate this file.
 │       ├── hub.html
 │       └── legal.html
 │
-├── public/ [229.32 MB, 221497 LOC]
+├── public/ [229.33 MB, 221620 LOC]
 │   ├── assets/ [220.65 MB, 5978 LOC]
 │   │   ├── document-pages/ [918.4 KB, 741 LOC]
 │   │   │   ├── chatGPT/ [370.92 KB, 313 LOC]
@@ -501,7 +502,7 @@ Run `npm run map` to regenerate this file.
 │   │   │
 │   │   └── ElevenLabs_Forced_Alignment.ipynb
 │   │
-│   ├── src/ [7.27 MB, 194465 LOC]
+│   ├── src/ [7.27 MB, 194550 LOC]
 │   │   ├── components/ [1.88 MB, 49407 LOC]
 │   │   │   ├── ai-agent/ [1.35 MB, 33290 LOC]
 │   │   │   │   ├── components/ [109.1 KB, 2555 LOC]
@@ -593,7 +594,7 @@ Run `npm run map` to regenerate this file.
 │   │   │       ├── tooltip.css
 │   │   │       └── tooltip.js
 │   │   │
-│   │   ├── features/ [4.29 MB, 117630 LOC]
+│   │   ├── features/ [4.29 MB, 117715 LOC]
 │   │   │   ├── about/ [82.81 KB, 1149 LOC]
 │   │   │   │   ├── about-build.css
 │   │   │   │   ├── about-chat.css
@@ -633,7 +634,7 @@ Run `npm run map` to regenerate this file.
 │   │   │   │   ├── media-helpers.js
 │   │   │   │   └── question-navigator.js
 │   │   │   │
-│   │   │   ├── documents/ [152.2 KB, 3686 LOC]
+│   │   │   ├── documents/ [154.5 KB, 3771 LOC]
 │   │   │   │   ├── about-stats.js
 │   │   │   │   ├── doc-hub.css
 │   │   │   │   ├── doc-steps.css
@@ -1527,15 +1528,15 @@ Run `npm run map` to regenerate this file.
 
 | Directory | Lines of Code |
 |-----------|---------------|
-| `public` | 221497 |
+| `public` | 221620 |
 | `runtimes` | 25739 |
 | `api` | 24438 |
 | `supabase` | 20694 |
 | `tests` | 16827 |
 | `scripts` | 10391 |
 | `(root)` | 3083 |
-| `docs-src` | 1811 |
-| `docs` | 1215 |
+| `docs-src` | 1849 |
+| `docs` | 1256 |
 
 ### Top 10 Largest Code Files
 
@@ -1556,16 +1557,16 @@ Run `npm run map` to regenerate this file.
 
 | Extension | Files | Lines of Code | Size |
 |-----------|-------|---------------|------------|
-| .js | 644 | 181411 | 12.48 MB |
+| .js | 644 | 181412 | 12.48 MB |
 | .ts | 109 | 32005 | 7.86 MB |
-| .css | 78 | 65992 | 2.07 MB |
+| .css | 78 | 66076 | 2.08 MB |
 | .sql | 78 | 4723 | 220.97 KB |
 | .mjs | 55 | 7401 | 464 KB |
-| .html | 42 | 22993 | 1.51 MB |
+| .html | 42 | 23069 | 1.52 MB |
 | .json | 30 | 1315 | 1.67 MB |
 | .webp | 21 | 3275 | 822.16 KB |
 | .py | 18 | 1567 | 99.03 KB |
-| .md | 12 | 3918 | 208.6 KB |
+| .md | 13 | 3959 | 214.47 KB |
 | .sh | 5 | 176 | 12.96 KB |
 | .txt | 4 | 137 | 9.4 KB |
 | (no extension) | 2 | 66 | 3.25 KB |
@@ -1575,7 +1576,7 @@ Run `npm run map` to regenerate this file.
 | .m | 1 | 75 | 3.37 KB |
 | .toml | 1 | 441 | 16.13 KB |
 | .yml | 1 | 41 | 1.02 KB |
-| **Total** | **1105** | **325695** | **27.41 MB** |
+| **Total** | **1106** | **325897** | **27.44 MB** |
 
 ### Binary / Media Files (Physical Size)
 
@@ -1595,5 +1596,5 @@ Run `npm run map` to regenerate this file.
 | .gif | 1 | 13.63 KB |
 | **Total** | **261** | **213.91 MB** |
 
-**Grand Total Files:** 1366  
-**Total Repository Size:** 241.32 MB
+**Grand Total Files:** 1367  
+**Total Repository Size:** 241.34 MB
